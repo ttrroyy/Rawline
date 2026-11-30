@@ -43,7 +43,26 @@ func startChild(path string, args []string, noOut bool, input *os.File, observer
 	case "restricted self token":
 		return startRestrictedSelf(path, args, noOut, tok, input, observers...)
 	}
-	return startWithToken(path, args, noOut, tok, input, observers...)
+	child, err := startWithToken(path, args, noOut, tok, input, observers...)
+	if err == nil || !tokenStartUnavailable(err) {
+		return child, err
+	}
+	// An elevated interactive user can have a usable linked token but lack the rights
+	// to assign it to a new process. A restricted token of this user can still launch it.
+	restricted, tokenErr := restrictedSelfToken(self)
+	if tokenErr != nil {
+		return nil, errors.Join(err, tokenErr)
+	}
+	defer restricted.Close()
+	child, tokenErr = startRestrictedSelf(path, args, noOut, restricted, input, observers...)
+	if tokenErr != nil {
+		return nil, errors.Join(err, tokenErr)
+	}
+	return child, nil
+}
+
+func tokenStartUnavailable(err error) bool {
+	return errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD) || errors.Is(err, windows.ERROR_SERVICE_DISABLED)
 }
 
 // StartTor never runs the downloaded executable with the core's elevated token.

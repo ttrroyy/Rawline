@@ -236,6 +236,7 @@ namespace Engine::SettingsRegistryImpl {
                               QStringLiteral("must be an http:// or https:// URL with a host"));
             list << intKey(QStringLiteral("test_concurrency"), &Settings::test_concurrent, 1, 499, Restart::None);
             list << intKey(QStringLiteral("test_timeout_ms"), &Settings::url_test_timeout_ms, 0, 60000, Restart::None);
+            list << intKey(QStringLiteral("relay_test_timeout_ms"), &Settings::relay_test_timeout_ms, 100, 60000, Restart::None);
             list << autoUpdateKey(QStringLiteral("sub_auto_update"), &Settings::sub_auto_update, 30);
             list << boolKey(QStringLiteral("sub_respect_server_interval"), &Settings::sub_respect_server_interval, Restart::None, CheckPeriodic);
             list << autoUpdateKey(QStringLiteral("route_auto_update"), &Settings::route_auto_update, 1440);

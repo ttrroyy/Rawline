@@ -7,7 +7,29 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"RawlineCore/gen"
 )
+
+func TestRelayPingRPCDeadlineIncludesWaitingForDevice(t *testing.T) {
+	config := `{"peer":"example.invalid:56000","device_id":"relay-deadline-test"}`
+	key, valid := qwdttSessionKey(config)
+	if !valid {
+		t.Fatal("invalid fixture")
+	}
+	pingKey := sha256.Sum256(append([]byte("qwdtt native ping\x00"), key[:]...))
+	release, err := acquireQWDTTProbe(context.Background(), pingKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	result, err := (&server{}).Test(ctx, &gen.TestReq{QwdttConfig: To(config), TestTimeoutMs: To(int32(100))})
+	if err != nil || ctx.Err() != nil || len(result.Results) != 1 || result.Results[0].GetError() == "" {
+		t.Fatalf("relay deadline did not end the probe before the RPC deadline: %v, %v", result, err)
+	}
+}
 
 func TestQWDTTPingWaitsForItsDeviceUntilCancelled(t *testing.T) {
 	config := `{"peer":"example.invalid:56000","device_id":"ping-budget-test"}`

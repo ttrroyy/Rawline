@@ -16,6 +16,16 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func TestTokenStartFallbackOnlyForWindowsLaunchPrivileges(t *testing.T) {
+	err := errors.Join(fmt.Errorf("as user: %w", windows.ERROR_PRIVILEGE_NOT_HELD), os.ErrPermission)
+	if !tokenStartUnavailable(err) || !tokenStartUnavailable(windows.ERROR_SERVICE_DISABLED) {
+		t.Fatal("missing Windows launch privilege or Secondary Logon must allow the restricted-token fallback")
+	}
+	if tokenStartUnavailable(os.ErrNotExist) || tokenStartUnavailable(windows.ERROR_ACCESS_DENIED) {
+		t.Fatal("executable access or path errors must be returned directly")
+	}
+}
+
 func TestAdministrativeSIDClassification(t *testing.T) {
 	if isAdminSid(nil) {
 		t.Fatal("nil SID classified as administrative")

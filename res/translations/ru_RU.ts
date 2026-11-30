@@ -1229,6 +1229,14 @@ Select which parts to restore:</source>
         <translation>Таймаут теста задержки</translation>
     </message>
     <message>
+        <source>Relay ping timeout (ms)</source>
+        <translation>Тайм-аут пинга релеев (мс)</translation>
+    </message>
+    <message>
+        <source>Enter a whole number from %1 to %2 milliseconds.</source>
+        <translation>Введите целое число от %1 до %2 миллисекунд.</translation>
+    </message>
+    <message>
         <source>Mixed inbound</source>
         <translation>Mixed inbound</translation>
     </message>

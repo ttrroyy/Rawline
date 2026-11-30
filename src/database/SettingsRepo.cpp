@@ -185,6 +185,7 @@ namespace Configs {
             {"speed_test_mode",        &speed_test_mode},
             {"speed_test_timeout_ms",  &speed_test_timeout_ms},
             {"url_test_timeout_ms",    &url_test_timeout_ms},
+            {"relay_test_timeout_ms",  &relay_test_timeout_ms},
             {"xray_mux_concurrency",   &xray_mux_concurrency},
             {"xray_mux_max_connections", &xray_mux_max_connections},
             {"xray_mux_xudp_concurrency", &xray_mux_xudp_concurrency},
