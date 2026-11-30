@@ -6,6 +6,7 @@
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QScrollBar>
 #include <QToolButton>
 
 #include "include/ui/utils/ConnectionsTreeModel.h"
@@ -32,6 +33,8 @@ public:
         outbound_filter = makeEdit();
 
         connect(this, &QHeaderView::sectionResized, this, &ConnectionsFilterHeader::adjustPositions);
+        if (auto *view = qobject_cast<QAbstractItemView *>(parent))
+            connect(view->horizontalScrollBar(), &QScrollBar::valueChanged, this, &ConnectionsFilterHeader::adjustPositions);
 
         setFiltersVisible(false);
     }
@@ -174,7 +177,7 @@ signals:
     void closeRequested();
 
 private:
-    // Outbound fits its content into what the stretched Target leaves past the Target's own content, so a long address wins.
+    // Keep the process column readable before letting the other columns extend past the viewport.
     void fitOutboundSection() {
         using Model = ConnectionsTreeModel;
         const auto *view = qobject_cast<QAbstractItemView *>(parent());
@@ -182,13 +185,17 @@ private:
 
         const int floor = sectionSizeHint(Model::ColOutbound);
         const int wanted = qMax(floor, view->sizeHintForColumn(Model::ColOutbound));
-        int room = viewport()->width() - qMax(sectionSizeHint(Model::ColTarget), view->sizeHintForColumn(Model::ColTarget));
+        const int targetFloor = qMax(sectionSizeHint(Model::ColTarget), 180);
+        const int targetWanted = qMax(targetFloor, qMin(420, view->sizeHintForColumn(Model::ColTarget)));
+        int room = viewport()->width();
         for (int section = 0; section < count(); ++section) {
             if (section != Model::ColTarget && section != Model::ColOutbound && !isSectionHidden(section))
                 room -= sectionSize(section);
         }
-        const int width = qBound(floor, room, wanted);
+        const int width = qBound(floor, room - targetWanted, wanted);
+        const int targetWidth = qMax(targetFloor, room - width);
         if (width != sectionSize(Model::ColOutbound)) resizeSection(Model::ColOutbound, width);
+        if (targetWidth != sectionSize(Model::ColTarget)) resizeSection(Model::ColTarget, targetWidth);
     }
 
     QLineEdit *makeEdit() {

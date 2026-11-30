@@ -195,6 +195,8 @@ QVariant ConnectionsTreeModel::data(const QModelIndex &index, int role) const {
 QVariant ConnectionsTreeModel::headerData(int section, Qt::Orientation orientation, int role) const {
     if (orientation != Qt::Horizontal) return {};
 
+    if (role == Qt::TextAlignmentRole && section == ColTarget) return int(Qt::AlignLeading | Qt::AlignTop);
+
     if (role == Qt::DisplayRole) {
         switch (section) {
         case ColTarget: return tr("Process / Destination");

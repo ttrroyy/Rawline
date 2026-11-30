@@ -186,7 +186,7 @@ void MainWindow::setupConnectionList()
 
     auto* header = ui->connections->header();
     header->setHighlightSections(false);
-    header->setSectionResizeMode(ConnectionsTreeModel::ColTarget, QHeaderView::Stretch);
+    header->setSectionResizeMode(ConnectionsTreeModel::ColTarget, QHeaderView::Fixed);
     header->setSectionResizeMode(ConnectionsTreeModel::ColSource, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(ConnectionsTreeModel::ColProtocol, QHeaderView::ResizeToContents);
     // Sized by the header itself, since it has to give way to a long Target.
@@ -201,6 +201,8 @@ void MainWindow::setupConnectionList()
     ui->connections->setAlternatingRowColors(true);
     ui->connections->setWordWrap(false);
     ui->connections->setUniformRowHeights(true);
+    ui->connections->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    ui->connections->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     ui->connections->setAnimated(false);
     // A single click already toggles a process row; QTreeView's own double-click toggle would undo it.
     ui->connections->setExpandsOnDoubleClick(false);
