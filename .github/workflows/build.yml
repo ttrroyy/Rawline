@@ -34,6 +34,8 @@ jobs:
     steps:
       - name: Checking out sources
         uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
       - name: Checking out the web dashboard
         uses: actions/checkout@v7.0.1
         with:
@@ -61,37 +63,27 @@ jobs:
           key: ${{ matrix.dest_suffix }}-${{ matrix.qt_version }}
           variant: ${{ matrix.launcher }}
           max-size: 500M
-      - name: Install NASM for 32-bit CSQTT cryptography
-        if: runner.os == 'Windows' && matrix.target == 'x86'
-        shell: pwsh
+      - name: Verify unchanged engine and transport sources
+        shell: bash
         run: |
-          $nasmArchive = Join-Path $env:RUNNER_TEMP 'nasm-3.02-win64.zip'
-          Invoke-WebRequest -Uri 'https://www.nasm.us/pub/nasm/releasebuilds/3.02/win64/nasm-3.02-win64.zip' -OutFile $nasmArchive -TimeoutSec 60
-          if ((Get-FileHash -LiteralPath $nasmArchive -Algorithm SHA256).Hash -ne '161d0bfaff53c2f9e9f3e69fd0672323ebabafd1268976a5cec11be92a19aee7') { throw 'NASM archive checksum mismatch' }
-          $nasmRoot = Join-Path $env:RUNNER_TEMP 'nasm-toolchain'
-          Expand-Archive -LiteralPath $nasmArchive -DestinationPath $nasmRoot -Force
-          $nasmDirectory = Join-Path $nasmRoot 'nasm-3.02'
-          if (!(Test-Path (Join-Path $nasmDirectory 'nasm.exe'))) { throw 'NASM executable missing' }
-          $nasmDirectory | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Build original CSQTT transport
-        shell: bash
-        run: bash script/build_csqtt.sh
-      - name: Build MRTT transport
-        shell: bash
-        run: bash script/build_mrtt.sh
-      - name: Build SlipStream client
-        shell: bash
-        run: bash script/build_slipstream.sh
-      - name: Build AIVPN client
-        shell: bash
-        run: bash script/build_aivpn.sh
-      - name: Download Artifacts
+          set -euo pipefail
+          git diff --name-only 4f78346383c92a886e80b6132b740e286cfca2cd HEAD |
+            while IFS= read -r path; do
+              case "$path" in
+                .github/workflows/build.yml|src/*.cpp|include/*.h|include/*.ui|res/translations/*.ts) ;;
+                *) echo "Changing $path requires a fresh core and transport build"; exit 1 ;;
+              esac
+            done
+      - name: Download verified Windows runtime
         uses: actions/download-artifact@v8.0.1
         with:
           github-token: ${{ github.token }}
-          run-id: 46421722708
-          name: Rawline-66be1c3a890cdd4e32eb3f2794cb31e0a0c39e0a-Common-${{ matrix.common }}
-          path: download-artifact
+          run-id: 46442404994
+          name: Rawline-4f78346383c92a886e80b6132b740e286cfca2cd-windows-amd64
+          path: verified-runtime
+      - name: Unpack the runtime
+        shell: bash
+        run: tar -xzf verified-runtime/artifacts.tgz --exclude='*.pdb'
       # ========================================================================================================= Qt Install
       - name: Install Qt
         uses: jurplel/install-qt-action@v4.3.1
@@ -131,7 +123,7 @@ jobs:
           cmake -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo $LAUNCHER_ARGS ..
           ninja
           cd ..
-          ./script/deploy_windows.sh
+          cp build/Rawline.exe "$DEST/Rawline.exe"
       - name: Linux - Generate MakeFile and Build
         shell: bash
         if: contains( matrix.platform, 'ubuntu' ) && matrix.qt_version != '6.2.0'
