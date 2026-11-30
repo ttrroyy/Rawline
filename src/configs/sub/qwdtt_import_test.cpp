@@ -1,4 +1,5 @@
 #include "include/configs/ParseDiagnostics.h"
+#include "include/configs/outbounds/autoselector.h"
 #include "include/configs/common/xrayStreamSetting.h"
 #include "include/configs/sub/SubscriptionParser.hpp"
 #include "include/configs/sub/ProviderRouting.h"
@@ -106,6 +107,19 @@ int TestQwdttImport() {
     const auto check = [&failures](bool ok, const char *name) {
         if (!ok) { qCritical() << "qWDTT import test failed:" << name; ++failures; }
     };
+    {
+        Configs::autoSelector selector;
+        selector.buildLimit = 3;
+        selector.poolCap = 3001;
+        selector.Normalize();
+        check(selector.poolCap == 3001, "an explicit ranking limit can exceed 3000");
+        selector.poolCap = 0;
+        Configs::autoSelector restored;
+        check(restored.ParseFromJson(selector.ExportToJson()), "unlimited ranking settings survive profile import");
+        restored.Normalize();
+        check(restored.poolCap == 0 && restored.buildLimit == 3 &&
+              Configs::Checks::AutoSelectorBuildLimit(3, 0).isEmpty(), "unlimited ranking preserves the running profile limit");
+    }
     {
         QTcpServer server;
         if (!server.listen(QHostAddress::LocalHost)) qFatal("Could not start the subscription test server");

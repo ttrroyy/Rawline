@@ -398,7 +398,7 @@ namespace Configs
         const auto now = QDateTime::currentSecsSinceEpoch();
         auto ordered = orderMembers(members, selector->pool, selector, now);
         const int noTier = static_cast<int>(selector->tiers.size());
-        plan.truncated = ordered.size() > selector->poolCap;
+        plan.truncated = selector->poolCap > 0 && ordered.size() > selector->poolCap;
         if (selector->Prioritized()) {
             // The core reads this order as its ranking prior, and capByTier keeps it.
             std::stable_sort(ordered.begin(), ordered.end(), [&plan, noTier](int left, int right) {
@@ -406,7 +406,7 @@ namespace Configs
             });
             plan.tierEligible = QList<int>(noTier + 1, 0);
             for (int id : std::as_const(ordered)) plan.tierEligible[plan.tierOf.value(id, noTier)]++;
-            ordered = capByTier(ordered, selector->poolCap, plan.tierOf, noTier);
+            if (plan.truncated) ordered = capByTier(ordered, selector->poolCap, plan.tierOf, noTier);
             plan.pool = ordered;
             plan.build = capByTier(ordered, selector->buildLimit, plan.tierOf, noTier);
             plan.tierBuilt = QList<int>(noTier + 1, 0);
@@ -505,7 +505,7 @@ namespace Configs
 
         auto members = eligibleMembers(ent, selector, nullptr);
         sortByLatency(members, selector, QDateTime::currentSecsSinceEpoch(), QSet<int>(untrusted.begin(), untrusted.end()));
-        if (members.size() > selector->poolCap) members = members.mid(0, selector->poolCap);
+        if (selector->poolCap > 0 && members.size() > selector->poolCap) members = members.mid(0, selector->poolCap);
 
         selector->pool = members;
         selector->poolRankedAt = QDateTime::currentSecsSinceEpoch();

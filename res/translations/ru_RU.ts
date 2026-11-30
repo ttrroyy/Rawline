@@ -6612,8 +6612,12 @@ Leave some out: ^(?!.*(germany|🇩🇪)).*$ uses every name that contains neith
         <translation>Ранжировать не более</translation>
     </message>
     <message>
-        <source>Hard ceiling on how many profiles are measured and kept in the ranked list. When every running profile dies, replacements are taken from this list.</source>
-        <translation>Жёсткий предел числа профилей, которые измеряются и хранятся в рейтинге. Когда все запущенные профили перестают работать, замена берётся из этого списка.</translation>
+        <source>Maximum number of profiles in the ranked list. Enter 0 to include all eligible profiles.</source>
+        <translation>Максимум профилей в рейтинге. Введите 0, чтобы включить все подходящие профили.</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Без ограничения</translation>
     </message>
     <message>
         <source>Trust results for</source>

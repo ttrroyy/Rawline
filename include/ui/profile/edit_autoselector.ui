@@ -363,17 +363,17 @@ In priority order: try the tiers below from the top. The selector stays on the h
           </item>
           <item row="2" column="1">
            <widget class="QSpinBox" name="pool_cap">
-            <property name="minimum">
-             <number>1</number>
+            <property name="specialValueText">
+             <string>No limit</string>
             </property>
             <property name="maximum">
-             <number>3000</number>
+             <number>2147483647</number>
             </property>
             <property name="suffix">
              <string> profiles</string>
             </property>
             <property name="toolTip">
-             <string>Hard ceiling on how many profiles are measured and kept in the ranked list. When every running profile dies, replacements are taken from this list.</string>
+             <string>Maximum number of profiles in the ranked list. Enter 0 to include all eligible profiles.</string>
             </property>
             <property name="value">
              <number>3000</number>
