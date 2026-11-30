@@ -26,6 +26,7 @@
 #include <QThreadPool>
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <utility>
 
@@ -299,7 +300,9 @@ void TestRunner::runUrlProbe(const Target& target) {
     req.test_current = target.testCurrent;
     req.url = Configs::dataManager->settingsRepo->test_latency_url.toStdString();
     req.max_concurrency = Configs::dataManager->settingsRepo->test_concurrent;
-    req.test_timeout_ms = Configs::dataManager->settingsRepo->url_test_timeout_ms;
+    const auto *settings = Configs::dataManager->settingsRepo.get();
+    const bool relay = !target.qwdttConfig.isEmpty();
+    req.test_timeout_ms = relay ? std::clamp(settings->relay_test_timeout_ms, 100, 60000) : settings->url_test_timeout_ms;
     req.stop_epoch = epoch;
 
     // The test box dies with the RPC, so the verdict has to be asked for up front.
@@ -321,7 +324,10 @@ void TestRunner::runUrlProbe(const Target& target) {
     {
         std::unique_ptr<TestRunnerResultPoller> poller;
         if (streaming) poller = std::make_unique<TestRunnerResultPoller>([this, onResult = target.onResult] { pollUrlStream(onResult); }, kTestRunnerLatencyPollIntervalMs);
-        result = API::defaultClient->Test(&rpcOK, req, &coreError, testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 2, testRunnerStartupAllowanceMs(target.tag2entID, target.entID)) + (target.qwdttConfig.isEmpty() ? 0 : kTestRunnerNativeRpcSlackMs));
+        // Give the core time to return the deadline result and stop its temporary process.
+        const auto rpcTimeout = relay ? std::clamp(settings->relay_test_timeout_ms, 100, 60000) + 1500
+            : testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 2, testRunnerStartupAllowanceMs(target.tag2entID, target.entID));
+        result = API::defaultClient->Test(&rpcOK, req, &coreError, rpcTimeout);
     }
     // What the stream already showed; a late poll tick finds the tags gone and drops its copy.
     QSet<QString> shown;
@@ -770,7 +776,13 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         QSemaphore nativeDone;
         int nativeCount = 0;
         auto runBatch = [this, isUrl, &nativeDone, &nativeCount, &onResult](const QList<std::shared_ptr<Configs::Profile>>& profileSlice, const QList<int>& ids) {
+            const auto buildStarted = std::chrono::steady_clock::now();
             auto buildObject = Configs::BuildTestConfig(profileSlice);
+            if (isUrl) {
+                const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - buildStarted);
+                MW_show_log(QStringLiteral("[URL test] Prepared %1 profiles in %2 ms")
+                                .arg(ids.size()).arg(static_cast<qint64>(elapsed.count())));
+            }
             if (!buildObject->error.isEmpty()) {
                 MW_show_log(MainWindowTr::tr("Failed to build test config for batch: ") + buildObject->error);
                 return;

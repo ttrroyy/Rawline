@@ -220,11 +220,10 @@ namespace Configs
                 if (gid >= 0 && !tracked.contains(gid)) tracked << gid;
             }
             gids = tracked;
-            if (poolCap < 1) poolCap = 1;
-            if (poolCap > kMaxPoolCap) poolCap = kMaxPoolCap;
+            if (poolCap < 0) poolCap = 1;
             if (buildLimit < 1) buildLimit = 1;
             if (buildLimit > kMaxBuildLimit) buildLimit = kMaxBuildLimit;
-            if (buildLimit > poolCap) buildLimit = poolCap;
+            if (poolCap > 0 && buildLimit > poolCap) buildLimit = poolCap;
             if (resultValidityMins < 0) resultValidityMins = 0;
             if (intervalSec < 10) intervalSec = 10;
             if (benchIntervalSec < intervalSec) benchIntervalSec = intervalSec;
@@ -258,7 +257,6 @@ namespace Configs
             }
         }
 
-        static constexpr int kMaxPoolCap = 3000;
         static constexpr int kMaxBuildLimit = 500;
 
         struct HistoryEntry {

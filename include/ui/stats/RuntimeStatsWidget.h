@@ -28,10 +28,12 @@ class RuntimeStatsWidget : public QWidget {
 public:
     explicit RuntimeStatsWidget(QWidget* parent = nullptr);
     ~RuntimeStatsWidget() override;
+    void fitToViewport(QWidget *viewport);
 
 protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void refreshLive();
@@ -43,11 +45,14 @@ private:
     void openEndpointDetails(const QString& tag);
     [[nodiscard]] QString selectedEndpointTag() const;
     [[nodiscard]] bool panelActive() const;
+    void reflow(int width);
 
     Ui::RuntimeStatsWidget* ui;
     QTimer* timer_ = nullptr;
     LiveChart* cpuChart_ = nullptr;
     LiveChart* ramChart_ = nullptr;
+    QPointer<QWidget> viewport_;
+    bool compact_ = false;
     Sys::ProcessMetrics metrics_;
     std::atomic<bool> probing_{false};
     std::atomic<bool> connBusy_{false};

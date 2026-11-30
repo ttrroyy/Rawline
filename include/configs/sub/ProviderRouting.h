@@ -31,7 +31,7 @@ QString PrepareGeo(const QJsonObject &document, const QString &kind, QString &pa
 // Downloads the Geo files of the imported routing right away and reports the outcome bottom right.
 void PrepareGeoInBackground(const QList<Command> &commands);
 QString ResolveGeo(Configs::RouteProfile &profile, const QJsonObject &document);
-QString ResolveXrayGeo(const QJsonObject &document, QJsonObject &config);
+QString ResolveXrayGeo(const QJsonObject &document, QJsonObject &config, bool cacheOnly = false);
 // [config] without the routing rules and DNS servers that name a geosite: or geoip: category (a server test without the files).
 void DropGeoRules(QJsonObject &config);
 QString Dns(const QJsonObject &document, const QString &prefix, const QString &fallback);

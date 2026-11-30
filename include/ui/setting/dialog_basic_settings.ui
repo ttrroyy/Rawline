@@ -436,6 +436,19 @@
               </property>
              </widget>
             </item>
+            <item>
+             <widget class="QLabel" name="relay_timeout_label">
+              <property name="text">
+               <string>Relay ping timeout (ms)</string>
+              </property>
+              <property name="buddy">
+               <cstring>relay_timeout</cstring>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLineEdit" name="relay_timeout"/>
+            </item>
            </layout>
           </item>
          </layout>

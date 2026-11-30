@@ -12,6 +12,7 @@
 #include <QToolButton>
 
 #include "include/api/RPC.h"
+#include "include/configs/outbounds/native.h"
 #include "include/ui/utils/ProfilesTableModel.h"
 #include "include/database/GroupsRepo.h"
 #include "include/database/ProfilesRepo.h"
@@ -582,11 +583,19 @@ void MainWindow::url_test_current() {
     runOnNewThread([=,this] {
         libcore::TestReq req;
         req.test_current = true;
-        req.url = Configs::dataManager->settingsRepo->test_latency_url.toStdString();
+        const auto &settings = Configs::dataManager->settingsRepo;
+        const auto profile = runningSnapshot();
+        const bool relay = profile && Configs::IsNativeTransport(profile->type);
+        const auto relayTimeout = std::clamp(settings->relay_test_timeout_ms, 100, 60000);
+        req.url = settings->test_latency_url.toStdString();
+        req.test_timeout_ms = relay ? relayTimeout : settings->url_test_timeout_ms;
 
-        bool rpcOK;
-        auto result = API::defaultClient->Test(&rpcOK, req);
-        if (!rpcOK || result.results.empty()) return;
+        bool rpcOK = false;
+        auto result = API::defaultClient->Test(&rpcOK, req, nullptr, relay ? relayTimeout + 1500 : 0);
+        if (!rpcOK || result.results.empty()) {
+            runOnUiThread([this] { ui->label_running->setText(tr("Test Result") + ": " + tr("Unavailable")); });
+            return;
+        }
 
         auto latency = result.results[0].latency_ms.value();
         last_test_time = QDateTime::currentSecsSinceEpoch();

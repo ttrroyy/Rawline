@@ -1229,6 +1229,14 @@ Select which parts to restore:</source>
         <translation>Таймаут теста задержки</translation>
     </message>
     <message>
+        <source>Relay ping timeout (ms)</source>
+        <translation>Тайм-аут пинга релеев (мс)</translation>
+    </message>
+    <message>
+        <source>Enter a whole number from %1 to %2 milliseconds.</source>
+        <translation>Введите целое число от %1 до %2 миллисекунд.</translation>
+    </message>
+    <message>
         <source>Mixed inbound</source>
         <translation>Mixed inbound</translation>
     </message>
@@ -2281,6 +2289,10 @@ Rawline will restart to complete the restore.</source>
 </context>
 <context>
     <name>DialogEditProfile</name>
+    <message>
+        <source>Enter a valid HTTPS server URL.</source>
+        <translation>Введите корректный HTTPS-адрес сервера.</translation>
+    </message>
     <message>
         <source>Endpoint</source>
         <translation>Эндпоинт</translation>
@@ -6600,8 +6612,12 @@ Leave some out: ^(?!.*(germany|🇩🇪)).*$ uses every name that contains neith
         <translation>Ранжировать не более</translation>
     </message>
     <message>
-        <source>Hard ceiling on how many profiles are measured and kept in the ranked list. When every running profile dies, replacements are taken from this list.</source>
-        <translation>Жёсткий предел числа профилей, которые измеряются и хранятся в рейтинге. Когда все запущенные профили перестают работать, замена берётся из этого списка.</translation>
+        <source>Maximum number of profiles in the ranked list. Enter 0 to include all eligible profiles.</source>
+        <translation>Максимум профилей в рейтинге. Введите 0, чтобы включить все подходящие профили.</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Без ограничения</translation>
     </message>
     <message>
         <source>Trust results for</source>

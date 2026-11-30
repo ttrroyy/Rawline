@@ -16,6 +16,35 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func TestTokenStartFallbackOnlyForWindowsLaunchPrivileges(t *testing.T) {
+	err := errors.Join(fmt.Errorf("as user: %w", windows.ERROR_PRIVILEGE_NOT_HELD), os.ErrPermission)
+	if !tokenStartUnavailable(err) || !tokenStartUnavailable(windows.ERROR_SERVICE_DISABLED) {
+		t.Fatal("missing Windows launch privilege or Secondary Logon must allow the restricted-token fallback")
+	}
+	if tokenStartUnavailable(os.ErrNotExist) || tokenStartUnavailable(windows.ERROR_ACCESS_DENIED) {
+		t.Fatal("executable access or path errors must be returned directly")
+	}
+}
+
+func TestTokenChildEnvUsesTheWindowsProfile(t *testing.T) {
+	token, err := selfToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer token.Close()
+	t.Setenv("LOCALAPPDATA", `C:\__rawline_parent_environment_fixture__`)
+	for _, value := range tokenChildEnv(token) {
+		key, path, ok := strings.Cut(value, "=")
+		if ok && strings.EqualFold(key, "LOCALAPPDATA") {
+			if path == "" || path == os.Getenv("LOCALAPPDATA") {
+				t.Fatal("helper must use its token's Windows profile")
+			}
+			return
+		}
+	}
+	t.Fatal("token's profile environment has no LOCALAPPDATA")
+}
+
 func TestAdministrativeSIDClassification(t *testing.T) {
 	if isAdminSid(nil) {
 		t.Fatal("nil SID classified as administrative")

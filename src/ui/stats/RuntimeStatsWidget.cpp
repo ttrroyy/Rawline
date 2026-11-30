@@ -28,11 +28,14 @@
 #include <QPointer>
 #include <QStringList>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QTableWidget>
 #include <QTimer>
 
 #include <algorithm>
+#include <initializer_list>
 #include <limits>
+#include <utility>
 
 namespace {
     const QColor kRuntimeRawlineColor = Stats::kStatsAccentColor;
@@ -86,6 +89,8 @@ RuntimeStatsWidget::RuntimeStatsWidget(QWidget* parent) : QWidget(parent), ui(ne
     };
     cpuChart_ = new LiveChart(LiveChartOptions::sparkline(tr("CPU"), LiveChartAxis::percent()), this);
     ramChart_ = new LiveChart(LiveChartOptions::sparkline(tr("RAM"), LiveChartAxis::bytes()), this);
+    cpuChart_->setObjectName(QStringLiteral("runtimeCpuChart"));
+    ramChart_->setObjectName(QStringLiteral("runtimeRamChart"));
     for (auto *chart : {cpuChart_, ramChart_}) {
         chart->setMinimumHeight(100);
         chart->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -138,6 +143,62 @@ RuntimeStatsWidget::RuntimeStatsWidget(QWidget* parent) : QWidget(parent), ui(ne
 
 RuntimeStatsWidget::~RuntimeStatsWidget() {
     delete ui;
+}
+
+void RuntimeStatsWidget::fitToViewport(QWidget *viewport) {
+    if (viewport_) viewport_->removeEventFilter(this);
+    viewport_ = viewport;
+    viewport_->installEventFilter(this);
+    reflow(viewport_->width());
+}
+
+bool RuntimeStatsWidget::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == viewport_.data() && event->type() == QEvent::Resize)
+        reflow(static_cast<QResizeEvent *>(event)->size().width());
+    return QWidget::eventFilter(watched, event);
+}
+
+void RuntimeStatsWidget::reflow(int width) {
+    const bool compact = width < 680;
+    if (compact_ == compact) return;
+    compact_ = compact;
+    ui->chartsRow->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    ui->servicesLayout->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    ui->processGap->changeSize(compact ? 0 : 12, 0, QSizePolicy::Fixed);
+    for (auto *gap : {ui->networkGap1, ui->networkGap2, ui->systemGap1, ui->systemGap2, ui->systemGap3})
+        gap->changeSize(compact ? 0 : 18, 0, QSizePolicy::Fixed);
+
+    const auto move = [](QGridLayout *layout, QWidget *widget, int row, int column) {
+        layout->removeWidget(widget);
+        layout->addWidget(widget, row, column);
+    };
+    move(ui->tableGrid, ui->labelCoreName, compact ? 1 : 0, compact ? 0 : 4);
+    move(ui->tableGrid, ui->vCoreCpu, compact ? 1 : 0, compact ? 1 : 5);
+    move(ui->tableGrid, ui->vCoreRam, compact ? 1 : 0, compact ? 2 : 6);
+    move(ui->formRunning, ui->labelPing, compact ? 4 : 2, compact ? 0 : 2);
+    move(ui->formRunning, ui->vPing, compact ? 4 : 2, compact ? 1 : 3);
+    move(ui->formRunning, ui->labelOutIp, compact ? 5 : 3, compact ? 0 : 2);
+    move(ui->formRunning, ui->vOutIp, compact ? 5 : 3, compact ? 1 : 3);
+    move(ui->formRunning, ui->labelServices, compact ? 6 : 4, 0);
+    ui->formRunning->removeItem(ui->servicesLayout);
+    ui->servicesLayout->setParent(nullptr);
+    ui->formRunning->addLayout(ui->servicesLayout, compact ? 6 : 4, 1, 1, compact ? 1 : 3);
+    ui->formRunning->setColumnStretch(3, compact ? 0 : 1);
+
+    const auto arrange = [&](QGridLayout *layout, std::initializer_list<std::pair<QWidget *, QWidget *>> fields) {
+        int index = 0;
+        for (const auto &[label, value] : fields) {
+            const int row = compact ? index : 0;
+            const int col = compact ? 0 : 3 * index;
+            move(layout, label, row, col);
+            move(layout, value, row, col + 1);
+            ++index;
+        }
+        layout->setColumnStretch(1, compact ? 1 : 0);
+    };
+    arrange(ui->formNetwork, {{ui->labelConns, ui->vConns}, {ui->labelSpeedProxy, ui->vSpeedProxy}, {ui->labelSpeedDirect, ui->vSpeedDirect}});
+    arrange(ui->formSystem, {{ui->labelDbSize, ui->vDbSize}, {ui->labelUptime, ui->vUptime},
+                            {ui->labelSubUpdate, ui->vSubUpdate}, {ui->labelRouteUpdate, ui->vRouteUpdate}});
 }
 
 // A splitter collapses a pane by moving it off-screen, never by hiding it, so isVisible() alone still reads true.

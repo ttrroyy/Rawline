@@ -1,4 +1,5 @@
 #include "include/configs/ParseDiagnostics.h"
+#include "include/configs/outbounds/autoselector.h"
 #include "include/configs/common/xrayStreamSetting.h"
 #include "include/configs/sub/SubscriptionParser.hpp"
 #include "include/configs/sub/ProviderRouting.h"
@@ -70,6 +71,7 @@
 #include "include/ui/widget/SeasonalDecoration.hpp"
 #include "include/ui/setting/dialog_basic_settings.h"
 #include "include/configs/outbounds/sstp.h"
+#include "include/configs/outbounds/openconnect.h"
 #include "include/configs/outbounds/shadowsocksr.h"
 #include "include/configs/outbounds/http.h"
 
@@ -105,6 +107,19 @@ int TestQwdttImport() {
     const auto check = [&failures](bool ok, const char *name) {
         if (!ok) { qCritical() << "qWDTT import test failed:" << name; ++failures; }
     };
+    {
+        Configs::autoSelector selector;
+        selector.buildLimit = 3;
+        selector.poolCap = 3001;
+        selector.Normalize();
+        check(selector.poolCap == 3001, "an explicit ranking limit can exceed 3000");
+        selector.poolCap = 0;
+        Configs::autoSelector restored;
+        check(restored.ParseFromJson(selector.ExportToJson()), "unlimited ranking settings survive profile import");
+        restored.Normalize();
+        check(restored.poolCap == 0 && restored.buildLimit == 3 &&
+              Configs::Checks::AutoSelectorBuildLimit(3, 0).isEmpty(), "unlimited ranking preserves the running profile limit");
+    }
     {
         QTcpServer server;
         if (!server.listen(QHostAddress::LocalHost)) qFatal("Could not start the subscription test server");
@@ -687,10 +702,12 @@ int TestQwdttImport() {
         geoOptions.provider_routing_enabled = false;
         geoOptions.provider_routing = "off";
         check(PR::SourceDocument(geoOptions)["Geositeurl"] == sourceURL, "disabled and legacy off settings retain provider Geo sources");
-        const auto geoError = PR::ResolveXrayGeo(PR::SourceDocument(geoOptions), geoConfig);
+        const auto geoError = PR::ResolveXrayGeo(PR::SourceDocument(geoOptions), geoConfig, true);
         check(geoError.isEmpty() && QJsonDocument(geoConfig).toJson().contains("ext:provider-geodata/") && !QJsonDocument(geoConfig).toJson().contains("geosite:WHITELIST"), "provider Geo rewrite covers routing values and DNS object keys");
         QJsonObject missing{{"routing", QJsonObject{{"rules", QJsonArray{QJsonObject{{"domain", QJsonArray{"geosite:MISSING"}}}}}}}};
         const auto beforeMissing = missing;
+        check(!PR::ResolveXrayGeo(QJsonObject{{"Geositeurl", "https://no-cache.invalid/probe.dat"}}, missing, true).isEmpty() &&
+              missing == beforeMissing, "a test with no local database declines Geo resolution without changing the config");
         check(PR::ResolveXrayGeo(PR::SourceDocument(geoOptions), missing).contains("MISSING") && missing == beforeMissing, "missing category reports a useful error without corrupting the config");
     }
     {
@@ -1237,6 +1254,15 @@ proxies:
     }
     auto tests = Configs::BuildTestConfig(testProfiles);
     check(tests->error.isEmpty() && tests->fullConfigs.size() == 1 && tests->qwdttConfigs.size() == 1, "qWDTT test config uses a session-owned bridge");
+    {
+        Configs::openconnect profile;
+        check(profile.SetServerUrl(QStringLiteral("https://vpn.example.org:444/team%2Fbranch/%3F")), "OpenConnect accepts a complete HTTPS address");
+        const auto expected = QStringLiteral("vpn.example.org:444/team%2Fbranch/%3F");
+        check(profile.Build().object["server"].toString() == expected, "OpenConnect core config preserves escaped path separators");
+        Configs::openconnect restored;
+        check(restored.ParseFromJson(profile.ExportToJson()) && restored.ComposeServer() == expected, "OpenConnect address and path survive JSON export");
+        check(!profile.SetServerUrl(QStringLiteral("https://vpn.example.org/group?unexpected=1")), "OpenConnect rejects queries in a server URL");
+    }
     if (!fixtureGroups.isEmpty() && !testProfiles.isEmpty() && !csProfiles.isEmpty()) {
         auto cs = csProfiles.first();
         check(Configs::dataManager->profilesRepo->AddProfile(cs, fixtureGroups.first()), "save routed CSQTT fixture");

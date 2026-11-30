@@ -26,6 +26,25 @@ func TestQWDTTStartupFailureIsNotServerUnavailable(t *testing.T) {
 	}
 }
 
+func TestMRTTLatencyDeadlineWhileAnotherProbeOwnsDevice(t *testing.T) {
+	config := `{"backend":"mrtt","peer":"example.invalid:46000","device_id":"mrtt-deadline-fixture","socks":"127.0.0.1:9000"}`
+	key, valid := qwdttSessionKey(config)
+	if !valid {
+		t.Fatal("invalid fixture")
+	}
+	release, err := acquireQWDTTProbe(context.Background(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	result, err := (&server{}).Test(ctx, &gen.TestReq{QwdttConfig: To(config), TestTimeoutMs: To(int32(100))})
+	if err != nil || ctx.Err() != nil || len(result.Results) != 1 || result.Results[0].GetError() != "Relay test timed out" {
+		t.Fatalf("MRTT did not report its own deadline: %v, %v", result, err)
+	}
+}
+
 func TestQWDTTProbeDisablesInteractiveCaptcha(t *testing.T) {
 	input := `{"peer":"test.invalid:56000","device_id":"fake-device","hashes":["fake-hash"],"probe_only":false}`
 	output, err := noninteractiveQWDTTConfig(input)

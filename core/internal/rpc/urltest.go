@@ -25,6 +25,15 @@ func (s *server) Test(ctx context.Context, in *gen.TestReq) (*gen.TestResp, erro
 	if launchedBeforeStop(in.StopEpoch) {
 		return &gen.TestResp{}, nil
 	}
+	if in.GetQwdttConfig() != "" {
+		timeout := time.Duration(in.GetTestTimeoutMs()) * time.Millisecond
+		if timeout <= 0 {
+			timeout = 10 * time.Second
+		}
+		bounded, cancel := context.WithTimeout(testCtx, timeout)
+		defer cancel()
+		testCtx = bounded
+	}
 	// qWDTT is measured like the original app does it: one TURN/DTLS handshake with the
 	// server, no tunnel. A sweep through full tunnels hit VK's Flood control and ended
 	// with a device-wide disconnect that also dropped the connected VPN.
@@ -51,7 +60,11 @@ func (s *server) Test(ctx context.Context, in *gen.TestReq) (*gen.TestResp, erro
 		in.GetXrayOutboundDnsStrategy(), in.GetQwdttConfig())
 	if err != nil {
 		if in.GetQwdttConfig() != "" {
-			return &gen.TestResp{Results: []*gen.URLTestResp{{OutboundTag: To("proxy"), LatencyMs: To(int32(0)), Error: To("qWDTT test not started: " + err.Error())}}}, nil
+			message := "qWDTT test not started: " + err.Error() // stable startup diagnostic consumed by the GUI
+			if errors.Is(parent.Err(), context.DeadlineExceeded) {
+				message = "Relay test timed out"
+			}
+			return &gen.TestResp{Results: []*gen.URLTestResp{{OutboundTag: To("proxy"), LatencyMs: To(int32(0)), Error: To(message)}}}, nil
 		}
 		if errors.Is(err, errInstanceNotRunning) {
 			return &gen.TestResp{Results: []*gen.URLTestResp{{

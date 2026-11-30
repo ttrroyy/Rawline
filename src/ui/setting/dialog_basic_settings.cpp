@@ -265,6 +265,7 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     D_LOAD_BOOL(disable_tray)
     ui->reset_proxy_on_disable_sp->setChecked(Configs::dataManager->settingsRepo->reset_proxy_on_disable_sp);
     ui->url_timeout->setText(Int2String(Configs::dataManager->settingsRepo->url_test_timeout_ms));
+    ui->relay_timeout->setText(Int2String(Configs::dataManager->settingsRepo->relay_test_timeout_ms));
     ui->speedtest_mode->setCurrentIndex(Configs::dataManager->settingsRepo->speed_test_mode);
     ui->test_timeout->setText(Int2String(Configs::dataManager->settingsRepo->speed_test_timeout_ms));
     ui->simple_down_url->setText(Configs::dataManager->settingsRepo->simple_dl_url);
@@ -599,6 +600,10 @@ void DialogBasicSettings::bindValidation() {
     form->bind(ui->direct_test_url, Rules::Url(http)).label(ui->label_direct_test_url->text());
     form->bind(ui->test_concurrent, Rules::Int(0, 499, Empty::Required)).label(ui->label_14->text());
     form->bind(ui->url_timeout, [](const QString &text) { return basicSettingsMillisError(text, 3000, true); }).label(tr("URL test timeout"));
+    form->bind(ui->relay_timeout, [](const QString &text) {
+        if (const auto ms = Validation::ToInt(text); ms && *ms >= 100 && *ms <= 60000) return QString{};
+        return tr("Enter a whole number from %1 to %2 milliseconds.").arg(100).arg(60000);
+    }).label(tr("Relay ping timeout (ms)"));
 
     struct PortUse {
         QLineEdit *edit;
@@ -744,6 +749,7 @@ void DialogBasicSettings::accept() {
     Configs::dataManager->settingsRepo->speed_test_mode = ui->speedtest_mode->currentIndex();
     Configs::dataManager->settingsRepo->simple_dl_url = ui->simple_down_url->text().trimmed();
     Configs::dataManager->settingsRepo->url_test_timeout_ms = ui->url_timeout->text().trimmed().toInt();
+    Configs::dataManager->settingsRepo->relay_test_timeout_ms = ui->relay_timeout->text().trimmed().toInt();
     Configs::dataManager->settingsRepo->speed_test_timeout_ms = ui->test_timeout->text().trimmed().toInt();
     Configs::dataManager->settingsRepo->allow_beta_update = ui->allow_beta->isChecked();
     Configs::dataManager->settingsRepo->disable_mixed_inbound = ui->disable_mixed_inbound->isChecked();

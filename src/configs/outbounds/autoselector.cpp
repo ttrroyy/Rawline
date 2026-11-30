@@ -27,7 +27,7 @@ namespace Configs
 
         QString AutoSelectorBuildLimit(int buildLimit, int poolCap)
         {
-            if (buildLimit <= poolCap) return {};
+            if (poolCap == 0 || buildLimit <= poolCap) return {};
             return QCoreApplication::translate("Validation", "Cannot run more profiles than are ranked (%1).").arg(poolCap);
         }
 

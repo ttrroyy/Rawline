@@ -27,6 +27,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QFontMetrics>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include "include/database/GroupsRepo.h"
@@ -40,6 +41,7 @@
 #include <QWheelEvent>
 #include <QTabWidget>
 #include <QTimer>
+#include <QTreeView>
 
 #include <algorithm>
 #include <cstdlib>
@@ -432,7 +434,31 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 h->setArranging(false);
             }
         })};
+        s << std::pair{QStringLiteral("narrow-runtime-stats"), std::function<void()>([home, mw] {
+            Configs::dataManager->settingsRepo->new_layout_panel = QStringLiteral("right");
+            home()->applyArrangement();
+            mw->resize(600, std::min(650, mw->screen()->availableGeometry().height() - 30));
+            home()->selectTab(mw->ui->stats_widget->indexOf(mw->ui->runtime_tab) + 1, false);
+            QApplication::processEvents();
+            const auto *scroll = mw->ui->runtime_tab->findChild<QScrollArea *>();
+            const auto *cpu = mw->ui->runtime_tab->findChild<QWidget *>(QStringLiteral("runtimeCpuChart"));
+            const auto *ram = mw->ui->runtime_tab->findChild<QWidget *>(QStringLiteral("runtimeRamChart"));
+            if (!scroll || !cpu || !ram || cpu->geometry().bottom() >= ram->geometry().top() ||
+                scroll->horizontalScrollBar()->maximum() != 0)
+                qFatal("Runtime statistics did not stack its charts inside the narrow viewport");
+        })};
+        s << std::pair{QStringLiteral("narrow-connections"), std::function<void()>([home, mw] {
+            home()->selectTab(mw->ui->stats_widget->indexOf(mw->ui->connections_tab) + 1, false);
+            QApplication::processEvents();
+            if (mw->ui->connections->header()->sectionSize(0) < 180 ||
+                mw->ui->connections->horizontalScrollBarPolicy() == Qt::ScrollBarAlwaysOff)
+                qFatal("The narrow connections table loses its process column or scrolling");
+        })};
+        s << std::pair{QStringLiteral("narrow-traffic-graph"), std::function<void()>([home, mw] {
+            home()->selectTab(mw->ui->stats_widget->indexOf(mw->ui->graph_tab) + 1, false);
+        })};
         s << std::pair{QString(), std::function<void()>([home, mw] {
+            home()->selectTab(0, false);
             Configs::dataManager->settingsRepo->new_layout_panel = QStringLiteral("left");
             home()->applyArrangement();
             const auto area = mw->screen()->availableGeometry().adjusted(12, 12, -12, -12);

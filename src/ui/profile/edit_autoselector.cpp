@@ -209,7 +209,6 @@ void EditAutoSelector::onStart(std::shared_ptr<Configs::Profile> _ent) {
     ui->name_filter->setText(outbound->nameFilter);
     ui->country_filter->setText(outbound->countryFilter);
     ui->exclude_unavailable->setChecked(outbound->excludeUnavailable);
-    ui->pool_cap->setMaximum(Configs::autoSelector::kMaxPoolCap);
     ui->pool_cap->setValue(outbound->poolCap);
     ui->build_limit->setMaximum(Configs::autoSelector::kMaxBuildLimit);
     ui->build_limit->setValue(outbound->buildLimit);

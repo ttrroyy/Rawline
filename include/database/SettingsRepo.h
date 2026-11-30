@@ -76,6 +76,7 @@ namespace Configs {
         bool exit_country_lookup = true;
         QString exit_lookup_provider = "auto";
         int url_test_timeout_ms = 5000;
+        int relay_test_timeout_ms = 10000;
         bool disable_tray = false;
         int test_concurrent = 32;
         bool disable_traffic_stats = false;

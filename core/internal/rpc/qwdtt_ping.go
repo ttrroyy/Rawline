@@ -39,10 +39,8 @@ func runQWDTTPing(parent context.Context, config string, budget ...time.Duration
 	if !valid {
 		return 0, errors.New("invalid test session identity")
 	}
-	// The TURN allocation and DTLS handshake get the original app's 15 s; a 3 s
-	// HTTP timeout failed working servers on slower networks.
 	timeout := qwdttHandshakeBudget
-	if len(budget) > 0 && budget[0] > timeout {
+	if len(budget) > 0 && budget[0] > 0 {
 		timeout = budget[0]
 	}
 	stopped, cancelStopped := context.WithCancel(parent)

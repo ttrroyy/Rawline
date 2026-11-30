@@ -1087,12 +1087,16 @@ qreal LiveChart::Impl::layoutTop(qreal W) {
     const qreal pad = 8, gap = 6, top = 8, h = chipH;
     const int nc = int(o.columns.size());
     const qreal rangeW = o.ranges.isEmpty() ? 0 : segW * o.ranges.size();
-    const qreal limit = W - pad - (rangeW > 0 ? rangeW + 12 : 0);
     qreal x = pad, y = top;
-    const auto place = [&](HitType type, int index, qreal w) {
-        if (x > pad && x + w > limit) {
+    const qreal firstChip = legendRows.empty() ? 64 : 40 + std::ceil(registry[legendRows.front()].nameWidth);
+    const bool separateRange = rangeW > 0 && firstChip + rangeW + 2 * pad + 12 > W;
+    if (separateRange) y += h + gap;
+    const auto place = [&](HitType type, int index, qreal wantedWidth) {
+        const auto w = std::min(wantedWidth, std::max<qreal>(1, W - 2 * pad));
+        const qreal limit = W - pad - (y == top && rangeW > 0 ? rangeW + 12 : 0);
+        if (x + w > limit && (x > pad || (y == top && rangeW > 0))) {
             x = pad;
-            y += h + 6;
+            y += h + gap;
         }
         hits.push_back(Hit{type, index, QRectF(x, y, w, h)});
         x += w + gap;
@@ -1514,7 +1518,8 @@ void LiveChart::Impl::paintChip(QPainter &p, const Hit &hit) {
     p.setRenderHint(QPainter::Antialiasing, false);
     p.setFont(fontBase);
     p.setPen(on ? c.ink2 : c.muted);
-    liveChartText(p, fmBase, row ? registry[hit.index].shortName : o.columns[hit.index].arrow, r.left() + 30, my, kLiveChartLeft);
+    const auto text = row ? registry[hit.index].shortName : o.columns[hit.index].arrow;
+    liveChartText(p, fmBase, fmBase.elidedText(text, Qt::ElideRight, std::max<qreal>(0, r.width() - 36)), r.left() + 30, my, kLiveChartLeft);
 }
 
 void LiveChart::Impl::paintRange(QPainter &p) {

@@ -34,6 +34,7 @@ const QRegularExpression
     link(QStringLiteral("^(happ|incy)?://routing/(add|onadd|off)(?:/([^?#]*))?(?:\\?data=([^#]*))?(?:#.*)?$"),
          QRegularExpression::CaseInsensitiveOption);
 QMutex geoMutex;
+QMutex geoFileWriteMutex;
 constexpr qint64 maxGeoBytes = 256LL * 1024 * 1024;
 QString digest(const QString &text) {
     return QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256).toHex());
@@ -113,14 +114,14 @@ bool validGeoFile(const QString &path) {
     QSet<QString> categories;
     return geoCategories(file, categories);
 }
-QString download(const QJsonObject &doc, const QString &kind, QString &path, bool force) {
+QString download(const QJsonObject &doc, const QString &kind, QString &path, bool force, bool preferCache = false) {
     const auto address = GeoUrl(doc, kind);
     const QUrl url(address);
     if (!url.isValid() || url.host().isEmpty() || (url.scheme() != "https" && url.scheme() != "http"))
         return QObject::tr("Invalid Geo URL: %1").arg(address);
     path = geoFile(address);
     const QFileInfo cached(path);
-    if (!force && cached.size() > 0 && cached.lastModified().secsTo(QDateTime::currentDateTime()) < 7 * 86400 && validGeoFile(path))
+    if (!force && cached.size() > 0 && (preferCache || cached.lastModified().secsTo(QDateTime::currentDateTime()) < 7 * 86400) && validGeoFile(path))
         return {};
     QDir().mkpath(cached.absolutePath());
     HttpGetOptions options;
@@ -153,7 +154,10 @@ QString download(const QJsonObject &doc, const QString &kind, QString &path, boo
         if (chunk.isEmpty() || file.write(chunk) != chunk.size())
             return QObject::tr("Could not save Geo file: %1").arg(path);
     }
-    if (!file.commit()) return QObject::tr("Could not save Geo file: %1").arg(path);
+    {
+        QMutexLocker lock(&geoFileWriteMutex);
+        if (!file.commit()) return QObject::tr("Could not save Geo file: %1").arg(path);
+    }
     return {};
 }
 } // namespace
@@ -418,14 +422,19 @@ void PrepareGeoInBackground(const QList<Command> &commands) {
 }
 QString ResolveGeo(Configs::RouteProfile &profile, const QJsonObject &doc) {
     QMutexLocker lock(&geoMutex);
+    QMap<QString, QString> sources;
     for (const auto &rule : profile.Rules)
         for (auto &selector : rule->rule_set) {
             const auto kind = selector.section(':', 0, 0);
             if (kind != "geosite" && kind != "geoip")
                 continue;
-            QString source;
-            if (const auto error = download(doc, kind, source, false); !error.isEmpty())
-                return error;
+            if (!sources.contains(kind)) {
+                QString source;
+                if (const auto error = download(doc, kind, source, false, true); !error.isEmpty())
+                    return error;
+                sources.insert(kind, source);
+            }
+            const auto source = sources.value(kind);
             const auto target = QFileInfo(source).absolutePath() + "/" +
                                 digest(GeoUrl(doc, kind) + selector +
                                        QString::number(QFileInfo(source).lastModified().toMSecsSinceEpoch())) +
@@ -458,10 +467,21 @@ void DropGeoRules(QJsonObject &config) {
     };
     if (config.value("routing").isObject() && config.value("routing").toObject().value("rules").isArray())
         config["routing"] = drop(config.value("routing").toObject(), "rules");
-    if (config.value("dns").isObject() && config.value("dns").toObject().value("servers").isArray())
-        config["dns"] = drop(config.value("dns").toObject(), "servers");
+    if (config.value("dns").isObject()) {
+        auto dns = config.value("dns").toObject();
+        if (dns.value("servers").isArray()) dns = drop(dns, "servers");
+        if (dns.value("hosts").isObject()) {
+            auto hosts = dns.value("hosts").toObject();
+            for (const auto &key : hosts.keys()) {
+                const auto name = key.startsWith('!') ? key.mid(1) : key;
+                if (name.startsWith("geosite:") || name.startsWith("geoip:")) hosts.remove(key);
+            }
+            dns["hosts"] = hosts;
+        }
+        config["dns"] = dns;
+    }
 }
-QString ResolveXrayGeo(const QJsonObject &document, QJsonObject &config) {
+QString ResolveXrayGeo(const QJsonObject &document, QJsonObject &config, bool cacheOnly) {
     auto doc = document;
     if (doc.isEmpty()) {
         doc["Geositeurl"] = Configs::dataManager->settingsRepo->xray_geosite_url;
@@ -473,11 +493,17 @@ QString ResolveXrayGeo(const QJsonObject &document, QJsonObject &config) {
     for (const auto &kind : {QStringLiteral("geosite"), QStringLiteral("geoip")}) {
         if (!text.contains((kind + ':').toUtf8()))
             continue;
-        QString source;
-        if (const auto error = PrepareGeo(doc, kind, source); !error.isEmpty())
-            return error;
+        auto source = geoFile(GeoUrl(doc, kind));
+        if (cacheOnly) {
+            if (!validGeoFile(source))
+                return QObject::tr("No cached Geo database for %1.").arg(kind);
+        } else if (!validGeoFile(source)) {
+            if (const auto error = PrepareGeo(doc, kind, source); !error.isEmpty())
+                return error;
+        }
         {
             // Xray finds a category only by its upper-case name in the entry's first field.
+            QMutexLocker lock(&geoFileWriteMutex);
             QProcess process;
             process.start(Configs::FindCoreRealPath(), {"--xray-geo", source});
             if (!process.waitForStarted(10000) || !process.waitForFinished(60000)) {
