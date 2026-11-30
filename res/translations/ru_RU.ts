@@ -2290,6 +2290,10 @@ Rawline will restart to complete the restore.</source>
 <context>
     <name>DialogEditProfile</name>
     <message>
+        <source>Enter a valid HTTPS server URL.</source>
+        <translation>Введите корректный HTTPS-адрес сервера.</translation>
+    </message>
+    <message>
         <source>Endpoint</source>
         <translation>Эндпоинт</translation>
     </message>

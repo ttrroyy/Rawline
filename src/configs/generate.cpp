@@ -1901,7 +1901,7 @@ namespace Configs {
                     if (settings.vpn_ipv6 && !ctx.qwdttIPv4Only) excludedRanges = subtractPrefix(excludedRanges, tunIPv6CIDR);
                 }
                 // The computer's own networks stay direct while SSTP carries the server's LAN.
-                if (ctx.sstpRemoteLan) {
+                if (ctx.sstpRemoteLan && !settings.disable_private_range_bypass) {
                     for (const auto &network : localIPv4Networks())
                         if (!prefixesOverlap(network, tunIPv4CIDR)) excludedRanges << network;
                 }

@@ -70,6 +70,7 @@
 #include "include/ui/widget/SeasonalDecoration.hpp"
 #include "include/ui/setting/dialog_basic_settings.h"
 #include "include/configs/outbounds/sstp.h"
+#include "include/configs/outbounds/openconnect.h"
 #include "include/configs/outbounds/shadowsocksr.h"
 #include "include/configs/outbounds/http.h"
 
@@ -1237,6 +1238,15 @@ proxies:
     }
     auto tests = Configs::BuildTestConfig(testProfiles);
     check(tests->error.isEmpty() && tests->fullConfigs.size() == 1 && tests->qwdttConfigs.size() == 1, "qWDTT test config uses a session-owned bridge");
+    {
+        Configs::openconnect profile;
+        check(profile.SetServerUrl(QStringLiteral("https://vpn.example.org:444/team%2Fbranch/%3F")), "OpenConnect accepts a complete HTTPS address");
+        const auto expected = QStringLiteral("vpn.example.org:444/team%2Fbranch/%3F");
+        check(profile.Build().object["server"].toString() == expected, "OpenConnect core config preserves escaped path separators");
+        Configs::openconnect restored;
+        check(restored.ParseFromJson(profile.ExportToJson()) && restored.ComposeServer() == expected, "OpenConnect address and path survive JSON export");
+        check(!profile.SetServerUrl(QStringLiteral("https://vpn.example.org/group?unexpected=1")), "OpenConnect rejects queries in a server URL");
+    }
     if (!fixtureGroups.isEmpty() && !testProfiles.isEmpty() && !csProfiles.isEmpty()) {
         auto cs = csProfiles.first();
         check(Configs::dataManager->profilesRepo->AddProfile(cs, fixtureGroups.first()), "save routed CSQTT fixture");

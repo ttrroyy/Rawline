@@ -31,6 +31,7 @@
 #include "include/ui/profile/edit_mieru.h"
 #include "include/ui/profile/edit_naive.h"
 #include "include/ui/profile/edit_openconnect.h"
+#include "include/configs/outbounds/openconnect.h"
 #include "include/ui/profile/edit_openvpn.h"
 #include "include/ui/profile/edit_shadowsocks.h"
 #include "include/ui/profile/edit_shadowsocksr.h"
@@ -225,6 +226,10 @@ DialogEditProfile::DialogEditProfile(const QString &_type, int profileOrGroupId,
     ui->port->setValidator(QRegExpValidator_Number);
     form->bind(ui->address, [this](const QString &text) {
         const auto empty = innerEditor->serverAddressOptional() ? Validation::Empty::Allowed : Validation::Empty::Required;
+        if (type == "openconnect" && text.contains(QStringLiteral("://"))) {
+            Configs::openconnect candidate;
+            return candidate.SetServerUrl(text) ? QString() : tr("Enter a valid HTTPS server URL.");
+        }
         const auto address = QString(text).remove(' ');
         if (type == "openvpn" && (address.startsWith('[') || address.endsWith(']'))) return Configs::Checks::OpenVPNRemoteHost(address);
         return Validation::Host(address, empty);
@@ -455,8 +460,12 @@ bool DialogEditProfile::onEnd() {
 
     ent->outbound->name = ui->name->text().trimmed();
     if (!Configs::HasOwnServerFields(type)) {
-        ent->outbound->SetAddress(ui->address->text().remove(' '));
         ent->outbound->SetPort(ui->port->text().trimmed().toInt());
+        if (auto *openconnect = ent->OpenConnect(); openconnect && ui->address->text().contains(QStringLiteral("://"))) {
+            if (!openconnect->SetServerUrl(ui->address->text())) return false;
+        } else {
+            ent->outbound->SetAddress(ui->address->text().remove(' '));
+        }
     }
     saveSingboxStream();
     saveXrayStream();

@@ -194,7 +194,7 @@ namespace Configs
 
         // The core takes a single HTTPS URL instead of server + server_port.
         QString ComposeServer();
-        void SetServerUrl(const QString& url);
+        bool SetServerUrl(const QString& url);
     };
 
     namespace Checks {

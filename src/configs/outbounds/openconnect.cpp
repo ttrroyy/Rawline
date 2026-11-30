@@ -739,22 +739,24 @@ namespace Configs {
         return url;
     }
 
-    void openconnect::SetServerUrl(const QString& url)
+    bool openconnect::SetServerUrl(const QString& url)
     {
         auto text = url.trimmed();
-        if (text.isEmpty()) return;
+        if (text.isEmpty()) return false;
         if (!text.contains("://")) {
             // A bare IPv6 literal has to be bracketed before QUrl will parse it.
             auto host = text;
             text = WrapIPV6Host(host);
             text.prepend("https://");
         }
-        auto parsed = QUrl(text);
-        if (!parsed.isValid() || parsed.host().isEmpty()) return;
+        const auto parsed = QUrl(text, QUrl::StrictMode);
+        if (!parsed.isValid() || parsed.host().isEmpty() || parsed.scheme() != QStringLiteral("https") ||
+            !parsed.userInfo().isEmpty() || parsed.hasQuery() || parsed.hasFragment() || parsed.port() == 0) return false;
         server = parsed.host(QUrl::FullyEncoded);
         if (parsed.port() > 0) server_port = parsed.port();
-        server_path = parsed.path();
+        server_path = parsed.path(QUrl::FullyEncoded);
         if (server_path == "/") server_path.clear();
+        return true;
     }
 
     QString openconnect::DisplayAddress()
