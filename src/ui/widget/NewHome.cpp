@@ -2525,7 +2525,8 @@ void NewHome::buildBody(QVBoxLayout *body) {
     routeButton->setFocusPolicy(Qt::StrongFocus);
     auto *routeHolder = new QHBoxLayout;
     routeHolder->setContentsMargins(title->contentsMargins().left() + names->contentsMargins().left(), 0, 12, 4);
-    routeHolder->addWidget(routeButton);
+    routeHolder->addWidget(routeButton, 1);
+    routeHolder->addStretch();
     auto *routeRow = new QHBoxLayout(routeButton);
     routeRow->setContentsMargins(8, 4, 10, 4);
     routeRow->setSpacing(6);
@@ -2801,6 +2802,10 @@ void NewHome::refreshGroupHeader() {
     m_routeBox->setToolTip(route);
     m_routeBox->setAccessibleName(route);
     m_routeLine->setText(route);
+    const auto *routeLayout = m_routeBox->layout();
+    const auto routeMargins = routeLayout->contentsMargins();
+    m_routeBox->setMaximumWidth(m_routeLine->fontMetrics().horizontalAdvance(route) + m_routeIcon->width() +
+                               routeLayout->spacing() + routeMargins.left() + routeMargins.right());
     QPixmap routeIcon(m_routeIcon->size() * devicePixelRatioF());
     routeIcon.setDevicePixelRatio(devicePixelRatioF());
     routeIcon.fill(Qt::transparent);
