@@ -127,7 +127,15 @@ func startWithToken(path string, args []string, noOut bool, tok windows.Token, i
 func startAsUser(path string, args []string, noOut bool, tok windows.Token, input *os.File, observers ...func([]byte)) (running, error) {
 	cmd := newCmd(path, args, noOut, input, observers...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(tok), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	cmd.Env = tokenChildEnv(tok)
 	return startCmd(cmd)
+}
+
+func tokenChildEnv(tok windows.Token) []string {
+	// os/exec builds the environment from the token when Env is nil. In
+	// particular, a service's LOCALAPPDATA is not writable by its relay child.
+	cmd := &exec.Cmd{SysProcAttr: &syscall.SysProcAttr{Token: syscall.Token(tok)}}
+	return filterChildEnv(cmd.Environ())
 }
 
 var procCreateProcessWithTokenW = windows.NewLazySystemDLL("advapi32.dll").NewProc("CreateProcessWithTokenW")
@@ -186,7 +194,7 @@ func startWithTokenW(path string, args []string, noOut bool, tok windows.Token, 
 		closeAll(outR, outW, errR, errW, nul)
 		return nil, err
 	}
-	envBlock, err := makeEnvBlock(childEnv())
+	envBlock, err := makeEnvBlock(tokenChildEnv(tok))
 	if err != nil {
 		closeAll(outR, outW, errR, errW, nul)
 		return nil, err

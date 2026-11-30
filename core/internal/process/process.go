@@ -210,7 +210,10 @@ func CreateExtraConfig(content string) (string, string, error) {
 }
 
 func childEnv() []string {
-	parent := os.Environ()
+	return filterChildEnv(os.Environ())
+}
+
+func filterChildEnv(parent []string) []string {
 	out := make([]string, 0, len(parent))
 	for _, kv := range parent {
 		if name, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(strings.ToUpper(name), "RAWLINE") {

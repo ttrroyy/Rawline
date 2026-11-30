@@ -26,6 +26,25 @@ func TestTokenStartFallbackOnlyForWindowsLaunchPrivileges(t *testing.T) {
 	}
 }
 
+func TestTokenChildEnvUsesTheWindowsProfile(t *testing.T) {
+	token, err := selfToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer token.Close()
+	t.Setenv("LOCALAPPDATA", `C:\__rawline_parent_environment_fixture__`)
+	for _, value := range tokenChildEnv(token) {
+		key, path, ok := strings.Cut(value, "=")
+		if ok && strings.EqualFold(key, "LOCALAPPDATA") {
+			if path == "" || path == os.Getenv("LOCALAPPDATA") {
+				t.Fatal("helper must use its token's Windows profile")
+			}
+			return
+		}
+	}
+	t.Fatal("token's profile environment has no LOCALAPPDATA")
+}
+
 func TestAdministrativeSIDClassification(t *testing.T) {
 	if isAdminSid(nil) {
 		t.Fatal("nil SID classified as administrative")
