@@ -234,6 +234,7 @@ void TestRunner::applyUrlResult(const std::shared_ptr<Configs::Profile>& ent, co
         MW_show_log(MainWindowTr::tr("[%1] test error: %2").arg(ent->outbound->DisplayTypeAndName(), error));
     }
     Configs::dataManager->profilesRepo->Save(ent);
+    Configs::RepositionLater(QList{ent}, Configs::SortInput::TestResult);
     runOnUiThread([this, id = ent->id] { clearTestState({id}); });
 }
 
@@ -849,7 +850,6 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
             runBatch(profiles, profileIDsSlice);
         }
         nativeDone.acquire(nativeCount);
-        // Once the run is over, so rows do not jump while results stream in.
         Configs::RepositionLater(tested, Configs::SortInput::TestResult);
 
         if (isUrl) {

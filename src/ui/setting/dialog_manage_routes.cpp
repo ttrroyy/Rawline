@@ -1040,6 +1040,11 @@ void DialogManageRoutes::newProviderProfile() {
 }
 
 void DialogManageRoutes::on_new_route_clicked() {
+    if (newRouteEditor) {
+        newRouteEditor->raise();
+        newRouteEditor->activateWindow();
+        return;
+    }
     QMenu menu(this);
     menu.addAction(tr("Structured profile"));
     auto* rawAct = menu.addAction(tr("Raw profile"));
@@ -1051,12 +1056,14 @@ void DialogManageRoutes::on_new_route_clicked() {
 
     auto newProfile = Configs::dataManager->routesRepo->NewRouteProfile();
     auto onCreated = [=, this](const std::shared_ptr<Configs::RouteProfile>& chain) {
+        if (chainList.contains(chain)) return;
         chainList << chain;
         reloadProfileItems();
     };
     if (chosen == rawAct) {
         newProfile->isRaw = true;
         auto* rawWidget = new RawRouteItem(this, newProfile);
+        newRouteEditor = rawWidget;
         rawWidget->setAttribute(Qt::WA_DeleteOnClose);
         rawWidget->setWindowModality(Qt::ApplicationModal);
         rawWidget->show();
@@ -1065,6 +1072,7 @@ void DialogManageRoutes::on_new_route_clicked() {
         // Remote profiles are structured underneath; RouteItem grows a "Remote source" section when isRemote.
         if (chosen == remoteAct) newProfile->isRemote = true;
         routeChainWidget = new RouteItem(this, newProfile);
+        newRouteEditor = routeChainWidget;
         routeChainWidget->setAttribute(Qt::WA_DeleteOnClose);
         routeChainWidget->setWindowModality(Qt::ApplicationModal);
         routeChainWidget->show();

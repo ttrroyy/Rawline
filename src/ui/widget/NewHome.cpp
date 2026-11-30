@@ -101,7 +101,6 @@ static QEasingCurve softCurve() {
 
 namespace {
     QString g_theme;
-    QString g_family;
 
     QColor withAlpha(QColor c, int alpha) { c.setAlpha(alpha); return c; }
     QColor blend(const QColor &a, const QColor &b, qreal k) { return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * k, a.greenF() + (b.greenF() - a.greenF()) * k, a.blueF() + (b.blueF() - a.blueF()) * k); }
@@ -367,6 +366,7 @@ namespace {
         if (custom || savedWindow == quint64(id)) NewStyle::themeFrame(window);
         SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                      SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        if (custom) clipNativeFrame(window, hwnd, true);
         NewStyle::themeFrame(window);
         if (!custom) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME);
     }
@@ -851,14 +851,19 @@ QColor NewStyle::outline() { return withAlpha(muted(), 55); }
 QColor NewStyle::overlay(int alpha) { return light() ? QColor(0, 0, 0, alpha / 2) : QColor(255, 255, 255, alpha); }
 
 QString NewStyle::fontFamily() {
-    if (g_family.isEmpty()) {
+#ifdef Q_OS_MACOS
+    return QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
+#else
+    static QString family;
+    if (family.isEmpty()) {
         for (const auto *weight : {"regular", "medium", "bold"}) {
             const int id = QFontDatabase::addApplicationFont(QStringLiteral(":/newstyle/font/geologica_%1.ttf").arg(QLatin1String(weight)));
-            if (id >= 0 && g_family.isEmpty()) g_family = QFontDatabase::applicationFontFamilies(id).value(0);
+            if (id >= 0 && family.isEmpty()) family = QFontDatabase::applicationFontFamilies(id).value(0);
         }
-        if (g_family.isEmpty()) g_family = qApp->font().family();
+        if (family.isEmpty()) family = qApp->font().family();
     }
-    return g_family;
+    return family;
+#endif
 }
 
 QFont NewStyle::font(qreal px, int weight) {
@@ -2519,7 +2524,7 @@ void NewHome::buildBody(QVBoxLayout *body) {
     routeButton->setObjectName(QStringLiteral("rawlineSubscriptionRouting"));
     routeButton->setFocusPolicy(Qt::StrongFocus);
     auto *routeHolder = new QHBoxLayout;
-    routeHolder->setContentsMargins(12, 0, 12, 4);
+    routeHolder->setContentsMargins(title->contentsMargins().left() + names->contentsMargins().left(), 0, 12, 4);
     routeHolder->addWidget(routeButton);
     auto *routeRow = new QHBoxLayout(routeButton);
     routeRow->setContentsMargins(8, 4, 10, 4);
@@ -2796,8 +2801,13 @@ void NewHome::refreshGroupHeader() {
     m_routeBox->setToolTip(route);
     m_routeBox->setAccessibleName(route);
     m_routeLine->setText(route);
-    m_routeIcon->setPixmap(NewStyle::icon(QStringLiteral("route"), NewStyle::muted())
-        .pixmap(m_routeIcon->size(), devicePixelRatioF()));
+    QPixmap routeIcon(m_routeIcon->size() * devicePixelRatioF());
+    routeIcon.setDevicePixelRatio(devicePixelRatioF());
+    routeIcon.fill(Qt::transparent);
+    QPainter iconPainter(&routeIcon);
+    NewStyle::paintIcon(iconPainter, QStringLiteral("route"), m_routeIcon->rect(), NewStyle::muted());
+    iconPainter.end();
+    m_routeIcon->setPixmap(routeIcon);
     m_chip->setText(group->name);
     m_chip->setToolTip(group->name);
     m_groupName->setText(group->name);
@@ -3404,8 +3414,7 @@ void NewHome::updateCentering() {
 int NewHome::fullTabBarWidth() const {
     if (!m_sendLogs) return 0;
     const int spacing = m_tabsBar->layout()->spacing();
-    int required = (m_tabs.size() - 1) * spacing;
-    if (!m_sendLogs->isHidden()) required += m_sendLogs->width() + spacing;
+    int required = m_tabs.size() * spacing + m_sendLogs->width();
     for (const auto *tab : m_tabs) required += tab->tabLabelWidth();
     return required;
 }

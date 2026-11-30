@@ -371,6 +371,13 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                     qFatal("Connect controls overlap in %s", qPrintable(panel));
                 const QFontMetrics metrics(NewStyle::font(14, QFont::Medium));
                 const bool needsIcons = h->fullTabBarWidth() > h->m_tabsBar->width();
+                h->selectTab(1, false);
+                QApplication::processEvents();
+                if (std::any_of(h->m_tabs.cbegin(), h->m_tabs.cend(),
+                                [needsIcons](const auto *tab) { return tab->compactTab() != needsIcons; }))
+                    qFatal("Opening Logs changed the tab presentation");
+                h->selectTab(0, false);
+                QApplication::processEvents();
                 for (const auto *tab : h->m_tabs) {
                     if (tab->compactTab() != needsIcons || tab->toolTip() != tab->text() ||
                         (!needsIcons && tab->width() < metrics.horizontalAdvance(tab->text()) + 20))

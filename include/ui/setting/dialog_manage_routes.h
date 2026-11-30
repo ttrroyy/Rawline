@@ -2,6 +2,7 @@
 
 #include <QDialog>
 #include <QMenu>
+#include <QPointer>
 
 #include <atomic>
 
@@ -37,6 +38,7 @@ private:
     Engine::EditLock routesLock{Engine::EditTarget::Routes};
 
     RouteItem* routeChainWidget;
+    QPointer<QDialog> newRouteEditor;
 
     void reloadProfileItems();
 
