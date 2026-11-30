@@ -34,6 +34,7 @@ const QRegularExpression
     link(QStringLiteral("^(happ|incy)?://routing/(add|onadd|off)(?:/([^?#]*))?(?:\\?data=([^#]*))?(?:#.*)?$"),
          QRegularExpression::CaseInsensitiveOption);
 QMutex geoMutex;
+QMutex geoFileWriteMutex;
 constexpr qint64 maxGeoBytes = 256LL * 1024 * 1024;
 QString digest(const QString &text) {
     return QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256).toHex());
@@ -153,7 +154,10 @@ QString download(const QJsonObject &doc, const QString &kind, QString &path, boo
         if (chunk.isEmpty() || file.write(chunk) != chunk.size())
             return QObject::tr("Could not save Geo file: %1").arg(path);
     }
-    if (!file.commit()) return QObject::tr("Could not save Geo file: %1").arg(path);
+    {
+        QMutexLocker lock(&geoFileWriteMutex);
+        if (!file.commit()) return QObject::tr("Could not save Geo file: %1").arg(path);
+    }
     return {};
 }
 } // namespace
@@ -499,6 +503,7 @@ QString ResolveXrayGeo(const QJsonObject &document, QJsonObject &config, bool ca
         }
         {
             // Xray finds a category only by its upper-case name in the entry's first field.
+            QMutexLocker lock(&geoFileWriteMutex);
             QProcess process;
             process.start(Configs::FindCoreRealPath(), {"--xray-geo", source});
             if (!process.waitForStarted(10000) || !process.waitForFinished(60000)) {
