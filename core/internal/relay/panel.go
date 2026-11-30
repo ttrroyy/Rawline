@@ -19,7 +19,7 @@ const panelInstaller = "https://raw.githubusercontent.com/ttrroyy/wdtt-panel/mai
 var panelProtocols = map[string]bool{
 	"wdtt": true, "qwdtt": true, "wdtt-plus": true, "csqtt-2.1.9": true, "csqtt-2.5.0": true, "freeturn": true, "mrtt": true,
 	"csqtt-2.5.3-community": true, "dnstt": true, "vaydns": true, "slipstream": true, "masterdns": true,
-	"cottendns": true, "soar": true, "openflux": true,
+	"cottendns": true, "soar": true, "openflux": true, "olcrtc": true,
 }
 var hostnamePattern = regexp.MustCompile(`^(?i)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
 var emailPattern = regexp.MustCompile(`^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$`)
