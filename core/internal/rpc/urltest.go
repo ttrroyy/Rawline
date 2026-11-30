@@ -60,7 +60,11 @@ func (s *server) Test(ctx context.Context, in *gen.TestReq) (*gen.TestResp, erro
 		in.GetXrayOutboundDnsStrategy(), in.GetQwdttConfig())
 	if err != nil {
 		if in.GetQwdttConfig() != "" {
-			return &gen.TestResp{Results: []*gen.URLTestResp{{OutboundTag: To("proxy"), LatencyMs: To(int32(0)), Error: To("relay test not started: " + err.Error())}}}, nil
+			message := "qWDTT test not started: " + err.Error() // stable startup diagnostic consumed by the GUI
+			if errors.Is(parent.Err(), context.DeadlineExceeded) {
+				message = "Relay test timed out"
+			}
+			return &gen.TestResp{Results: []*gen.URLTestResp{{OutboundTag: To("proxy"), LatencyMs: To(int32(0)), Error: To(message)}}}, nil
 		}
 		if errors.Is(err, errInstanceNotRunning) {
 			return &gen.TestResp{Results: []*gen.URLTestResp{{
