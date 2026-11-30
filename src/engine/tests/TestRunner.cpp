@@ -26,6 +26,7 @@
 #include <QThreadPool>
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <utility>
 
@@ -775,7 +776,13 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         QSemaphore nativeDone;
         int nativeCount = 0;
         auto runBatch = [this, isUrl, &nativeDone, &nativeCount, &onResult](const QList<std::shared_ptr<Configs::Profile>>& profileSlice, const QList<int>& ids) {
+            const auto buildStarted = std::chrono::steady_clock::now();
             auto buildObject = Configs::BuildTestConfig(profileSlice);
+            if (isUrl) {
+                const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - buildStarted);
+                MW_show_log(QStringLiteral("[URL test] Prepared %1 profiles in %2 ms")
+                                .arg(ids.size()).arg(static_cast<qint64>(elapsed.count())));
+            }
             if (!buildObject->error.isEmpty()) {
                 MW_show_log(MainWindowTr::tr("Failed to build test config for batch: ") + buildObject->error);
                 return;
