@@ -31,6 +31,7 @@
 #include <QThread>
 
 #include <algorithm>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <utility>
@@ -161,7 +162,12 @@ namespace Engine {
         // Ranking must run before the config is built and it blocks, so hop off the UI thread.
         if (m_autoSelector->rankBeforeStart(ent, resolved.interactive, [=, this] { start(resolved); })) return;
 
+        const auto configStarted = std::chrono::steady_clock::now();
         const auto result = Configs::BuildSingBoxConfig(ent);
+        if (const auto elapsed = std::chrono::steady_clock::now() - configStarted; elapsed >= std::chrono::seconds(2)) {
+            MW_show_log(QStringLiteral("[Startup] Config preparation: %1 ms")
+                            .arg(static_cast<qint64>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count())));
+        }
         if (!result->error.isEmpty()) {
             failStart(resolved, StartOutcome::BuildFailed, MainWindowTr::tr("BuildConfig return error"), result->error);
             return;
@@ -240,7 +246,12 @@ namespace Engine {
                 return false;
             }
             bool rpcOK;
+            const auto tunnelStarted = std::chrono::steady_clock::now();
             const QString error = API::defaultClient->Start(&rpcOK, req);
+            if (const auto elapsed = std::chrono::steady_clock::now() - tunnelStarted; elapsed >= std::chrono::seconds(2)) {
+                MW_show_log(QStringLiteral("[Startup] Core and tunnel startup: %1 ms")
+                                .arg(static_cast<qint64>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count())));
+            }
             // Queued ahead of every dialog below, so none of them can be shown over the prompt.
             runOnUiThread([slowStart] { slowStart.dismiss(); });
             if (m_cancelStarting) {

@@ -688,10 +688,12 @@ int TestQwdttImport() {
         geoOptions.provider_routing_enabled = false;
         geoOptions.provider_routing = "off";
         check(PR::SourceDocument(geoOptions)["Geositeurl"] == sourceURL, "disabled and legacy off settings retain provider Geo sources");
-        const auto geoError = PR::ResolveXrayGeo(PR::SourceDocument(geoOptions), geoConfig);
+        const auto geoError = PR::ResolveXrayGeo(PR::SourceDocument(geoOptions), geoConfig, true);
         check(geoError.isEmpty() && QJsonDocument(geoConfig).toJson().contains("ext:provider-geodata/") && !QJsonDocument(geoConfig).toJson().contains("geosite:WHITELIST"), "provider Geo rewrite covers routing values and DNS object keys");
         QJsonObject missing{{"routing", QJsonObject{{"rules", QJsonArray{QJsonObject{{"domain", QJsonArray{"geosite:MISSING"}}}}}}}};
         const auto beforeMissing = missing;
+        check(!PR::ResolveXrayGeo(QJsonObject{{"Geositeurl", "https://no-cache.invalid/probe.dat"}}, missing, true).isEmpty() &&
+              missing == beforeMissing, "a test with no local database declines Geo resolution without changing the config");
         check(PR::ResolveXrayGeo(PR::SourceDocument(geoOptions), missing).contains("MISSING") && missing == beforeMissing, "missing category reports a useful error without corrupting the config");
     }
     {
