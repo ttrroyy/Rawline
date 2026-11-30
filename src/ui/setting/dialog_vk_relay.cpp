@@ -62,6 +62,7 @@ namespace {
 // Like the original app, a deployment's qWDTT link names no tunnel mode: the client's
 // default (WG) applies. Links stored by earlier versions said RAW; they read the same now.
 QString kindTitle(const QString &kind) {
+    if (kind == "olcrtc") return QStringLiteral("olcRTC");
     return kind == "qwdtt" ? QStringLiteral("qWDTT") : kind == "csqtt" ? QStringLiteral("CSQTT") : kind == "mrtt" ? QStringLiteral("MRTT") : kind == "freeturn" ? QStringLiteral("FreeTurn") : QStringLiteral("WDTT Plus");
 }
 QString normalizedRelayLink(QString link) {
@@ -723,7 +724,7 @@ class ServerEditor : public QDialog {
             new QPushButton(server["kind"] == "mrtt" ? "Пароль владельца" : server["kind"] == "qwdtt" ? "Секреты (бот, пароли)" : server["kind"] == "wdttplus" ? "Главный пароль" : "Авторизация", body);
         secretsButton->setObjectName("relaySecrets");
         // FreeTurn's installer generates its own keys: there is nothing to enter.
-        secretsButton->setVisible(server["kind"] != "freeturn");
+        secretsButton->setVisible(server["kind"] != "freeturn" && server["kind"] != "olcrtc");
         layout->addWidget(secretsButton);
         controls.append(secretsButton);
         connect(secretsButton, &QPushButton::clicked, this, [this] { secrets(); });
@@ -753,6 +754,7 @@ class ServerEditor : public QDialog {
         add("host", "IP / домен");
         add("user", "Логин SSH");
         add("sshPort", "Порт SSH");
+        if (server["kind"] == "olcrtc") add("olcRoom", "Ссылка на комнату Jitsi");
         auth = new QComboBox(group);
         auth->setObjectName("relayAuth");
         auth->addItem("Пароль", "password");
@@ -827,9 +829,13 @@ class ServerEditor : public QDialog {
         manual->setObjectName("relayManualPorts");
         manual->setChecked(server["manualPorts"] == "true");
         form->addRow(manual);
+        if (server["kind"] == "olcrtc") manual->hide();
         QStringList ports{"peerPort"};
         QStringList labels{server["kind"] == "csqtt" || server["kind"] == "mrtt" || server["kind"] == "freeturn" ? "Порт туннеля" : "Порт DTLS"};
-        if (server["kind"] == "qwdtt") {
+        if (server["kind"] == "olcrtc") {
+            ports.clear();
+            labels.clear();
+        } else if (server["kind"] == "qwdtt") {
             ports += {"wgPort", "directPort", "rawPort"};
             labels += {"Порт WireGuard", "Прямой порт", "Порт RAW"};
         } else if (server["kind"] == "freeturn") {
@@ -1451,7 +1457,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         choice("CSQTT: режим SRTP", settings.relay_default_csqtt_srtp, {{"auto", "Автоматически (по умолчанию)"}, {"wrap", "WRAP-SRTP"}, {"dtls", "DTLS-SRTP"}});
         choice("MRTT: транспорт TURN", settings.relay_default_mrtt_transport, {{"udp", "UDP (по умолчанию)"}, {"tcp_tls", "TCP/TLS"}});
     }
-    for (const auto &kind : {QString("mrtt"), QString("qwdtt"), QString("csqtt"), QString("wdttplus"), QString("freeturn")}) {
+    for (const auto &kind : {QString("mrtt"), QString("qwdtt"), QString("csqtt"), QString("wdttplus"), QString("freeturn"), QString("olcrtc")}) {
         auto *page = new QWidget(tabs);
         page->setEnabled(false);
         pages->append(page);

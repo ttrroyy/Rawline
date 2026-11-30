@@ -60,11 +60,23 @@ func validateServer(s map[string]string, install bool) error {
 	if s["kind"] == "mrtt" {
 		return validateMRTT(s, install)
 	}
-	if s["kind"] != "qwdtt" && s["kind"] != "csqtt" && s["kind"] != "wdttplus" {
+	if s["kind"] != "qwdtt" && s["kind"] != "csqtt" && s["kind"] != "wdttplus" && s["kind"] != "olcrtc" {
 		return fmt.Errorf("Неизвестный протокол")
 	}
 	if !addressPattern.MatchString(s["host"]) || !userPattern.MatchString(s["user"]) {
 		return fmt.Errorf("Укажите IP/домен и логин SSH")
+	}
+	if s["kind"] == "olcrtc" {
+		if _, e := port(s, "sshPort"); e != nil {
+			return e
+		}
+		if !olcRTCDeploymentID.MatchString(s["id"]) || (install && !olcRTCRoom.MatchString(strings.TrimSpace(s["olcRoom"]))) {
+			return fmt.Errorf("Укажите адрес комнаты Jitsi вида https://сервер/комната")
+		}
+		if (s["auth"] == "key" && s["key"] == "") || (s["auth"] != "key" && s["sshPassword"] == "") {
+			return fmt.Errorf("Укажите данные для входа по SSH")
+		}
+		return nil
 	}
 	keys := []string{"sshPort", "peerPort"}
 	switch s["kind"] {
@@ -185,6 +197,9 @@ func (p *protocol) deploy(r Request) error {
 		return e
 	}
 	defer client.Close()
+	if s["kind"] == "olcrtc" {
+		return p.deployOLCRTC(client, s, install)
+	}
 	exec := func(command string) (string, error) { return p.run(client, s, command, 30*time.Minute, true) }
 	machine, e := exec("uname -m")
 	if e != nil {
