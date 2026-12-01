@@ -106,10 +106,12 @@ protected:
             initStyleOptionForIndex(&option, logicalIndex);
             option.rect = visible;
             const int margin = style()->pixelMetric(QStyle::PM_HeaderMargin, &option, this);
-            const int available = visible.width() - 2 * margin;
-            option.text = available > fontMetrics().horizontalAdvance(QStringLiteral("…"))
-                ? fontMetrics().elidedText(option.text, Qt::ElideRight, available) : QString();
+            const int sortRoom = logicalIndex == m_sortSection ? 2 * HeaderSortArrow::kRoom : 0;
+            const bool labelFits = visible.width() >= fontMetrics().horizontalAdvance(option.text) + 2 * margin + sortRoom;
+            if (!labelFits) option.text.clear();
             style()->drawControl(QStyle::CE_Header, &option, painter, this);
+            if (labelFits && logicalIndex == m_sortSection)
+                HeaderSortArrow::paint(this, painter, visible, logicalIndex, m_sortDescending);
             return;
         }
         QHeaderView::paintSection(painter, rect, logicalIndex);
