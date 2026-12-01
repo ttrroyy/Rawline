@@ -150,7 +150,7 @@ bool mrtt::ParseFromLink(const QString &link) {
     if (!ok || port < 1 || port > 65535) return false;
     const auto secret = value("password").trimmed();
     if (secret.contains(QRegularExpression("\\s"))) return false;
-    QJsonObject object{{"type", "mrtt"}, {"tag", host}, {"server", host}, {"server_port", port}, {"password", secret}, {"hash_source", "manual"}};
+    QJsonObject object{{"type", "mrtt"}, {"tag", host}, {"server", host}, {"server_port", port}, {"password", secret}};
     if (values.contains("hashes")) {
         const auto parts = values["hashes"].split('+');
         if (parts.size() > MaxHashes || parts.contains(QString())) return false;
@@ -158,6 +158,7 @@ bool mrtt::ParseFromLink(const QString &link) {
         for (const auto &part : parts) list.append(qwdtt::StripVkCallLink(queryDecode(part)));
         for (const auto &hash : list) if (hash.size() < 16 || hash.contains(QRegularExpression("\\s")) || list.count(hash) > 1) return false;
         object["hashes"] = QJsonArray::fromStringList(list);
+        object["hash_source"] = "manual";
     }
     if (values.contains("token")) {
         const auto token = value("token").trimmed();
@@ -179,6 +180,7 @@ bool mrtt::ParseFromLink(const QString &link) {
     const auto carried = value("transport").trimmed().toLower();
     // The transport comes from the link, VK when it names none; MAX is chosen by hand in this client.
     object["transport"] = carried == "jitsi" ? "jitsi" : "vk";
+    if (carried == "jitsi" || values.contains("max")) object["hash_source"] = "manual";
     return ParseFromJson(object);
 }
 QJsonObject mrtt::ExportToJson() {

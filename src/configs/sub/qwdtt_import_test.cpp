@@ -1826,6 +1826,14 @@ proxies:
         Configs::qwdtt deployed;
         check(deployed.ParseFromLink("qwdtt://config?peer=203.0.113.10:56000&pass=test&device_id=deployment"), "deployment profile imports without manual hashes");
         check(deployed.hashSource == "auto" && deployed.hashes.isEmpty(), "deployment profile inherits shared automatic hashes without persisting account calls");
+        const auto mrttPayload = QStringLiteral("connect?v=2&host=203.0.113.10&peer=56800&password=fixture&transport=vk");
+        Configs::mrtt mrttAuto;
+        check(mrttAuto.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload, true)) && mrttAuto.hashSource == "auto" &&
+              mrttAuto.server_port == 56800, "a panel MRTT link without hashes inherits the configured automatic source");
+        Configs::mrtt mrttManual;
+        check(mrttManual.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&hashes=fixture_hash_123456789", true)) &&
+              mrttManual.hashSource == "manual" && mrttManual.hashes == QStringList{"fixture_hash_123456789"},
+              "a panel MRTT link with a hash keeps its manual source");
         Configs::dataManager->profilesRepo->AddProfile(profile, fixtureGroups.first());
         auto plusProfile = Configs::ProfilesRepo::NewProfile("wdttplus");
         auto csProfile = Configs::ProfilesRepo::NewProfile("csqtt");
