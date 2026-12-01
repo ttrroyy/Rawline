@@ -72,6 +72,25 @@ func TestCSQTTLegacyPasswordOwnsSessionAcrossDevices(t *testing.T) {
 	}
 }
 
+func TestMRTTProbeKeyMatchesServerEpoch(t *testing.T) {
+	first, ok := qwdttSessionKey(`{"backend":"mrtt","peer":"Server.example:46000","password":"shared","device_id":"phone"}`)
+	same, valid := qwdttSessionKey(`{"backend":"mrtt","peer":"server.example:46001","password":"shared","device_id":"phone"}`)
+	if !ok || !valid || first != same {
+		t.Fatal("two ports on the same host must share the same MRTT epoch")
+	}
+	for _, config := range []string{
+		`{"backend":"mrtt","peer":"server.example:46000","password":"other","device_id":"phone"}`,
+		`{"backend":"mrtt","peer":"server.example:46000","password":"shared","device_id":"tablet"}`,
+		`{"backend":"mrtt","peer":"other.example:46000","password":"shared","device_id":"phone"}`,
+		`{"backend":"mrtt","peer":"server.example:46000","password":"shared"}`,
+	} {
+		other, valid := qwdttSessionKey(config)
+		if !valid || first == other {
+			t.Fatal("separate MRTT epochs must have distinct probe keys")
+		}
+	}
+}
+
 func TestQWDTTPingBackendSelection(t *testing.T) {
 	for _, c := range []string{`{"peer":"server:1"}`, `{"backend":""}`} {
 		if !nativeQWDTTPing(c) {

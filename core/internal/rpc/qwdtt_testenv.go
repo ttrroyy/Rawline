@@ -34,7 +34,18 @@ func qwdttSessionKey(config string) ([32]byte, bool) {
 		DeviceID string `json:"device_id"`
 		Password string `json:"password"`
 	}
-	if json.Unmarshal([]byte(config), &c) != nil || c.Peer == "" || c.DeviceID == "" {
+	if json.Unmarshal([]byte(config), &c) != nil || c.Peer == "" {
+		return [32]byte{}, false
+	}
+	if c.Backend == "mrtt" {
+		host, _, err := net.SplitHostPort(c.Peer)
+		if err != nil || host == "" || c.Password == "" {
+			return [32]byte{}, false
+		}
+		// Match the epoch used by the MRTT bridge and server.
+		return sha256.Sum256([]byte("mrtt\x00" + strings.ToLower(host) + "\x00" + c.Password + "\x00" + c.DeviceID)), true
+	}
+	if c.DeviceID == "" {
 		return [32]byte{}, false
 	}
 	// The server keeps one session per device, whichever of its ports (RAW or DTLS) a profile dials.
