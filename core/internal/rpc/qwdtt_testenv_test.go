@@ -27,7 +27,7 @@ func TestQWDTTStartupFailureIsNotServerUnavailable(t *testing.T) {
 }
 
 func TestMRTTLatencyDeadlineWhileAnotherProbeOwnsDevice(t *testing.T) {
-	config := `{"backend":"mrtt","peer":"example.invalid:46000","device_id":"mrtt-deadline-fixture","socks":"127.0.0.1:9000"}`
+	config := `{"backend":"mrtt","peer":"example.invalid:46000","password":"fixture-password","device_id":"mrtt-deadline-fixture","socks":"127.0.0.1:9000"}`
 	key, valid := qwdttSessionKey(config)
 	if !valid {
 		t.Fatal("invalid fixture")
