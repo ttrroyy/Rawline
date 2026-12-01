@@ -98,8 +98,7 @@ type Instance struct {
 	outboundTraffic       map[string]pendingTraffic
 }
 
-// Mirrors rpc.Start + boxmain.Create: Xray first, then the box, whose ctx is published to the Xray
-// resolvers before Start.
+// Build the DNS router first, then start Xray before sing-box opens its inbounds.
 func NewInstance(platform PlatformInterface, options *StartOptions) (*Instance, error) {
 	if platform == nil {
 		return nil, E.New("nil platform interface")
@@ -115,16 +114,9 @@ func NewInstance(platform PlatformInterface, options *StartOptions) (*Instance, 
 	}
 	installProtector(platform)
 
-	holder := new(boxContextHolder)
-	xrayStack, err := startMainXray(options, xrayPreparer(options.XrayOutboundDNSStrategy, holder.get))
-	if err != nil {
-		return nil, err
-	}
-
 	ctx := newBoxContext(platform, newPlatformInterfaceWrapper(platform))
 	boxOptions, err := parseConfig(ctx, options.CoreConfig)
 	if err != nil {
-		xrayStack.close()
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -138,12 +130,16 @@ func NewInstance(platform PlatformInterface, options *StartOptions) (*Instance, 
 	if err != nil {
 		cancel()
 		urlTestHistory.Close()
-		xrayStack.close()
 		return nil, E.Cause(err, "create service")
 	}
-	// Published before Start, not after: a remote rule-set fetched during Start may already dial
-	// through an Xray outbound, whose resolver needs this box's DNS router (see xraydns).
-	holder.publish(ctx)
+	// Xray's startup probes can resolve a server immediately. The box's router
+	// must already exist, including when a remote rule-set needs Xray during Start.
+	xrayStack, err := startMainXray(options, xrayPreparer(options.XrayOutboundDNSStrategy, func() context.Context { return ctx }))
+	if err != nil {
+		closeBoxWithTimeout(cancel, boxInstance, boxCloseTimeout, false)
+		urlTestHistory.Close()
+		return nil, err
+	}
 	var routeRules []option.Rule
 	if boxOptions.Route != nil {
 		routeRules = boxOptions.Route.Rules

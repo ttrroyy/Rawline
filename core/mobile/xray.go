@@ -1,7 +1,6 @@
 package mobile
 
 import (
-	"context"
 	"fmt"
 	stdlog "log"
 	"runtime"
@@ -16,22 +15,6 @@ import (
 	xcore "github.com/xtls/xray-core/core"
 	xinternet "github.com/xtls/xray-core/transport/internet"
 )
-
-// One per box, never a package global: a probe box must not answer for the running instance.
-type boxContextHolder struct {
-	ctx atomic.Pointer[context.Context]
-}
-
-func (h *boxContextHolder) publish(ctx context.Context) {
-	h.ctx.Store(&ctx)
-}
-
-func (h *boxContextHolder) get() context.Context {
-	if stored := h.ctx.Load(); stored != nil {
-		return *stored
-	}
-	return nil
-}
 
 // Runs between core.New and Start like rpc.xrayPreparer, minus SetEgress: BindToDevice needs
 // CAP_NET_RAW, which an app never has, and an unwired instance takes the plain dial path, which the

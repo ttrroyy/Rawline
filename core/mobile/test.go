@@ -102,12 +102,9 @@ type testEnv struct {
 
 // Copy of rpc.prepareTestEnv. A probe env builds its own eager Xray instances and its own box
 // (PlatformLogWriter nil: no cache.db sharing, no accounting; its log reaches the sink through a
-// writer attached afterwards) around a separate context holder; `current` measures the running
+// writer attached afterwards) with its own DNS router; `current` measures the running
 // instance instead and owns nothing.
 func prepareTestEnv(current *Instance, testCurrent bool, platform PlatformInterface, request *TestRequest) (*testEnv, error) {
-	holder := new(boxContextHolder)
-	prepareXray := xrayPreparer(request.XrayOutboundDNSStrategy, holder.get)
-
 	if testCurrent {
 		if current == nil || !current.running() {
 			return nil, errInstanceNotRunning
@@ -128,26 +125,6 @@ func prepareTestEnv(current *Instance, testCurrent bool, platform PlatformInterf
 	installProtector(platform)
 
 	var cleanups []func()
-	unwind := func() {
-		for i := len(cleanups) - 1; i >= 0; i-- {
-			cleanups[i]()
-		}
-	}
-
-	if request.NeedXray {
-		instance, err := startXrayInstance(request.XrayConfig, prepareXray)
-		if err != nil {
-			return nil, err
-		}
-		cleanups = append(cleanups, func() { _ = instance.Close() })
-	}
-
-	fullXray, err := startXrayFullConfigs(request.xrayFullConfigs, prepareXray)
-	if err != nil {
-		unwind()
-		return nil, err
-	}
-	cleanups = append(cleanups, func() { closeXrayInstances(fullXray) })
 
 	var platformInterface adapter.PlatformInterface
 	if platform != nil {
@@ -156,7 +133,6 @@ func prepareTestEnv(current *Instance, testCurrent bool, platform PlatformInterf
 	ctx := newBoxContext(platform, platformInterface)
 	options, err := parseConfig(ctx, request.CoreConfig)
 	if err != nil {
-		unwind()
 		return nil, err
 	}
 	probe.LimitWireGuardWorkers(&options)
@@ -167,14 +143,32 @@ func prepareTestEnv(current *Instance, testCurrent bool, platform PlatformInterf
 	})
 	if err != nil {
 		cancel()
-		unwind()
 		return nil, E.Cause(err, "create service")
 	}
+	unwind := func() {
+		closeBoxWithTimeout(cancel, boxInstance, boxCloseTimeout, false)
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			cleanups[i]()
+		}
+	}
+	prepareXray := xrayPreparer(request.XrayOutboundDNSStrategy, func() context.Context { return ctx })
+	if request.NeedXray {
+		instance, err := startXrayInstance(request.XrayConfig, prepareXray)
+		if err != nil {
+			unwind()
+			return nil, err
+		}
+		cleanups = append(cleanups, func() { _ = instance.Close() })
+	}
+	fullXray, err := startXrayFullConfigs(request.xrayFullConfigs, prepareXray)
+	if err != nil {
+		unwind()
+		return nil, err
+	}
+	cleanups = append(cleanups, func() { closeXrayInstances(fullXray) })
 	// Before Start, which flushes the lines logged so far; a disabled log is a no-op factory.
 	logFactory := boxInstance.LogFactory()
 	logFactory.AttachPlatformWriter(testLogWriter{level: logFactory.Level()})
-	holder.publish(ctx)
-	cleanups = append(cleanups, func() { closeBoxWithTimeout(cancel, boxInstance, boxCloseTimeout, false) })
 	if err = boxInstance.Start(); err != nil {
 		unwind()
 		return nil, E.Cause(err, "start service")
