@@ -6,7 +6,9 @@
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QPainter>
 #include <QScrollBar>
+#include <QStyleOptionHeader>
 #include <QToolButton>
 
 #include "include/ui/utils/ConnectionsTreeModel.h"
@@ -96,6 +98,20 @@ protected:
     }
 
     void paintSection(QPainter *painter, const QRect &rect, int logicalIndex) const override {
+        const QRect visible = rect.intersected(viewport()->rect());
+        if (visible != rect) {
+            if (visible.isEmpty()) return;
+            QStyleOptionHeader option;
+            initStyleOption(&option);
+            initStyleOptionForIndex(&option, logicalIndex);
+            option.rect = visible;
+            const int margin = style()->pixelMetric(QStyle::PM_HeaderMargin, &option, this);
+            const int available = visible.width() - 2 * margin;
+            option.text = available > fontMetrics().horizontalAdvance(QStringLiteral("…"))
+                ? fontMetrics().elidedText(option.text, Qt::ElideRight, available) : QString();
+            style()->drawControl(QStyle::CE_Header, &option, painter, this);
+            return;
+        }
         QHeaderView::paintSection(painter, rect, logicalIndex);
         if (logicalIndex == m_sortSection) HeaderSortArrow::paint(this, painter, rect, logicalIndex, m_sortDescending);
     }
@@ -162,8 +178,10 @@ public slots:
                 edit->hide();
                 return;
             }
-            edit->show();
-            edit->setGeometry(sectionViewportPosition(section) + 2, topPos, sectionSize(section) - 4, editHeight);
+            const QRect field(sectionViewportPosition(section) + 2, topPos, sectionSize(section) - 4, editHeight);
+            const QRect visible = field.intersected(viewport()->rect().adjusted(2, 0, -2, 0));
+            edit->setVisible(visible.width() >= 48);
+            edit->setGeometry(visible);
         };
         place(target_filter, ConnectionsTreeModel::ColTarget);
         place(source_filter, ConnectionsTreeModel::ColSource);

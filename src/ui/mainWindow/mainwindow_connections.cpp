@@ -37,6 +37,7 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
+#include <QStyledItemDelegate>
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
@@ -45,6 +46,22 @@
 
 namespace
 {
+    class ConnectionsCellDelegate final : public QStyledItemDelegate
+    {
+    public:
+        explicit ConnectionsCellDelegate(QTreeView *view) : QStyledItemDelegate(view), view(view) {}
+
+        void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+        {
+            auto visible = option;
+            visible.rect = option.rect.intersected(view->viewport()->rect());
+            if (!visible.rect.isEmpty()) QStyledItemDelegate::paint(painter, visible, index);
+        }
+
+    private:
+        const QTreeView *view;
+    };
+
     // tile.openstreetmap.org -> ["tile.openstreetmap.org", "openstreetmap.org", "org"]
     QStringList DomainLevels(const QString& host)
     {
@@ -177,6 +194,7 @@ void MainWindow::setupConnectionList()
     connectionsFilterModel = new ConnectionsTreeFilterProxyModel(this);
     connectionsFilterModel->setSourceModel(connectionsModel);
     ui->connections->setModel(connectionsFilterModel);
+    ui->connections->setItemDelegate(new ConnectionsCellDelegate(ui->connections));
 
     // Order matters: setModel() after this would re-init the sections and drop the resize modes below.
     connectionFilterHeader = new ConnectionsFilterHeader(ui->connections);

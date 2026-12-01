@@ -414,6 +414,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     runtimeScroll->setFrameShape(QFrame::NoFrame);
     runtimeScroll->setWidgetResizable(true);
     runtimeScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    ui->runtime_tab->layout()->setContentsMargins(0, 0, 0, 6);
     for (auto *label : runtimeStatsWidget->findChildren<QLabel *>()) label->setWordWrap(true);
     runtimeScroll->setWidget(runtimeStatsWidget);
     runtimeStatsWidget->fitToViewport(runtimeScroll->viewport());

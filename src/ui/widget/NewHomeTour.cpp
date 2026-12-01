@@ -454,6 +454,29 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 mw->ui->connections->horizontalScrollBarPolicy() == Qt::ScrollBarAlwaysOff)
                 qFatal("The narrow connections table loses its process column or scrolling");
         })};
+        s << std::pair{QStringLiteral("narrow-connections-right"), std::function<void()>([mw] {
+            auto *scrollbar = mw->ui->connections->horizontalScrollBar();
+            scrollbar->setValue(scrollbar->maximum());
+            QApplication::processEvents();
+            auto *header = mw->ui->connections->header();
+            const int last = header->logicalIndex(header->count() - 1);
+            if (header->sectionViewportPosition(last) < 0 ||
+                header->sectionViewportPosition(last) + header->sectionSize(last) > header->viewport()->width())
+                qFatal("The final connection column cannot be fully shown");
+        })};
+        s << std::pair{QStringLiteral("narrow-runtime-stats-bottom"), std::function<void()>([home, mw] {
+            home()->selectTab(mw->ui->stats_widget->indexOf(mw->ui->runtime_tab) + 1, false);
+            QApplication::processEvents();
+            auto *scroll = mw->ui->runtime_tab->findChild<QScrollArea *>();
+            auto *system = scroll->findChild<QWidget *>(QStringLiteral("groupSystem"));
+            if (!system) qFatal("The system statistics section is missing");
+            scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+            QApplication::processEvents();
+            const QPoint position = system->mapTo(scroll->viewport(), QPoint());
+            if (position.y() < 0 || position.y() + system->height() > scroll->viewport()->height())
+                qFatal("The full system statistics section cannot be reached");
+            mw->ui->connections->horizontalScrollBar()->setValue(0);
+        })};
         s << std::pair{QStringLiteral("narrow-traffic-graph"), std::function<void()>([home, mw] {
             home()->selectTab(mw->ui->stats_widget->indexOf(mw->ui->graph_tab) + 1, false);
         })};
