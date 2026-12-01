@@ -37,7 +37,7 @@ func (p *protocol) deployOLCRTC(client *ssh.Client, s map[string]string, install
 		if len(key) != 2 {
 			return fmt.Errorf("Установщик olcRTC не вернул ключ подключения")
 		}
-		link = "olcrtc://jitsi?datachannel@" + url.PathEscape(room) + "#" + key[1] + "$" + url.PathEscape(s["name"])
+		link = "olcrtc://jitsi?datachannel@" + room + "#" + key[1] + "$" + url.PathEscape(s["name"])
 	}
 	p.emit("config", "", link)
 	p.emit("progress", "Готово", 100)

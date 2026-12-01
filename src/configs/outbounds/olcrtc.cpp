@@ -21,7 +21,8 @@ bool olcrtc::ParseFromLink(const QString &link) {
     const auto text = link.mid(9); const auto question = text.indexOf('?'), at = text.indexOf('@', question + 1), hash = text.lastIndexOf('#');
     if (question < 1 || at <= question || hash <= at) return false;
     const auto dollar = text.indexOf('$', hash + 1);
-    QJsonObject o{{"provider", text.left(question)}, {"room", QUrl::fromPercentEncoding(text.mid(at + 1, hash - at - 1).toUtf8())},
+    const auto room = text.mid(at + 1, hash - at - 1);
+    QJsonObject o{{"provider", text.left(question)}, {"room", room.startsWith("https://") ? room : QUrl::fromPercentEncoding(room.toUtf8())},
         {"key", text.mid(hash + 1, dollar < 0 ? -1 : dollar - hash - 1)}, {"name", dollar < 0 ? QString() : QUrl::fromPercentEncoding(text.mid(dollar + 1).toUtf8())}};
     auto spec = text.mid(question + 1, at - question - 1); const auto bracket = spec.indexOf('<');
     if (bracket >= 0) {
