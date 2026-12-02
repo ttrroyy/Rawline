@@ -19,8 +19,9 @@ bool IsNativeTransport(const QString &type) {
     return types.contains(type);
 }
 
-bool IsTcpOnlyTransport(const QString &type) {
-    static const QSet<QString> types{"olcrtc", "dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "soar"};
+bool IsTcpOnlyTransport(const QString &type, const outbound *profile) {
+    if (const auto *rtc = dynamic_cast<const olcrtc *>(profile)) return !rtc->SupportsUDP();
+    static const QSet<QString> types{"dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "soar"};
     return types.contains(type);
 }
 

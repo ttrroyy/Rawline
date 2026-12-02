@@ -2,6 +2,7 @@
 #include <QWidget>
 #include <QLineEdit>
 #include <QCheckBox>
+#include <QPlainTextEdit>
 #include "profile_editor.h"
 class EditSSTP : public QWidget, public ProfileEditor {
     Q_OBJECT
@@ -12,5 +13,7 @@ public:
 private:
     std::shared_ptr<Configs::Profile> ent;
     QLineEdit *username, *password, *sni;
+    QLineEdit *psk, *localID, *remoteID;
+    QPlainTextEdit *ca;
     QCheckBox *insecure, *serverDNS;
 };

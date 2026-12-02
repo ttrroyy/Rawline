@@ -1235,8 +1235,9 @@ namespace Configs {
 
             // As on Android: OpenConnect/OpenVPN route what the server advertises, SSTP (no routes) every private range.
             ctx.remoteLan = ctx.tunEnabled && !ctx.forTest &&
-                (ctx.ent->type == "openconnect" || ctx.ent->type == "openvpn" || ctx.ent->type == "sstp");
-            ctx.sstpRemoteLan = ctx.remoteLan && ctx.ent->type == "sstp";
+                (ctx.ent->type == "openconnect" || ctx.ent->type == "openvpn" ||
+                 ctx.ent->type == "sstp" || ctx.ent->type == "l2tp" || ctx.ent->type == "ikev2");
+            ctx.sstpRemoteLan = ctx.remoteLan && (ctx.ent->type == "sstp" || ctx.ent->type == "l2tp" || ctx.ent->type == "ikev2");
             if (!settings.disable_private_range_bypass && !ctx.remoteLan) {
                 const auto hijackedIPs = routeChain->get_hijacked_ips();
                 // sing-tun keeps an excluded range out of the Tun entirely, so a rule aimed at one never fires (#1741).
@@ -1479,7 +1480,7 @@ namespace Configs {
                     if ((ctx.proxyUsesXray || torExit()) && ( remoteDnsObj.value("type").toString() == "udp" || remoteDnsObj.value("type").toString() == "quic" )) {
                         remoteDnsObj = buildDnsObj(ctx, upgradeUdpDnsToDoH(remoteDnsObj.value("server").toString()));
                     }
-                    if (IsTcpOnlyTransport(ctx.ent->type) && (remoteDnsObj["type"].toString() == "udp" || remoteDnsObj["type"].toString() == "quic")) remoteDnsObj["type"] = "tcp";
+                    if (IsTcpOnlyTransport(ctx.ent->type, ctx.ent->outbound.get()) && (remoteDnsObj["type"].toString() == "udp" || remoteDnsObj["type"].toString() == "quic")) remoteDnsObj["type"] = "tcp";
                     remoteDnsObj["tag"] = remoteTags[i];
                     remoteDnsObj["domain_resolver"] = tags::dnsLocal;
                     remoteDnsObj["detour"] = ctx.sstpDnsTag.isEmpty() ? QString(tags::proxy) : ctx.sstpDnsTag;
@@ -2144,7 +2145,7 @@ namespace Configs {
                 if (opts.warpWrap && idx == 1) tag = tags::warpBypass;
                 if (opts.markIngress && idx == 0) ctx.singIngressTags << tag;
                 const auto& ent = ents[idx];
-                if (ctx.ent->type == "autoselector" && opts.prefix.startsWith(QString(tags::poolChainPrefix) + "-") && IsTcpOnlyTransport(ent->type))
+                if (ctx.ent->type == "autoselector" && opts.prefix.startsWith(QString(tags::poolChainPrefix) + "-") && IsTcpOnlyTransport(ent->type, ent->outbound.get()))
                     ctx.warpTcpOnly = true;
                 // Only the head hop (and warp's wrapped outbound) gets a tag rules can name.
                 const bool addressableHop = idx == 0 || (opts.warpWrap && idx == 1) || opts.addressableTags.contains(tag);
@@ -2266,7 +2267,7 @@ namespace Configs {
             entIDListtoEntList(ctx, req.hopIDs, ents, ctx.error);
             if (!ctx.error.isEmpty()) return ingressTag;
 
-            const bool tcpOnly = std::any_of(ents.begin(), ents.end(), [](const auto &ent) { return IsTcpOnlyTransport(ent->type); });
+            const bool tcpOnly = std::any_of(ents.begin(), ents.end(), [](const auto &ent) { return IsTcpOnlyTransport(ent->type, ent->outbound.get()); });
             for (const auto &ent : ents) if (ent->id == warpProfileID && !adaptWarpToTransport(ctx, ent, tcpOnly)) return ingressTag;
 
             if (!ents.isEmpty() && ents.last()->outbound != nullptr && ents.last()->outbound->IsXrayFullConfig()) {

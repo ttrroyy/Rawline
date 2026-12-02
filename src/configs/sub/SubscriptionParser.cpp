@@ -207,6 +207,8 @@ namespace Subscription {
             {"s3bypass", {}, {"s3bypass"}, {}},
             {"aivpn", {"aivpn://"}, {"aivpn"}, {}},
             {"sstp", {"sstp://"}, {"sstp"}, {}},
+            {"l2tp", {}, {"l2tp"}, {}},
+            {"ikev2", {}, {"ikev2"}, {}},
             {"freeturn", {"freeturn://"}, {"freeturn"}, {}},
             {"socks", {"socks5://", "socks4://", "socks4a://", "socks://"}, {"socks"}, {"socks5"}},
             {"http", {"http://", "https://"}, {"http"}, {"http"}},

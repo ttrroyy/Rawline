@@ -175,6 +175,9 @@ def legacy_go(go):
     return (int(version[1]), int(version[2])) < (1, 27)
 
 
+from patch_govpn import patch_govpn
+
+
 def main():
     go = os.environ.get('GOCMD', 'go')
     work = Path('.rawline').resolve()
@@ -235,8 +238,10 @@ def main():
     if sys.argv[1:] == ['--in-place']:
         assert not legacy, 'the Android build needs Go 1.27'
         subprocess.check_call([go, 'mod', 'edit', f'-replace={MODULE}=./.rawline/sing-box'])
+        patch_govpn(work)
         return
     subprocess.check_call([go, 'mod', 'edit', f'-replace={MODULE}={copy.as_posix()}', str(modfile)])
+    patch_govpn(work, modfile)
     print(' '.join(flags))
 
 

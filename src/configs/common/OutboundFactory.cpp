@@ -38,6 +38,7 @@
 #include "include/configs/outbounds/s3bypass.h"
 #include "include/configs/outbounds/aivpn.h"
 #include "include/configs/outbounds/sstp.h"
+#include "include/configs/outbounds/ipsec.h"
 #include "include/configs/outbounds/freeturn.h"
 #include "include/configs/outbounds/mrtt.h"
 #include "include/configs/outbounds/naive.h"
@@ -59,6 +60,7 @@ namespace Configs
         if (type == "aivpn") return new aivpn();
         if (type == "openfluxkey") return new openfluxkey();
         if (type == "sstp") return new sstp();
+        if (type == "l2tp" || type == "ikev2") return new ipsec(type == "l2tp");
         if (type == "freeturn") return new freeturn();
         if (type == "mrtt") return new mrtt();
         if (type == "socks") return new socks();

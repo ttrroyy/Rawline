@@ -59,6 +59,9 @@ func applyPrivilegeDrop(cmd *exec.Cmd, guardGroup bool) error {
 			groups = append(groups, uint32(rgid))
 		}
 	}
+	if runtime.GOOS == "darwin" {
+		groups = darwinExecGroups(groups, uint32(rgid))
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Credential: &syscall.Credential{
 			Uid:    uint32(ruid),
@@ -68,6 +71,19 @@ func applyPrivilegeDrop(cmd *exec.Cmd, guardGroup bool) error {
 	}
 	cmd.Env = userEnv(cmd.Env, ruid)
 	return nil
+}
+
+func darwinExecGroups(groups []uint32, primary uint32) []uint32 {
+	const maxGroups = 16
+	if len(groups) <= maxGroups {
+		return groups
+	}
+	// setgroups on macOS rejects longer lists with EINVAL before exec.
+	limited := slices.Clone(groups[:maxGroups])
+	if !slices.Contains(limited, primary) {
+		limited[maxGroups-1] = primary
+	}
+	return limited
 }
 
 func supplementaryGroups(ruid, rgid int) []uint32 {

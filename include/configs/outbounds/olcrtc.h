@@ -17,8 +17,13 @@ public:
     SecurityInfo GetSecurity() override { return {"XChaCha20-Poly1305", "WebRTC", SecurityLevel::Secure}; }
     QString Validate() const;
     QString Prepare();
+    bool SupportsUDP() const {
+        return transport == "vp8channel" ||
+            (transport == "datachannel" && (provider == "wbstream" || provider == "salutejazz"));
+    }
     BuildResult Build() override {
-        auto r = extracore::Build(); r.object["network"] = "tcp";
+        auto r = extracore::Build();
+        if (!SupportsUDP()) r.object["network"] = "tcp";
         // The helper's loopback listener accepts only this launch's credentials.
         if (!bridgeAuth.isEmpty()) { r.object["version"] = "5"; r.object["username"] = bridgeAuth; r.object["password"] = bridgeAuth; }
         return r;

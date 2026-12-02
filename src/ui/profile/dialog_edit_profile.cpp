@@ -93,6 +93,8 @@ EditorFactory editorFactory(const QString &type) {
         {"aivpn", makeEditor<EditAivpn>},
         {"openfluxkey", makeEditor<EditOpenFluxKey>},
         {"sstp", makeEditor<EditSSTP>},
+        {"l2tp", makeEditor<EditSSTP>},
+        {"ikev2", makeEditor<EditSSTP>},
         {"freeturn", makeEditor<EditFreeTurn>},
         {"mrtt", makeEditor<EditMRTT>},
         {"socks", makeEditor<EditSocks>},
@@ -309,7 +311,7 @@ void DialogEditProfile::setupTypeList() {
     };
     for (const auto *t: {"qwdtt", "csqtt", "mrtt", "wdttplus", "freeturn", "openflux", "openfluxkey", "olcrtc", "masterdns", "cottendns", "soar", "vaydns", "dnstt", "slipstream", "s3bypass", "aivpn", "sstp", "autoselector", "socks", "http", "shadowsocks", "shadowsocksr", "trojan", "vmess", "vless", "xrayvless",
                          "hysteria", "tuic", "juicity", "naive", "trusttunnel", "anytls", "mieru", "snell",
-                         "shadowtls", "wireguard", "masque", "openvpn", "openconnect", "tailscale", "ssh"}) {
+                         "shadowtls", "wireguard", "masque", "openvpn", "openconnect", "l2tp", "ikev2", "tailscale", "ssh"}) {
         addType(t);
     }
     addType("direct");

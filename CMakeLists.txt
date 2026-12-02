@@ -380,6 +380,7 @@ set(PROJECT_SOURCES
         include/configs/outbounds/dnstunnel.h
         src/configs/outbounds/sstp.cpp
         include/configs/outbounds/sstp.h
+        include/configs/outbounds/ipsec.h
         src/ui/profile/edit_sstp.cpp
         include/ui/profile/edit_sstp.h
         src/configs/outbounds/mrtt.cpp
