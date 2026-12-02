@@ -1394,8 +1394,10 @@ proxies:
         check(probe->error.isEmpty() && probe->qwdttConfigs.size() == 1, "olcRTC ping and speed private bridge");
         const auto live = Configs::BuildSingBoxConfig(rtcProfile);
         check(live->error.isEmpty() && live->extraCoreData->args.startsWith("--rawline-config"), "olcRTC main bundled helper");
-        checkWarp(rtcProfile, true);
-        check(rtc->Build().object["network"].toString() == "tcp", "olcRTC bridge cannot silently send UDP direct");
+        const bool tcpOnly = transport != "vp8channel";
+        checkWarp(rtcProfile, tcpOnly);
+        check((rtc->Build().object["network"].toString() == "tcp") == tcpOnly,
+              "olcRTC bridge exposes UDP only for transports with a datagram lane");
         auto mains = parse("vless://00000000-0000-4000-8000-000000000002@203.0.113.15:443?type=tcp&security=none#RTC-main");
         if (mains.size() == 1) {
             auto main = mains.first(); Configs::dataManager->profilesRepo->AddProfile(main, fixtureGroups.first());

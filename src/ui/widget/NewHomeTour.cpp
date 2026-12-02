@@ -575,7 +575,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
 #ifdef Q_OS_WIN
             const auto mainId = mw->winId();
             const auto dialogId = dialog.winId();
-            const bool classicUsesCustomMainCaption = WinVersion::IsBuildNumGreaterOrEqual(BuildNumber::Windows_11_21H2);
+             const bool classicUsesCustomMainCaption = WinVersion::IsBuildNumGreaterOrEqual(BuildNumber::Windows_11_21H2);
             const auto hasCaption = [](WId id) {
                 const auto style = GetWindowLongPtrW(reinterpret_cast<HWND>(id), GWL_STYLE);
                 return (style & WS_CAPTION) == WS_CAPTION;
@@ -620,7 +620,9 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
             };
             checkMainCaption(true);
             checkDialogCaption(true);
-            check(hasRoundedRegion(mainId) && hasRoundedRegion(dialogId), "new Windows frame is still rectangular");
+            // Windows 11 uses DWM corners for the main window; a region would disable them.
+            check(hasRoundedRegion(mainId) != classicUsesCustomMainCaption && hasRoundedRegion(dialogId),
+                  "new Windows frame has the wrong clipping region");
             {
                 QMessageBox confirmation(QMessageBox::Question, QStringLiteral("Confirmation"),
                     QStringLiteral("Remove one profile?"), QMessageBox::Yes | QMessageBox::No, mw);
@@ -663,7 +665,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                       "switching with settings open changed the Windows frame");
                 checkMainCaption(customMain);
                 checkDialogCaption(false);
-                check(hasRoundedRegion(mainId) == customMain && !hasRoundedRegion(dialogId),
+                check(hasRoundedRegion(mainId) == (customMain && !classicUsesCustomMainCaption) && !hasRoundedRegion(dialogId),
                       "window rounding did not follow the selected caption");
 #endif
                 check(dialog.contentsMargins() == margins, "title bar space leaked into classic layout");
@@ -673,7 +675,8 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
 #ifdef Q_OS_WIN
                 check(mw->winId() == mainId && dialog.winId() == dialogId,
                       "switching back changed the Windows frame");
-                check(hasRoundedRegion(mainId) && hasRoundedRegion(dialogId), "Rawline rounding did not return");
+                check(hasRoundedRegion(mainId) != classicUsesCustomMainCaption && hasRoundedRegion(dialogId),
+                      "Rawline frame clipping did not return");
                 checkMainCaption(true);
                 checkDialogCaption(true);
 #else
