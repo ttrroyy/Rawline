@@ -41,6 +41,7 @@ public:
     static bool ValidPassword(const QString &password);
     /** The original link's encryption, through the bundled helper: mrtt:// or mrttsub:// for plain text, plain text for a link. */
     static QString SharePayload(const QString &value, bool encrypt);
+    static QString WithPeerPort(const QString &link, int port);
     bool ParseFromLink(const QString &) override;
     bool ParseFromJson(const QJsonObject &) override;
     QJsonObject ExportToJson() override;

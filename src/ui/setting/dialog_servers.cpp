@@ -1147,7 +1147,8 @@ class MrttServer : public ServerScreen {
                 chips->addWidget(b, chip / 3, chip % 3);
                 chip++;
             };
-            const auto link = client["link"].toString(), title = client["name"].toString();
+            const auto link = Configs::mrtt::WithPeerPort(client["link"].toString(), server["peerPort"].toString().toInt());
+            const auto title = client["name"].toString();
             action(QStringLiteral("Ссылка и QR"), [this, title, link] { shareLink(title, link); });
             action(QStringLiteral("В мои профили"), [this, link] { if (MW_handle_deeplink) MW_handle_deeplink(link); status->setText(QStringLiteral("Добавлено в профили")); });
             if (!owner) {
@@ -1201,7 +1202,8 @@ class MrttServer : public ServerScreen {
         QJsonArray links;
         for (int i = 0; i < list->count(); ++i) if (list->item(i)->checkState() == Qt::Checked) {
             const auto client = clients[i].toObject();
-            links.append(QJsonObject{{"name", client["name"]}, {"link", client["link"]}});
+            const auto link = Configs::mrtt::WithPeerPort(client["link"].toString(), server["peerPort"].toString().toInt());
+            links.append(QJsonObject{{"name", client["name"]}, {"link", link}});
         }
         const auto payload = compact({{"v", 1}, {"name", name->text().trimmed()}, {"links", links}});
         const auto link = Configs::mrtt::SharePayload(payload, true);

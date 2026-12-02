@@ -212,11 +212,8 @@ func (p *protocol) deployMRTT(client *ssh.Client, s map[string]string, install b
 	link := "MRTT установлен"
 	for i := 0; i < 10; i++ {
 		if listed, e := mrttRequest(client, s, "GET", "/api/links", ""); e == nil {
-			var links []struct {
-				Link string `json:"link"`
-			}
-			if json.Unmarshal([]byte(listed), &links) == nil && len(links) > 0 && links[0].Link != "" {
-				link = links[0].Link
+			if owner := mrttOwnerLink(listed, s["password"]); owner != "" {
+				link = owner
 				break
 			}
 		}
@@ -225,6 +222,22 @@ func (p *protocol) deployMRTT(client *ssh.Client, s map[string]string, install b
 	p.emit("config", "", link)
 	p.emit("progress", "Готово", 100)
 	return nil
+}
+
+func mrttOwnerLink(response, password string) string {
+	var links []struct {
+		Password string `json:"password"`
+		Link     string `json:"link"`
+	}
+	if password == "" || json.Unmarshal([]byte(response), &links) != nil {
+		return ""
+	}
+	for _, entry := range links {
+		if entry.Password == password && strings.HasPrefix(entry.Link, "mrtt://") {
+			return entry.Link
+		}
+	}
+	return ""
 }
 
 // mrttRequest is one call of the server's management API: it listens on 127.0.0.1 only, so it goes through SSH with the deploy's access.

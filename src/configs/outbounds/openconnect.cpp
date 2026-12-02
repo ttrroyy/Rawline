@@ -49,12 +49,11 @@ namespace Configs {
     }
 
     namespace Checks {
-        // The core parses ComposeServer() with net/url and refuses a query or fragment.
         QString OpenConnectServerPath(const QString& text)
         {
             const auto path = text.trimmed();
-            if (path.contains('?') || path.contains('#')) {
-                return QCoreApplication::translate("Validation", "Remove the part from ? or #; the server takes only a path such as /vpn.");
+            if (path.contains('#')) {
+                return QCoreApplication::translate("Validation", "Remove the URL fragment starting with #.");
             }
             const auto hexDigit = [](QChar c) {
                 const auto u = c.unicode();
@@ -743,7 +742,8 @@ namespace Configs {
     {
         auto text = url.trimmed();
         if (text.isEmpty()) return false;
-        if (!text.contains("://")) {
+        const bool fullUrl = text.contains("://");
+        if (!fullUrl) {
             // A bare IPv6 literal has to be bracketed before QUrl will parse it.
             auto host = text;
             text = WrapIPV6Host(host);
@@ -751,11 +751,15 @@ namespace Configs {
         }
         const auto parsed = QUrl(text, QUrl::StrictMode);
         if (!parsed.isValid() || parsed.host().isEmpty() || parsed.scheme() != QStringLiteral("https") ||
-            !parsed.userInfo().isEmpty() || parsed.hasQuery() || parsed.hasFragment() || parsed.port() == 0) return false;
+            !parsed.userInfo().isEmpty() || parsed.hasFragment() || parsed.port() == 0) return false;
         server = parsed.host(QUrl::FullyEncoded);
         if (parsed.port() > 0) server_port = parsed.port();
+        else if (fullUrl) server_port = kOpenConnectDefaultPort;
         server_path = parsed.path(QUrl::FullyEncoded);
-        if (server_path == "/") server_path.clear();
+        if (parsed.hasQuery()) {
+            if (server_path.isEmpty()) server_path = "/";
+            server_path += "?" + parsed.query(QUrl::FullyEncoded);
+        } else if (server_path == "/") server_path.clear();
         return true;
     }
 

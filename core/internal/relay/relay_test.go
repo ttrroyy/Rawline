@@ -21,6 +21,16 @@ import (
 	"time"
 )
 
+func TestMRTTDeploySelectsOwnerLink(t *testing.T) {
+	response := `[{"password":"older-client","link":"mrtt://old"},{"password":"owner-password","link":"mrtt://owner"}]`
+	if got := mrttOwnerLink(response, "owner-password"); got != "mrtt://owner" {
+		t.Fatalf("owner link = %q", got)
+	}
+	if got := mrttOwnerLink(response, "missing"); got != "" {
+		t.Fatalf("unexpected fallback link: %q", got)
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func TestFingerprintEventsPreserveShortSecretCharacters(t *testing.T) {

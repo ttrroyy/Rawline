@@ -65,7 +65,8 @@ QString kindTitle(const QString &kind) {
     if (kind == "olcrtc") return QStringLiteral("olcRTC");
     return kind == "qwdtt" ? QStringLiteral("qWDTT") : kind == "csqtt" ? QStringLiteral("CSQTT") : kind == "mrtt" ? QStringLiteral("MRTT") : kind == "freeturn" ? QStringLiteral("FreeTurn") : QStringLiteral("WDTT Plus");
 }
-QString normalizedRelayLink(QString link) {
+QString normalizedRelayLink(QString link, const QJsonObject &server) {
+    if (server["kind"] == "mrtt") return Configs::mrtt::WithPeerPort(link, server["peerPort"].toString().toInt());
     if (link.startsWith("csqtt://connect?", Qt::CaseInsensitive)) {
         Configs::csqtt profile;
         if (profile.ParseFromLink(link)) {
@@ -544,7 +545,7 @@ class ServerEditor : public QDialog {
         saveButton->setEnabled(!busy && editableState() != savedState);
     }
     void applyConfiguration(const QJsonValue &value) {
-        server["config"] = normalizedRelayLink(value.toString());
+        server["config"] = normalizedRelayLink(value.toString(), server);
         configuration->setPlainText(server["config"].toString());
         refreshShare();
         rememberConsole();
@@ -886,7 +887,7 @@ class ServerEditor : public QDialog {
         auto *configGroup = new QGroupBox("Ссылка " + kindTitle(server["kind"].toString()), body);
         layout->addWidget(configGroup);
         auto *configLayout = new QVBoxLayout(configGroup);
-        configuration = new QPlainTextEdit(normalizedRelayLink(server["config"].toString()), configGroup);
+        configuration = new QPlainTextEdit(normalizedRelayLink(server["config"].toString(), server), configGroup);
         configuration->setReadOnly(true);
         configuration->setPlaceholderText("Ссылка появится после успешной установки");
         configuration->setMaximumHeight(90);

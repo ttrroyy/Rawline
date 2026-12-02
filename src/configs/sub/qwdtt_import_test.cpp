@@ -1261,7 +1261,11 @@ proxies:
         check(profile.Build().object["server"].toString() == expected, "OpenConnect core config preserves escaped path separators");
         Configs::openconnect restored;
         check(restored.ParseFromJson(profile.ExportToJson()) && restored.ComposeServer() == expected, "OpenConnect address and path survive JSON export");
-        check(!profile.SetServerUrl(QStringLiteral("https://vpn.example.org/group?unexpected=1")), "OpenConnect rejects queries in a server URL");
+        check(profile.SetServerUrl(QStringLiteral("https://vpn.example.org/?0ret6rew")) &&
+              profile.Build().object["server"] == "vpn.example.org/?0ret6rew", "OpenConnect keeps the Netcraze URL suffix");
+        check(restored.ParseFromJson(profile.ExportToJson()) && restored.ComposeServer() == "vpn.example.org/?0ret6rew",
+              "OpenConnect URL query survives JSON export");
+        check(!profile.SetServerUrl(QStringLiteral("https://vpn.example.org/group#fragment")), "OpenConnect rejects fragments in a server URL");
     }
     if (!fixtureGroups.isEmpty() && !testProfiles.isEmpty() && !csProfiles.isEmpty()) {
         auto cs = csProfiles.first();
@@ -1832,6 +1836,11 @@ proxies:
         Configs::mrtt mrttAuto;
         check(mrttAuto.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload, true)) && mrttAuto.hashSource == "auto" &&
               mrttAuto.server_port == 56800, "a panel MRTT link without hashes inherits the configured automatic source");
+        const auto staleLink = Configs::mrtt::SharePayload(mrttPayload + "&future=%2B", true);
+        const auto fixedLink = Configs::mrtt::WithPeerPort(staleLink, 43817);
+        check(Configs::mrtt::SharePayload(fixedLink, false) ==
+              QString(mrttPayload + "&future=%2B").replace("peer=56800", "peer=43817"),
+              "MRTT deployment sharing updates only the peer port");
         Configs::mrtt mrttManual;
         check(mrttManual.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&hashes=fixture_hash_123456789", true)) &&
               mrttManual.hashSource == "manual" && mrttManual.hashes == QStringList{"fixture_hash_123456789"},

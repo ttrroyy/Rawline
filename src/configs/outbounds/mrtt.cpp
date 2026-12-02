@@ -94,6 +94,19 @@ QString mrtt::SharePayload(const QString &value, bool encrypt) {
     if (!process.waitForFinished(5000) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) return {};
     return QString::fromUtf8(process.readAllStandardOutput());
 }
+QString mrtt::WithPeerPort(const QString &link, int port) {
+    if (port < 1 || port > 65535 || !link.startsWith(mrttScheme, Qt::CaseInsensitive)) return link;
+    auto payload = SharePayload(link, false);
+    if (!payload.startsWith("connect?", Qt::CaseInsensitive)) return link;
+    static const QRegularExpression peer("(?:^|&)peer=([0-9]+)(?=&|$)");
+    auto matches = peer.globalMatch(payload.mid(8));
+    if (!matches.hasNext()) return link;
+    const auto match = matches.next();
+    if (matches.hasNext() || match.captured(1).toInt() == port) return link;
+    payload.replace(8 + match.capturedStart(1), match.capturedLength(1), QString::number(port));
+    const auto corrected = SharePayload(payload, true);
+    return corrected.isEmpty() ? link : corrected;
+}
 QString mrtt::DisplayType() {
     return QStringLiteral("MRTT (%1)").arg(transportMode == "max" ? "MAX" : transportMode == "jitsi" ? "Jitsi" : "VK");
 }

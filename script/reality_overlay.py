@@ -176,6 +176,7 @@ def legacy_go(go):
 
 
 from patch_govpn import patch_govpn
+from patch_openconnect import patch_openconnect
 
 
 def main():
@@ -239,9 +240,11 @@ def main():
         assert not legacy, 'the Android build needs Go 1.27'
         subprocess.check_call([go, 'mod', 'edit', f'-replace={MODULE}=./.rawline/sing-box'])
         patch_govpn(work)
+        patch_openconnect(work)
         return
     subprocess.check_call([go, 'mod', 'edit', f'-replace={MODULE}={copy.as_posix()}', str(modfile)])
     patch_govpn(work, modfile)
+    patch_openconnect(work, modfile)
     print(' '.join(flags))
 
 
