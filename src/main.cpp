@@ -3,10 +3,13 @@
 #include <memory>
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QDeadlineTimer>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QLabel>
 #include <QUrl>
 #include <QTranslator>
 #include <QMessageBox>
@@ -71,6 +74,21 @@ int TestQwdttImport();
 int TestCoreStartup();
 #include "include/configs/DnsRules.h"
 
+namespace {
+    class HoverTooltipFilter : public QObject {
+    public:
+        using QObject::QObject;
+
+    protected:
+        bool eventFilter(QObject *target, QEvent *event) override {
+            if (event->type() != QEvent::ToolTip) return false;
+            if (const auto *label = qobject_cast<QLabel *>(target)) return !label->text().endsWith('*');
+            if (const auto *checkBox = qobject_cast<QCheckBox *>(target)) return !checkBox->text().endsWith('*');
+            return true;
+        }
+    };
+}
+
 int main(int argc, char* argv[]) {
 #ifdef Q_OS_WIN
     // The elevated grant helper: no logging, settings or UI.
@@ -113,6 +131,7 @@ int main(int argc, char* argv[]) {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication::setQuitOnLastWindowClosed(false);
     QApplication a(argc, argv);
+    a.installEventFilter(new HoverTooltipFilter(&a));
     if (QApplication::arguments().contains("--self-test-qwdtt-import")) return TestQwdttImport();
     if (QApplication::arguments().contains("--self-test-core-startup")) return TestCoreStartup();
     if (QApplication::arguments().contains("--self-test-dns-rules")) return Configs::TestDnsRules();

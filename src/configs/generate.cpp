@@ -2716,7 +2716,7 @@ namespace Configs {
                 {"watch_interval", Int2String(selector->watchIntervalSec) + "s"},
                 {"active_size", selector->activeSize},
                 {"sampling", selector->sampling},
-                {"tolerance", selector->toleranceMs},
+                {"tolerance", !selector->Prioritized() && !selector->balance ? 0 : selector->toleranceMs},
                 {"expected", selector->expected},
                 {"dial_retries", selector->dialRetries},
                 {"interrupt_exist_connections", selector->interruptOnSwitch},

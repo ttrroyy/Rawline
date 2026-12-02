@@ -208,16 +208,24 @@ func startExtraSessions(ctx context.Context, in *gen.LoadConfigReq) (err error) 
 			return errors.New("failed to parse extra process arguments")
 		}
 		session := &extraSession{transport: isTunnelHelper(spec.GetPath()), tag: spec.GetOutboundTag(), config: spec.GetConfig()}
+		optional := session.transport && strings.HasPrefix(session.tag, "pool-")
 		if session.transport {
 			session.backend = transportBackend(spec.GetConfig())
 			session.key, _ = qwdttSessionKey(spec.GetConfig())
 			session.settings = transportSettingsKey(spec.GetConfig())
 			// A latency-only test cannot become the user's full-worker connection.
 			// Wait for its HTTP request and native leave cleanup, then launch normally.
-			gateCtx, cancel := context.WithTimeout(ctx, 330*time.Second)
+			gateBudget := 330 * time.Second
+			if optional {
+				gateBudget = time.Second
+			}
+			gateCtx, cancel := context.WithTimeout(ctx, gateBudget)
 			session.release, e = acquireQWDTTProbe(gateCtx, session.key)
 			cancel()
 			if e != nil {
+				if optional && ctx.Err() == nil {
+					continue
+				}
 				return errors.New("timed out waiting for the previous tunnel test to finish cleanup")
 			}
 		}
@@ -225,17 +233,23 @@ func startExtraSessions(ctx context.Context, in *gen.LoadConfigReq) (err error) 
 		session.launch = func() (*process.Process, *transportHealth, error) {
 			return launchExtraProcess(session, path, args, noOut)
 		}
-		extraSessions = append(extraSessions, session)
 		child, health, e := session.launch()
 		if e != nil {
+			session.stop()
+			if optional && ctx.Err() == nil {
+				fmt.Printf("[Rawline] Auto selector transport %s failed to start\n", session.tag)
+				continue
+			}
 			return e
 		}
 		session.child, session.health = child, health
-		if session.transport {
+		if session.transport && !optional {
 			if e := awaitTransport(ctx, spec.GetConfig(), child, health); e != nil {
+				session.stop()
 				return fmt.Errorf("transport startup failed: %w", e)
 			}
 		}
+		extraSessions = append(extraSessions, session)
 	}
 	// Every transport is up: from now on its watchdog reconnects it like the original apps do.
 	for _, session := range extraSessions {
@@ -428,6 +442,9 @@ func (s *extraSession) watch() {
 // giveUp leaves the dead transport to the GUI, which stops a main profile as before.
 func (s *extraSession) giveUp(child *process.Process) {
 	child.Stop()
+	if strings.HasPrefix(s.tag, "pool-") {
+		return // The selector can route around this member; leave the active tunnel up.
+	}
 	select {
 	case <-s.stopping:
 	default:

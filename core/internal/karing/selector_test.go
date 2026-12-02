@@ -73,6 +73,30 @@ func TestKaringURLTestSelection(t *testing.T) {
 	check(N.NetworkTCP, "first", false) // All failed: a usable network member remains a fallback.
 }
 
+func TestImmediateSelectionUsesNewSampleBeforeTheRoundEnds(t *testing.T) {
+	history := urltest.NewHistoryStorage()
+	ctx := service.ContextWithPtr(context.Background(), history)
+	first := &fixtureOutbound{outbound.NewAdapter("direct", "first", []string{N.NetworkTCP}, nil)}
+	second := &fixtureOutbound{outbound.NewAdapter("direct", "second", []string{N.NetworkTCP}, nil)}
+	ctx = service.ContextWith[adapter.OutboundManager](ctx, fixtureManager{members: map[string]adapter.Outbound{"first": first, "second": second}})
+	created, err := New(ctx, nil, log.NewNOPFactory().Logger(), "test", option.AutoSelectorOutboundOptions{
+		Outbounds: []string{"first", "second"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := created.(*Selector)
+	if err := s.Start(adapter.StartStateStart, nil); err != nil {
+		t.Fatal(err)
+	}
+	history.StoreURLTestHistory("first", &adapter.URLTestHistory{Time: time.Now(), Delay: 200})
+	s.PerformUpdateCheck()
+	history.StoreURLTestHistory("second", &adapter.URLTestHistory{Time: time.Now(), Delay: 199})
+	if got := s.Selected(N.NetworkTCP); got != second {
+		t.Fatalf("selected %v, want the new sample that is 1 ms faster", got)
+	}
+}
+
 type failingLeaf struct {
 	fixtureOutbound
 	err error

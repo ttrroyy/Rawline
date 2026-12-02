@@ -65,6 +65,10 @@ func TestExtraStartFailureRollsBackAndReleasesDevice(t *testing.T) {
 	if err := startExtraSessions(context.Background(), in); err == nil {
 		t.Fatal("missing process started")
 	}
+	in.RoutedExtraProcesses[0].OutboundTag = To("pool-0-0")
+	if err := startExtraSessions(context.Background(), in); err != nil {
+		t.Fatalf("a missing selector candidate prevented the box from starting: %v", err)
+	}
 	if len(extraSessions) != 0 {
 		t.Fatal("failed startup leaked session")
 	}

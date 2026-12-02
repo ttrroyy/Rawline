@@ -18,7 +18,7 @@ bool olcrtc::ParseFromJson(const QJsonObject &o) {
 }
 bool olcrtc::ParseFromLink(const QString &link) {
     if (!link.startsWith("olcrtc://") || link.size() > 16384) return false;
-    const auto text = link.mid(9); const auto question = text.indexOf('?'), at = text.indexOf('@', question + 1), hash = text.lastIndexOf('#');
+    const auto text = link.mid(9); const auto question = text.indexOf('?'), at = text.indexOf('@', question + 1), hash = text.indexOf('#', at + 1);
     if (question < 1 || at <= question || hash <= at) return false;
     const auto dollar = text.indexOf('$', hash + 1);
     const auto room = text.mid(at + 1, hash - at - 1);
@@ -38,7 +38,8 @@ bool olcrtc::ParseFromLink(const QString &link) {
     o["transport"] = spec; return ParseFromJson(o);
 }
 QString olcrtc::Validate() const {
-    if (!QStringList{"jitsi", "telemost", "wbstream"}.contains(provider)) return QStringLiteral("olcRTC: неизвестный сервис");
+    if (!QStringList{"jitsi", "telemost", "wbstream", "vkcalls", "mtslink"}.contains(provider)) return QStringLiteral("olcRTC: неизвестный сервис");
+    if ((provider == "vkcalls" || provider == "mtslink") && transport != "vp8channel") return QStringLiteral("VK Calls / MTS Link: требуется VP8");
     if (!QStringList{"datachannel", "vp8channel", "seichannel", "videochannel"}.contains(transport)) return QStringLiteral("olcRTC: неизвестный транспорт");
     if (provider == "telemost" && (transport == "datachannel" || transport == "seichannel")) return QStringLiteral("Телемост не поддерживает этот транспорт");
     if (provider == "wbstream" && transport == "datachannel" && token.isEmpty()) return QStringLiteral("WB Stream DataChannel требует токен с правами публикации");

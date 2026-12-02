@@ -48,7 +48,11 @@ func New(ctx context.Context, router adapter.Router, logger log.ContextLogger, t
 	if !slices.Contains(options.Outbounds, options.Pinned) {
 		options.Pinned = ""
 	}
-	return &Selector{singURLTest: inner.(*group.URLTest), ctx: ctx,
+	urlTest := inner.(*group.URLTest)
+	if options.Tolerance == 0 {
+		urlTest.EnableImmediateSelection()
+	}
+	return &Selector{singURLTest: urlTest, ctx: ctx,
 		manager: service.FromContext[adapter.OutboundManager](ctx), interval: interval,
 		pinned: options.Pinned, warm: options.Warm, interrupt: options.InterruptExistConnections, connections: interrupt.NewGroup()}, nil
 }

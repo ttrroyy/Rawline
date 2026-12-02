@@ -373,7 +373,9 @@ namespace {
 
     void clipNativeFrame(QWidget *window, HWND hwnd, bool themed) {
         const auto previous = window->property("rawlineNativeFrameRegion").toRect();
-        if (!themed || window->isMaximized() || window->isFullScreen()) {
+        static const bool nativeMainCorners = WinVersion::IsBuildNumGreaterOrEqual(BuildNumber::Windows_11_21H2);
+        if (!themed || window->isMaximized() || window->isFullScreen() ||
+            (nativeMainCorners && qobject_cast<MainWindow *>(window))) {
             if (previous.isValid()) {
                 window->setProperty("rawlineNativeFrameRegion", QVariant());
                 if (!SetWindowRgn(hwnd, nullptr, TRUE)) window->setProperty("rawlineNativeFrameRegion", previous);
@@ -742,7 +744,8 @@ void NewStyle::themeFrame(QWidget *window) {
     clipNativeFrame(window, hwnd, custom);
     if (!set) return;
     // Only native captions should be drawn by DWM.
-    const DWORD policy = custom ? 1 /* DWMNCRP_DISABLED */ : 2 /* DWMNCRP_ENABLED */;
+    const DWORD policy = custom ? (qobject_cast<MainWindow *>(window) ? 0 /* DWMNCRP_USEWINDOWSTYLE */ : 1 /* DWMNCRP_DISABLED */)
+                               : 2 /* DWMNCRP_ENABLED */;
     set(hwnd, 2 /* DWMWA_NCRENDERING_POLICY */, &policy, sizeof policy);
     const BOOL dark = themed ? !light() : qApp->palette().color(QPalette::Window).lightness() < 128;
     set(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
@@ -756,7 +759,7 @@ void NewStyle::themeFrame(QWidget *window) {
     set(hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof caption);
     set(hwnd, 36 /* DWMWA_TEXT_COLOR */, &ink, sizeof ink);
     set(hwnd, 34 /* DWMWA_BORDER_COLOR */, &border, sizeof border);
-    const DWORD cornerPreference = 0; // DWMWCP_DEFAULT
+    const DWORD cornerPreference = custom && qobject_cast<MainWindow *>(window) ? 2 /* DWMWCP_ROUND */ : 0 /* DWMWCP_DEFAULT */;
     set(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &cornerPreference, sizeof cornerPreference);
 #else
     Q_UNUSED(window)
