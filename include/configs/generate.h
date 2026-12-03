@@ -185,6 +185,7 @@ namespace Configs
     QList<int> AuxEndpointInnerHops(int endpointProfileID);
 
     std::shared_ptr<BuildTestConfigResult> BuildTestConfig(const QList<std::shared_ptr<Profile> > &profiles);
+    std::shared_ptr<BuildTestConfigResult> BuildUrlTestConfig(const std::shared_ptr<Profile> &profile);
 
     struct ScanTestTarget {
         QString address;

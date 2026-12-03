@@ -4315,6 +4315,12 @@ namespace Configs {
         return buildTestConfigImpl(profiles, {});
     }
 
+    std::shared_ptr<BuildTestConfigResult> BuildUrlTestConfig(const std::shared_ptr<Profile> &profile)
+    {
+        // The probe starts its own core, which validates the exact config it will use.
+        return buildTestConfigImpl({profile}, {.validate = false});
+    }
+
     std::shared_ptr<Profile> CloneProfileWithServer(const std::shared_ptr<Profile> &base, const QString &address, int port)
     {
         if (!scanCloneBlocker(base).isEmpty()) return nullptr;

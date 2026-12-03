@@ -316,7 +316,7 @@ void TestRunner::runUrlProbe(const Target& target) {
     QString coreError;
     libcore::TestResp result;
     // Only a shared box streams: a single-profile target reports under the ambiguous "proxy" tag.
-    const bool streaming = target.qwdttConfig.isEmpty() && !target.outboundTags.isEmpty();
+    const bool streaming = target.qwdttConfig.isEmpty() && target.outboundTags.size() > 1;
     if (streaming) {
         QMutexLocker lock(&streamMu_);
         for (auto it = target.tag2entID.cbegin(); it != target.tag2entID.cend(); ++it) streamTags_.insert(it.key(), it.value());
@@ -343,6 +343,7 @@ void TestRunner::runUrlProbe(const Target& target) {
         if (!rpcOK) AssetUpdates::HandleXrayGeoError(policy_, coreError, contextName(target.entID), interactive_.load());
         const auto error = gate_.stopRequested.load() ? QStringLiteral("test aborted") :
             (coreError.isEmpty() ? QStringLiteral("HTTP test returned no result or exceeded its deadline") : coreError);
+        QList<int> updated;
         for (auto it = target.tag2entID.cbegin(); it != target.tag2entID.cend(); ++it) {
             if (auto ent = Configs::dataManager->profilesRepo->GetProfile(it.value())) {
                 libcore::URLTestResp failed;
@@ -350,8 +351,11 @@ void TestRunner::runUrlProbe(const Target& target) {
                 failed.error = error.toStdString();
                 applyUrlResult(ent, failed);
                 if (target.onResult) target.onResult(ent);
+                observer_->testProgressed();
+                updated.append(ent->id);
             }
         }
+        if (!updated.isEmpty()) runOnUiThread([this, updated] { observer_->testedProfilesChanged(updated); });
         return;
     }
 
@@ -772,29 +776,46 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         observer_->testPanelSeeded(panelKind, profileIDs.size());
         observer_->testViewChanged(true);
 
-        // Native transports finish on their own: a slow handshake must not hold the next batch back.
-        QSemaphore nativeDone;
+        // URL probes and native transports release results independently; only sweep completion joins them.
+        QSemaphore nativeDone, urlDone;
         int nativeCount = 0;
-        auto runBatch = [this, isUrl, &nativeDone, &nativeCount, &onResult](const QList<std::shared_ptr<Configs::Profile>>& profileSlice, const QList<int>& ids) {
+        int urlCount = 0;
+        auto runBatch = [this, isUrl, &nativeDone, &nativeCount, &urlDone, &urlCount, &onResult](const QList<std::shared_ptr<Configs::Profile>>& profileSlice, const QList<int>& ids) {
             const auto buildStarted = std::chrono::steady_clock::now();
-            auto buildObject = Configs::BuildTestConfig(profileSlice);
+            auto buildObject = isUrl ? Configs::BuildUrlTestConfig(profileSlice.first()) : Configs::BuildTestConfig(profileSlice);
             if (isUrl) {
                 const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - buildStarted);
-                MW_show_log(QStringLiteral("[URL test] Prepared %1 profiles in %2 ms")
-                                .arg(ids.size()).arg(static_cast<qint64>(elapsed.count())));
+                if (elapsed.count() >= 1000) MW_show_log(QStringLiteral("[URL test] Prepared profile %1 in %2 ms")
+                                .arg(ids.first()).arg(static_cast<qint64>(elapsed.count())));
             }
             if (!buildObject->error.isEmpty()) {
                 MW_show_log(MainWindowTr::tr("Failed to build test config for batch: ") + buildObject->error);
+                if (isUrl && !gate_.stopRequested.load()) {
+                    const auto &profile = profileSlice.first();
+                    libcore::URLTestResp failure;
+                    failure.latency_ms = 0;
+                    failure.error = buildObject->error.toStdString();
+                    applyUrlResult(profile, failure);
+                    if (onResult) onResult(profile);
+                    observer_->testProgressed();
+                    const auto id = profile->id;
+                    runOnUiThread([this, id] { observer_->testedProfilesChanged({id}); });
+                }
                 return;
             }
 
+            if (isUrl && buildObject->fullConfigs.isEmpty() && buildObject->outboundTags.isEmpty()) {
+                const auto id = profileSlice.first()->id;
+                runOnUiThread([this, id] { observer_->testedProfilesChanged({id}); clearTestState({id}); });
+                return;
+            }
             QSemaphore batchDone;
             int testCount = 0;
-            const auto probe = [this, isUrl, &batchDone, &testCount, &nativeDone, &nativeCount](const Target& target) {
+            const auto probe = [this, isUrl, &batchDone, &testCount, &nativeDone, &nativeCount, &urlDone, &urlCount](const Target& target) {
                 const bool native = !target.qwdttConfig.isEmpty();
                 auto *pool = !native ? &pool_ : testRunnerUsesVkCalls(target.qwdttConfig) ? &vkProbePool_ : &nativeProbePool_;
-                auto *done = native ? &nativeDone : &batchDone;
-                ++(native ? nativeCount : testCount);
+                auto *done = native ? &nativeDone : isUrl ? &urlDone : &batchDone;
+                ++(native ? nativeCount : isUrl ? urlCount : testCount);
                 pool->start([this, isUrl, target, done] {
                     const QSemaphoreReleaser releaser(*done);
                     if (isUrl) runUrlProbe(target);
@@ -859,8 +880,14 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
                 currentGroup = Configs::dataManager->groupsRepo->GetGroup(profiles[0]->gid);
             }
             for (const auto& profile : profiles) tested[profile->gid] << profile->id;
-            runBatch(profiles, profileIDsSlice);
+            if (isUrl) {
+                for (const auto &profile : profiles) {
+                    if (gate_.stopRequested.load()) break;
+                    runBatch({profile}, {profile->id});
+                }
+            } else runBatch(profiles, profileIDsSlice);
         }
+        urlDone.acquire(urlCount);
         nativeDone.acquire(nativeCount);
         Configs::RepositionLater(tested, Configs::SortInput::TestResult);
 

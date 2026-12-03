@@ -1254,6 +1254,11 @@ proxies:
     }
     auto tests = Configs::BuildTestConfig(testProfiles);
     check(tests->error.isEmpty() && tests->fullConfigs.size() == 1 && tests->qwdttConfigs.size() == 1, "qWDTT test config uses a session-owned bridge");
+    if (!testProfiles.isEmpty()) {
+        const auto probe = Configs::BuildUrlTestConfig(testProfiles.first());
+        check(probe->error.isEmpty() && probe->qwdttConfigs.size() == 1 && probe->outboundTags.isEmpty(),
+              "URL test builds a single native profile without a shared box");
+    }
     {
         Configs::openconnect profile;
         check(profile.SetServerUrl(QStringLiteral("https://vpn.example.org:444/team%2Fbranch/%3F")), "OpenConnect accepts a complete HTTPS address");

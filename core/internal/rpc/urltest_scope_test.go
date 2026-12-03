@@ -1,11 +1,11 @@
 package rpc
 
 import (
+	"RawlineCore/gen"
+	"RawlineCore/internal/probe"
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"RawlineCore/gen"
-	"RawlineCore/internal/probe"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -44,7 +44,6 @@ func TestURLRPCDeadlineDoesNotCancelSiblingOrNextTest(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	cancel()
 	for i := 0; i < 3; i++ {
 		result, err := (&server{}).Test(context.Background(), request("/ok"))
 		if err != nil || len(result.Results) != 1 || result.Results[0].GetError() != "" {
@@ -54,6 +53,12 @@ func TestURLRPCDeadlineDoesNotCancelSiblingOrNextTest(t *testing.T) {
 	if results := probe.URLReporter.Results(); len(results) != 0 {
 		t.Fatal("parallel RPC results escaped into the shared result queue")
 	}
+	select {
+	case <-finished:
+		t.Fatal("slow probe completed before the independent probes")
+	default:
+	}
+	cancel()
 	select {
 	case <-finished:
 	case <-time.After(time.Second):
