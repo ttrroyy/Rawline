@@ -128,6 +128,9 @@ func invalidateInjectedTurnCreds(link string) {
 	injectedCredsMu.Lock()
 	delete(injectedCredsByLink, link)
 	injectedCredsMu.Unlock()
+	if activeTurnAccount != nil {
+		activeTurnAccount.forget(link)
+	}
 }
 
 func loadVkCredsFile(path string) error {
@@ -224,6 +227,14 @@ func fetchAccountVkCreds(ctx context.Context, link string, streamID int) (string
 	if u, p, urls, ok := getInjectedTurnCreds(link); ok {
 		log.Printf("[STREAM %d] [VK Auth] Using injected account creds (urls=%d)", streamID, len(urls))
 		return u, p, urls, nil
+	}
+	if activeTurnAccount != nil {
+		u, p, urls, err := activeTurnAccount.lease(ctx, link)
+		if err != nil {
+			return "", "", nil, err
+		}
+		log.Printf("[STREAM %d] [VK Auth] TURN from the bound %s account (urls=%d)", streamID, strings.ToUpper(activeTurnAccount.account.Provider), len(urls))
+		return u, p, turnURLsToAddresses(urls), nil
 	}
 	return requestAccountTurnCreds(ctx, link, streamID)
 }

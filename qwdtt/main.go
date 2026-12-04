@@ -330,7 +330,9 @@ func main() {
 	if *numW > maxWorkers {
 		*numW = maxWorkers
 	}
-	if getVkAuthMode() == "account" {
+	if activeTurnAccount != nil {
+		*numW = min(*numW, len(hashes)*workersPerGroup)
+	} else if getVkAuthMode() == "account" {
 		const accountMaxWorkers = 4
 		if *numW > accountMaxWorkers {
 			log.Printf("[КЛИЕНТ] Аккаунт VK: TURN-квота ~%d relay на сессию, потоков %d -> %d", accountMaxWorkers, *numW, accountMaxWorkers)

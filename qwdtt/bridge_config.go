@@ -47,6 +47,8 @@ type bridgeConfig struct {
 	DiagPorts       string   `json:"diag_ports"`
 	CustomTurnIPs   string   `json:"custom_turn_ips"`
 	NetworkDNS      []string `json:"network_dns"`
+	// A bound VK or MAX account: its own calls give TURN, the hashes only number the worker groups.
+	TurnAccount *turnAccount `json:"turn_account"`
 }
 
 var desktopBridgeMode bool
@@ -77,6 +79,14 @@ func readBridgeConfig(filename string) (*bridgeConfig, error) {
 	p, _ := strconv.Atoi(port)
 	if err != nil || host == "" || p < 1 || p > 65535 {
 		return nil, fmt.Errorf("invalid server address")
+	}
+	if c.TurnAccount != nil {
+		if !c.TurnAccount.valid() {
+			return nil, fmt.Errorf("invalid bound account")
+		}
+		if len(c.Hashes) == 0 {
+			c.Hashes = accountGroups(c.Workers)
+		}
 	}
 	if len(c.Hashes) == 0 || len(c.Hashes) > 6 {
 		return nil, fmt.Errorf("one to six VK hashes required")
@@ -110,7 +120,11 @@ func readBridgeConfig(filename string) (*bridgeConfig, error) {
 		}
 	}
 	// Match the profile editor and the anonymous client's groups of nine.
-	c.Workers = max(9, min(c.Workers, len(c.Hashes)*27)) / 9 * 9
+	perHash := 27
+	if c.TurnAccount != nil {
+		perHash = workersPerGroup
+	}
+	c.Workers = max(9, min(c.Workers, len(c.Hashes)*perHash)) / 9 * 9
 	// A latency probe needs one native group; speed tests keep full fan-out.
 	if c.ProbeOnly && c.LatencyProbe {
 		c.Workers = 9
@@ -188,6 +202,12 @@ func applyBridgeConfig(filename string) error {
 			return err
 		}
 	}
+	if c.TurnAccount != nil {
+		activeTurnAccount = newAccountLeaser(*c.TurnAccount)
+		if err := flag.Set("vk-auth", "account"); err != nil {
+			return err
+		}
+	}
 	return enterDesktopState(c.DeviceID)
 }
 
@@ -204,4 +224,14 @@ func enterDesktopState(deviceID string) error {
 		return err
 	}
 	return os.Chdir(state)
+}
+
+// accountGroups names one worker group per nine workers, as MRTT 1.3 starts one VK call per group.
+func accountGroups(workers int) []string {
+	count := min(6, max(1, (workers+workersPerGroup-1)/workersPerGroup))
+	groups := make([]string, count)
+	for i := range groups {
+		groups[i] = fmt.Sprintf("account-group-%d", i+1)
+	}
+	return groups
 }
