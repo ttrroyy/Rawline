@@ -87,6 +87,8 @@ bool hasDns(const QStringList &names) {
         if (p.group == 1 && names.contains(p.id)) return true;
     return false;
 }
+// MRTT asks only for its optional MDTT domain on the DNS page.
+bool needsDnsPage(const QStringList &names) { return hasDns(names) || names.contains("mrtt"); }
 QString protocolTitles(const QStringList &names) {
     QStringList titles;
     for (const auto &p : protocolList())
@@ -143,7 +145,8 @@ class PanelDeploy : public QDialog {
     // Protocols
     QMap<QString, QCheckBox *> protocolBoxes;
     // Domain and DNS
-    QLineEdit *domain, *email, *zone, *ns;
+    QLineEdit *domain, *email, *zone, *ns, *mdtt, *mdttNs;
+    QFormLayout *dnsForm;
     QLabel *domainHelp, *dnsHelp;
     // Check
     QPlainTextEdit *checkText;
@@ -221,6 +224,13 @@ class PanelDeploy : public QDialog {
         if (index == Dns) {
             if (zone->text().isEmpty()) zone->setText(value("dnsZone"));
             if (ns->text().isEmpty()) ns->setText(value("dnsNs"));
+            const auto names = split(value("protocols"));
+            // QFormLayout::setRowVisible needs Qt 6.4; the legacy Linux build has 6.2.
+            const auto row = [this](QWidget *field, bool shown) { field->setVisible(shown); dnsForm->labelForField(field)->setVisible(shown); };
+            row(zone, hasDns(names));
+            row(ns, hasDns(names));
+            row(mdtt, names.contains("mrtt"));
+            row(mdttNs, names.contains("mrtt"));
             refreshDnsHelp();
         }
         if (index == Server) {
@@ -256,7 +266,7 @@ class PanelDeploy : public QDialog {
     QJsonObject request() const {
         QJsonObject s;
         for (const auto &key : {"host", "sshPort", "user", "auth", "sshPassword", "key", "keyPassword", "sudoPassword", "hostKey", "role",
-                                "protocols", "access", "domain", "email", "dnsZone", "dnsNs", "panelPort", "panelUser", "panelPassword"})
+                                "protocols", "access", "domain", "email", "dnsZone", "dnsNs", "mdttDomain", "mdttNs", "panelPort", "panelUser", "panelPassword"})
             s[key] = server[key].toString();
         return s;
     }
@@ -463,28 +473,48 @@ class PanelDeploy : public QDialog {
     void buildDns() {
         auto *widget = page("dns");
         auto *layout = qobject_cast<QVBoxLayout *>(widget->layout());
-        auto *form = new QFormLayout;
+        auto *form = dnsForm = new QFormLayout;
         zone = new QLineEdit(value("dnsZone"), widget);
         zone->setPlaceholderText("t.example.org");
         ns = new QLineEdit(value("dnsNs"), widget);
         ns->setPlaceholderText("ns.example.org");
+        mdtt = new QLineEdit(value("mdttDomain"), widget);
+        mdtt->setPlaceholderText("m.example.org, необязательно");
+        mdttNs = new QLineEdit(value("mdttNs"), widget);
+        mdttNs->setPlaceholderText("ns.example.org");
         form->addRow("Зона туннелей", zone);
         form->addRow("NS-сервер", ns);
+        form->addRow("Домен MDTT для MRTT", mdtt);
+        form->addRow("NS-сервер MDTT", mdttNs);
         layout->addLayout(form);
         dnsHelp = note({}, widget);
         dnsHelp->setFont(QFontDatabase::systemFont(QFontDatabase::GeneralFont));
         layout->addWidget(dnsHelp);
         connect(zone, &QLineEdit::textChanged, this, [this] { refreshDnsHelp(); });
         connect(ns, &QLineEdit::textChanged, this, [this] { refreshDnsHelp(); });
+        connect(mdtt, &QLineEdit::textChanged, this, [this] { refreshDnsHelp(); });
+        connect(mdttNs, &QLineEdit::textChanged, this, [this] { refreshDnsHelp(); });
         layout->addStretch();
     }
     void refreshDnsHelp() {
         const auto z = zone->text().trimmed().isEmpty() ? QStringLiteral("t.example.org") : zone->text().trimmed().toLower();
         const auto n = ns->text().trimmed().isEmpty() ? QStringLiteral("ns.example.org") : ns->text().trimmed().toLower();
         const auto ip = value("publicIp").isEmpty() ? QStringLiteral("IP VPS") : value("publicIp");
-        dnsHelp->setText("Создайте у регистратора две записи:\n" + n + "  A  " + ip + "\n" + z + "  NS  " + n +
-                         "\n\nNS-сервер должен быть вне зоны, CDN и проксирование для обеих записей выключите. "
-                         "На VPS должны быть свободны порты 53 TCP и UDP. Для Slipstream зона не длиннее 18 символов, для Soar не длиннее 26.");
+        const auto names = split(value("protocols"));
+        QString text;
+        if (hasDns(names))
+            text = "Создайте у регистратора две записи:\n" + n + "  A  " + ip + "\n" + z + "  NS  " + n +
+                   "\n\nNS-сервер должен быть вне зоны, CDN и проксирование для обеих записей выключите. "
+                   "На VPS должны быть свободны порты 53 TCP и UDP. Для Slipstream зона не длиннее 18 символов, для Soar не длиннее 26.";
+        if (names.contains("mrtt")) {
+            const auto m = mdtt->text().trimmed().toLower();
+            const auto mn = mdttNs->text().trimmed().isEmpty() ? n : mdttNs->text().trimmed().toLower();
+            if (!text.isEmpty()) text += "\n\n";
+            text += m.isEmpty() ? QStringLiteral("Домен MDTT нужен MRTT для серверной привязки VK и MAX через DNS-туннель. "
+                                                 "Его можно оставить пустым и указать позже в настройках инбаунда MRTT.")
+                                : "Для MDTT создайте записи:\n" + mn + "  A  " + ip + "\n" + m + "  NS  " + mn;
+        }
+        dnsHelp->setText(text);
     }
     void buildCheck() {
         auto *widget = page("check");
@@ -536,7 +566,7 @@ class PanelDeploy : public QDialog {
         if (names.isEmpty()) return fail("Выберите хотя бы один протокол");
         set("protocols", names.join(','));
         // A node added to a panel keeps the panel's access and domain.
-        if (goal == "add-node") return go(hasDns(names) ? Dns : Check);
+        if (goal == "add-node") return go(needsDnsPage(names) ? Dns : Check);
         // A node alone is reached by the panel over SSH: it needs no public address of its own.
         if (value("role") == "node") {
             set("access", "local");
@@ -551,7 +581,7 @@ class PanelDeploy : public QDialog {
         set("domain", "");
         afterDomain();
     }
-    void afterDomain() { go(value("role") != "panel" && hasDns(split(value("protocols"))) ? Dns : Check); }
+    void afterDomain() { go(value("role") != "panel" && needsDnsPage(split(value("protocols"))) ? Dns : Check); }
     // The name must resolve to this VPS from the VPS itself, as the installer's own check sees it.
     void resolveThen(const QString &name, const QString &label, const std::function<void()> &then) {
         call(
@@ -576,15 +606,30 @@ class PanelDeploy : public QDialog {
         resolveThen(name, "Домен", [this] { afterDomain(); });
     }
     void dnsNext() {
-        const auto z = zone->text().trimmed().toLower(), n = ns->text().trimmed().toLower();
-        if (!hostname().match(z).hasMatch() || !hostname().match(n).hasMatch()) return fail("Укажите зону и NS-сервер, например t.example.org и ns.example.org");
-        if (n.endsWith("." + z)) return fail("NS-сервер должен быть вне зоны " + z);
         const auto names = split(value("protocols"));
-        if (names.contains("slipstream") && z.size() > 18) return fail("Для Slipstream зона не длиннее 18 символов");
-        if (names.contains("soar") && z.size() > 26) return fail("Для Soar зона не длиннее 26 символов");
+        auto z = zone->text().trimmed().toLower(), n = ns->text().trimmed().toLower();
+        if (hasDns(names)) {
+            if (!hostname().match(z).hasMatch() || !hostname().match(n).hasMatch()) return fail("Укажите зону и NS-сервер, например t.example.org и ns.example.org");
+            if (n.endsWith("." + z)) return fail("NS-сервер должен быть вне зоны " + z);
+            if (names.contains("slipstream") && z.size() > 18) return fail("Для Slipstream зона не длиннее 18 символов");
+            if (names.contains("soar") && z.size() > 26) return fail("Для Soar зона не длиннее 26 символов");
+        } else
+            z.clear(), n.clear();
+        QString m, mn;
+        if (names.contains("mrtt") && !mdtt->text().trimmed().isEmpty()) {
+            m = mdtt->text().trimmed().toLower();
+            mn = mdttNs->text().trimmed().isEmpty() ? n : mdttNs->text().trimmed().toLower();
+            if (!hostname().match(m).hasMatch() || !hostname().match(mn).hasMatch()) return fail("Укажите домен MDTT и его NS-сервер, например m.example.org и ns.example.org");
+            if (mn.endsWith("." + m)) return fail("NS-сервер MDTT должен быть вне домена " + m);
+            if (m == z) return fail("Домен MDTT должен отличаться от зоны туннелей");
+        }
         set("dnsZone", z);
         set("dnsNs", n);
-        resolveThen(n, "NS-сервер", [this] { go(Check); });
+        set("mdttDomain", m);
+        set("mdttNs", mn);
+        const auto check = n.isEmpty() ? mn : n;
+        if (check.isEmpty()) return go(Check);
+        resolveThen(check, "NS-сервер", [this] { go(Check); });
     }
     void runCheck() {
         checkPassed = false;

@@ -541,3 +541,17 @@ func TestPanelEnvNeverWaitsForTerminal(t *testing.T) {
 		}
 	}
 }
+
+// A typed MDTT domain reaches the installer; without one the installer keeps the stored domain.
+func TestPanelEnvPassesOnlyATypedMDTTDomain(t *testing.T) {
+	env, e := panelEnv(map[string]string{"protocols": "mrtt", "access": "local", "mdttDomain": "M.example.org", "mdttNs": "ns.example.org"})
+	if e != nil || !strings.Contains(env, "WDTT_MDTT_DOMAIN='m.example.org'") || !strings.Contains(env, "WDTT_MDTT_NS='ns.example.org'") {
+		t.Fatalf("MDTT answers missing in %q (%v)", env, e)
+	}
+	if env, _ = panelEnv(map[string]string{"protocols": "mrtt", "access": "local"}); strings.Contains(env, "WDTT_MDTT") {
+		t.Fatalf("an empty MDTT domain was passed: %q", env)
+	}
+	if _, e = panelEnv(map[string]string{"protocols": "mrtt", "access": "local", "mdttDomain": "m.example.org", "mdttNs": "bad name"}); e == nil {
+		t.Fatal("an invalid MDTT NS was accepted")
+	}
+}

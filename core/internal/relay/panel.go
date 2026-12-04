@@ -57,6 +57,15 @@ func panelEnv(s map[string]string) (string, error) {
 		}
 		env = append(env, name+"="+quote(strings.ToLower(s[key])))
 	}
+	// Only a typed domain is passed: the installer keeps the stored one when the variable is absent.
+	if s["mdttDomain"] != "" {
+		for key, name := range map[string]string{"mdttDomain": "WDTT_MDTT_DOMAIN", "mdttNs": "WDTT_MDTT_NS"} {
+			if !hostnamePattern.MatchString(s[key]) {
+				return "", fmt.Errorf("Некорректное DNS-имя MDTT: %s", s[key])
+			}
+			env = append(env, name+"="+quote(strings.ToLower(s[key])))
+		}
+	}
 	return strings.Join(env, " "), nil
 }
 
