@@ -6,7 +6,7 @@ EditOLCRTC::EditOLCRTC(QWidget *parent) : QWidget(parent) {
     auto *form = new QFormLayout(this);
     provider = new QComboBox(this); provider->addItem("Jitsi", "jitsi"); provider->addItem(QStringLiteral("Телемост"), "telemost"); provider->addItem("WB Stream", "wbstream");
     provider->addItem("VK Calls", "vkcalls"); provider->addItem("MTS Link", "mtslink");
-    provider->addItem("DION", "dion"); provider->addItem("SaluteJazz", "salutejazz"); provider->addItem("MAX", "max");
+    provider->addItem("DION", "dion"); provider->addItem("SaluteJazz", "salutejazz"); provider->addItem("MAX", "max"); provider->addItem("Kontur Talk", "ktalk");
     transport = new QComboBox(this); for (const auto *t : {"datachannel","vp8channel","seichannel","videochannel"}) transport->addItem(t,t);
     room = new QLineEdit(this); room->setPlaceholderText("https://meet.example.org/room");
     key = new QLineEdit(this); key->setEchoMode(QLineEdit::Normal);
@@ -31,7 +31,7 @@ EditOLCRTC::EditOLCRTC(QWidget *parent) : QWidget(parent) {
     auto *note=new QLabel(QStringLiteral("Только TCP. DNS внутри туннеля использует TCP. Параметры транспорта должны совпадать с сервером."),this); note->setWordWrap(true); form->addRow(note);
     connect(provider,qOverload<int>(&QComboBox::currentIndexChanged),this,[this]{
         const auto p=provider->currentData().toString(), t=transport->currentData().toString();
-        if (p=="salutejazz" || p=="max") transport->setCurrentIndex(0);
+        if (p=="salutejazz" || p=="max" || p=="ktalk") transport->setCurrentIndex(0);
         if (p=="vkcalls" || p=="mtslink" || p=="dion" || (p=="telemost" && (t=="datachannel" || t=="seichannel")) || (p=="wbstream" && t=="datachannel")) transport->setCurrentIndex(1);
         updateFields();
     });

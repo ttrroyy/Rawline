@@ -24,7 +24,7 @@ printf '%s\n' 'https://github.com/net2share/vaydns' "Revision: $vaydns_revision"
 tar -czf "$DEST/vaydns-source.tar.gz" --exclude=.git --exclude=.github .
 popd
 
-masterdns_revision=4052a6b95e758adf2dc26fa1fe527457e58d627c
+masterdns_revision=7198b45b86c7def2e226e41bcca3eca8ca2ea502
 if [ ! -d masterdns-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/masterking32/MasterDnsVPN.git "$masterdns_revision" masterdns-source
 fi
@@ -52,7 +52,7 @@ printf '%s\n' 'https://github.com/TaJirax/cottenDNS' "Revision: $cottendns_revis
 tar -czf "$DEST/cottendns-source.tar.gz" --exclude=.git --exclude=.github .
 popd
 
-soar_revision=fea80aae6c60a9f27d7358e5f967cbc9b57bb37d
+soar_revision=2a113bf20907a305c6bfb4b0f49141a88a10b5ce
 if [ ! -d soar-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/getlantern/soar.git "$soar_revision" soar-source
 fi
