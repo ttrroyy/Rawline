@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -138,6 +141,36 @@ func (l *accountLeaser) lease(ctx context.Context, group string) (string, string
 	lease.expires = time.Now().Add(acctLeaseLife)
 	call.cached = lease
 	return lease.User, lease.Pass, cloneStringSlice(lease.URLs), nil
+}
+
+// serveAccountTURN gives a child client the account's TURN on loopback; the key keeps other local processes out.
+func serveAccountTURN(ctx context.Context, leaser *accountLeaser) (string, string, error) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", "", err
+	}
+	secret := make([]byte, 32)
+	_, _ = rand.Read(secret)
+	key := base64.RawURLEncoding.EncodeToString(secret)
+	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		group := r.URL.Query().Get("group")
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+key)) != 1 || group == "" || len(group) > 512 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if r.URL.Query().Get("refresh") == "1" {
+			leaser.forget(group)
+		}
+		user, pass, urls, err := leaser.lease(r.Context(), group)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(turnCredsPayload{User: user, Pass: pass, URLs: urls})
+	})}
+	go server.Serve(listener)
+	context.AfterFunc(ctx, func() { server.Close() })
+	return "http://" + listener.Addr().String() + "/turn", key, nil
 }
 
 // forget drops a group's TURN after the relay refused it; its call stays.

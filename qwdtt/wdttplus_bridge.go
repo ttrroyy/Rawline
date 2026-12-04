@@ -51,6 +51,8 @@ type wdttPlusConfig struct {
 	ProbeOnly          bool     `json:"probe_only"`
 	LatencyProbe       bool     `json:"latency_probe"`
 	InteractiveCaptcha bool     `json:"interactive_captcha"`
+	// A bound VK account: the client asks this bridge for TURN instead of joining anonymously.
+	TurnAccount *turnAccount `json:"turn_account"`
 }
 
 var vkHashPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,512}$`)
@@ -79,6 +81,14 @@ func readWdttPlusConfig(path string) (*wdttPlusConfig, error) {
 	}
 	if c.Password == "" || c.DeviceID == "" || strings.ContainsAny(c.Password+c.DeviceID+c.DeviceInfo, "\r\n") {
 		return nil, errors.New("invalid WDTT Plus credentials")
+	}
+	if c.TurnAccount != nil {
+		if !c.TurnAccount.valid() || c.TurnAccount.Provider != "vk" {
+			return nil, errors.New("invalid bound VK account")
+		}
+		if len(c.Hashes) == 0 {
+			c.Hashes = accountGroups(min(c.Workers, 36))
+		}
 	}
 	if len(c.Hashes) < 1 || len(c.Hashes) > 4 {
 		return nil, errors.New("WDTT Plus needs one to four VK hashes")
@@ -211,7 +221,7 @@ type wdttPlusChild struct {
 	done    chan struct{}
 }
 
-func startWdttPlusChild(args []string, deviceID string, start string) (*wdttPlusChild, error) {
+func startWdttPlusChild(args []string, deviceID string, start string, env ...string) (*wdttPlusChild, error) {
 	path, err := wdttPlusExecutable()
 	if err != nil {
 		return nil, err
@@ -222,6 +232,9 @@ func startWdttPlusChild(args []string, deviceID string, start string) (*wdttPlus
 	}
 	key := sha256.Sum256([]byte(deviceID))
 	command := exec.Command(path, args...)
+	if len(env) > 0 {
+		command.Env = append(os.Environ(), env...)
+	}
 	command.Dir = filepath.Join(cache, "Rawline", "wdttplus", fmt.Sprintf("%x", key[:16]))
 	if err := os.MkdirAll(command.Dir, 0700); err != nil {
 		return nil, err
@@ -330,7 +343,15 @@ func runWdttPlusBridge(path string) error {
 			}
 		}
 	}
-	child, err := startWdttPlusChild(args, c.DeviceID, wdttPlusStartLine(c.Hashes, c.Password, c.SOCKSUser, c.SOCKSPass))
+	var env []string
+	if c.TurnAccount != nil {
+		address, key, err := serveAccountTURN(ctx, newAccountLeaser(*c.TurnAccount))
+		if err != nil {
+			return err
+		}
+		env = []string{"RAWLINE_TURN_ACCOUNT_URL=" + address, "RAWLINE_TURN_ACCOUNT_KEY=" + key}
+	}
+	child, err := startWdttPlusChild(args, c.DeviceID, wdttPlusStartLine(c.Hashes, c.Password, c.SOCKSUser, c.SOCKSPass), env...)
 	if err != nil {
 		return err
 	}

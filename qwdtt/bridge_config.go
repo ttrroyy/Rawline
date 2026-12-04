@@ -231,7 +231,7 @@ func accountGroups(workers int) []string {
 	count := min(6, max(1, (workers+workersPerGroup-1)/workersPerGroup))
 	groups := make([]string, count)
 	for i := range groups {
-		groups[i] = fmt.Sprintf("account-group-%d", i+1)
+		groups[i] = fmt.Sprintf("rawline-account-%d", i+1)
 	}
 	return groups
 }

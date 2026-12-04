@@ -96,7 +96,7 @@ func TestAccountRefusalIsAnError(t *testing.T) {
 }
 
 func TestBridgeConfigNumbersAccountGroups(t *testing.T) {
-	if got := accountGroups(30); len(got) != 4 || got[0] != "account-group-1" {
+	if got := accountGroups(30); len(got) != 4 || got[0] != "rawline-account-1" {
 		t.Fatalf("groups = %v", got)
 	}
 	if got := accountGroups(500); len(got) != 6 {
@@ -121,5 +121,31 @@ func TestBridgeConfigNumbersAccountGroups(t *testing.T) {
 		if a.valid() {
 			t.Fatalf("%+v accepted", a)
 		}
+	}
+}
+
+func TestChildClientsGetAccountTURNWithTheKeyOnly(t *testing.T) {
+	l, _ := testLeaser(t, turnAccount{Provider: "vk", Token: "vk-token", DeviceID: "device-1"})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	address, key, err := serveAccountTURN(ctx, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(auth string) int {
+		request, _ := http.NewRequest("GET", address+"?group=rawline-account-1", nil)
+		request.Header.Set("Authorization", auth)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		return response.StatusCode
+	}
+	if code := get("Bearer wrong"); code != http.StatusForbidden {
+		t.Fatalf("wrong key: %d", code)
+	}
+	if code := get("Bearer " + key); code != http.StatusOK {
+		t.Fatalf("right key: %d", code)
 	}
 }

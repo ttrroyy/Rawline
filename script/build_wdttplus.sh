@@ -11,6 +11,7 @@ fi
 test "$(git -C wdttplus-source rev-parse HEAD)" = "$wdttplus_revision"
 # Idempotent: a reused checkout keeps the patch from the previous build.
 grep -q tuneNetstack wdttplus-source/go_client/socks_wg.go || python3 script/tune_wdttplus_netstack.py qwdtt wdttplus-source/go_client
+python3 script/prepare_wdttplus_account.py wdttplus-source/go_client
 pushd wdttplus-source/go_client
 CGO_ENABLED=0 "$GOCMD" build -buildvcs=false -trimpath -ldflags='-s -w -checklinkname=0' -o "$DEST/wdttplus-client$suffix" .
 popd
