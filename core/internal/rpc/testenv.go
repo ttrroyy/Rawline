@@ -141,6 +141,7 @@ func prepareTestEnvContext(testCtx context.Context, current bool, needXray bool,
 	cleanups = append(cleanups, func() {
 		box.CloseWithTimeout(cancel, 2*time.Second, log.Println, false)
 	}, probe.TrackDNSTunnels(box, xrayTunnelHops))
+	xray.AwaitObservations(testCtx, fullXray, xray.ObservationTimeout)
 
 	outTags := tags
 	if useDefaultOutbound {

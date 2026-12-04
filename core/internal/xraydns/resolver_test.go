@@ -3,7 +3,9 @@ package xraydns
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"RawlineCore/internal/boxbox"
 	"RawlineCore/internal/boxmain"
@@ -84,6 +86,23 @@ func TestLookupBeforeBoxExists(t *testing.T) {
 	resolver := New(func() context.Context { return nil })
 	if _, _, err := resolver.LookupIP("pinned.invalid", dnsfeature.IPOption{IPv4Enable: true}); err == nil {
 		t.Fatal("expected an error while no box is up")
+	}
+}
+
+// Xray starts before the probe box: a balancer's first health check must wait for it, not fail at once.
+func TestLookupWaitsForTheBox(t *testing.T) {
+	box := startBox(t, splitAnswerConfig)
+	var ready atomic.Bool
+	time.AfterFunc(200*time.Millisecond, func() { ready.Store(true) })
+	resolver := New(func() context.Context {
+		if !ready.Load() {
+			return nil
+		}
+		return box.Context()
+	})
+	ips, _, err := resolver.LookupIP("pinned.invalid", dnsfeature.IPOption{IPv4Enable: true})
+	if err != nil || len(ips) != 1 || ips[0].String() != "10.0.0.1" {
+		t.Fatalf("expected 10.0.0.1 once the box is up, got %v %v", ips, err)
 	}
 }
 

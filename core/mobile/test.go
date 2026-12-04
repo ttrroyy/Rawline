@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"RawlineCore/internal/probe"
+	"RawlineCore/internal/xray"
 
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
@@ -173,6 +174,7 @@ func prepareTestEnv(current *Instance, testCurrent bool, platform PlatformInterf
 		unwind()
 		return nil, E.Cause(err, "start service")
 	}
+	xray.AwaitObservations(ctx, fullXray, xray.ObservationTimeout)
 
 	outTags := request.tags
 	if request.UseDefaultOutbound {

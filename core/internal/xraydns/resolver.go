@@ -47,7 +47,7 @@ func (r *resolver) LookupIP(domain string, option dnsfeature.IPOption) ([]net.IP
 		// Answering would defeat the dialer's own fallback pass.
 		return nil, 0, dnsfeature.ErrEmptyResponse
 	}
-	ctx := r.provider()
+	ctx := r.awaitBox()
 	if ctx == nil {
 		return nil, 0, E.New("rawline-dns: sing-box instance is not up yet")
 	}
@@ -73,6 +73,18 @@ func (r *resolver) LookupIP(domain string, option dnsfeature.IPOption) ([]net.IP
 	}
 	// LookupForIPWithClient discards the TTL and sing-box owns the cache.
 	return ips, 0, nil
+}
+
+// Xray starts before the box it resolves through and a balancer's first health check dials at once: failing that
+// lookup left the balancer without a live outbound until its next round.
+func (r *resolver) awaitBox() context.Context {
+	deadline := time.Now().Add(lookupTimeout)
+	for {
+		if ctx := r.provider(); ctx != nil || !time.Now().Before(deadline) {
+			return ctx
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
 }
 
 // nil leaves the query unpinned and on the config's own DNS rules, which is what a raw DNS object asks for.
