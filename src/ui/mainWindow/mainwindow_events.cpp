@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QCursor>
 #include <QLineEdit>
+#include <QLabel>
 #include <QMenu>
 #include <QMimeData>
 #include <QResizeEvent>
@@ -238,6 +239,16 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
             return true;
         }
     }
+    // A disabled routing profile gets no click of its own: say that the subscription's routing is in use.
+    if (type == QEvent::MouseButtonRelease && obj == ui->menuRouting_Menu
+        && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+        const QAction *action = ui->menuRouting_Menu->actionAt(static_cast<QMouseEvent *>(event)->position().toPoint());
+        if (action != nullptr && !action->isEnabled() && action->property("routeProfileId").isValid()) {
+            ui->menuRouting_Menu->close();
+            showCornerNotice(tr("The routing of the subscription is in use now"));
+            return true;
+        }
+    }
     if (type == QEvent::MouseButtonPress) {
         auto mouseEvent = dynamic_cast<QMouseEvent *>(event);
         if (obj == ui->profilesTableView->viewport() && mouseEvent->button() == Qt::LeftButton &&
@@ -290,4 +301,26 @@ void MainWindow::finish_select_mode(int profileId) {
     emit profile_selected(profileId);
     select_mode = false;
     refresh_status();
+}
+
+void MainWindow::showCornerNotice(const QString &text) {
+    auto *notice = findChild<QLabel *>("cornerNotice", Qt::FindDirectChildrenOnly);
+    if (notice == nullptr) {
+        notice = new QLabel(this);
+        notice->setObjectName("cornerNotice");
+        notice->setAttribute(Qt::WA_TransparentForMouseEvents);
+        notice->setStyleSheet("#cornerNotice { background: palette(tool-tip-base); color: palette(tool-tip-text);"
+                              " border: 1px solid palette(mid); border-radius: 8px; padding: 8px 12px; }");
+        auto *timer = new QTimer(notice);
+        timer->setObjectName("cornerNoticeTimer");
+        timer->setSingleShot(true);
+        connect(timer, &QTimer::timeout, notice, &QWidget::hide);
+    }
+    notice->setText(text);
+    notice->adjustSize();
+    const int margin = 16;
+    notice->move(width() - notice->width() - margin, height() - notice->height() - margin);
+    notice->raise();
+    notice->show();
+    notice->findChild<QTimer *>("cornerNoticeTimer")->start(3000);
 }

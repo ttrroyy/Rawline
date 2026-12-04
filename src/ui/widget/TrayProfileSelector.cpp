@@ -16,6 +16,7 @@
 #include "include/database/ProfilesRepo.h"
 #include "include/database/RoutesRepo.h"
 #include "include/database/SettingsRepo.h"
+#include "include/ui/widget/NewHome.hpp"
 
 namespace {
     constexpr int kPerPage = 12;
@@ -135,10 +136,14 @@ void TrayProfileSelector::rebuild() {
         title = tr("Select Routing");
         ensureRouteCache();
         const int cur = Configs::dataManager->settingsRepo->current_route_id;
+        // While the subscription's routing decides, the client's profiles are shown inactive, as in the main window.
+        bool fromProvider = false;
+        if (const auto group = Configs::dataManager->groupsRepo->CurrentGroup()) NewHome::routeText(group, &fromProvider);
+        if (fromProvider) title = tr("The routing of the subscription is in use now");
         for (int i = 0; i < m_routeCache.size(); ++i) {
             if (searching && !m_routeCacheLower[i].contains(q)) continue;
-            entries.append({KindRoute, m_routeCache[i].first, m_routeCache[i].second, true,
-                            m_routeCache[i].first == cur});
+            entries.append({KindRoute, m_routeCache[i].first, m_routeCache[i].second, !fromProvider,
+                            !fromProvider && m_routeCache[i].first == cur});
         }
         if (entries.isEmpty())
             entries.append({0, -1, searching ? tr("No matches") : tr("No routing profiles"), false, false});

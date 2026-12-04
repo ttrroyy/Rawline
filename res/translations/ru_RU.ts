@@ -15312,6 +15312,10 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>TrayProfileSelector</name>
     <message>
+        <source>The routing of the subscription is in use now</source>
+        <translation>Сейчас действует маршрутизация подписки</translation>
+    </message>
+    <message>
         <source>Back to groups</source>
         <translation>Назад к группам</translation>
     </message>

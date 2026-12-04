@@ -439,6 +439,8 @@ private:
     void handle_add_remote_routes(const QString &url);
 
     void openRouteProfileEditor(int routeId);
+    // A short notice in the window's bottom-right corner, as the mobile app's toast.
+    void showCornerNotice(const QString &text);
 
     void import_or_handle_deeplink(const QString &text);
 

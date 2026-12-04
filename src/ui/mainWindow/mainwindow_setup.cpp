@@ -1013,7 +1013,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
                     if (const auto group = Configs::dataManager->groupsRepo->CurrentGroup()) NewHome::routeText(group, &fromProvider);
                     if (fromProvider) {
                         action->setChecked(false);
-                        QToolTip::showText(QCursor::pos(), tr("The routing of the subscription is in use now"));
+                        showCornerNotice(tr("The routing of the subscription is in use now"));
                         return;
                     }
                     connection()->chooseRoute(action->data().toInt());
@@ -1030,6 +1030,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         actionProviderRoute->setChecked(fromProvider);
         for (auto* action : routeActions) {
             action->setChecked(!fromProvider && Configs::dataManager->settingsRepo->current_route_id == action->data().toInt());
+            // Inactive while the subscription's routing decides; a click on one says why (eventFilter).
+            action->setEnabled(!fromProvider);
         }
     });
     connect(ui->actionClear_Test_Result, &QAction::triggered, this, [=, this]() { clear_test_results(get_now_selected_list()); });
