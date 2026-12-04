@@ -180,11 +180,17 @@ QString csqtt::Prepare() {
     hashes = NormalizeHashes(hashes);
     QStringList effectiveHashes = hashes;
     QString effectiveToken = vkAccessToken;
-    if (hashSource == "auto_js" && effectiveToken.isEmpty()) {
+    QString accountError;
+    // The bound VK account: CSQTT's auto_js makes the account's own calls with its token.
+    const auto turnAccount = RelayTurnAccount("csqtt", server, server_port, &accountError);
+    if (!accountError.isEmpty()) return accountError;
+    const QString effectiveSource = turnAccount.isEmpty() ? hashSource : QStringLiteral("auto_js");
+    if (!turnAccount.isEmpty()) { effectiveToken = turnAccount["token"].toString(); effectiveHashes.clear(); }
+    else if (hashSource == "auto_js" && effectiveToken.isEmpty()) {
         QString error; effectiveToken = RelayAccountToken(&error);
         if (!error.isEmpty()) return error;
     }
-    if (hashSource == "auto") {
+    if (turnAccount.isEmpty() && hashSource == "auto") {
         // The calls come from the qWDTT binding; the helper joins them without a VK login.
         QString error; effectiveHashes = NormalizeHashes(RelayAutoHashes("csqtt", server, server_port, autoHashCount, &error));
         if (!error.isEmpty()) return error;
@@ -192,7 +198,7 @@ QString csqtt::Prepare() {
     workers = NormalizeWorkers(workers,effectiveHashes.size());
     if (server.isEmpty() || server_port < 1 || server_port > 65535) return QObject::tr("CSQTT: invalid server address or port");
     if (password.isEmpty() || (password+deviceID).contains(QRegularExpression("[|\\r\\n]"))) return QObject::tr("CSQTT: invalid connection credentials");
-    if ((hashSource != "auto_js" && effectiveHashes.isEmpty()) || effectiveHashes.size() > 6) return QObject::tr("CSQTT: enter one to six VK call hashes");
+    if ((effectiveSource != "auto_js" && effectiveHashes.isEmpty()) || effectiveHashes.size() > 6) return QObject::tr("CSQTT: enter one to six VK call hashes");
     QSet<QString> seen;
     for (const auto &hash : effectiveHashes) {
         if (hash.size() < 16 || hash.contains(QRegularExpression("[,|\\s]")) || seen.contains(hash)) return QObject::tr("CSQTT: invalid or duplicate VK hash");
@@ -212,7 +218,8 @@ QString csqtt::Prepare() {
     const auto endpoint = [](const QString &host, int port) { return (host.contains(':') ? "["+host+"]" : host)+":"+QString::number(port); };
     auto config = ExportToJson();
     config["hashes"] = QJsonArray::fromStringList(effectiveHashes);
-    config["hash_source"] = hashSource == "auto_js" ? "auto_js" : "manual";
+    config["hash_source"] = effectiveSource == "auto_js" ? "auto_js" : "manual";
+    if (!turnAccount.isEmpty()) config["vk_anon_path"] = "auto_js";
     config["vk_access_token"] = effectiveToken;
     config.remove("auto_hash_count");
     config["backend"] = "csqtt"; config["peer"] = endpoint(server,server_port);

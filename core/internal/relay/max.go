@@ -26,6 +26,8 @@ type maxAccount struct {
 	Group string `json:"group"`
 	// The browser's own record of the session: a repeated binding starts signed in, as the original keeps its WebView data.
 	Auth string `json:"auth"`
+	// The web session's device: MAX gives the call token only to the device the token was issued to.
+	DeviceID string `json:"device_id,omitempty"`
 }
 
 var maxGroupID = regexp.MustCompile(`^-?[0-9]{1,64}$`)
@@ -74,7 +76,15 @@ const maxReadPage = `(function() {
         try { token = raw ? JSON.parse(raw).token : ''; } catch (e) {}
         var app = document.getElementById('app') || document.body;
         var ready = !!(app && app.querySelector('button, input, [role="button"]') && app.innerText.trim().length > 20);
-        return JSON.stringify({url: location.href, token: typeof token === 'string' ? token : '', auth: raw || '', ready: ready});
+        // The session is bound to its device id; the account's calls need it (readMAXSession of MRTT 1.3).
+        var parse = function(v) { try { return JSON.parse(v); } catch (e) { return v; } };
+        var fields = function(v) { return v ? [v.deviceId, v.device_id, v.deviceID, v.device && v.device.id] : []; };
+        var auth = parse(raw), found = fields(auth);
+        ['__oneme_device_id', '__oneme_deviceId', 'oneme_device_id', 'deviceId', 'device_id', 'deviceID'].forEach(function(k) {
+            var v = parse(localStorage.getItem(k)); found.push(v); found = found.concat(fields(v)); });
+        Object.keys(localStorage).forEach(function(k) { if (k.indexOf('__oneme_') === 0) found = found.concat(fields(parse(localStorage.getItem(k)))); });
+        var device = found.filter(function(v) { return typeof v === 'string' && /^\S{4,128}$/.test(v); })[0] || '';
+        return JSON.stringify({url: location.href, token: typeof token === 'string' ? token : '', auth: raw || '', device: device, ready: ready});
     } catch (e) { return ''; }
 })()`
 
@@ -91,7 +101,7 @@ func maxThemeScript(dark bool) string {
 
 func readMaxAccount() (maxAccount, error) {
 	var a maxAccount
-	raw, e := secureGet("max")
+	raw, e := secureGet(maxKey)
 	if e != nil {
 		return a, e
 	}
@@ -195,8 +205,9 @@ func (p *protocol) maxLogin(r Request) error {
 		var page struct {
 			URL   string `json:"url"`
 			Token string `json:"token"`
-			Auth  string `json:"auth"`
-			Ready bool   `json:"ready"`
+			Auth   string `json:"auth"`
+			Device string `json:"device"`
+			Ready  bool   `json:"ready"`
 		}
 		if json.Unmarshal([]byte(answer), &page) != nil || !maxURL(page.URL) {
 			continue
@@ -233,8 +244,8 @@ func (p *protocol) maxLogin(r Request) error {
 			continue
 		}
 		p.emit("progress", "Токен получен. Группа найдена — сохраняем привязку…", nil)
-		encoded, _ := json.Marshal(maxAccount{Token: page.Token, Group: group, Auth: page.Auth})
-		if e = secureSet("max", string(encoded)); e != nil {
+		encoded, _ := json.Marshal(maxAccount{Token: page.Token, Group: group, Auth: page.Auth, DeviceID: page.Device})
+		if e = secureSet(maxKey, string(encoded)); e != nil {
 			return fmt.Errorf("Не удалось сохранить привязку. Попробуйте ещё раз.")
 		}
 		p.emit("result", "", map[string]any{"linked": true, "group": group})

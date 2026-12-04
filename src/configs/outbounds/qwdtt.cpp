@@ -215,15 +215,20 @@ QString qwdtt::ExportToLink() {
 
 QString qwdtt::Prepare() {
     QStringList effectiveHashes = hashes;
-    if (hashSource == "auto") { QString error; effectiveHashes = RelayAutoHashes("qwdtt", server, server_port, autoHashCount, &error); if (!error.isEmpty()) return error; }
+    QString accountError;
+    // TURN of the bound VK account, unless this server is switched to hashes.
+    const auto turnAccount = RelayTurnAccount("qwdtt", server, server_port, &accountError);
+    if (!accountError.isEmpty()) return accountError;
+    if (!turnAccount.isEmpty()) effectiveHashes.clear();
+    else if (hashSource == "auto") { QString error; effectiveHashes = RelayAutoHashes("qwdtt", server, server_port, autoHashCount, &error); if (!error.isEmpty()) return error; }
     effectiveHashes = NormalizeHashes(effectiveHashes).mid(0, MaxHashes);
     hashes = NormalizeHashes(hashes).mid(0, MaxHashes);
-    workers = NormalizeWorkers(workers, effectiveHashes.size());
+    workers = NormalizeWorkers(workers, turnAccount.isEmpty() ? effectiveHashes.size() : MaxHashes);
     if (server.isEmpty() || !validPort(server_port) || !validPort(rawPort) || !validPort(directPort)) return QObject::tr("qWDTT: invalid server address or port");
     if (!diagKey.isEmpty() && QByteArray::fromBase64(diagKey.toLatin1(), QByteArray::Base64UrlEncoding | QByteArray::AbortOnBase64DecodingErrors).size() != 32)
         return QObject::tr("qWDTT: invalid diagnostic key");
     if (password.isEmpty() || password.contains('|') || password.contains('\n') || password.contains('\r')) return QObject::tr("qWDTT: a valid connection password is required");
-    if (effectiveHashes.isEmpty() || effectiveHashes.size() > MaxHashes) return QObject::tr("qWDTT: enter one to six VK call hashes");
+    if ((turnAccount.isEmpty() && effectiveHashes.isEmpty()) || effectiveHashes.size() > MaxHashes) return QObject::tr("qWDTT: enter one to six VK call hashes");
     if (workers < 1 || workers > MaxWorkers(MaxHashes)) return QObject::tr("qWDTT: workers must be between 1 and 162");
     if (mode != "raw" && mode != "wg") return QObject::tr("qWDTT: invalid tunnel mode");
     if (obfs != "audio" && obfs != "video") return QObject::tr("qWDTT: invalid obfuscation mode");
@@ -252,6 +257,7 @@ QString qwdtt::Prepare() {
                      {"vk_anon_path", vkAnonPath}, {"captcha_mode", captchaMode},
                      {"listen", peerString("127.0.0.1", udp.localPort())},
                      {"socks", peerString("127.0.0.1", socksPort)}, {"socks_user", auth}, {"socks_pass", auth}};
+    if (!turnAccount.isEmpty()) conf["turn_account"] = turnAccount;
     extraCoreConf = QString::fromUtf8(QJsonDocument(conf).toJson(QJsonDocument::Compact));
     extraCoreArgs = "-config %s";
     bridgeAuth = auth;

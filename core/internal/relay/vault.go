@@ -81,7 +81,7 @@ func vaultLock(ctx context.Context, name string) (func(), error) {
 	}
 }
 func vaultPath(id string) (string, error) {
-	if id != "account" && id != "servers" && id != "max" {
+	if id != "servers" && !accountSlot.MatchString(id) {
 		return "", fmt.Errorf("Неизвестное хранилище")
 	}
 	dir, e := os.UserConfigDir()

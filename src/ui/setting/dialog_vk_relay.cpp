@@ -25,6 +25,7 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QTabBar>
+#include <QToolButton>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -165,7 +166,7 @@ RelayTask::~RelayTask() {
     }
 }
 bool RelayTask::running() const { return process.state() != QProcess::NotRunning; }
-static QJsonValue relayAccountValue(const QString &operation, int count, QString *error) {
+static QJsonValue relayAccountValue(const QString &operation, int count, QString *error, const QString &account = {}) {
     QProcess process;
     process.start(Configs::FindCoreRealPath(), {"--relay"});
     if (!process.waitForStarted(5000)) {
@@ -173,7 +174,7 @@ static QJsonValue relayAccountValue(const QString &operation, int count, QString
         return {};
     }
     process.write(
-        QJsonDocument(QJsonObject{{"operation", operation}, {"count", count}}).toJson(QJsonDocument::Compact) + '\n');
+        QJsonDocument(QJsonObject{{"operation", operation}, {"count", count}, {"account", account}}).toJson(QJsonDocument::Compact) + '\n');
     QJsonValue result;
     QByteArray pending;
     QElapsedTimer elapsed;
@@ -295,7 +296,7 @@ void RelayPickHashes(QWidget *parent, const QString &type, const QString &server
     const auto created = relayCreatedHashes(&error);
     if (!error.isEmpty()) { QMessageBox::warning(parent, QStringLiteral("Хеши профиля"), error); return; }
     if (created.isEmpty()) {
-        QMessageBox::information(parent, QStringLiteral("Хеши профиля"), QStringLiteral("Созданных хешей пока нет. Создайте их в окне «Деплой протоколов», вкладка привязок и хешей."));
+        QMessageBox::information(parent, QStringLiteral("Хеши профиля"), QStringLiteral("Созданных хешей пока нет. Создайте их в окне «Деплой протоколов», «Лаборатория аккаунтов», кнопка #."));
         return;
     }
     const auto key = relayHashKey(type, server, port);
@@ -337,6 +338,68 @@ void RelayPickHashes(QWidget *parent, const QString &type, const QString &server
     all[key] = QJsonArray::fromStringList(checkedHashes());
     Configs::dataManager->settingsRepo->vk_hash_selection = QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
     Configs::dataManager->settingsRepo->Save();
+}
+QJsonArray RelayAccounts(QString *error) {
+    return relayAccountValue("accounts-list", 0, error).toObject()["accounts"].toArray();
+}
+static QString relayAccountKey(const QString &type, const QString &server, int port) { return relayHashKey(type, server, port); }
+QString RelayProfileAccount(const QString &type, const QString &server, int port) {
+    const auto all = QJsonDocument::fromJson(Configs::dataManager->settingsRepo->vk_account_selection.toUtf8()).object();
+    return all[relayAccountKey(type, server, port)].toString();
+}
+void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot) {
+    auto *settings = Configs::dataManager->settingsRepo.get();
+    auto all = QJsonDocument::fromJson(settings->vk_account_selection.toUtf8()).object();
+    if (slot.isEmpty()) all.remove(relayAccountKey(type, server, port));
+    else all[relayAccountKey(type, server, port)] = slot;
+    settings->vk_account_selection = QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
+    settings->Save();
+}
+QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error) {
+    auto slot = RelayProfileAccount(type, server, port);
+    if (slot == "hashes") return {};
+    QString ignored;
+    const auto accounts = RelayAccounts(slot.isEmpty() ? &ignored : error);
+    bool found = false;
+    for (const auto &entry : accounts) {
+        const auto account = entry.toObject();
+        if (account["provider"] != "vk" || !account["linked"].toBool()) continue;
+        // None chosen: the first bound VK account, as every relay profile works after the update.
+        if (slot.isEmpty()) slot = account["id"].toString();
+        if (account["id"] == slot) found = true;
+        if (found) break;
+    }
+    if (!found) {
+        if (!RelayProfileAccount(type, server, port).isEmpty() && error->isEmpty())
+            *error = QStringLiteral("Аккаунт VK профиля отвязан. Выберите другой аккаунт или режим хешей в профиле");
+        return {};
+    }
+    return relayAccountValue("account-turn", 0, error, slot).toObject();
+}
+QComboBox *RelayAccountPicker(QWidget *parent) {
+    auto *picker = new QComboBox(parent);
+    picker->setObjectName("relayAccountPicker");
+    picker->setToolTip(QStringLiteral("Через какой аккаунт VK профиль получает TURN: звонок создаётся от аккаунта, без анонимного входа. "
+                                      "«Режим хешей» возвращает работу по хешам ниже. Выбор хранится для сервера и переживает обновление подписки."));
+    QString ignored;
+    bool any = false;
+    for (const auto &entry : RelayAccounts(&ignored)) {
+        const auto account = entry.toObject();
+        if (account["provider"] != "vk" || !account["linked"].toBool()) continue;
+        if (!any) picker->addItem(QStringLiteral("Первый аккаунт VK (по умолчанию)"), QString());
+        any = true;
+        picker->addItem("VK: " + account["name"].toString(), account["id"].toString());
+    }
+    picker->addItem(QStringLiteral("Режим хешей"), QStringLiteral("hashes"));
+    picker->setEnabled(any);
+    return picker;
+}
+void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port) {
+    if (picker) picker->setCurrentIndex(qMax(0, picker->findData(RelayProfileAccount(type, server, port))));
+}
+void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port) {
+    // Without a bound VK account there is nothing to choose: the profile stays on hashes until one is bound.
+    if (picker && picker->isEnabled()) RelaySetProfileAccount(type, server, port, picker->currentData().toString());
 }
 QString RelayAccountToken(QString *error) {
     return relayAccountValue("vk-calls-token", 0, error).toString();
@@ -1004,6 +1067,20 @@ void ShowHashGenerator(QWidget *parent) {
     dialog.setWindowTitle("Генерация хешей");
     dialog.resize(560, 440);
     auto *layout = new QVBoxLayout(&dialog);
+    // Which bound VK account makes the calls; each account keeps its own hashes.
+    auto *accountPicker = new QComboBox(&dialog);
+    accountPicker->setObjectName("hashAccount");
+    {
+        QString ignored;
+        for (const auto &entry : RelayAccounts(&ignored)) {
+            const auto account = entry.toObject();
+            if (account["provider"] == "vk" && account["linked"].toBool()) accountPicker->addItem("VK: " + account["name"].toString(), account["id"].toString());
+        }
+    }
+    auto *accountRow = new QFormLayout;
+    accountRow->addRow("Аккаунт VK", accountPicker);
+    layout->addLayout(accountRow);
+    const auto slot = [accountPicker] { return accountPicker->currentData().toString(); };
     auto *top = new QHBoxLayout;
     layout->addLayout(top);
     auto *hint = new QLabel(&dialog);
@@ -1040,7 +1117,7 @@ void ShowHashGenerator(QWidget *parent) {
     auto rebuild = std::make_shared<std::function<void()>>();
     // Every change ends by reading the account again, so a half-finished request still shows what VK created.
     const auto reload = [=] {
-        task->start({{"operation", "vk-info"}}, [=](const QJsonObject &event) {
+        task->start({{"operation", "vk-info"}, {"account", slot()}}, [=](const QJsonObject &event) {
             if (event["type"] == "result") {
                 state->hashes.clear();
                 for (const auto &hash : event["value"].toObject()["hashes"].toArray()) state->hashes << hash.toString();
@@ -1058,7 +1135,7 @@ void ShowHashGenerator(QWidget *parent) {
         state->busy = true;
         (*rebuild)();
         status->setText("Удаление…");
-        task->start({{"operation", "vk-hashes-delete"}, {"hashes", QJsonArray::fromStringList(hashes)}}, [=](const QJsonObject &event) {
+        task->start({{"operation", "vk-hashes-delete"}, {"account", slot()}, {"hashes", QJsonArray::fromStringList(hashes)}}, [=](const QJsonObject &event) {
             if (event["type"] == "result") {
                 state->checked.clear();
                 const int unfinished = event["value"].toObject()["unfinished"].toInt();
@@ -1143,7 +1220,7 @@ void ShowHashGenerator(QWidget *parent) {
         state->busy = true;
         (*rebuild)();
         status->setText("Создание хешей…");
-        task->start({{"operation", "vk-hashes"}, {"count", static_cast<int>(state->hashes.size()) + count}}, [=](const QJsonObject &event) {
+        task->start({{"operation", "vk-hashes"}, {"account", slot()}, {"count", static_cast<int>(state->hashes.size()) + count}}, [=](const QJsonObject &event) {
             if (event["type"] == "progress" || event["type"] == "error") status->setText(event["text"].toString());
             if (event["type"] == "progress" && event["value"].toObject().contains("hashes")) {
                 state->hashes.clear();
@@ -1153,6 +1230,13 @@ void ShowHashGenerator(QWidget *parent) {
             if (event["type"] == "result") status->setText("Хеши созданы");
             if (event["type"] == "finished") reload();
         });
+    });
+    QObject::connect(accountPicker, &QComboBox::currentIndexChanged, &dialog, [=] {
+        state->checked.clear();
+        state->selecting = false;
+        state->busy = true;
+        (*rebuild)();
+        reload();
     });
     state->busy = true;
     (*rebuild)();
@@ -1236,44 +1320,38 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     auto *tabs = new QTabWidget(this);
     layout->addWidget(tabs);
     auto *accountPage = new QWidget(tabs);
-    tabs->addTab(accountPage, "Привязки VK и MAX, хеши");
+    tabs->addTab(accountPage, "Лаборатория аккаунтов");
+    accountPage->setObjectName("accountLabPage");
     auto *accountLayout = new QVBoxLayout(accountPage);
-    auto *accountGroup = new QGroupBox("Аккаунт VK", accountPage);
-    accountLayout->addWidget(accountGroup);
-    auto *accountForm = new QVBoxLayout(accountGroup);
-    auto *identity = new QLabel("Проверка аккаунта…", accountGroup);
-    accountForm->addWidget(identity);
-    auto *accountId = new QLabel(accountGroup);
-    accountId->setForegroundRole(QPalette::PlaceholderText);
-    accountId->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    accountId->hide();
-    accountForm->addWidget(accountId);
+    auto *labTop = new QHBoxLayout;
+    accountLayout->addLayout(labTop);
+    auto *labHint = new QLabel("Аккаунты VK и MAX, через которые профили получают TURN от своего звонка, без анонимного входа. "
+                               "Все профили работают через первый аккаунт VK; в профиле можно выбрать другой аккаунт или режим хешей. "
+                               "MRTT берёт аккаунт сервера, а без привязки на сервере первый аккаунт VK или MAX.", accountPage);
+    labHint->setWordWrap(true);
+    labTop->addWidget(labHint, 1);
+    auto *generate = new QToolButton(accountPage);
+    generate->setObjectName("accountLabHashes");
+    generate->setText("#");
+    generate->setToolTip("Генерация хешей");
+    generate->setFixedSize(34, 30);
+    generate->setEnabled(false);
+    labTop->addWidget(generate, 0, Qt::AlignTop);
+    connect(generate, &QToolButton::clicked, this, [this] { ShowHashGenerator(this); });
+    auto *accountList = new QListWidget(accountPage);
+    accountList->setObjectName("accountLabList");
+    accountLayout->addWidget(accountList, 1);
     auto *accountButtons = new QHBoxLayout;
-    accountForm->addLayout(accountButtons);
-    auto *link = new QPushButton("Привязать аккаунт VK", accountGroup);
-    auto *unlink = new QPushButton("Отвязать аккаунт", accountGroup);
-    accountButtons->addWidget(link);
-    accountButtons->addWidget(unlink);
+    accountLayout->addLayout(accountButtons);
+    auto *addVK = new QPushButton("Добавить VK", accountPage);
+    auto *addMax = new QPushButton("Добавить MAX", accountPage);
+    auto *relink = new QPushButton("Войти заново", accountPage);
+    auto *unlink = new QPushButton("Отвязать", accountPage);
+    for (auto *button : {addVK, addMax, relink, unlink}) accountButtons->addWidget(button);
+    accountButtons->addStretch();
+    relink->setEnabled(false);
     unlink->setEnabled(false);
-    auto *maxGroup = new QGroupBox("Аккаунт MAX", accountPage);
-    accountLayout->addWidget(maxGroup);
-    auto *maxForm = new QVBoxLayout(maxGroup);
-    auto *maxIdentity = new QLabel("Проверка аккаунта…", maxGroup);
-    maxIdentity->setWordWrap(true);
-    maxForm->addWidget(maxIdentity);
-    auto *maxId = new QLabel(maxGroup);
-    maxId->setForegroundRole(QPalette::PlaceholderText);
-    maxId->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    maxId->hide();
-    maxForm->addWidget(maxId);
-    auto *maxButtons = new QHBoxLayout;
-    maxForm->addLayout(maxButtons);
-    auto *maxLink = new QPushButton("Привязать MAX", maxGroup);
-    auto *maxUnlink = new QPushButton("Отвязать MAX", maxGroup);
-    maxButtons->addWidget(maxLink);
-    maxButtons->addWidget(maxUnlink);
-    maxUnlink->setEnabled(false);
-    auto *hashGroup = new QGroupBox("Хеши VK", accountPage);
+    auto *hashGroup = new QGroupBox("Режим хешей", accountPage);
     accountLayout->addWidget(hashGroup);
     auto *hashForm = new QFormLayout(hashGroup);
     auto *source = new QComboBox(hashGroup);
@@ -1283,10 +1361,6 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     hashForm->addRow("Хеши новых профилей", source);
     auto *settings = Configs::dataManager->settingsRepo.get();
     source->setCurrentIndex(settings->qwdtt_hash_source == "auto" ? 1 : 0);
-    auto *generate = new QPushButton("Генерация хешей", hashGroup);
-    hashForm->addRow(generate);
-    generate->setEnabled(false);
-    connect(generate, &QPushButton::clicked, this, [this] { ShowHashGenerator(this); });
     const auto saveDefaults = [settings, source] {
         settings->qwdtt_hash_source = source->currentData().toString();
         settings->Save();
@@ -1294,90 +1368,100 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     connect(source, &QComboBox::currentIndexChanged, this, saveDefaults);
     auto *status = new QLabel(this);
     status->setWordWrap(true);
-    accountLayout->addStretch();
     auto *accountTask = new RelayTask(this);
-    const auto infoHandler = [=](const QJsonObject &event) {
-        if (event["type"] == "result") {
-            const auto info = event["value"].toObject();
-            const bool linked = info["linked"].toBool();
-            identity->setText(linked ? "Аккаунт привязан" : "Аккаунт не привязан");
-            link->setText(linked ? "Изменить привязку VK" : "Привязать аккаунт VK");
-            accountId->setText(linked && !info["user"].toString().isEmpty() ? "ID: " + info["user"].toString() : QString());
-            accountId->setVisible(!accountId->text().isEmpty());
-            settings->vk_relay_linked = linked;
-            autoEnabled(source, linked);
-            unlink->setEnabled(linked);
-            generate->setEnabled(linked);
-            if (!linked)
-                source->setCurrentIndex(0);
-            settings->Save();
-        }
-        if (event["type"] == "progress" || event["type"] == "error")
-            status->setText(event["text"].toString());
-        if (event["type"] == "cancelled")
-            status->clear();
-        if (event["type"] == "finished")
-            link->setEnabled(true);
+    auto freeSlots = std::make_shared<QJsonObject>();
+    auto reloadAccounts = std::make_shared<std::function<void()>>();
+    const auto selectedAccount = [accountList] {
+        auto *item = accountList->currentItem();
+        return item ? item->data(Qt::UserRole).toJsonObject() : QJsonObject{};
     };
-    accountTask->start({{"operation", "vk-info"}}, infoHandler);
-    connect(link, &QPushButton::clicked, this, [=] {
-        link->setEnabled(false);
-        accountTask->start({{"operation", "vk-login"}}, infoHandler);
+    connect(accountList, &QListWidget::currentItemChanged, this, [=] {
+        const auto account = selectedAccount();
+        relink->setEnabled(!account.isEmpty() && !accountTask->running());
+        unlink->setEnabled(!account.isEmpty() && !accountTask->running());
     });
-    connect(unlink, &QPushButton::clicked, this, [=, this] {
-        if (QMessageBox::question(
-                this, "Отвязать VK",
-                "Все профили qWDTT с автоматическими хешами перейдут в ручной режим. Отвязать аккаунт?") !=
-            QMessageBox::Yes)
-            return;
-        accountTask->start({{"operation", "secret-delete"}, {"id", "account"}}, [=](const QJsonObject &event) {
-            if (event["type"] == "done") {
-                if (!ResetQWDTTHashSources())
-                    status->setText(
-                        "Аккаунт отвязан, но не удалось сохранить часть профилей. Проверьте доступ к базе.");
-                source->setCurrentIndex(0);
-                autoEnabled(source, false);
-                identity->setText("Аккаунт не привязан");
-                link->setText("Привязать аккаунт VK");
-                accountId->clear();
-                accountId->hide();
-                unlink->setEnabled(false);
-                generate->setEnabled(false);
-            }
-            if (event["type"] == "error")
-                status->setText(event["text"].toString());
-        });
-    });
-    auto *maxTask = new RelayTask(this);
-    const auto maxHandler = [=](const QJsonObject &event) {
-        if (event["type"] == "result") {
-            const auto info = event["value"].toObject();
-            const bool linked = info["linked"].toBool();
-            maxIdentity->setText(linked ? "MAX привязан" : "Войдите в MAX и откройте нужную группу. Приложение сохранит привязку автоматически.");
-            maxLink->setText(linked ? "Изменить привязку" : "Привязать MAX");
-            maxId->setText(linked ? "Группа: " + info["group"].toString() : QString());
-            maxId->setVisible(linked);
-            maxUnlink->setEnabled(linked);
-        }
+    const auto loginHandler = [=](const QJsonObject &event) {
         if (event["type"] == "progress" || event["type"] == "error") status->setText(event["text"].toString());
         if (event["type"] == "cancelled") status->clear();
-        if (event["type"] == "finished") maxLink->setEnabled(true);
+        if (event["type"] == "result") status->setText("Аккаунт привязан");
+        if (event["type"] == "finished") (*reloadAccounts)();
     };
-    maxTask->start({{"operation", "max-info"}}, maxHandler);
-    connect(maxLink, &QPushButton::clicked, this, [=, this] {
+    *reloadAccounts = [=] {
+        accountTask->start({{"operation", "accounts-list"}}, [=](const QJsonObject &event) {
+            if (event["type"] == "error") status->setText(event["text"].toString());
+            if (event["type"] != "result") return;
+            const auto value = event["value"].toObject();
+            *freeSlots = value;
+            const auto previous = selectedAccount()["id"].toString();
+            accountList->clear();
+            bool vkLinked = false, firstVK = true;
+            for (const auto &entry : value["accounts"].toArray()) {
+                const auto account = entry.toObject();
+                const bool vk = account["provider"] == "vk";
+                QString text = vk ? "VK  ·  " + account["name"].toString() : "MAX  ·  группа " + account["group"].toString();
+                if (vk && !account["user"].toString().isEmpty() && !account["name"].toString().contains(account["user"].toString()))
+                    text += "  ·  ID " + account["user"].toString();
+                if (!account["linked"].toBool()) text += "  ·  войдите заново";
+                else if (!account["ready"].toBool()) text += "  ·  привяжите заново для TURN";
+                else if (vk && firstVK) text += "  ·  по умолчанию";
+                if (vk && account["linked"].toBool()) { vkLinked = true; firstVK = false; }
+                auto *item = new QListWidgetItem(text, accountList);
+                item->setData(Qt::UserRole, account);
+                if (account["id"] == previous) accountList->setCurrentItem(item);
+            }
+            if (accountList->count() == 0) {
+                auto *item = new QListWidgetItem("Аккаунтов пока нет. Добавьте VK или MAX.", accountList);
+                item->setFlags(Qt::NoItemFlags);
+            }
+            settings->vk_relay_linked = vkLinked;
+            autoEnabled(source, vkLinked);
+            if (!vkLinked) source->setCurrentIndex(0);
+            settings->Save();
+            generate->setEnabled(vkLinked);
+            addVK->setEnabled(!value["free_vk"].toString().isEmpty());
+            addMax->setEnabled(!value["free_max"].toString().isEmpty());
+        });
+    };
+    (*reloadAccounts)();
+    const auto maxTheme = [this] { return palette().window().color().lightness() < 128 ? "dark" : "light"; };
+    connect(addVK, &QPushButton::clicked, this, [=] {
+        addVK->setEnabled(false);
+        accountTask->start({{"operation", "vk-login"}, {"account", (*freeSlots)["free_vk"].toString()}}, loginHandler);
+    });
+    connect(addMax, &QPushButton::clicked, this, [=, this] {
         // The warning of the original app, with its five seconds and the choice not to see it again.
         if (!ConfirmMaxRisk(this)) return;
-        maxLink->setEnabled(false);
-        maxTask->start({{"operation", "max-login"}, {"value", palette().window().color().lightness() < 128 ? "dark" : "light"}}, maxHandler);
+        addMax->setEnabled(false);
+        accountTask->start({{"operation", "max-login"}, {"account", (*freeSlots)["free_max"].toString()}, {"value", maxTheme()}}, loginHandler);
     });
-    connect(maxUnlink, &QPushButton::clicked, this, [=, this] {
-        if (QMessageBox::question(this, "Отвязать MAX", "Токен и группа MAX будут удалены из этого приложения. Профили MRTT с транспортом MAX перестанут подключаться.") != QMessageBox::Yes) return;
-        maxTask->start({{"operation", "secret-delete"}, {"id", "max"}}, [=](const QJsonObject &event) {
-            if (event["type"] == "done") maxTask->start({{"operation", "max-info"}}, maxHandler);
+    connect(relink, &QPushButton::clicked, this, [=, this] {
+        const auto account = selectedAccount();
+        if (account.isEmpty()) return;
+        const bool vk = account["provider"] == "vk";
+        if (!vk && !ConfirmMaxRisk(this)) return;
+        relink->setEnabled(false);
+        QJsonObject request{{"operation", vk ? "vk-login" : "max-login"}, {"account", account["id"]}};
+        if (!vk) request["value"] = maxTheme();
+        accountTask->start(request, loginHandler);
+    });
+    connect(unlink, &QPushButton::clicked, this, [=, this] {
+        const auto account = selectedAccount();
+        if (account.isEmpty()) return;
+        const auto id = account["id"].toString();
+        const auto text = account["provider"] == "vk"
+                              ? (id == "account" ? QStringLiteral("Профили, которые работают через этот аккаунт, перейдут на следующий аккаунт VK или на хеши. "
+                                                                  "Профили с хешами «Созданные в клиенте» перейдут в ручной режим. Отвязать аккаунт?")
+                                                 : QStringLiteral("Профили, которые работают через этот аккаунт, перейдут на следующий аккаунт VK или на хеши. Отвязать аккаунт?"))
+                              : QStringLiteral("Токен и группа MAX будут удалены из этого приложения. Профили MRTT с этим аккаунтом перестанут подключаться. Отвязать?");
+        if (QMessageBox::question(this, "Отвязать аккаунт", text) != QMessageBox::Yes) return;
+        accountTask->start({{"operation", "secret-delete"}, {"id", id}}, [=](const QJsonObject &event) {
+            if (event["type"] == "done" && id == "account" && !ResetQWDTTHashSources())
+                status->setText("Аккаунт отвязан, но не удалось сохранить часть профилей. Проверьте доступ к базе.");
             if (event["type"] == "error") status->setText(event["text"].toString());
+            if (event["type"] == "finished") (*reloadAccounts)();
         });
     });
-    connect(this, &QDialog::finished, maxTask, &RelayTask::cancel);
+    connect(this, &QDialog::finished, accountTask, &RelayTask::cancel);
     auto *storeTask = new RelayTask(this);
     auto servers = std::make_shared<QJsonArray>();
     auto lists = std::make_shared<QMap<QString, QListWidget *>>();

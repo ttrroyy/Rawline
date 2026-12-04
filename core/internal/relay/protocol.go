@@ -18,6 +18,8 @@ type Request struct {
 	Server    map[string]string `json:"server"`
 	Count     int               `json:"count"`
 	Hashes    []string          `json:"hashes"`
+	// The account slot of an account operation; empty is the first VK or MAX account.
+	Account string `json:"account"`
 }
 type Event struct {
 	Type  string `json:"type"`
@@ -84,7 +86,27 @@ func Run(input io.Reader, output io.Writer) (err error) {
 			cancel()
 		}
 	}()
+	if r.Account != "" {
+		if !accountSlot.MatchString(r.Account) {
+			return fmt.Errorf("Неизвестный аккаунт")
+		}
+		if strings.HasPrefix(r.Account, "max") {
+			maxKey = r.Account
+		} else {
+			accountKey = r.Account
+		}
+	}
 	switch r.Operation {
+	case "accounts-list":
+		var list map[string]any
+		if list, err = accountsList(); err == nil {
+			p.emit("result", "", list)
+		}
+	case "account-turn":
+		var turn map[string]any
+		if turn, err = p.accountTurn(strings.HasPrefix(r.Account, "max")); err == nil {
+			p.emit("result", "", turn)
+		}
 	case "vk-info":
 		var info map[string]any
 		info, err = accountInfo()
@@ -104,8 +126,8 @@ func Run(input io.Reader, output io.Writer) (err error) {
 	case "secret-set":
 		err = secureSet(r.ID, r.Value)
 	case "secret-delete":
-		if r.ID == "account" {
-			unlock, e := vaultLock(p.ctx, "account")
+		if strings.HasPrefix(r.ID, "account") {
+			unlock, e := vaultLock(p.ctx, r.ID)
 			if e != nil {
 				return e
 			}
@@ -171,7 +193,7 @@ func Run(input io.Reader, output io.Writer) (err error) {
 		var account maxAccount
 		account, err = readMaxAccount()
 		if err == keyring.ErrNotFound {
-			err = fmt.Errorf("Привяжите аккаунт MAX в настройках VK-релея")
+			err = fmt.Errorf("Привяжите аккаунт MAX в лаборатории аккаунтов")
 		}
 		if err == nil {
 			p.emit("result", "", map[string]string{"token": account.Token, "group": account.Group})

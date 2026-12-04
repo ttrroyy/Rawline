@@ -22,7 +22,11 @@ import (
 	"time"
 )
 
-const accountKey = "account"
+// Bound accounts live in slots: "account" and "max" are the first VK and MAX, "account-2".."account-9" the rest.
+var accountSlot = regexp.MustCompile(`^(account|max)(-[2-9])?$`)
+
+// The slot this request works on; one relay process serves one request.
+var accountKey, maxKey = "account", "max"
 
 type account struct {
 	Token   string   `json:"token"`
@@ -35,6 +39,8 @@ type account struct {
 	Cookies    []browserCookie   `json:"cookies"`
 	UserAgent  string            `json:"userAgent"`
 	RetryAfter int64             `json:"retryAfter"`
+	// The device of the account's own calls (auth.anonymLogin with the call token), kept so VK sees one device.
+	DeviceID string `json:"deviceId,omitempty"`
 }
 type browserCookie struct {
 	Name     string  `json:"name"`
@@ -160,7 +166,7 @@ func accountInfo() (map[string]any, error) {
 		}
 		return nil, e
 	}
-	return map[string]any{"linked": hasVKSession(a.Cookies), "name": a.Name, "user": a.User, "hashes": a.Hashes}, nil
+	return map[string]any{"linked": vkLinked(a), "name": a.Name, "user": a.User, "hashes": a.Hashes}, nil
 }
 func vkCookieHeader(cookies []browserCookie) string {
 	seen := make(map[string]bool)
@@ -226,7 +232,7 @@ var vkCookieURLs = []string{"https://vk.com", "https://vk.ru", "https://m.vk.com
 
 // The login window signs in on m.vk.ru, and oauth.vk.com would not see that session and ask to sign in again.
 func oauthURL(state string) string {
-	return "https://oauth.vk.ru/authorize?" + url.Values{"client_id": {"6287487"}, "display": {"mobile"}, "redirect_uri": {"https://oauth.vk.ru/blank.html"}, "response_type": {"token"}, "scope": {"messages"}, "v": {"5.199"}, "state": {state}}.Encode()
+	return "https://oauth.vk.ru/authorize?" + url.Values{"client_id": {"6287487"}, "display": {"page"}, "redirect_uri": {"https://oauth.vk.ru/blank.html"}, "response_type": {"token"}, "scope": {"messages"}, "revoke": {"1"}, "v": {"5.199"}, "state": {state}}.Encode()
 }
 func oauthToken(raw, state string) (account, bool) {
 	u, e := url.Parse(raw)
@@ -387,8 +393,8 @@ func browserPath() string {
 	return firefoxPath()
 }
 func (p *protocol) login(r Request) error {
-	tokenMode := r.Operation == "vk-token"
-	previous, _ := readAccount()
+	// As MRTT on the phone: the OAuth window of client 6287487 gives the token; no VK cookies are kept.
+	bind := r.Operation != "vk-token"
 	path := browserPath()
 	if path == "" {
 		return fmt.Errorf("Браузер для входа в VK не найден")
@@ -471,27 +477,7 @@ func (p *protocol) login(r Request) error {
 	p.emit("progress", "Войдите в VK в открывшемся окне", nil)
 	_, _ = c.call("Network.enable", map[string]any{})
 	_, _ = c.call("Network.setExtraHTTPHeaders", map[string]any{"headers": map[string]string{"Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7"}})
-	var restored []map[string]any
-	for _, cookie := range previous.Cookies {
-		if !trustedVK("https://"+strings.TrimPrefix(cookie.Domain, ".")+"/") || (cookie.Expires > 0 && cookie.Expires <= float64(time.Now().Unix())) {
-			continue
-		}
-		value := map[string]any{"name": cookie.Name, "value": cookie.Value, "domain": cookie.Domain, "path": cookie.Path, "secure": cookie.Secure, "httpOnly": cookie.HTTPOnly}
-		if cookie.Expires > 0 {
-			value["expires"] = cookie.Expires
-		}
-		restored = append(restored, value)
-	}
-	if len(restored) > 0 {
-		if _, e = c.call("Network.setCookies", map[string]any{"cookies": restored}); e != nil {
-			return fmt.Errorf("Не удалось восстановить сессию VK")
-		}
-	}
-	startURL := "https://m.vk.ru/login"
-	if tokenMode {
-		startURL = oauthURL(state)
-	}
-	if _, e = c.call("Page.navigate", map[string]any{"url": startURL}); e != nil {
+	if _, e = c.call("Page.navigate", map[string]any{"url": oauthURL(state)}); e != nil {
 		return e
 	}
 	defer func() {
@@ -500,9 +486,8 @@ func (p *protocol) login(r Request) error {
 	}()
 	var saved account
 	linked := false
-	loginRoute := 0
 	for ctx.Err() == nil {
-		if tokenMode {
+		{
 			pages, err := c.tabs(httpClient, endpoint)
 			if err == nil {
 				for _, page := range pages {
@@ -555,42 +540,12 @@ func (p *protocol) login(r Request) error {
 				continue
 			}
 			p.emit("cancelled", "", nil)
-			if tokenMode {
-				return context.Canceled
-			}
-			return nil
+			return context.Canceled
 		}
-		if a, ok := oauthToken(location, state); ok && tokenMode {
+		if a, ok := oauthToken(location, state); ok {
 			saved = a
 			linked = true
 			break
-		}
-		if !tokenMode {
-			body, _ := c.evaluate("document.body ? document.body.innerText : ''")
-			if strings.Contains(strings.ToLower(body), "unknown method") && loginRoute < 2 {
-				loginRoute++
-				next := "https://m.vk.ru/"
-				if loginRoute == 2 {
-					next = "https://vk.ru/login"
-					_, _ = c.call("Network.setUserAgentOverride", map[string]any{"userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"})
-				}
-				_, _ = c.call("Network.clearBrowserCookies", map[string]any{})
-				_, _ = c.call("Page.navigate", map[string]any{"url": next})
-			}
-			result, e := c.call("Network.getCookies", map[string]any{"urls": vkCookieURLs})
-			if e != nil {
-				return e
-			}
-			var cookies struct {
-				Cookies []browserCookie `json:"cookies"`
-			}
-			_ = json.Unmarshal(result, &cookies)
-			ready, _ := c.evaluate("document.readyState")
-			if ready == "complete" && vkLoginComplete(location, cookies.Cookies) {
-				saved.Cookies = cookies.Cookies
-				linked = true
-				break
-			}
 		}
 		select {
 		case <-ctx.Done():
@@ -600,53 +555,15 @@ func (p *protocol) login(r Request) error {
 	if !linked {
 		return fmt.Errorf("Истекло время входа VK")
 	}
-	result, e := c.call("Network.getCookies", map[string]any{"urls": vkCookieURLs})
-	if e != nil {
-		return e
-	}
-	var cookies struct {
-		Cookies []browserCookie `json:"cookies"`
-	}
-	if e = json.Unmarshal(result, &cookies); e != nil {
-		return e
-	}
-	saved.Cookies = cookies.Cookies
 	saved.UserAgent, _ = c.evaluate("navigator.userAgent")
-	if !tokenMode {
-		// Take the calls token in this window too, so creating hashes later needs no second window.
-		p.emit("progress", "Подтвердите доступ VK в том же окне", nil)
-		if _, e = c.call("Page.navigate", map[string]any{"url": oauthURL(state)}); e == nil {
-			deadline := time.Now().Add(2 * time.Minute)
-			for ctx.Err() == nil && time.Now().Before(deadline) && saved.Token == "" {
-				pages, err := c.tabs(httpClient, endpoint)
-				if err != nil || len(pages) == 0 {
-					break // the window was closed; the session alone is still linked
-				}
-				for _, page := range pages {
-					if a, ok := oauthToken(page.URL, state); ok {
-						saved.Token, saved.Expires, saved.User = a.Token, a.Expires, a.User
-					}
-				}
-				time.Sleep(500 * time.Millisecond)
-			}
-		}
-	}
-	if saved.User == "" {
-		for _, cookie := range saved.Cookies {
-			if cookie.Name == "remixmid" && cookie.Value != "0" {
-				saved.User = cookie.Value
-				break
-			}
-		}
-	}
 	if saved.Name == "" {
 		saved.Name = "Аккаунт VK привязан"
 		if saved.User != "" {
 			saved.Name = "VK ID: " + saved.User
 		}
 	}
-	if !tokenMode {
-		unlock, e := vaultLock(p.ctx, "account")
+	if bind {
+		unlock, e := vaultLock(p.ctx, accountKey)
 		if e != nil {
 			return e
 		}
@@ -654,16 +571,16 @@ func (p *protocol) login(r Request) error {
 	}
 	if old, e := readAccount(); e == nil && sameVKAccount(old, saved) {
 		saved.Hashes = old.Hashes
-		if !tokenMode && saved.Token == "" {
-			saved.Token = old.Token
-			saved.Expires = old.Expires
-		}
+		saved.DeviceID = old.DeviceID
 		saved.RetryAfter = old.RetryAfter
+	}
+	if saved.DeviceID == "" {
+		saved.DeviceID = newDeviceID()
 	}
 	if e = saveAccount(saved); e != nil {
 		return fmt.Errorf("Не удалось сохранить аккаунт в системном хранилище: %w", e)
 	}
-	if !tokenMode {
+	if bind {
 		p.emit("result", "", map[string]any{"linked": true, "name": saved.Name, "user": saved.User})
 	}
 	return nil
@@ -730,7 +647,7 @@ func (p *protocol) hashes(r Request) error {
 	if r.Count < 1 || r.Count > maxAccountHashes {
 		return fmt.Errorf("Количество хешей: от 1 до %d", maxAccountHashes)
 	}
-	unlock, e := vaultLock(p.ctx, "account")
+	unlock, e := vaultLock(p.ctx, accountKey)
 	if e != nil {
 		return e
 	}
@@ -746,7 +663,7 @@ func (p *protocol) hashes(r Request) error {
 		p.emit("result", "", map[string]any{"hashes": a.Hashes[:r.Count]})
 		return nil
 	}
-	if !hasVKSession(a.Cookies) {
+	if !vkLinked(a) {
 		return fmt.Errorf("Сначала войдите в аккаунт VK")
 	}
 	if a.RetryAfter > time.Now().Unix() {
@@ -823,7 +740,7 @@ const maxAccountHashes = 30
 // Removes hashes from the account and ends the VK calls behind them. A call VK refuses to end, or one
 // created before call ids were kept, is still removed here; the result counts those left running.
 func (p *protocol) deleteHashes(r Request) error {
-	unlock, e := vaultLock(p.ctx, "account")
+	unlock, e := vaultLock(p.ctx, accountKey)
 	if e != nil {
 		return e
 	}
@@ -919,13 +836,13 @@ func (p *protocol) tokenForCalls(a *account) error {
 }
 
 func (p *protocol) callsToken() error {
-	unlock, err := vaultLock(p.ctx, "account")
+	unlock, err := vaultLock(p.ctx, accountKey)
 	if err != nil {
 		return err
 	}
 	defer unlock()
 	a, err := readAccount()
-	if err != nil || !hasVKSession(a.Cookies) {
+	if err != nil || !vkLinked(a) {
 		return fmt.Errorf("Сначала привяжите аккаунт VK")
 	}
 	if a.RetryAfter > time.Now().Unix() {
@@ -937,3 +854,6 @@ func (p *protocol) callsToken() error {
 	p.emit("result", "", a.Token)
 	return nil
 }
+
+// vkLinked: an MRTT-style OAuth token, or the cookie session of an account bound before it.
+func vkLinked(a account) bool { return a.Token != "" || hasVKSession(a.Cookies) }

@@ -36,6 +36,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
     qobject_cast<QStandardItemModel *>(hashSource->model())
         ->item(1)
         ->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
+    form->addRow(QStringLiteral("Аккаунт VK"), RelayAccountPicker(this));
     form->addRow(QStringLiteral("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, Configs::qwdtt::MaxHashes);
@@ -293,6 +294,7 @@ void EditQWDTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     auto *o = dynamic_cast<Configs::qwdtt *>(ent->outbound.get());
     if (!o)
         return;
+    RelayShowProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "qwdtt", o->server, o->server_port);
     mode->setCurrentIndex(o->mode == "wg" ? 1 : 0);
     password->setText(o->password);
     autoHashCount->setValue(o->autoHashCount);
@@ -355,6 +357,7 @@ bool EditQWDTT::onEnd() {
     o->obfs = obfs->currentData().toString();
     o->goDNS = dns->currentText().trimmed();
     o->deviceID = device->text().trimmed();
+    RelaySaveProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "qwdtt", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt());
     return true;
 }
 

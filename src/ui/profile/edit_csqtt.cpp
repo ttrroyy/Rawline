@@ -39,6 +39,7 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     hashSource->addItem(QStringLiteral("Авто JS"), "auto_js");
     qobject_cast<QStandardItemModel *>(hashSource->model())->item(1)->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
     hashSource->setToolTip(QStringLiteral("«Созданные в клиенте» берёт хеши, созданные в этом клиенте через привязку VK, и при нехватке создаёт новые. «Авто JS» использует токен этой же привязки или токен из ссылки."));
+    form->addRow(QStringLiteral("Аккаунт VK"), RelayAccountPicker(this));
     form->addRow(QStringLiteral("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, 6);
@@ -244,6 +245,7 @@ void EditCSQTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     ent = std::move(profile);
     auto *o = dynamic_cast<Configs::csqtt *>(ent->outbound.get());
     if (!o) return;
+    RelayShowProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "csqtt", o->server, o->server_port);
     password->setText(o->password);
     autoHashCount->setValue(o->autoHashCount);
     hashSource->setCurrentIndex(hashSource->findData(o->hashSource));
@@ -304,6 +306,7 @@ bool EditCSQTT::onEnd() {
     o->fingerprint = fingerprint->currentText();
     o->clientIds = clientIds->text(); o->customTurnIps = customTurnIps->text();
     o->deviceID = device->text().trimmed();
+    RelaySaveProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "csqtt", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt());
     return true;
 }
 

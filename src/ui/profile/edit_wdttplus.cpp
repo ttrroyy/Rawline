@@ -46,6 +46,7 @@ EditWdttPlus::EditWdttPlus(QWidget *parent) : QWidget(parent) {
     hashSource->addItem(QStringLiteral("Созданные в клиенте"), "auto");
     qobject_cast<QStandardItemModel *>(hashSource->model())->item(1)->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
     hashSource->setToolTip(QStringLiteral("«Авто» берёт звонки из привязки аккаунта VK механизмом qWDTT. WDTT Plus подключается к ним и не входит в аккаунт VK."));
+    form->addRow(QStringLiteral("Аккаунт VK"), RelayAccountPicker(this));
     form->addRow(QStringLiteral("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, 4);
@@ -236,6 +237,7 @@ void EditWdttPlus::onStart(std::shared_ptr<Configs::Profile> profile) {
     ent = std::move(profile);
     auto *o = dynamic_cast<Configs::wdttplus *>(ent->outbound.get());
     if (!o) return;
+    RelayShowProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "wdttplus", o->server, o->server_port);
     password->setText(o->password);
     autoHashCount->setValue(o->autoHashCount);
     hashSource->setCurrentIndex(o->hashSource == "auto" ? 1 : 0);
@@ -306,6 +308,7 @@ bool EditWdttPlus::onEnd() {
         o->mode = qwdttMode->currentData().toString();
         o->rawPort = rawPort->value();
     }
+    RelaySaveProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "wdttplus", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt());
     return true;
 }
 

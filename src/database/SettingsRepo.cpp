@@ -200,6 +200,7 @@ namespace Configs {
 
         stringMap = {
             {"vk_hash_selection", &vk_hash_selection},
+            {"vk_account_selection", &vk_account_selection},
             {"qwdtt_hash_source", &qwdtt_hash_source},
             {"relay_device_id", &relay_device_id},
             {"new_layout_panel", &new_layout_panel},
