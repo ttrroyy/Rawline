@@ -870,7 +870,7 @@ class ServerEditor : public QDialog {
             add("dns1", "DNS 1");
             add("dns2", "DNS 2");
         }
-        // MRTT 1.3 gives TURN through MDTT when the direct address is blocked; empty: no MDTT.
+        // MRTT 1.4 gives TURN through MDTT when the direct address is blocked; empty: no MDTT.
         if (server["kind"] == "mrtt") add("mdttDomain", "Домен MDTT (необязательно)")->setPlaceholderText("t.example.com, NS-запись на этот VPS");
         if (server["kind"] == "freeturn") {
             const auto choice = [&](const QString &key, const QString &label, const QList<QPair<QString, QString>> &items) {
