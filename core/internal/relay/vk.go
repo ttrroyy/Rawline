@@ -90,10 +90,72 @@ func withCookie(header, name, value string) string {
 	return strings.Join(append(kept, name+"="+value), "; ")
 }
 
+// The cookies a browser would send to host: domain cookies (".vk.ru") for subdomains, host-only ones for the host itself.
+func vkCookiesFor(cookies []browserCookie, host string) string {
+	var kept []browserCookie
+	for _, c := range cookies {
+		d := strings.ToLower(c.Domain)
+		if (c.Path == "" || c.Path == "/") && (host == strings.TrimPrefix(d, ".") || (strings.HasPrefix(d, ".") && strings.HasSuffix(host, d))) {
+			kept = append(kept, c)
+		}
+	}
+	return vkCookieHeader(kept)
+}
+
+// vkWebTokenURL is a variable only for tests.
+var vkWebTokenURL = func(domain string) string { return "https://login." + domain + "/?act=web_token" }
+
+// As proxy-turn-vk-android: the token of VK's web version, the way vk.com itself gets it, with no windows or redirects.
+func webToken(ctx context.Context, a *account) error {
+	client := &http.Client{Timeout: 8 * time.Second}
+	for _, domain := range []string{"vk.ru", "vk.com"} {
+		cookies := vkCookiesFor(a.Cookies, "login."+domain)
+		if cookies == "" {
+			continue
+		}
+		form := url.Values{"version": {"1"}, "app_id": {"6287487"}, "access_token": {""}}
+		request, e := http.NewRequestWithContext(ctx, http.MethodPost, vkWebTokenURL(domain), strings.NewReader(form.Encode()))
+		if e != nil {
+			return e
+		}
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Cookie", cookies)
+		request.Header.Set("User-Agent", a.UserAgent)
+		request.Header.Set("Origin", "https://"+domain)
+		request.Header.Set("Referer", "https://"+domain+"/")
+		response, e := client.Do(request)
+		if e != nil {
+			continue
+		}
+		var data struct {
+			Data struct {
+				AccessToken string `json:"access_token"`
+				UserID      json.RawMessage `json:"user_id"`
+			} `json:"data"`
+		}
+		e = json.NewDecoder(io.LimitReader(response.Body, 1024*1024)).Decode(&data)
+		response.Body.Close()
+		if e == nil && data.Data.AccessToken != "" {
+			a.Token = data.Data.AccessToken
+			// The app keeps this token for 30 minutes and then asks again.
+			a.Expires = time.Now().Add(30 * time.Minute).Unix()
+			if id := strings.Trim(string(data.Data.UserID), `"`); id != "" && id != "0" && id != "null" {
+				a.User = id
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("VK не выдал веб-токен")
+}
+
+// The token for calls: the web token first, then the OAuth chain of client 6287487 on oauth.vk.com, as proxy-turn-vk-android.
 func refreshToken(ctx context.Context, a *account) error {
 	cookies := vkCookieHeader(a.Cookies)
 	if cookies == "" {
 		return fmt.Errorf("Сначала войдите в аккаунт VK")
+	}
+	if webToken(ctx, a) == nil {
+		return nil
 	}
 	bytes := make([]byte, 24)
 	if _, e := rand.Read(bytes); e != nil {
@@ -235,10 +297,9 @@ func sameVKAccount(a, b account) bool {
 
 var vkCookieURLs = []string{"https://vk.com", "https://vk.ru", "https://m.vk.com", "https://m.vk.ru", "https://login.vk.com", "https://login.vk.ru", "https://oauth.vk.com", "https://oauth.vk.ru", "https://id.vk.com", "https://id.vk.ru"}
 
-// The login window signs in on m.vk.ru, and oauth.vk.com would not see that session and ask to sign in again.
-// No revoke=1: it brings VK ID's «Продолжить как …», which ends on oauth.vk.ru with HTTP 405.
+// As proxy-turn-vk-android: oauth.vk.com. The oauth.vk.ru window brings VK ID's «Продолжить как …», which ends with HTTP 405.
 func oauthURL(state string) string {
-	return "https://oauth.vk.ru/authorize?" + url.Values{"client_id": {"6287487"}, "display": {"mobile"}, "redirect_uri": {"https://oauth.vk.ru/blank.html"}, "response_type": {"token"}, "scope": {"messages"}, "v": {"5.199"}, "state": {state}}.Encode()
+	return "https://oauth.vk.com/authorize?" + url.Values{"client_id": {"6287487"}, "display": {"mobile"}, "redirect_uri": {"https://oauth.vk.com/blank.html"}, "response_type": {"token"}, "scope": {"messages"}, "v": {"5.199"}, "state": {state}}.Encode()
 }
 func oauthToken(raw, state string) (account, bool) {
 	u, e := url.Parse(raw)
@@ -399,7 +460,7 @@ func browserPath() string {
 	return firefoxPath()
 }
 func (p *protocol) login(r Request) error {
-	// As MRTT on the phone: the OAuth window of client 6287487 gives the token; no VK cookies are kept.
+	// As proxy-turn-vk-android: sign in on m.vk.ru, keep the session cookies, take the token from them.
 	bind := r.Operation != "vk-token"
 	path := browserPath()
 	if path == "" {
@@ -501,7 +562,7 @@ func (p *protocol) login(r Request) error {
 			if err == nil {
 				for _, page := range pages {
 					if a, ok := oauthToken(page.URL, state); ok {
-						saved = a
+						saved.Token, saved.User, saved.Expires = a.Token, a.User, a.Expires
 						linked = true
 						break
 					}
@@ -552,7 +613,7 @@ func (p *protocol) login(r Request) error {
 			return context.Canceled
 		}
 		if a, ok := oauthToken(location, state); ok {
-			saved = a
+			saved.Token, saved.User, saved.Expires = a.Token, a.User, a.Expires
 			linked = true
 			break
 		}
@@ -571,6 +632,13 @@ func (p *protocol) login(r Request) error {
 				}
 				_ = json.Unmarshal(result, &cookies)
 				if ready, _ := c.evaluate("document.readyState"); ready == "complete" && vkLoginComplete(location, cookies.Cookies) {
+					// Signed in: the session cookies give the token without windows; the OAuth window is the last resort.
+					saved.Cookies = cookies.Cookies
+					saved.UserAgent, _ = c.evaluate("navigator.userAgent")
+					if refreshToken(ctx, &saved) == nil {
+						linked = true
+						break
+					}
 					p.emit("progress", "Подтвердите доступ VK в том же окне", nil)
 					if _, err = c.call("Page.navigate", map[string]any{"url": oauthURL(state)}); err == nil {
 						authorizing = true
@@ -586,7 +654,9 @@ func (p *protocol) login(r Request) error {
 	if !linked {
 		return fmt.Errorf("Истекло время входа VK")
 	}
-	saved.UserAgent, _ = c.evaluate("navigator.userAgent")
+	if saved.UserAgent == "" {
+		saved.UserAgent, _ = c.evaluate("navigator.userAgent")
+	}
 	if saved.Name == "" {
 		saved.Name = "Аккаунт VK привязан"
 		if saved.User != "" {

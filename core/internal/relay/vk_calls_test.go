@@ -53,10 +53,13 @@ func TestAutoHashesRefreshRejectedTokenOnce(t *testing.T) {
 	defer func() { http.DefaultTransport = old }()
 	calls, refreshes := 0, 0
 	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if strings.HasPrefix(r.URL.Host, "login.vk.") {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"type":"error"}`)), Header: make(http.Header)}, nil
+		}
 		body := ""
-		if r.URL.Host == "oauth.vk.ru" {
+		if r.URL.Host == "oauth.vk.com" {
 			refreshes++
-			location := "https://oauth.vk.ru/blank.html#" + url.Values{"access_token": {"fresh"}, "state": {r.URL.Query().Get("state")}, "user_id": {"42"}}.Encode()
+			location := "https://oauth.vk.com/blank.html#" + url.Values{"access_token": {"fresh"}, "state": {r.URL.Query().Get("state")}, "user_id": {"42"}}.Encode()
 			return &http.Response{StatusCode: 302, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{"Location": {location}}}, nil
 		}
 		calls++
@@ -126,5 +129,33 @@ func TestDeletingHashesEndsTheirCalls(t *testing.T) {
 	a, _ := readAccount()
 	if len(finished) != 1 || finished[0] != "call-1" || len(a.Hashes) != 1 || a.Hashes[0] != "keep_hash_123456789" || len(a.CallIDs) != 0 || !strings.Contains(output.String(), `"unfinished":1`) {
 		t.Fatalf("finished=%v hashes=%v output=%s", finished, a.Hashes, output.String())
+	}
+}
+
+// proxy-turn-vk-android's scheme: the session cookies give the web token (login.vk.ru/?act=web_token) before any OAuth.
+func TestWebTokenComesFirstWithTheAppsRequest(t *testing.T) {
+	old := http.DefaultTransport
+	defer func() { http.DefaultTransport = old }()
+	oauth := 0
+	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "login.vk.ru" {
+			oauth++
+			return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header)}, nil
+		}
+		body, _ := io.ReadAll(r.Body)
+		form, _ := url.ParseQuery(string(body))
+		if r.Method != "POST" || r.URL.RawQuery != "act=web_token" || form.Get("version") != "1" || form.Get("app_id") != "6287487" || !form.Has("access_token") ||
+			r.Header.Get("Origin") != "https://vk.ru" || r.Header.Get("Referer") != "https://vk.ru/" || r.Header.Get("User-Agent") != "browser-UA" ||
+			r.Header.Get("Cookie") != "remixsid=session" {
+			t.Fatal("web_token request differs from proxy-turn-vk-android", r.Header, form)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"type":"okay","data":{"access_token":"web","user_id":123456789}}`)), Header: make(http.Header)}, nil
+	})
+	a := account{UserAgent: "browser-UA", Cookies: []browserCookie{{Name: "remixsid", Value: "session", Domain: ".vk.ru", Path: "/"}, {Name: "host_only", Value: "x", Domain: "vk.ru", Path: "/"}, {Name: "id_session", Value: "y", Domain: "id.vk.com", Path: "/"}}}
+	if err := refreshToken(context.Background(), &a); err != nil || a.Token != "web" || a.User != "123456789" || oauth != 0 || a.Expires <= time.Now().Unix() {
+		t.Fatal(err, a, oauth)
+	}
+	if got := vkCookiesFor(a.Cookies, "login.vk.com"); got != "" {
+		t.Fatal("vk.ru cookies sent to vk.com:", got)
 	}
 }

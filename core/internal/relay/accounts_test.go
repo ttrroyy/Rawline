@@ -65,11 +65,11 @@ func TestVKBindingIsMRTTs(t *testing.T) {
 	if q.Get("client_id") != "6287487" || q.Get("scope") != "messages" || q.Get("revoke") != "" || q.Get("response_type") != "token" || q.Get("state") != "s1" {
 		t.Fatalf("OAuth address %s", u)
 	}
-	a, ok := oauthToken("https://oauth.vk.ru/blank.html#access_token=tok&expires_in=0&user_id=7&state=s1", "s1")
+	a, ok := oauthToken("https://oauth.vk.com/blank.html#access_token=tok&expires_in=0&user_id=7&state=s1", "s1")
 	if !ok || a.Token != "tok" || a.User != "7" || !vkLinked(a) {
 		t.Fatalf("token %+v %v", a, ok)
 	}
-	if _, ok := oauthToken("https://oauth.vk.ru/blank.html#access_token=tok&state=other", "s1"); ok {
+	if _, ok := oauthToken("https://oauth.vk.com/blank.html#access_token=tok&state=other", "s1"); ok {
 		t.Fatal("a foreign state was accepted")
 	}
 	if vkLinked(account{}) {
