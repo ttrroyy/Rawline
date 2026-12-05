@@ -3,7 +3,7 @@
 set -euo pipefail
 suffix=$([[ "$GOOS" == windows ]] && echo '.exe' || true)
 
-freeturn_revision=11f81346cb398b157975107872aad5d6a4143149
+freeturn_revision=ece7da66058b07a11b8c945a1aa80c6368ec27ac
 gvisor_version=v0.0.0-20260906120324-45bde0d1defa
 if [ ! -d freeturn-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/hackdiaz-dev/free-turn-proxy.git "$freeturn_revision" freeturn-source
@@ -11,6 +11,9 @@ fi
 test "$(git -C freeturn-source rev-parse HEAD)" = "$freeturn_revision"
 mkdir -p freeturn-source/cmd/rawline
 cp freeturn/*.go freeturn-source/cmd/rawline/
+# FreeTurn 5 joins calls from an account: the lab's OAuth token goes in as its web token.
+cp freeturn/patch/vkauth/*.go freeturn-source/internal/provider/vk/internal/vkauth/
+cp freeturn/patch/vk/*.go freeturn-source/internal/provider/vk/
 pushd freeturn-source
 "$GOCMD" get "gvisor.dev/gvisor@$gvisor_version"
 CGO_ENABLED=0 "$GOCMD" build -mod=mod -buildvcs=false -trimpath -ldflags='-s -w -checklinkname=0' -o "$DEST/freeturn-client$suffix" ./cmd/rawline

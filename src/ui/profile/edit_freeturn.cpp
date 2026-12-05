@@ -3,6 +3,7 @@
 #include <QFormLayout>
 #include <QStandardItemModel>
 #include "include/global/Configs.hpp"
+#include "include/ui/setting/dialog_vk_relay.h"
 namespace {
 QComboBox *combo(QWidget *parent, const QList<QPair<QString, QString>> &items) {
     auto *box = new QComboBox(parent);
@@ -31,6 +32,11 @@ EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     bond = new QCheckBox(QStringLiteral("Объединять сессии (bond)"), this);
     manualCaptcha = new QCheckBox(QStringLiteral("Ручная капча"), this);
     form->addRow(QStringLiteral("Источник потоков"), provider);
+    // FreeTurn 5 joins calls from a signed-in account only: there is no hash mode and no captcha.
+    auto *account = RelayAccountPicker(this);
+    if (const int hashes = account->findData(QStringLiteral("hashes")); hashes >= 0) account->removeItem(hashes);
+    if (account->count() == 0) account->addItem(QStringLiteral("Привяжите аккаунт VK в лаборатории аккаунтов"), QString());
+    form->addRow(QStringLiteral("Аккаунт VK"), account);
     form->addRow(QStringLiteral("Источник хешей"), hashSource);
     setHashCount(6);
     form->addRow(QStringLiteral("Конфигурация WireGuard или AmneziaWG (пусто: свой VPN-профиль в цепочке)"), wgConfig);
@@ -46,7 +52,7 @@ EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     form->addRow(QStringLiteral("DNS клиента"), dnsMode);
     form->addRow(QStringLiteral("DNS-серверы клиента"), dnsServers);
     form->addRow(QStringLiteral("TURN-сервер (необязательно)"), turnHost);
-    form->addRow(manualCaptcha);
+    manualCaptcha->hide();
     connect(hashSource, &QComboBox::currentIndexChanged, this, [this] { updateSource(); });
     connect(provider, &QComboBox::currentIndexChanged, this, [this] { updateSource(); });
     updateSource();
@@ -83,6 +89,7 @@ void EditFreeTurn::onStart(std::shared_ptr<Configs::Profile> profile) {
     wgConfig->setPlainText(o->wgConfig); obfKey->setText(o->obfKey); clientId->setText(o->clientId);
     dnsServers->setText(o->dnsServers); turnHost->setText(o->turnHost); threads->setValue(o->threads); streamsPerCred->setValue(o->streamsPerCred);
     obfTiming->setValue(o->obfTiming); bond->setChecked(o->bond); manualCaptcha->setChecked(o->manualCaptcha);
+    RelayShowProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "freeturn", o->server, o->server_port);
 }
 bool EditFreeTurn::onEnd() {
     auto *o = dynamic_cast<Configs::freeturn *>(ent->outbound.get()); if (!o) return false;
@@ -94,5 +101,6 @@ bool EditFreeTurn::onEnd() {
     o->dnsServers = dnsServers->text().trimmed(); o->turnHost = turnHost->text().trimmed(); o->threads = threads->value(); o->streamsPerCred = streamsPerCred->value();
     o->obfTiming = obfTiming->value(); o->bond = bond->isChecked(); o->manualCaptcha = manualCaptcha->isChecked();
     if (const auto error = o->Validate(); !error.isEmpty()) { MessageBoxWarning("FreeTurn", error); return false; }
+    RelaySaveProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "freeturn", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt());
     return true;
 }

@@ -99,7 +99,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.0.0
         with:
-          go-version: "1.27.2"
+          go-version: "1.27.4"
           cache-dependency-path: qwdtt/go.sum
       - name: Test RAW, WG and authenticated SOCKS TCP/UDP
         shell: bash
@@ -171,39 +171,39 @@ jobs:
         include:
           - cross_os: windows
             cross_arch: amd64
-            go_version: "1.27.2"
+            go_version: "1.27.4"
             runner: ubuntu-22.04
           - cross_os: windows
             cross_arch: arm64
-            go_version: "1.27.2"
+            go_version: "1.27.4"
             runner: ubuntu-22.04
           - cross_os: linux
             cross_arch: amd64
-            go_version: "1.27.2"
+            go_version: "1.27.4"
             runner: ubuntu-22.04
           - cross_os: linux
             cross_arch: arm64
-            go_version: "1.27.2"
+            go_version: "1.27.4"
             runner: ubuntu-22.04
           - cross_os: darwin
             cross_arch: amd64
-            go_version: "1.27.2"
+            go_version: "1.27.4"
             runner: macos-15-intel
           - cross_os: darwin
             cross_arch: arm64
-            go_version: "1.27.2"
+            go_version: "1.27.4"
             runner: macos-15-intel
           - cross_os: darwinlegacy
             cross_arch: amd64
-            go_version: "1.27.2"
+            go_version: "1.27.4"
             runner: macos-15-intel
           - cross_os: windowslegacy
             cross_arch: amd64
-            go_version: "1.27.2"
+            go_version: "1.27.4"
             runner: macos-15-intel
           - cross_os: windowslegacy
             cross_arch: 386
-            go_version: "1.27.2"
+            go_version: "1.27.4"
             runner: macos-15-intel
       fail-fast: false
     runs-on: ${{ matrix.runner }}
@@ -217,7 +217,7 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: artifacts.tgz
-          key: CommonCache-${{ matrix.cross_os }}-${{ matrix.cross_arch }}-${{ hashFiles('freeturn/*.go', 'script/build_freeturn.sh', 'script/build_go.sh', 'res/font/FONTS-LICENSE.txt', 'script/build_openflux.sh', 'script/openflux/**', 'script/build_olcrtc.sh', 'script/olcrtc/**', 'script/build_dnstunnels.sh', 'script/openfluxkey/**', 'script/build_wdttplus.sh', 'script/tune_wdttplus_netstack.py', 'script/prepare_wdttplus_account.py', 'script/build_mrtt.sh', 'script/prepare_mrtt.py', 'mrtt/**', 'script/dnstun/**', 'script/masterdns/**', 'script/cottendns/**', 'script/soar/**',  'script/s3bypass/**', 'script/fetch_pinned_source.py', 'transport-sources.lock.json', 'core/**', 'qwdtt/**', 'sstp/**') }}-${{ matrix.go_version }}
+          key: CommonCache-${{ matrix.cross_os }}-${{ matrix.cross_arch }}-${{ hashFiles('freeturn/**', 'script/build_freeturn.sh', 'script/build_go.sh', 'res/font/FONTS-LICENSE.txt', 'script/build_openflux.sh', 'script/openflux/**', 'script/build_olcrtc.sh', 'script/olcrtc/**', 'script/build_dnstunnels.sh', 'script/openfluxkey/**', 'script/build_wdttplus.sh', 'script/tune_wdttplus_netstack.py', 'script/prepare_wdttplus_account.py', 'script/build_mrtt.sh', 'script/prepare_mrtt.py', 'mrtt/**', 'script/dnstun/**', 'script/masterdns/**', 'script/cottendns/**', 'script/soar/**',  'script/s3bypass/**', 'script/fetch_pinned_source.py', 'transport-sources.lock.json', 'core/**', 'qwdtt/**', 'sstp/**') }}-${{ matrix.go_version }}
       - name: Install Golang
         if: steps.cache-common.outputs.cache-hit != 'true'
         uses: actions/setup-go@v7.0.0
@@ -281,7 +281,7 @@ jobs:
         env:
           CGO_ENABLED: '0'
           GOFLAGS: '-ldflags=-checklinkname=0'
-        run: go test -mod=mod ./cmd/rawline -run '^TestSOCKSThroughServerAndWireGuard$' -count=1
+        run: go test -mod=mod ./cmd/rawline ./internal/provider/vk/internal/vkauth -run '^(TestSOCKSThroughServerAndWireGuard|TestUseWebTokenSkipsCookieLogin)$' -count=1
       - name: Tar files
         if: steps.cache-common.outputs.cache-hit != 'true'
         run: tar czf artifacts.tgz ./deployment
@@ -305,7 +305,7 @@ jobs:
       - name: Install Golang
         uses: actions/setup-go@v7.0.0
         with:
-          go-version: "1.27.2"
+          go-version: "1.27.4"
           cache-dependency-path: |
             core/go.sum
       - name: Install JDK 17

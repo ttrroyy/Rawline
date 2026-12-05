@@ -127,6 +127,13 @@ QString freeturn::Prepare() {
         if (calls.isEmpty()) return error.isEmpty() ? QStringLiteral("FreeTurn: не удалось получить звонок из аккаунта VK") : error;
     }
     if (provider != "direct" && calls.isEmpty()) return QStringLiteral("FreeTurn: добавьте ссылку на звонок VK");
+    // FreeTurn 5 joins calls only from a signed-in account: the profile's lab account, by default the first VK.
+    QString vkToken;
+    if (provider != "direct") {
+        QString error;
+        vkToken = RelayTurnAccount("freeturn", server, server_port, &error, "vk")["token"].toString();
+        if (vkToken.isEmpty()) return error.isEmpty() ? QStringLiteral("FreeTurn: привяжите аккаунт VK в лаборатории аккаунтов") : "FreeTurn: " + error;
+    }
     const bool tcp = tunnelMode == "tcp";
     // Without a built-in tunnel the relay is a plain forward for a VPN profile in the chain, as for the original's external client.
     const bool tunnel = !tcp && !wgConfig.isEmpty();
@@ -156,8 +163,7 @@ QString freeturn::Prepare() {
     QJsonObject core{{"peer", hostPort(server, server_port)}, {"clientId", clientId}, {"subUrl", ""}, {"provider", provider}, {"routes", false},
         {"turn", QJsonObject{{"n", provider == "direct" ? 1 : (threads > 0 ? threads : 12)}, {"transport", relayTransport}, {"host", turnHost}, {"port", ""}}},
         {"proxy", proxy},
-        {"vk", QJsonObject{{"links", linksArray}, {"streamsPerCred", streamsPerCred > 0 ? streamsPerCred : 12}, {"manualCaptcha", manualCaptcha},
-            {"autoCaptcha", true}, {"advancedCaptcha", false}, {"platform", "desktop"}}},
+        {"vk", QJsonObject{{"links", linksArray}, {"streamsPerCred", streamsPerCred > 0 ? streamsPerCred : 12}, {"platform", "desktop"}}},
         {"obf", QJsonObject{{"profile", obfProfile}, {"key", obf ? obfKey : QString()}, {"timingMs", obf ? obfTiming : 0}}},
         {"dns", QJsonObject{{"mode", dnsMode}, {"servers", dnsArray}}},
         {"log", QJsonObject{{"debug", false}}},
@@ -167,7 +173,7 @@ QString freeturn::Prepare() {
     QDir().mkpath(state);
     QJsonObject config{{"core", core}, {"state_dir", state}, {"backend", "freeturn"}, {"peer", hostPort(server, server_port)},
         {"device_id", QString::fromLatin1(QCryptographicHash::hash((server + QChar(0) + clientId + QChar(0) + links).toUtf8(), QCryptographicHash::Sha256).toHex())},
-        {"socks", "127.0.0.1:" + QString::number(socksPort)}, {"socks_user", bridgeAuth}, {"socks_pass", bridgeAuth}};
+        {"socks", "127.0.0.1:" + QString::number(socksPort)}, {"socks_user", bridgeAuth}, {"socks_pass", bridgeAuth}, {"vk_token", vkToken}};
     extraCoreConf = QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
     extraCoreArgs = "--rawline-config %s"; noLogs = true;
     return {};
