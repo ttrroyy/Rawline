@@ -390,7 +390,7 @@ message IPTestRequest {
   optional bool test_current = 12 [default = false];
   // See TestReq.stop_epoch.
   optional int64 stop_epoch = 13;
-  // An exit_lookup_provider id (ip2location, ip-api, ipwho, ipinfo, ipapi-co, freeipapi, cloudflare);
+  // An exit_lookup_provider id (ip2location, ip-api, ipwho, ipinfo, ipapi-co, freeipapi, cloudflare, internetdata);
   // "" or auto tries ip2location, ip-api, ipwho, ipinfo and cloudflare in turn.
   optional string provider = 14 [default = ""];
 }
