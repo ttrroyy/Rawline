@@ -291,8 +291,8 @@ class QwdttAccess : public ServerScreen {
 
     void mrttCall(const QJsonObject &value, const std::function<void(const QJsonValue &)> &done) { call("mrtt-admin", value, done); }
     static int remainingDays(const QJsonObject &access) {
+        const qint64 left = qint64(access["expires_at"].toDouble()) - QDateTime::currentSecsSinceEpoch();
         return int(std::clamp<qint64>((left + 86399) / 86400, 1, 365));
-        return int(qBound<qint64>(1, (left + 86399) / 86400, 365));
     }
     void loadAccounts(const std::function<void()> &done = {}) {
         mrttCall({{"action", "accounts"}}, [this, done](const QJsonValue &value) {
