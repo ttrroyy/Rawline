@@ -238,7 +238,7 @@ func (p *protocol) deployMRTT(client *ssh.Client, s map[string]string, install b
 		p.emit("log", "MDTT не установлен: "+strings.TrimSpace(failed[1])+"\n", nil)
 	}
 	p.emit("mdtt-key", key, nil)
-	link, e := mrttLink(s, s["password"], s["name"], pin[1], key)
+	link, e := mrttLink(s, s["password"], s["name"], pin[1], key, "")
 	if e != nil {
 		return e
 	}
@@ -249,7 +249,7 @@ func (p *protocol) deployMRTT(client *ssh.Client, s map[string]string, install b
 
 // mrttLink is LegacyMrttLink.shareProfile of the app for a config of this server, with
 // serverAccessJson: the API pin, its port when not the default, and MDTT when it is set up.
-func mrttLink(s map[string]string, password, name, pin, dnsKey string) (string, error) {
+func mrttLink(s map[string]string, password, name, pin, dnsKey, diagKey string) (string, error) {
 	if name == "" {
 		name = "MRTT " + s["host"]
 	}
@@ -258,6 +258,9 @@ func mrttLink(s map[string]string, password, name, pin, dnsKey string) (string, 
 	}
 	fields := []string{"v=2", "name=" + url.QueryEscape(name), "host=" + url.QueryEscape(s["host"]), "peer=" + s["peerPort"],
 		"password=" + url.QueryEscape(password), "client=9000", "workers=9"}
+	if diagKey != "" {
+		fields = append(fields, "dk="+url.QueryEscape(diagKey))
+	}
 	if pin != "" {
 		access := map[string]any{"pin": pin}
 		if apiPort, _ := strconv.Atoi(s["adminPort"]); apiPort != 56002 && apiPort > 0 {
@@ -372,6 +375,7 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 		Password  string   `json:"password"`
 		Passwords []string `json:"passwords"`
 		Name      string   `json:"name"`
+		DiagKey   string   `json:"diag_key"`
 	}
 	if e := json.Unmarshal([]byte(raw), &request); e != nil {
 		return nil, fmt.Errorf("Некорректный запрос")
@@ -384,7 +388,10 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 		if request.Password == "" || len(request.Password) > 128 || !mrttTunnelPassword.MatchString(request.Password) {
 			return nil, fmt.Errorf("Некорректный пароль конфига")
 		}
-		return mrttLink(s, request.Password, request.Name, s["adminPin"], s["mdttKey"])
+		if len(request.DiagKey) > 512 {
+			return nil, fmt.Errorf("Некорректный запрос")
+		}
+		return mrttLink(s, request.Password, request.Name, s["adminPin"], s["mdttKey"], request.DiagKey)
 	}
 	for _, id := range append(append([]string{}, request.Accounts...), request.ID) {
 		if id != "" && !mrttAccountID.MatchString(id) {

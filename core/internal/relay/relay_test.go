@@ -50,7 +50,7 @@ func TestMRTT13DeployPieces(t *testing.T) {
 		}
 	}
 	pin := "sha256/" + strings.Repeat("A", 43) + "="
-	link, e := mrttLink(s, "owner", s["name"], pin, strings.Repeat("0", 32))
+	link, e := mrttLink(s, "owner", s["name"], pin, strings.Repeat("0", 32), "diag-1")
 	if e != nil || !strings.HasPrefix(link, "mrtt://") {
 		t.Fatal(link, e)
 	}
@@ -63,12 +63,12 @@ func TestMRTT13DeployPieces(t *testing.T) {
 	if json.Unmarshal([]byte(values.Get("sa")), &access) != nil || access["pin"] != pin || access["bp"] != float64(56010) || access["dns"] != "t.example.org" || access["dk"] != strings.Repeat("0", 32) {
 		t.Fatalf("server access = %v", values.Get("sa"))
 	}
-	if values.Get("v") != "2" || values.Get("name") != "Мой сервер" || values.Get("peer") != "56000" || values.Get("password") != "owner" || values.Get("workers") != "9" {
+	if values.Get("v") != "2" || values.Get("name") != "Мой сервер" || values.Get("peer") != "56000" || values.Get("password") != "owner" || values.Get("workers") != "9" || values.Get("dk") != "diag-1" {
 		t.Fatalf("link fields = %v", values)
 	}
 	// Without MDTT the link carries the pin only: the client uses its own account.
 	s["mdttDomain"], s["adminPort"] = "", "56002"
-	link, _ = mrttLink(s, "p", "", pin, "")
+	link, _ = mrttLink(s, "p", "", pin, "", "")
 	values, _ = url.ParseQuery(strings.TrimPrefix(mrttDecryptForTest(t, link), "connect?"))
 	if values.Get("sa") != `{"pin":"`+pin+`"}` || values.Get("name") != "MRTT 203.0.113.10" {
 		t.Fatalf("plain link = %v", values)

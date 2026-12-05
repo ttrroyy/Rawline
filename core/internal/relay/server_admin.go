@@ -2,6 +2,7 @@ package relay
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/tls"
@@ -31,7 +32,7 @@ type qwdttAdminCall struct {
 
 // qwdttAdminClient speaks HTTPS to the admin port with the certificate pinned to the
 // fingerprint the installer printed (sha256/<base64 of the DER certificate>).
-func qwdttAdminClient(pin string) (*http.Client, error) {
+func qwdttAdminClient(pin string, dial func(ctx context.Context, network, address string) (net.Conn, error)) (*http.Client, error) {
 	if !strings.HasPrefix(pin, "sha256/") {
 		return nil, errors.New("Отпечаток админ-панели не сохранён. Обновите сервер.")
 	}
@@ -50,8 +51,11 @@ func qwdttAdminClient(pin string) (*http.Client, error) {
 		return nil
 	}
 	// The pin replaces the CA and host name checks, as in the original app.
+	if dial == nil {
+		dial = (&net.Dialer{Timeout: 8 * time.Second}).DialContext
+	}
 	transport := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, VerifyPeerCertificate: verify, MinVersion: tls.VersionTLS12},
-		Proxy: nil, DialContext: (&net.Dialer{Timeout: 8 * time.Second}).DialContext, TLSHandshakeTimeout: 8 * time.Second}
+		Proxy: nil, DialContext: dial, TLSHandshakeTimeout: 8 * time.Second}
 	return &http.Client{Transport: transport, Timeout: 10 * time.Second}, nil
 }
 
@@ -67,7 +71,17 @@ func (p *protocol) qwdttAdmin(s map[string]string, raw string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	client, err := qwdttAdminClient(s["adminPin"])
+	var dial func(ctx context.Context, network, address string) (net.Conn, error)
+	if s["kind"] == "mrtt" {
+		// MRTT's API port is often filtered on the way to the VPS: the call goes through SSH to its loopback, still pinned.
+		tunnel, err := p.dial(s, false)
+		if err != nil {
+			return nil, err
+		}
+		defer tunnel.Close()
+		dial = func(context.Context, string, string) (net.Conn, error) { return tunnel.Dial("tcp", net.JoinHostPort("127.0.0.1", adminPort)) }
+	}
+	client, err := qwdttAdminClient(s["adminPin"], dial)
 	if err != nil {
 		return nil, err
 	}

@@ -469,7 +469,7 @@ class QwdttAccess : public ServerScreen {
         if (access.isEmpty()) return;
         const auto password = access["password"].toString();
         if (mrtt && mrttLink.isEmpty()) {
-            mrttCall({{"action", "link"}, {"password", password}, {"name", textOr(access["label"], password)}},
+            mrttCall({{"action", "link"}, {"password", password}, {"name", textOr(access["label"], password)}, {"diag_key", access["diag_key"]}},
                      [this, access](const QJsonValue &link) { if (!link.toString().isEmpty()) details(access, link.toString()); });
             return;
         }
