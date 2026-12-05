@@ -552,3 +552,20 @@ func TestShellQuote(t *testing.T) {
 		t.Fatal("Shell quote")
 	}
 }
+
+// VK ID fails with «Unknown method passed» when sign-in starts in client 6287487's OAuth window:
+// the window signs in on m.vk.ru first and opens the OAuth window only after that.
+func TestVKLoginStartsOutsideOAuthWindow(t *testing.T) {
+	if vkLoginRoutes[0] != "https://m.vk.ru/login" {
+		t.Fatalf("first route %q", vkLoginRoutes[0])
+	}
+	session := []browserCookie{{Name: "remixsid", Value: "1_abcdefghijklmnop"}}
+	for _, route := range vkLoginRoutes {
+		if strings.Contains(route, "oauth.") || strings.Contains(route, "authorize") {
+			t.Fatalf("route %q opens the OAuth window", route)
+		}
+		if u, _ := url.Parse(route); u.Path == "/login" && vkLoginComplete(route, session) {
+			t.Fatalf("login page %q counted as signed in", route)
+		}
+	}
+}

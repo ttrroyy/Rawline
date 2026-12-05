@@ -191,6 +191,11 @@ func hasVKSession(cookies []browserCookie) bool {
 	}
 	return false
 }
+// Where the sign-in starts; VK ID's «Unknown method passed» moves it to the next one.
+var vkLoginRoutes = []string{"https://m.vk.ru/login", "https://m.vk.ru/", "https://vk.ru/login"}
+
+const vkDesktopUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
 func vkLoginComplete(location string, cookies []browserCookie) bool {
 	if !trustedVK(location) {
 		return false
@@ -477,9 +482,12 @@ func (p *protocol) login(r Request) error {
 	p.emit("progress", "Войдите в VK в открывшемся окне", nil)
 	_, _ = c.call("Network.enable", map[string]any{})
 	_, _ = c.call("Network.setExtraHTTPHeaders", map[string]any{"headers": map[string]string{"Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7"}})
-	if _, e = c.call("Page.navigate", map[string]any{"url": oauthURL(state)}); e != nil {
+	// VK ID answers «Unknown method passed» when the sign-in starts in client 6287487's OAuth window:
+	// sign in on m.vk.ru first, as 1.1.8 did, then the OAuth window only asks for access.
+	if _, e = c.call("Page.navigate", map[string]any{"url": vkLoginRoutes[0]}); e != nil {
 		return e
 	}
+	loginRoute, authorizing := 0, false
 	defer func() {
 		c.wait = time.Second
 		_, _ = c.call("Browser.close", map[string]any{})
@@ -546,6 +554,28 @@ func (p *protocol) login(r Request) error {
 			saved = a
 			linked = true
 			break
+		}
+		if !authorizing {
+			body, _ := c.evaluate("document.body ? document.body.innerText : ''")
+			if strings.Contains(strings.ToLower(body), "unknown method") && loginRoute < len(vkLoginRoutes)-1 {
+				loginRoute++
+				if loginRoute == len(vkLoginRoutes)-1 {
+					_, _ = c.call("Network.setUserAgentOverride", map[string]any{"userAgent": vkDesktopUserAgent})
+				}
+				_, _ = c.call("Network.clearBrowserCookies", map[string]any{})
+				_, _ = c.call("Page.navigate", map[string]any{"url": vkLoginRoutes[loginRoute]})
+			} else if result, err := c.call("Network.getCookies", map[string]any{"urls": vkCookieURLs}); err == nil {
+				var cookies struct {
+					Cookies []browserCookie `json:"cookies"`
+				}
+				_ = json.Unmarshal(result, &cookies)
+				if ready, _ := c.evaluate("document.readyState"); ready == "complete" && vkLoginComplete(location, cookies.Cookies) {
+					p.emit("progress", "Подтвердите доступ VK в том же окне", nil)
+					if _, err = c.call("Page.navigate", map[string]any{"url": oauthURL(state)}); err == nil {
+						authorizing = true
+					}
+				}
+			}
 		}
 		select {
 		case <-ctx.Done():

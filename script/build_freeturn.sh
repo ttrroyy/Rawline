@@ -15,10 +15,9 @@ cp freeturn/*.go freeturn-source/cmd/rawline/
 cp freeturn/patch/vkauth/*.go freeturn-source/internal/provider/vk/internal/vkauth/
 cp freeturn/patch/vk/*.go freeturn-source/internal/provider/vk/
 pushd freeturn-source
-# FreeTurn 5 needs Go 1.27.4; the rest of the build stays on the pinned toolchain.
-export GOTOOLCHAIN=go1.27.4
-"$GOCMD" get "gvisor.dev/gvisor@$gvisor_version"
-CGO_ENABLED=0 "$GOCMD" build -mod=mod -buildvcs=false -trimpath -ldflags='-s -w -checklinkname=0' -o "$DEST/freeturn-client$suffix" ./cmd/rawline
+# FreeTurn 5 needs Go 1.27.4. This file is sourced, so the toolchain is set per command: cgo builds fail on 1.27.4.
+GOTOOLCHAIN=go1.27.4 "$GOCMD" get "gvisor.dev/gvisor@$gvisor_version"
+GOTOOLCHAIN=go1.27.4 CGO_ENABLED=0 "$GOCMD" build -mod=mod -buildvcs=false -trimpath -ldflags='-s -w -checklinkname=0' -o "$DEST/freeturn-client$suffix" ./cmd/rawline
 cp LICENSE "$DEST/FreeTurn-LICENSE"
 printf '%s\n' 'https://github.com/hackdiaz-dev/free-turn-proxy' "Revision: $freeturn_revision" 'Desktop integration: freeturn/' > "$DEST/FreeTurn-SOURCE"
 tar -czf "$DEST/freeturn-source.tar.gz" --exclude=.git .
