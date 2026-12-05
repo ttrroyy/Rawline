@@ -62,7 +62,7 @@ func TestVKBindingIsMRTTs(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := u.Query()
-	if q.Get("client_id") != "6287487" || q.Get("scope") != "messages" || q.Get("revoke") != "1" || q.Get("response_type") != "token" || q.Get("state") != "s1" {
+	if q.Get("client_id") != "6287487" || q.Get("scope") != "messages" || q.Get("revoke") != "" || q.Get("response_type") != "token" || q.Get("state") != "s1" {
 		t.Fatalf("OAuth address %s", u)
 	}
 	a, ok := oauthToken("https://oauth.vk.ru/blank.html#access_token=tok&expires_in=0&user_id=7&state=s1", "s1")

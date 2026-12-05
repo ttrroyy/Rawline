@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "include/ui/setting/dialog_servers.h"
 #include "include/configs/outbounds/mrtt.h"
 #include "include/configs/outbounds/qwdtt.h"
@@ -290,7 +291,7 @@ class QwdttAccess : public ServerScreen {
 
     void mrttCall(const QJsonObject &value, const std::function<void(const QJsonValue &)> &done) { call("mrtt-admin", value, done); }
     static int remainingDays(const QJsonObject &access) {
-        const auto left = qint64(access["expires_at"].toDouble()) - QDateTime::currentSecsSinceEpoch();
+        return int(std::clamp<qint64>((left + 86399) / 86400, 1, 365));
         return int(qBound<qint64>(1, (left + 86399) / 86400, 365));
     }
     void loadAccounts(const std::function<void()> &done = {}) {
