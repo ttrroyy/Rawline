@@ -43,7 +43,7 @@ QComboBox *RelayAccountPicker(QWidget *parent);
 void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port);
 void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port);
 // The turn_account of a launch, or empty when the profile works by hashes.
-QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error);
+QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider = QStringLiteral("vk"));
 // The bound MAX account: {token, group}; an error when none is bound.
 QJsonObject RelayMaxAccount(QString *error);
 bool ConfirmMaxRisk(QWidget *parent);

@@ -10,6 +10,8 @@
 #include "include/ui/utils/TestResultDelegate.hpp"
 #include "include/ui/widget/RestartNotice.hpp"
 #include <QStandardItemModel>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QUrlQuery>
 #include <algorithm>
 #include "include/configs/outbounds/qwdtt.h"
@@ -1180,8 +1182,6 @@ proxies:
         check(Configs::wdttplus::NormalizeWorkers(20, 0) == 18 && Configs::wdttplus::NormalizeWorkers(500, 0) == 108
               && Configs::wdttplus::NormalizeWorkers(1, 0) == 9 && Configs::wdttplus::NormalizeWorkers(108, 45) == 45,
               "WDTT Plus workers go in groups of 9 up to 108 or the server's limit");
-        check(Configs::mrtt::MaxWorkersFor(6, false) == 126 && Configs::mrtt::NormalizeWorkers(162, 6, false) == 126,
-              "manual MRTT workers cannot exceed the native transport's 126-worker limit");
         Configs::wdttplus fresh;
         Configs::qwdtt sibling;
         Configs::qwdtt updated;
@@ -1837,19 +1837,49 @@ proxies:
         Configs::qwdtt deployed;
         check(deployed.ParseFromLink("qwdtt://config?peer=203.0.113.10:56000&pass=test&device_id=deployment"), "deployment profile imports without manual hashes");
         check(deployed.hashSource == "auto" && deployed.hashes.isEmpty(), "deployment profile inherits shared automatic hashes without persisting account calls");
-        const auto mrttPayload = QStringLiteral("connect?v=2&host=203.0.113.10&peer=56800&password=fixture&transport=vk");
-        Configs::mrtt mrttAuto;
-        check(mrttAuto.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload, true)) && mrttAuto.hashSource == "auto" &&
-              mrttAuto.server_port == 56800, "a panel MRTT link without hashes inherits the configured automatic source");
+        // MRTT 1.3 links (LegacyMrttLink of the app): an account-less link imports; TURN comes from the client's account or the server.
+        const auto mrttPayload = QStringLiteral("connect?v=2&name=Home&host=203.0.113.10&peer=56800&password=fixture&client=9000&workers=30");
+        Configs::mrtt mrttClient;
+        check(mrttClient.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload, true)) && mrttClient.server_port == 56800 && mrttClient.name == "Home"
+              && mrttClient.provider == "vk" && mrttClient.workers == 30 && !mrttClient.HasServerBinding(),
+              "an MRTT 1.3 link without server access imports as a client-account VK profile");
         const auto staleLink = Configs::mrtt::SharePayload(mrttPayload + "&future=%2B", true);
         const auto fixedLink = Configs::mrtt::WithPeerPort(staleLink, 43817);
         check(Configs::mrtt::SharePayload(fixedLink, false) ==
               QString(mrttPayload + "&future=%2B").replace("peer=56800", "peer=43817"),
               "MRTT deployment sharing updates only the peer port");
-        Configs::mrtt mrttManual;
-        check(mrttManual.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&hashes=fixture_hash_123456789", true)) &&
-              mrttManual.hashSource == "manual" && mrttManual.hashes == QStringList{"fixture_hash_123456789"},
-              "a panel MRTT link with a hash keeps its manual source");
+        Configs::mrtt mrttRound;
+        check(mrttRound.ParseFromLink(mrttClient.ExportToLink()) && mrttRound.ExportIdentity() == mrttClient.ExportIdentity(), "MRTT 1.3 link round trip");
+        Configs::mrtt mrttPlus;
+        check(mrttPlus.ParseFromLink(Configs::mrtt::SharePayload(QString(mrttPayload).replace("name=Home", "name=My+Home"), true)) && mrttPlus.name == "My Home",
+              "a space written as + by the app's URLEncoder is read back as a space");
+        Configs::mrtt mrttLegacy;
+        check(mrttLegacy.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&hashes=fixture_hash_123456789&transport=vk", true)) && mrttLegacy.provider == "vk",
+              "an older MRTT link with hashes still imports; MRTT 1.3 works through an account");
+        const auto pin = QStringLiteral("sha256/AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=");
+        const auto access = QJsonDocument(QJsonObject{{"pin", pin}, {"prov", "max"}, {"dns", "t.example.ru"}, {"dk", "fixture-dns-key-0123456789"}}).toJson(QJsonDocument::Compact);
+        Configs::mrtt mrttServer;
+        check(mrttServer.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&sa=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(access))), true))
+              && mrttServer.provider == "max" && mrttServer.HasServerBinding(), "a link with MDTT server access defaults to the server's MAX account");
+        QString bindingError;
+        const auto derived = mrttServer.ServerBinding("vk", &bindingError);
+        check(bindingError.isEmpty() && derived["grant"] == "1v4nrvxJQeuezhqNmAuYaoIdvTHu_BowPNYBDBp7C70" && derived["url"] == "https://203.0.113.10:56002/api/turn-binding"
+              && derived["dns"] == "t.example.ru" && derived["pin"] == pin, "the server binding grant is the app's bindingKey of the config password");
+        Configs::mrtt mrttNoPin;
+        const auto noPin = QJsonDocument(QJsonObject{{"dns", "t.example.ru"}, {"dk", "fixture-dns-key-0123456789"}}).toJson(QJsonDocument::Compact);
+        bindingError.clear();
+        check(mrttNoPin.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&sa=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(noPin))), true))
+              && mrttNoPin.ServerBinding("vk", &bindingError).isEmpty() && !bindingError.isEmpty(), "server access without the certificate pin is refused");
+        const auto grant = QJsonObject{{"provider", "vk"}, {"peer", "203.0.113.10:56800"}, {"url", "https://203.0.113.10:56002/api/turn-binding"},
+                                       {"grant", derived["grant"]}, {"workers", 40}, {"pin", pin}, {"dns", "t.example.ru"}, {"dk", "fixture-dns-key-0123456789"}};
+        const auto v3 = QJsonDocument(QJsonObject{{"selected", "vk"}, {"bindings", QJsonArray{grant}}, {"server_selected", true}}).toJson(QJsonDocument::Compact);
+        Configs::mrtt mrttV3;
+        check(mrttV3.ParseFromLink(Configs::mrtt::SharePayload(QString(mrttPayload).replace("v=2", "v=3") + "&binding=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(v3))), true))
+              && mrttV3.provider == "vk" && mrttV3.HasServerBinding() && mrttV3.ServerBinding("vk", &bindingError)["workers"] == 40,
+              "a v3 link keeps the server binding it carries");
+        Configs::mrtt mrttWrongPeer;
+        check(!mrttWrongPeer.ParseFromLink(Configs::mrtt::SharePayload(QString(mrttPayload).replace("v=2", "v=3").replace("peer=56800", "peer=56801") + "&binding=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(v3))), true)),
+              "a v3 link whose binding names another peer is refused");
         Configs::dataManager->profilesRepo->AddProfile(profile, fixtureGroups.first());
         auto plusProfile = Configs::ProfilesRepo::NewProfile("wdttplus");
         auto csProfile = Configs::ProfilesRepo::NewProfile("csqtt");

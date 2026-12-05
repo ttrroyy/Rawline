@@ -1,7 +1,13 @@
 package relay
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
+	"encoding/base64"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -21,14 +27,109 @@ import (
 	"time"
 )
 
-func TestMRTTDeploySelectsOwnerLink(t *testing.T) {
-	response := `[{"password":"older-client","link":"mrtt://old"},{"password":"owner-password","link":"mrtt://owner"}]`
-	if got := mrttOwnerLink(response, "owner-password"); got != "mrtt://owner" {
-		t.Fatalf("owner link = %q", got)
+func TestMRTT13DeployPieces(t *testing.T) {
+	s := map[string]string{"host": "203.0.113.10", "user": "root", "auth": "password", "sshPassword": "x", "sshPort": "22", "peerPort": "56000",
+		"adminPort": "56010", "password": "owner", "adminToken": strings.Repeat("a", 64), "mdttDomain": "t.example.org", "name": "Мой сервер"}
+	if e := validateMRTT(s, true); e != nil {
+		t.Fatal(e)
 	}
-	if got := mrttOwnerLink(response, "missing"); got != "" {
-		t.Fatalf("unexpected fallback link: %q", got)
+	for k, v := range map[string]string{"adminPort": "56000", "mdttDomain": "Bad_Domain", "password": "a b", "adminToken": ""} {
+		bad := map[string]string{}
+		for key, value := range s {
+			bad[key] = value
+		}
+		bad[k] = v
+		if validateMRTT(bad, true) == nil {
+			t.Fatalf("%s=%q accepted", k, v)
+		}
 	}
+	env := mrttEnvironment(s, "/tmp/mrtt-deploy.abcdefgh")
+	for _, want := range []string{"MRTT_UPLOAD_DIR='/tmp/mrtt-deploy.abcdefgh'", "MRTT_DTLS_PORT=56000", "MRTT_ADMIN_PORT=56010", "MRTT_DOCKER=0", "MRTT_DNS_TUNNEL_DOMAIN='t.example.org'", "MRTT_DNS_SERVERS='1.1.1.1,1.0.0.1'"} {
+		if !strings.Contains(env, want) {
+			t.Fatalf("env %q lacks %q", env, want)
+		}
+	}
+	pin := "sha256/" + strings.Repeat("A", 43) + "="
+	link, e := mrttLink(s, "owner", s["name"], pin, strings.Repeat("0", 32))
+	if e != nil || !strings.HasPrefix(link, "mrtt://") {
+		t.Fatal(link, e)
+	}
+	plain := mrttDecryptForTest(t, link)
+	values, e := url.ParseQuery(strings.TrimPrefix(plain, "connect?"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	var access map[string]any
+	if json.Unmarshal([]byte(values.Get("sa")), &access) != nil || access["pin"] != pin || access["bp"] != float64(56010) || access["dns"] != "t.example.org" || access["dk"] != strings.Repeat("0", 32) {
+		t.Fatalf("server access = %v", values.Get("sa"))
+	}
+	if values.Get("v") != "2" || values.Get("name") != "Мой сервер" || values.Get("peer") != "56000" || values.Get("password") != "owner" || values.Get("workers") != "9" {
+		t.Fatalf("link fields = %v", values)
+	}
+	// Without MDTT the link carries the pin only: the client uses its own account.
+	s["mdttDomain"], s["adminPort"] = "", "56002"
+	link, _ = mrttLink(s, "p", "", pin, "")
+	values, _ = url.ParseQuery(strings.TrimPrefix(mrttDecryptForTest(t, link), "connect?"))
+	if values.Get("sa") != `{"pin":"`+pin+`"}` || values.Get("name") != "MRTT 203.0.113.10" {
+		t.Fatalf("plain link = %v", values)
+	}
+	output := "MRTT_PROGRESS|0.6|x\nMRTT_ADMIN_PIN|" + pin + "\nMRTT_DNS_ERROR|Порт 53/udp занят\nMRTT_DEPLOY_OK\n"
+	if !mrttDeployed(output) || mrttPinLine.FindStringSubmatch(output)[1] != pin || mrttKeyLine.MatchString(output) {
+		t.Fatal("deploy markers")
+	}
+	if got := mrttDeployFailure("[►] step\n[✗] Порт MRTT совпадает с портом SSH (22)\n"); got != "Порт MRTT совпадает с портом SSH (22)" {
+		t.Fatalf("failure = %q", got)
+	}
+	if mrttServerID("account-3") != "vk-3" || mrttServerID("account") != "vk" || mrttServerID("max-2") != "max-2" {
+		t.Fatal("server ids")
+	}
+	record := mrttServerAccount(map[string]any{"provider": "max", "token": "t", "device_id": "d", "group_id": "-1"})
+	if record["transport"] != "web" || len(record["user_agent"].(map[string]string)) == 0 || record["group_id"] != "-1" {
+		t.Fatal("MAX record", record)
+	}
+	if record = mrttServerAccount(map[string]any{"provider": "vk", "token": "t", "device_id": "d"}); record["transport"] != "vk" || record["user_agent"] != nil {
+		t.Fatal("VK record", record)
+	}
+}
+
+func TestMRTT13BundleLayout(t *testing.T) {
+	var packed bytes.Buffer
+	zipped := gzip.NewWriter(&packed)
+	archive := tar.NewWriter(zipped)
+	for _, name := range []string{"mrtt-server-v1.3/", "mrtt-server-v1.3/deploy.sh", "mrtt-server-v1.3/mrtt-server-linux-amd64"} {
+		header := &tar.Header{Name: name, Mode: 0755, Size: int64(len(name)), Typeflag: tar.TypeReg}
+		if strings.HasSuffix(name, "/") {
+			header.Typeflag, header.Size = tar.TypeDir, 0
+		}
+		_ = archive.WriteHeader(header)
+		if header.Size > 0 {
+			_, _ = archive.Write([]byte(name))
+		}
+	}
+	_ = archive.Close()
+	_ = zipped.Close()
+	files, e := mrttUnpack(packed.Bytes())
+	if e != nil || string(files["deploy.sh"]) != "mrtt-server-v1.3/deploy.sh" || len(files["mrtt-server-linux-amd64"]) == 0 || len(files) != 2 {
+		t.Fatal(files, e)
+	}
+	if arch, _ := mrttServerArch("aarch64\n"); arch != "arm64" {
+		t.Fatal(arch)
+	}
+}
+
+func mrttDecryptForTest(t *testing.T, link string) string {
+	key := sha256.Sum256([]byte("mrtt-chiper-key"))
+	block, _ := aes.NewCipher(key[:])
+	gcm, _ := cipher.NewGCM(block)
+	data, e := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(link, "mrtt://"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	plain, e := gcm.Open(nil, data[:gcm.NonceSize()], data[gcm.NonceSize():], nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return string(plain)
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

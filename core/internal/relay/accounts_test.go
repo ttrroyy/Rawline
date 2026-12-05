@@ -5,12 +5,17 @@ import (
 	"net/url"
 	"testing"
 	"time"
+
+	"github.com/zalando/go-keyring"
 )
 
 func TestAccountLabListsSlotsAndGivesTURNAccounts(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	// CI runners have no system keyring; a failure here must not leave the slot switched for later tests.
+	keyring.MockInit()
+	defer func() { accountKey, maxKey = "account", "max" }()
 	session := []browserCookie{{Name: "remixsid", Value: "s", Domain: ".vk.ru"}}
 	accountKey = "account-2"
 	if e := saveAccount(account{Name: "Второй", Token: "tok2", Expires: time.Now().Add(time.Hour).Unix(), Cookies: session}); e != nil {

@@ -513,6 +513,8 @@ func (w *deployWriter) Write(b []byte) (int, error) {
 		prefix := "WDTT_PROGRESS"
 		if w.kind == "csqtt" {
 			prefix = "CSQTT_PROGRESS"
+		} else if w.kind == "mrtt" {
+			prefix = "MRTT_PROGRESS"
 		}
 		if len(parts) == 3 && parts[0] == prefix {
 			if value, e := strconv.ParseFloat(parts[1], 64); e == nil && !math.IsNaN(value) && !math.IsInf(value, 0) && value >= 0 && value <= 1 {

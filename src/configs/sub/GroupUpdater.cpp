@@ -680,11 +680,10 @@ namespace Subscription {
                     if (!incoming.contains(key) && old.contains(key)) incoming[key] = old.value(key);
             }
             if (type == "qwdtt" && incoming["diag_key"].toString().isEmpty() && old.contains("diag_key")) incoming["diag_key"] = old["diag_key"];
+            // MRTT 1.3: the service and the TURN source are the user's choice, as the app keeps them per profile.
             if (type == "mrtt") {
-                for (const auto *key : {"srtp_mode", "turn_transport", "vk_anon_path", "captcha_mode", "fingerprint", "client_ids", "custom_turn_ips", "mtu", "jitsi_workers", "transport", "max_group"})
+                for (const auto *key : {"srtp_mode", "turn_transport", "custom_turn_ips", "provider", "use_server"})
                     if (old.contains(key)) incoming[key] = old.value(key);
-                if (incoming.value("vk_access_token").toString().isEmpty() && old.contains("vk_access_token"))
-                    incoming["vk_access_token"] = old.value("vk_access_token");
             }
             if (type == "csqtt") {
                 for (const auto *key : {"turn_transport", "srtp_mode", "obfs", "vk_anon_path", "captcha_mode", "fingerprint", "client_ids", "custom_turn_ips", "csqtt_version"})
@@ -701,7 +700,7 @@ namespace Subscription {
             const int maximum = type == "wdttplus" ? Configs::wdttplus::WorkerLimit(incoming.value("max_workers").toInt())
                 : type == "csqtt" ? 100 : qBound(1, count, type == "qwdtt" ? 6 : 4) * 27;
             const int requested = old.value("workers").toInt(type == "qwdtt" ? 9 : 18);
-            incoming["workers"] = type == "mrtt" ? Configs::mrtt::NormalizeWorkers(requested, count, incoming.value("hash_source").toString() == "auto_js" || incoming.value("transport").toString() == "max")
+            incoming["workers"] = type == "mrtt" ? qBound(1, requested, int(Configs::mrtt::MaxWorkers))
                 : type == "csqtt" ? Configs::csqtt::NormalizeWorkers(requested, count)
                 : qBound(9, requested, maximum) / 9 * 9;
             if (!candidates.first().value("device_id").toString().isEmpty()) incoming["device_id"] = candidates.first().value("device_id");

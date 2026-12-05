@@ -355,7 +355,7 @@ void RelaySetProfileAccount(const QString &type, const QString &server, int port
     settings->vk_account_selection = QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
     settings->Save();
 }
-QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error) {
+QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider) {
     auto slot = RelayProfileAccount(type, server, port);
     if (slot == "hashes") return {};
     QString ignored;
@@ -363,15 +363,17 @@ QJsonObject RelayTurnAccount(const QString &type, const QString &server, int por
     bool found = false;
     for (const auto &entry : accounts) {
         const auto account = entry.toObject();
-        if (account["provider"] != "vk" || !account["linked"].toBool()) continue;
-        // None chosen: the first bound VK account, as every relay profile works after the update.
+        if (account["provider"] != provider || !account["linked"].toBool()) continue;
+        // None chosen: the first bound account of the provider, as every relay profile works after the update.
         if (slot.isEmpty()) slot = account["id"].toString();
         if (account["id"] == slot) found = true;
         if (found) break;
     }
     if (!found) {
         if (!RelayProfileAccount(type, server, port).isEmpty() && error->isEmpty())
-            *error = QStringLiteral("Аккаунт VK профиля отвязан. Выберите другой аккаунт или режим хешей в профиле");
+            *error = QStringLiteral("Аккаунт %1 профиля отвязан. Выберите другой аккаунт в профиле").arg(provider.toUpper());
+        else if (type == "mrtt" && error->isEmpty())
+            *error = QStringLiteral("Привяжите аккаунт %1 в лаборатории аккаунтов: профиль MRTT работает через него").arg(provider.toUpper());
         return {};
     }
     return relayAccountValue("account-turn", 0, error, slot).toObject();
@@ -417,7 +419,6 @@ bool ResetQWDTTHashSources() {
             if (auto *relay = dynamic_cast<Configs::qwdtt *>(profile->outbound.get())) relay->hashSource = "manual";
             if (auto *relay = dynamic_cast<Configs::wdttplus *>(profile->outbound.get())) relay->hashSource = "manual";
             if (auto *relay = dynamic_cast<Configs::freeturn *>(profile->outbound.get())) relay->hashSource = "manual";
-            if (auto *relay = dynamic_cast<Configs::mrtt *>(profile->outbound.get())) relay->hashSource = "manual";
             if (auto *relay = dynamic_cast<Configs::csqtt *>(profile->outbound.get())) {
                 relay->hashSource = "manual";
                 if (relay->vkAnonPath == "auto_js") relay->vkAnonPath = "vkcalls";
@@ -440,7 +441,7 @@ QJsonObject freshServer(const QString &kind) {
             {"user", "root"},
             {"auth", "password"},
             {"sshPort", "22"},
-            {"peerPort", kind == "csqtt" || kind == "mrtt" ? "46000" : "56000"},
+            {"peerPort", kind == "csqtt" ? "46000" : "56000"},
             {"wgPort", kind == "freeturn" ? "51820" : "56001"},
             {"ftMethod", "docker"},
             {"ftBackend", "new"},
@@ -599,7 +600,7 @@ class ServerEditor : public QDialog {
     }
     QJsonObject editableState() const {
         auto state = server;
-        for (const auto &key : {"console", "status", "progress", "config", "hostKey", "adminPin"})
+        for (const auto &key : {"console", "status", "progress", "config", "hostKey", "adminPin", "mdttKey"})
             state.remove(key);
         return state;
     }
@@ -636,9 +637,11 @@ class ServerEditor : public QDialog {
             server["sshPassword"] = "";
         for (const auto &key : {"host", "user", "sshPort"})
             server[key] = server[key].toString().trimmed();
+        if (server.contains("mdttDomain")) server["mdttDomain"] = server["mdttDomain"].toString().trimmed().toLower();
         if (server["host"].toString() != oldHost || server["sshPort"].toString() != oldPort) {
             server["hostKey"] = "";
             server["adminPin"] = "";
+            server["mdttKey"] = "";
         }
         server["manualPorts"] = manual->isChecked() ? "true" : "false";
         if (docker)
@@ -730,6 +733,9 @@ class ServerEditor : public QDialog {
                         }
                         if (type == "admin-pin") {
                             server["adminPin"] = text;
+                        }
+                        if (type == "mdtt-key") {
+                            server["mdttKey"] = text;
                         }
                         if (type == "log") {
                             console->moveCursor(QTextCursor::End);
@@ -860,10 +866,12 @@ class ServerEditor : public QDialog {
         };
         connect(auth, &QComboBox::currentIndexChanged, this, authVisibility);
         authVisibility();
-        if (server["kind"] == "qwdtt") {
+        if (server["kind"] == "qwdtt" || server["kind"] == "mrtt") {
             add("dns1", "DNS 1");
             add("dns2", "DNS 2");
         }
+        // MRTT 1.3 gives TURN through MDTT when the direct address is blocked; empty: no MDTT.
+        if (server["kind"] == "mrtt") add("mdttDomain", "Домен MDTT (необязательно)")->setPlaceholderText("t.example.com, NS-запись на этот VPS");
         if (server["kind"] == "freeturn") {
             const auto choice = [&](const QString &key, const QString &label, const QList<QPair<QString, QString>> &items) {
                 auto *box = new QComboBox(group);
@@ -908,10 +916,12 @@ class ServerEditor : public QDialog {
         } else if (server["kind"] == "wdttplus") {
             ports += {"wgPort", "localPort"};
             labels += {"Порт WG", "Локальный порт"};
+        } else if (server["kind"] == "mrtt") {
+            ports.append("adminPort");
+            labels.append("Порт API (TCP)");
         } else {
             ports.append("webPort");
-            // MRTT's API listens on 127.0.0.1 only and is reached through SSH.
-            labels.append(server["kind"] == "mrtt" ? "Порт API" : "Порт веб-панели");
+            labels.append("Порт веб-панели");
         }
         for (int i = 0; i < ports.size(); ++i) {
             auto *edit = add(ports[i], labels[i]);
@@ -1054,7 +1064,6 @@ void ApplyHashesToProfiles(QWidget *parent, const QStringList &hashes, QLabel *s
         if (auto *relay = dynamic_cast<Configs::qwdtt *>(profile->outbound.get())) { relay->hashes = hashes.mid(0, Configs::qwdtt::MaxHashes); relay->hashSource = "manual"; }
         if (auto *relay = dynamic_cast<Configs::wdttplus *>(profile->outbound.get())) { relay->hashes = hashes.mid(0, 4); relay->hashSource = "manual"; }
         if (auto *relay = dynamic_cast<Configs::csqtt *>(profile->outbound.get())) { relay->hashes = hashes.mid(0, 6); relay->hashSource = "manual"; }
-        if (auto *relay = dynamic_cast<Configs::mrtt *>(profile->outbound.get())) { relay->hashes = hashes.mid(0, 6); relay->hashSource = "manual"; relay->manualRelayHashes = true; }
         if (auto *relay = dynamic_cast<Configs::freeturn *>(profile->outbound.get())) { relay->links = hashes.join('\n'); relay->hashSource = "manual"; }
         if (Configs::dataManager->profilesRepo->Save(profile)) applied++;
     }
