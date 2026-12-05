@@ -238,7 +238,7 @@ var vkCookieURLs = []string{"https://vk.com", "https://vk.ru", "https://m.vk.com
 // The login window signs in on m.vk.ru, and oauth.vk.com would not see that session and ask to sign in again.
 // No revoke=1: it brings VK ID's «Продолжить как …», which ends on oauth.vk.ru with HTTP 405.
 func oauthURL(state string) string {
-	return "https://oauth.vk.ru/authorize?" + url.Values{"client_id": {"6287487"}, "display": {"page"}, "redirect_uri": {"https://oauth.vk.ru/blank.html"}, "response_type": {"token"}, "scope": {"messages"}, "v": {"5.199"}, "state": {state}}.Encode()
+	return "https://oauth.vk.ru/authorize?" + url.Values{"client_id": {"6287487"}, "display": {"mobile"}, "redirect_uri": {"https://oauth.vk.ru/blank.html"}, "response_type": {"token"}, "scope": {"messages"}, "v": {"5.199"}, "state": {state}}.Encode()
 }
 func oauthToken(raw, state string) (account, bool) {
 	u, e := url.Parse(raw)
