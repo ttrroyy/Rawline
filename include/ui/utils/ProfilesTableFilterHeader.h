@@ -63,6 +63,7 @@ public:
     // The band is the header's own child (setOffset() scrolls viewport children), built before setSortIndicatorShown() reaches adjustPositions().
     explicit ProfilesTableFilterHeader(QWidget *parent = nullptr)
         : QHeaderView(Qt::Horizontal, parent), m_subCard(new SubscriptionInfoCard(this)) {
+        setStretchLastSection(false);
         setSectionsClickable(true);
         setDefaultAlignment(Qt::AlignHCenter | Qt::AlignTop);
         connect(this, &QHeaderView::sectionResized, this, [this](int section, int oldSize, int newSize) {
@@ -77,6 +78,7 @@ public:
             } else {
                 const int delta = qBound(minimumSectionSize() - oldSize, newSize - oldSize,
                                          sectionSize(neighbor) - minimumSectionSize());
+                if (delta) m_widthsChanged = true;
                 resizeSection(section, oldSize + delta);
                 resizeSection(neighbor, sectionSize(neighbor) - delta);
             }
@@ -176,6 +178,10 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override {
         QHeaderView::mouseReleaseEvent(event);
         m_mouseSizing = false;
+        if (m_widthsChanged) {
+            m_widthsChanged = false;
+            emit widthsEdited();
+        }
     }
     QSize sectionSizeFromContents(int logicalIndex) const override {
         QSize s = QHeaderView::sectionSizeFromContents(logicalIndex);
@@ -275,6 +281,7 @@ public slots:
     }
 
 signals:
+    void widthsEdited();
     void typeFilterChanged(const QString &text);
     void addressFilterChanged(const QString &text);
     void nameFilterChanged(const QString &text);
@@ -285,6 +292,7 @@ signals:
     void closeRequested();
 
 private:
+    bool m_widthsChanged = false;
     bool m_fitting = false, m_mouseSizing = false;
     std::array<QLineEdit*, 4> filterEdits() const {
         return {type_filter, address_filter, name_filter, test_filter};

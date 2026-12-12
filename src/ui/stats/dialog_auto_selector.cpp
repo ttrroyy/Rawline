@@ -218,7 +218,7 @@ DialogAutoSelector::DialogAutoSelector(QWidget *parent) : QDialog(parent)
     connect(header, &QHeaderView::sectionClicked, this, &DialogAutoSelector::onHeaderClicked);
     // Stretch would fight the user's column widths on every poll.
     header->setSectionResizeMode(QHeaderView::Interactive);
-    header->setStretchLastSection(true);
+    header->setStretchLastSection(false);
     connect(m_table, &QTableWidget::itemSelectionChanged, this, [this] {
         m_pin->setEnabled(!highlightedTag().isEmpty() && highlightedTag() != m_pinnedTag);
     });
@@ -471,14 +471,10 @@ void DialogAutoSelector::buildRows(const Stats::AutoSelectorView &view)
     }
     if (!m_columnsSized && !rows.isEmpty()) {
         m_columnsSized = true;
-        auto *header = m_table->horizontalHeader();
-        // With the stretch on, the last column reports the table's current width, not its content's.
-        header->setStretchLastSection(false);
         m_table->resizeColumnsToContents();
         m_table->setColumnWidth(ColName, std::max(m_table->columnWidth(ColName), 220));
         m_table->setColumnWidth(ColNote, std::max(m_table->columnWidth(ColNote), 260));
         // The first poll can land after the dialog is already up, so re-fit here.
         fitToColumns();
-        header->setStretchLastSection(true);
     }
 }

@@ -129,7 +129,11 @@ void MainWindow::extraCoreNotPermitted() {
                        tr("The kill switch could not be updated to allow this profile's extra core, so the profile was not started. See the log for details."));
 }
 
-void MainWindow::startFailed(const StartRequest &, StartOutcome, const QString &title, const QString &error) {
+void MainWindow::startFailed(const StartRequest &, StartOutcome outcome, const QString &title, const QString &error) {
+    if (outcome == StartOutcome::Busy) {
+        showCornerNotice(error);
+        return;
+    }
     MessageBoxWarning(title, error);
 }
 

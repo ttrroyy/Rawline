@@ -457,7 +457,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         if (ProfilesTableModel::columnOfSort(group->sort.method) == logicalIndex) action.descending = !group->sort.descending;
         sortCurrentGroup(action);
     });
-    connect(ui->profilesTableView->horizontalHeader(), &QHeaderView::sectionResized, this, [=, this](int, int, int) {
+    connect(static_cast<ProfilesTableFilterHeader *>(ui->profilesTableView->horizontalHeader()),
+            &ProfilesTableFilterHeader::widthsEdited, this, [this] {
         auto group = Configs::dataManager->groupsRepo->CurrentGroup();
         auto *profileHeader = static_cast<ProfilesTableFilterHeader *>(ui->profilesTableView->horizontalHeader());
         if (m_adjustingColumns || profileHeader->adjustingWidths() || Configs::dataManager->settingsRepo->refreshing_group || group == nullptr) return;
