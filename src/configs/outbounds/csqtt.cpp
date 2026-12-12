@@ -83,7 +83,7 @@ bool csqtt::ParseFromJson(const QJsonObject &object) {
         && vkAccessToken.size() <= 4096 && !vkAccessToken.contains(QRegularExpression("[\\s\\x00-\\x1f\\x7f]"))
         && (vkAnonPath == "vkcalls" || vkAnonPath == "legacy" || vkAnonPath == "auto_js")
         && (captchaMode == "auto" || captchaMode == "wv" || captchaMode == "rjs")
-        && (version == "2.5.0" || version == "2.1.9");
+        && (version == "2.5.0" || version == "2.5.3" || version == "2.1.9");
 }
 bool csqtt::ParseFromLink(const QString &link) {
     if (link.size() > 65536) return false;
@@ -123,6 +123,7 @@ bool csqtt::ParseFromLink(const QString &link) {
         }
         if (decode("v") != "2") return false;
         object["server"] = decode("host");
+        if (values.contains("csqtt_version")) object["csqtt_version"] = decode("csqtt_version");
         bool ok; int port = decode("peer").toInt(&ok); if (!ok) return false;
         object["server_port"] = port;
         object["password"] = decode("password");
@@ -173,6 +174,7 @@ QString csqtt::ExportToLink() {
     QStringList encoded; if (hashSource != "auto_js") for (const auto &hash : hashes) encoded.append(encode(hash));
     if (!encoded.isEmpty()) result += "&hashes="+encoded.join('+');
     else if (hashSource == "auto_js" && !vkAccessToken.isEmpty()) result += "&token=" + encode(vkAccessToken);
+    if (version != "2.5.0") result += "&csqtt_version=" + encode(version);
     if (!name.isEmpty()) result += "&name="+encode(name);
     return csqttSharePayload(result.mid(8), true);
 }
@@ -223,7 +225,7 @@ QString csqtt::Prepare() {
     config["vk_access_token"] = effectiveToken;
     config.remove("auto_hash_count");
     config["backend"] = "csqtt"; config["peer"] = endpoint(server,server_port);
-    config["protocol_variant"] = version == "2.1.9" ? "compat" : "legacy";
+    config["protocol_variant"] = version == "2.1.9" ? "compat" : version == "2.5.3" ? "csqttr" : "legacy";
     config["listen"] = endpoint("127.0.0.1",udp.localPort()); config["socks"] = endpoint(socksAddress,socksPort);
     config["socks_user"] = bridgeAuth; config["socks_pass"] = bridgeAuth;
     extraCoreConf = QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact)); extraCoreArgs = "-csqtt-config %s";

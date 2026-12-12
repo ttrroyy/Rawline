@@ -28,7 +28,7 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     password->setEchoMode(QLineEdit::Normal);
     form->addRow(tr("Password"), password);
     version = new QComboBox(this);
-    version->addItem(QStringLiteral("2.5.0 и новее"), "2.5.0"); version->addItem(QStringLiteral("2.1.9"), "2.1.9");
+    version->addItem(QStringLiteral("CSQTT 2.5.0"), "2.5.0"); version->addItem(QStringLiteral("CSQTTR 2.5.3"), "2.5.3"); version->addItem(QStringLiteral("2.1.9"), "2.1.9");
     version->setToolTip(QStringLiteral("Версия клиента CSQTT, с которой работает сервер. 2.1.9 привязывает сессию к устройству."));
     form->addRow(QStringLiteral("Версия CSQTT"), version);
     // Every account mode uses the shared qWDTT binding; a link may supply its own Auto JS token.

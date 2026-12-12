@@ -8,6 +8,9 @@ python3 script/prepare_csqtt.py csqtt-source
 compat_revision=446293aa2e873ac5323ef6fd2316d9b81d966c11
 python3 script/fetch_pinned_source.py https://github.com/ttrroyy/MRTT.git "$compat_revision" csqtt-compat-source
 python3 script/prepare_csqtt_compat.py csqtt-compat-source
+community_revision=84a2ce84dd4ac0716ceabd1b9a9ae455e6e86806
+python3 script/fetch_pinned_source.py https://github.com/Afteroid/csqttr.git "$community_revision" csqttr-source
+python3 script/prepare_csqtt.py csqttr-source
 rustup toolchain install 1.97.1 --profile minimal
 
 case "$RUNNER_OS:$ARCH" in
@@ -30,6 +33,7 @@ fi
 if [ "$RUNNER_OS" = macOS ]; then export MACOSX_DEPLOYMENT_TARGET=10.15; fi
 cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqtt-source/rust-client/Cargo.toml
 cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqtt-compat-source/rust-client/Cargo.toml
+cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqttr-source/rust-client/Cargo.toml
 mkdir -p csqtt-artifact
 extension=''
 if [ "$RUNNER_OS" = Windows ]; then extension=.exe; fi
@@ -42,3 +46,8 @@ cp csqtt-compat-source/LICENSE csqtt-artifact/CSQTT-Compat-LICENSE
 printf '%s
 ' 'Original source: https://github.com/ttrroyy/MRTT (legacy-2.1.9)' "Revision: $compat_revision" 'Desktop changes: script/prepare_csqtt_compat.py in Rawline' > csqtt-artifact/CSQTT-Compat-SOURCE
 tar -czf csqtt-artifact/csqtt-compat-source.tar.gz --exclude=target --exclude=.git -C csqtt-compat-source rust-client shared LICENSE
+
+cp "csqttr-source/rust-client/target/$target/release/client$extension" "csqtt-artifact/csqttr-transport$extension"
+cp csqttr-source/LICENSE csqtt-artifact/CSQTTR-LICENSE
+printf '%s\n' 'Original source: https://github.com/Afteroid/csqttr' "Revision: $community_revision" 'Desktop changes: script/prepare_csqtt.py' > csqtt-artifact/CSQTTR-SOURCE
+tar -czf csqtt-artifact/csqttr-source.tar.gz --exclude=target --exclude=.git -C csqttr-source rust-client shared LICENSE

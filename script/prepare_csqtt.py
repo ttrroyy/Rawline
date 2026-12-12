@@ -1,11 +1,11 @@
-"""Adapt CSQTT 2.5.0 Legacy's I/O; leave its transport/captcha code intact."""
+"""Adapt CSQTT 2.5.0 Legacy and CSQTTR 2.5.3's I/O; leave its transport/captcha code intact."""
 from pathlib import Path
 import subprocess
 import sys
 
 REVISION = "2066156119a5afe7d63e104aefdc8e0849999d03"
 root = Path(sys.argv[1])
-assert subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip() == REVISION
+assert subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip() in (REVISION, "84a2ce84dd4ac0716ceabd1b9a9ae455e6e86806")
 main = root / "rust-client/main.rs"
 s = main.read_text(encoding="utf-8")
 

@@ -78,7 +78,7 @@ func readCSQTTConfig(path string) (*bridgeConfig, error) {
 	if c.SRTPMode != "" && c.SRTPMode != "auto" && c.SRTPMode != "wrap" && c.SRTPMode != "dtls" {
 		return nil, errors.New("invalid CSQTT SRTP mode")
 	}
-	if c.ProtocolVariant != "" && c.ProtocolVariant != "legacy" && c.ProtocolVariant != "compat" {
+	if c.ProtocolVariant != "" && c.ProtocolVariant != "legacy" && c.ProtocolVariant != "compat" && c.ProtocolVariant != "csqttr" {
 		return nil, errors.New("invalid CSQTT version")
 	}
 	return &c, nil
@@ -112,6 +112,8 @@ func runCSQTTBridge(path string) error {
 	name := "csqtt-transport"
 	if c.ProtocolVariant == "compat" {
 		name = "csqtt-compat"
+	} else if c.ProtocolVariant == "csqttr" {
+		name = "csqttr-transport"
 	}
 	if runtime.GOOS == "windows" {
 		name += ".exe"
