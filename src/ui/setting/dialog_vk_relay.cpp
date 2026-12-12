@@ -339,7 +339,11 @@ void RelayPickHashes(QWidget *parent, const QString &type, const QString &server
     Configs::dataManager->settingsRepo->vk_hash_selection = QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
     Configs::dataManager->settingsRepo->Save();
 }
+extern thread_local int relayImportFixture;
 QJsonArray RelayAccounts(QString *error) {
+    if (relayImportFixture == 1) return {};
+    if (relayImportFixture == 2)
+        return QJsonArray{QJsonObject{{"id", "fixture"}, {"provider", "vk"}, {"linked", true}}};
     return relayAccountValue("accounts-list", 0, error).toObject()["accounts"].toArray();
 }
 static QString relayAccountKey(const QString &type, const QString &server, int port) { return relayHashKey(type, server, port); }
@@ -376,6 +380,8 @@ QJsonObject RelayTurnAccount(const QString &type, const QString &server, int por
             *error = QStringLiteral("Привяжите аккаунт %1 в лаборатории аккаунтов").arg(provider.toUpper());
         return {};
     }
+    if (relayImportFixture == 2 && slot == "fixture")
+        return QJsonObject{{"token", "offline-fixture"}, {"provider", "vk"}};
     return relayAccountValue("account-turn", 0, error, slot).toObject();
 }
 void RelayHideField(QFormLayout *form, QWidget *field) {

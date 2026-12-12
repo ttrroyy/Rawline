@@ -88,9 +88,13 @@ protected:
         if (atlas.isNull() || frameCount < 1) return;
         const int frame = int(clock.elapsed() / interval) % frameCount;
         const QRect source((frame % columns) * frameWidth, (frame / columns) * frameHeight, frameWidth, frameHeight);
+        // The atlases include transparent rows below the ground. Keep the
+        // frame stride and align the painted ground with the tab divider.
+        const int padding = theme == "newyear" ? (variant == "wide" ? 6 : 8) : 2;
+        const int offset = qRound(double(padding) * height() / frameHeight);
         QPainter painter(this);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        painter.drawImage(rect(), atlas, source);
+        painter.drawImage(rect().translated(0, offset), atlas, source);
     }
 private:
     void queueBounds() {

@@ -77,6 +77,9 @@
 #include "include/configs/outbounds/shadowsocksr.h"
 #include "include/configs/outbounds/http.h"
 
+// Scoped to the isolated self-test. A fixture must never read a real user's VK credentials.
+thread_local int relayImportFixture = 0;
+
 int TestQwdttImport() {
     qInstallMessageHandler(nullptr);
     SetUserLogSink([](const QString &message) { qWarning().noquote() << message; });
@@ -1252,6 +1255,12 @@ proxies:
     if (!fixtureGroups.isEmpty()) {
         for (auto &profile : testProfiles) check(Configs::dataManager->profilesRepo->AddProfile(profile, fixtureGroups.first()), "save test profile to isolated repository");
     }
+    relayImportFixture = 1;
+    const auto restoreAccount = qScopeGuard([] { relayImportFixture = 0; });
+    QString missingAccount;
+    check(RelayTurnAccount("qwdtt", "203.0.113.10", 56000, &missingAccount).isEmpty() &&
+          !missingAccount.isEmpty(), "missing VK account is rejected");
+    relayImportFixture = 2;
     auto tests = Configs::BuildTestConfig(testProfiles);
     check(tests->error.isEmpty() && tests->fullConfigs.size() == 1 && tests->qwdttConfigs.size() == 1, "qWDTT test config uses a session-owned bridge");
     if (!testProfiles.isEmpty()) {
@@ -1760,16 +1769,15 @@ proxies:
     EditQWDTT editor;
     auto *workers = editor.findChild<QComboBox *>("qwdttWorkers");
     check(workers != nullptr, "worker dropdown exists");
-    for (int count = 1; count <= 4; ++count) {
-        auto *hash = editor.findChild<QLineEdit *>(QString("qwdttHash%1").arg(count));
-        check(hash != nullptr, "hash field exists");
-        if (hash) hash->setText(QString("hash%1").arg(count));
-        check(workers && workers->count() == count * 3 && workers->itemData(workers->count() - 1).toInt() == count * 27, "worker dropdown depends on hashes");
-    }
-    if (workers) workers->setCurrentIndex(workers->findData(108));
-    for (int count = 4; count > 1; --count) {
-        if (auto *hash = editor.findChild<QLineEdit *>(QString("qwdttHash%1").arg(count))) hash->clear();
-        check(workers && workers->currentData().toInt() == (count - 1) * 27, "clamp workers after removing a hash");
+    const int maximum = Configs::qwdtt::MaxWorkers(Configs::qwdtt::MaxHashes);
+    check(workers && workers->count() == maximum / 9 && workers->itemData(workers->count()-1).toInt() == maximum,
+          "worker choices use the full account range");
+    if (workers) workers->setCurrentIndex(workers->findData(maximum));
+    for (int i = 1; i <= Configs::qwdtt::MaxHashes; ++i) {
+        auto *field = editor.findChild<QLineEdit *>(QString("qwdttHash%1").arg(i));
+        check(!field || !field->isVisibleTo(&editor), "manual hashes are not offered");
+        if (field) field->setText(QString("legacy%1").arg(i));
+        check(workers && workers->currentData().toInt() == maximum, "legacy hashes do not change worker selection");
     }
     for (const auto &body : {android, android.toBase64(), QByteArray("`") + android + "`", QByteArray("QWDTT://CONFIG") + android.mid(14)}) {
         const auto profiles = parse(body);
@@ -1817,15 +1825,12 @@ proxies:
         settings->qwdtt_hash_source = "manual"; settings->vk_relay_linked = false;
         EditQWDTT editor;
         auto *source = editor.findChild<QComboBox *>("qwdttHashSource");
-        check(source && source->currentData() == "manual", "manual hash source by default");
-        check(source && !qobject_cast<QStandardItemModel *>(source->model())->item(1)->isEnabled(), "automatic hashes disabled without linked VK");
-        if (source) {
-            qobject_cast<QStandardItemModel *>(source->model())->item(1)->setEnabled(true);
-            source->setCurrentIndex(1);
-            for (int i = 1; i <= 4; ++i) check(editor.findChild<QLineEdit *>(QString("qwdttHash%1").arg(i))->isHidden(), "automatic source hides manual hashes");
-            source->setCurrentIndex(0);
-            for (int i = 1; i <= 4; ++i) check(!editor.findChild<QLineEdit *>(QString("qwdttHash%1").arg(i))->isHidden(), "manual source restores hash inputs");
-        }
+        check(!source || source->isHidden(), "legacy hash selector is hidden");
+        bool teams = false;
+        for (auto *combo : editor.findChildren<QComboBox *>())
+            if (combo->findData(QStringLiteral("teams")) >= 0)
+                teams = combo->currentData() != "teams" && !combo->isHidden();
+        check(teams, "VK Teams is available by explicit choice only");
         Configs::qwdtt automatic;
         check(automatic.ParseFromLink("qwdtt://config?peer=203.0.113.10:56000&pass=test&hash_source=auto&auto_hash_count=4&workers=108"), "automatic hash profile import");
         check(automatic.hashSource == "auto" && automatic.autoHashCount == 4 && automatic.workers == 108, "automatic hash count controls workers");
