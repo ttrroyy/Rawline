@@ -1,10 +1,10 @@
 package mobile
 
 import (
+	"RawlineCore/internal/obfs"
 	"context"
 	"net/netip"
 	"os"
-	"RawlineCore/internal/obfs"
 
 	"RawlineCore/internal/xray"
 
@@ -273,3 +273,7 @@ func (s *interfaceMonitorStub) RegisterMyInterface(interfaceName string) {
 func (s *interfaceMonitorStub) MyInterfaces() []string {
 	return nil
 }
+
+// Rawline is distributed directly, outside the Apple App Store.
+func (*platformInterfaceStub) UnderAppStore() bool    { return false }
+func (*platformInterfaceWrapper) UnderAppStore() bool { return false }

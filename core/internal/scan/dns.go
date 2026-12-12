@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/binary"
@@ -17,7 +18,7 @@ import (
 	"github.com/sagernet/sing-box/include"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/protocol/dnstt"
-	"github.com/sagernet/sing-box/transport/masterdns"
+	"github.com/sagernet/sing-box/protocol/masterdns"
 	singjson "github.com/sagernet/sing/common/json"
 	"github.com/sagernet/sing/common/json/badjson"
 	M "github.com/sagernet/sing/common/metadata"
@@ -52,6 +53,16 @@ const (
 	xdnsUnknownCommand    = 0
 )
 
+const (
+	dnsStagePoll  = "poll"
+	dnsStageQName = "qname"
+
+	dnsReasonTimeout = "timeout"
+	dnsReasonRcode   = "rcode"
+	dnsReasonAnswer  = "answer"
+	dnsReasonQName   = "qname"
+)
+
 type DNSOptions struct {
 	Enabled    bool
 	Protocol   string
@@ -75,9 +86,9 @@ func newDNSPlan(options DNSOptions) (*dnsPlan, error) {
 	var err error
 	switch options.Protocol {
 	case DNSProtocolDNSTT:
-		plan.probe, err = newDNSTTProbe(options.ConfigJSON, options.Level)
+		plan.probe, err = newDNSTTProbe(options.ConfigJSON)
 	case DNSProtocolMasterDNS:
-		plan.probe, err = newMasterDNSProbe(options.ConfigJSON, options.Level)
+		plan.probe, err = newMasterDNSProbe(options.ConfigJSON)
 	case DNSProtocolXDNS:
 		plan.probe, err = newXDNSProbe(options.ConfigJSON, options.Level)
 	default:
@@ -125,6 +136,27 @@ func (e *dnsStageError) Unwrap() error {
 }
 
 // DNSMs 0 means the resolver never answered, so an answer faster than the clock resolution still counts.
+func dnsReasonError(reason string, rcode int, shortNamesOnly bool) error {
+	switch reason {
+	case dnsReasonTimeout:
+		return errors.New("no answer")
+	case dnsReasonRcode:
+		if rcode > 0 {
+			return fmt.Errorf("rcode %d", rcode)
+		}
+		return errors.New("error reply")
+	case dnsReasonAnswer:
+		return errors.New("wrong answer")
+	case dnsReasonQName:
+		if shortNamesOnly {
+			return errors.New("name too long, short names pass")
+		}
+		return errors.New("name too long")
+	}
+	return errors.New("failed")
+}
+
+// DNSMs 0 means the resolver never replied, so a reply faster than the clock resolution still counts.
 func answeredMs(latency time.Duration) int32 {
 	return int32(min(max(latency.Milliseconds(), 1), int64(maxDNSTimeout/time.Millisecond)))
 }
@@ -160,6 +192,77 @@ func (d egressDialer) ListenPacket(ctx context.Context, destination M.Socksaddr)
 	return listenUDP(ctx, d.egress, destination.Addr)
 }
 
+type recordingDialer struct {
+	egressDialer
+	access sync.Mutex
+	err    error
+}
+
+func (d *recordingDialer) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+	conn, err := d.egressDialer.DialContext(ctx, network, destination)
+	d.record(ctx, err)
+	if err != nil {
+		return nil, err
+	}
+	return &recordingConn{Conn: conn, ctx: ctx, dialer: d}, nil
+}
+
+func (d *recordingDialer) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
+	conn, err := d.egressDialer.ListenPacket(ctx, destination)
+	d.record(ctx, err)
+	if err != nil {
+		return nil, err
+	}
+	return &recordingPacketConn{PacketConn: conn, ctx: ctx, dialer: d}, nil
+}
+
+// A connected socket can still meet a missing route when it sends, and the probes call that a timeout too.
+type recordingConn struct {
+	net.Conn
+	ctx    context.Context
+	dialer *recordingDialer
+}
+
+func (c *recordingConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	c.dialer.record(c.ctx, err)
+	return n, err
+}
+
+// An unconnected socket meets a missing route only when it sends.
+type recordingPacketConn struct {
+	net.PacketConn
+	ctx    context.Context
+	dialer *recordingDialer
+}
+
+func (c *recordingPacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	n, err := c.PacketConn.WriteTo(p, addr)
+	c.dialer.record(c.ctx, err)
+	return n, err
+}
+
+func (d *recordingDialer) record(ctx context.Context, err error) {
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	d.access.Lock()
+	defer d.access.Unlock()
+	if d.err == nil {
+		d.err = err
+	}
+}
+
+// The probes report a failed dial or send as a timeout; the recorded error tells a lost egress or a local failure apart.
+func (d *recordingDialer) failure(reason string) error {
+	d.access.Lock()
+	defer d.access.Unlock()
+	if d.err != nil && (reason == dnsReasonTimeout || errors.Is(d.err, ErrNoEgress)) {
+		return d.err
+	}
+	return nil
+}
+
 var errDryRun = errors.New("dry run")
 
 type dryRunDialer struct{}
@@ -176,18 +279,7 @@ var boxContext = sync.OnceValue(func() context.Context {
 	return include.Context(context.Background())
 })
 
-var dnsttLevels = map[string]dnstt.ProbeLevel{
-	"":                dnstt.ProbeLevelPoll,
-	DNSLevelPoll:      dnstt.ProbeLevelPoll,
-	DNSLevelQName:     dnstt.ProbeLevelQName,
-	DNSLevelHandshake: dnstt.ProbeLevelHandshake,
-}
-
-func newDNSTTProbe(config, levelName string) (dnsProbe, error) {
-	level, known := dnsttLevels[levelName]
-	if !known {
-		return nil, fmt.Errorf("unknown dnstt probe level %q", levelName)
-	}
+func newDNSTTProbe(config string) (dnsProbe, error) {
 	outbound, err := singjson.UnmarshalExtendedContext[option.Outbound](boxContext(), []byte(config))
 	if err != nil {
 		return nil, fmt.Errorf("decode dnstt outbound: %w", err)
@@ -207,43 +299,31 @@ func newDNSTTProbe(config, levelName string) (dnsProbe, error) {
 			TCPFallback:   tcpFallback,
 		}
 	}
-	// Option errors surface before any exchange, with no stage.
-	probed, err := dnstt.Probe(context.Background(), dryRunDialer{}, *options, resolverAt(netip.AddrPortFrom(netip.IPv4Unspecified(), dnsDefaultPort)), dnstt.ProbeLevelPoll)
-	if err != nil && probed.Stage == "" {
+	// Only option errors are returned, and they surface before any exchange.
+	if _, err = dnstt.Probe(context.Background(), dryRunDialer{}, *options, resolverAt(netip.AddrPortFrom(netip.IPv4Unspecified(), dnsDefaultPort))); err != nil {
 		return nil, fmt.Errorf("dnstt outbound: %w", err)
 	}
 	return func(ctx context.Context, egress Egress, server netip.AddrPort, result *Result) error {
-		probed, err := dnstt.Probe(ctx, egressDialer{egress}, *options, resolverAt(server), level)
-		if probed.Rcode >= 0 {
-			result.DNSMs = answeredMs(probed.Latency)
-		}
-		result.MaxQName = int32(probed.MaxQNameLen)
+		dialer := &recordingDialer{egressDialer: egressDialer{egress}}
+		probed, err := dnstt.Probe(ctx, dialer, *options, resolverAt(server))
 		if err != nil {
-			result.DNSStage = probed.Stage
 			return err
 		}
-		return nil
+		if probed.FirstReply > 0 {
+			result.DNSMs = answeredMs(probed.FirstReply)
+		}
+		if probed.Passed {
+			return nil
+		}
+		result.DNSStage = cmp.Or(probed.Stage, dnsStagePoll)
+		if err = dialer.failure(probed.Reason); err == nil {
+			err = dnsReasonError(probed.Reason, probed.Rcode, probed.ShortNamesOnly)
+		}
+		return &dnsStageError{stage: result.DNSStage, err: err}
 	}, nil
 }
 
-var masterDNSModes = map[string]masterdns.ProbeMode{
-	"":            masterdns.ProbeModeQuick,
-	DNSLevelQuick: masterdns.ProbeModeQuick,
-	DNSLevelFull:  masterdns.ProbeModeFull,
-}
-
-var masterDNSStageErrors = map[string]error{
-	masterdns.ProbeStageTimeout:  errors.New("no answer"),
-	masterdns.ProbeStageDecode:   errors.New("undecodable answer"),
-	masterdns.ProbeStageUpload:   errors.New("no size passed"),
-	masterdns.ProbeStageDownload: errors.New("no size passed"),
-}
-
-func newMasterDNSProbe(config, levelName string) (dnsProbe, error) {
-	mode, known := masterDNSModes[levelName]
-	if !known {
-		return nil, fmt.Errorf("unknown masterdns probe level %q", levelName)
-	}
+func newMasterDNSProbe(config string) (dnsProbe, error) {
 	var outbound struct {
 		Type string `json:"type"`
 		Tag  string `json:"tag,omitempty"`
@@ -258,55 +338,28 @@ func newMasterDNSProbe(config, levelName string) (dnsProbe, error) {
 	if err := badjson.UnmarshallExcludedContext(boxContext(), []byte(config), &outbound, &options); err != nil {
 		return nil, fmt.Errorf("decode masterdns outbound: %w", err)
 	}
-	if _, err := masterdns.ProbeResolver(context.Background(), dryRunDialer{}, options, netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), dnsDefaultPort), mode); err != nil {
+	if _, err := masterdns.ProbeResolver(context.Background(), dryRunDialer{}, options, netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), dnsDefaultPort)); err != nil {
 		return nil, fmt.Errorf("masterdns outbound: %w", err)
 	}
 	return func(ctx context.Context, egress Egress, server netip.AddrPort, result *Result) error {
 		dialer := &recordingDialer{egressDialer: egressDialer{egress}}
-		probed, err := masterdns.ProbeResolver(ctx, dialer, options, server, mode)
+		probed, err := masterdns.ProbeResolver(ctx, dialer, options, server)
 		if err != nil {
 			return err
 		}
-		result.UploadMTU = int32(probed.UploadMTU)
-		result.DownloadMTU = int32(probed.DownloadMTU)
+		if probed.FirstReply > 0 {
+			result.DNSMs = answeredMs(probed.FirstReply)
+		}
 		if probed.Passed {
-			result.DNSMs = answeredMs(probed.Latency)
 			return nil
 		}
-		result.DNSStage = probed.FailedStage
-		// The probe reports an undialable resolver as a timeout; the dial error is what tells a lost egress apart.
-		if dialErr := dialer.firstError(); dialErr != nil && probed.FailedStage == masterdns.ProbeStageTimeout {
-			return dialErr
+		// Both minimum-size checks only show whether the tunnel answers at all, which is the poll stage of the others.
+		result.DNSStage = dnsStagePoll
+		if err = dialer.failure(probed.Reason); err == nil {
+			err = dnsReasonError(probed.Reason, 0, false)
 		}
-		if err = masterDNSStageErrors[probed.FailedStage]; err == nil {
-			err = errors.New("failed")
-		}
-		return err
+		return &dnsStageError{stage: cmp.Or(probed.FailedStage, dnsStagePoll), err: err}
 	}, nil
-}
-
-type recordingDialer struct {
-	egressDialer
-	access sync.Mutex
-	err    error
-}
-
-func (d *recordingDialer) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
-	conn, err := d.egressDialer.DialContext(ctx, network, destination)
-	if err != nil && ctx.Err() == nil {
-		d.access.Lock()
-		if d.err == nil {
-			d.err = err
-		}
-		d.access.Unlock()
-	}
-	return conn, err
-}
-
-func (d *recordingDialer) firstError() error {
-	d.access.Lock()
-	defer d.access.Unlock()
-	return d.err
 }
 
 type xdnsSettings struct {
@@ -373,7 +426,7 @@ func newXDNSProber(name string, lenLimit, labelLimit, edns0 int32, qname bool) (
 	if edns0 < 0 || edns0 > xdnsMaxEDNS0 {
 		return nil, fmt.Errorf("xdns domain %s: edns0 %d is out of range", name, edns0)
 	}
-	domain, err := xdns.NewDomain(name, int(lenLimit), int(labelLimit), []uint16{xdns.TypeTXT}, uint16(edns0))
+	domain, err := xdns.NewDomain(name, int(lenLimit), int(labelLimit), []uint16{xdns.TypeTXT}, uint16(edns0), "")
 	if err != nil {
 		return nil, fmt.Errorf("xdns domain %s: %w", name, err)
 	}

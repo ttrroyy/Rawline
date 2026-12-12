@@ -15,21 +15,6 @@ import sys
 from pathlib import Path
 
 MODULE = 'github.com/sagernet/sing-box'
-FILTER = '''	for _, extension := range uConn.Extensions {
-		if ce, ok := extension.(*utls.SupportedCurvesExtension); ok {
-			ce.Curves = common.Filter(ce.Curves, func(curveID utls.CurveID) bool {
-				return curveID != utls.X25519MLKEM768
-			})
-		}
-		if ks, ok := extension.(*utls.KeyShareExtension); ok {
-			ks.KeyShares = common.Filter(ks.KeyShares, func(share utls.KeyShare) bool {
-				return share.Group != utls.X25519MLKEM768
-			})
-		}
-	}
-'''
-
-
 # The uTLS of Xray 26.11 needs Go 1.27; the patched Go 1.26 of the Windows 7 / macOS 10.15 builds keeps the previous one.
 LEGACY_UTLS = 'github.com/refraction-networking/utls@v1.8.3-0.20260301010127-aa6edf4b11af'
 
@@ -67,9 +52,9 @@ func (s *URLTest) Selected(network string) adapter.Outbound {
         ('''	var outbound adapter.Outbound
 	switch N.NetworkName(network) {
 	case N.NetworkTCP:
-		outbound = s.group.selectedOutboundTCP
+		outbound = s.group.selectedOutboundTCP.Load()
 	case N.NetworkUDP:
-		outbound = s.group.selectedOutboundUDP
+		outbound = s.group.selectedOutboundUDP.Load()
 	default:
 		return nil, E.Extend(N.ErrUnknownNetwork, network)
 	}
@@ -82,7 +67,7 @@ func (s *URLTest) Selected(network string) adapter.Outbound {
 	}
 	outbound := s.Selected(name)
 '''),
-        ('''	outbound := s.group.selectedOutboundUDP
+        ('''	outbound := s.group.selectedOutboundUDP.Load()
 	if outbound == nil {
 		outbound, _ = s.group.Select(N.NetworkUDP)
 	}
@@ -93,31 +78,20 @@ func (s *URLTest) Selected(network string) adapter.Outbound {
     replace_once(module / 'protocol/group/autoselector.go', [
         ('\t} else {\n\t\ts.tolerance = defaultAutoTolerance * time.Millisecond\n',
          '\t} else if s.strategy == StrategyPriority || s.balance {\n\t\ts.tolerance = defaultAutoTolerance * time.Millisecond\n'),
-        ('''\tvalue time.Duration
-	err   error
-	at    time.Time
-}
-
-func (s *AutoSelector) runRound''',
-         '''	value time.Duration
-	err   error
-	at    time.Time
-	recorded bool
-}
-
-func (s *AutoSelector) runRound'''),
+        ('\tstartedAt time.Time\n}\n\nfunc (s *AutoSelector) runRound',
+         '\tstartedAt time.Time\n\trecorded bool\n}\n\nfunc (s *AutoSelector) runRound'),
         ('''\t\t\tvalue, err := s.probe(detour)
 			s.access.Lock()
 			s.probesInFlight--
 			s.access.Unlock()
 
 			mu.Lock()
-			results = append(results, probeResult{tag: tag, value: value, err: err, at: time.Now()})''',
+			results = append(results, probeResult{tag: tag, value: value, err: err, at: time.Now(), startedAt: startedAt})''',
          '''			value, err := s.probe(detour)
-			result := probeResult{tag: tag, value: value, err: err, at: time.Now()}
+			result := probeResult{tag: tag, value: value, err: err, at: time.Now(), startedAt: startedAt}
 			s.access.Lock()
 			s.probesInFlight--
-			if health := s.members[tag]; health != nil && err == nil && value != rttFailed &&
+			if health := s.members[tag]; health != nil && !startedAt.Before(health.networkAt) && err == nil && value != rttFailed &&
 				s.strategy != StrategyPriority && !s.balance && s.tolerance == 0 {
 				// Successful probes don't need the failure/outage decision at the end of the round.
 				health.put(value, result.at)
@@ -138,7 +112,7 @@ func (s *AutoSelector) runRound'''),
 		}
 		health, loaded := s.members[result.tag]'''),
         ('''\t\tstats := health.stats(now)
-		node := &rankedNode{tag: tag, stats: stats}''',
+		node := &rankedNode{tag: tag, stats: stats, latency: stats.Average}''',
          '''		stats := health.stats(now)
 		if !byPriority && !s.balance && s.tolerance == 0 && stats.Alive() {
 			// Rank by the latest live RTT, with the full history still deciding health.
@@ -149,7 +123,7 @@ func (s *AutoSelector) runRound'''),
 				}
 			}
 		}
-		node := &rankedNode{tag: tag, stats: stats}'''),
+		node := &rankedNode{tag: tag, stats: stats, latency: stats.Average}'''),
         ('''\tif len(candidates) == 0 {
 		// Nothing qualified for this network.''',
          '''	if len(candidates) == 0 && s.strategy != StrategyPriority && !s.balance {
@@ -205,11 +179,8 @@ def main():
             os.chmod(os.path.join(root, name), stat.S_IREAD | stat.S_IWRITE | (stat.S_IEXEC if name in dirs else 0))
     client = copy / 'common/tls/reality_client.go'
     text = client.read_text(encoding='utf-8')
-    assert text.count(FILTER) == 1, 'sing-box REALITY client changed; review script/reality_overlay.py'
-    text = text.replace(FILTER, '')
-    if 'common.' not in text:
-        text = text.replace('\t"github.com/sagernet/sing/common"\n', '')
-    client.write_text(text, encoding='utf-8', newline='\n')
+    # Upstream now retains both key shares. Reject a return of the old filter.
+    assert "!= utls.X25519MLKEM768" not in text and "KeyShareKeys" in text
     # A WireGuard endpoint behind a detour (a chain hop, WARP over a proxy) does not use the default network: rebinding
     # it there dropped the flow to the next hop, and the tunnel stalled until the 15 s handshake retry.
     endpoint = copy / 'protocol/wireguard/endpoint.go'
@@ -230,6 +201,21 @@ def main():
         env={**os.environ, "GIT_CEILING_DIRECTORIES": str(work)},
         check=True,
     )
+    # TrustTunnel moved into sing-box. Keep the QUIC/HTTP2 fallback in the transport used by both clients.
+    tt = copy / 'transport/trusttunnel'
+    replace_once(tt / 'client.go', [
+        ('ctx, cancel := context.WithCancel(options.Context)', """h2 := options.TLSConfig
+	if options.QUIC {
+		h2 = h2.Clone()
+		h2.SetNextProtos([]string{http2.NextProtoTLS})
+	}
+	ctx, cancel := context.WithCancel(options.Context)"""),
+        ('tls.NewDialer(options.Dialer, options.TLSConfig)', 'tls.NewDialer(options.Dialer, h2)'),
+        ('c.dialHTTP3(adapter.ContextForMultiplexSession(ctx))',
+         'raceDial(adapter.ContextForMultiplexSession(ctx), time.Second, c.dialHTTP3, c.dialHTTP2)'),
+    ])
+    for src in Path('testdata/trusttunnel').glob('race_dial*.go'):
+        shutil.copyfile(src, tt / src.name)
     patch_auto_selection(copy)
     replace_once(copy / 'protocol/tun/inbound.go', [
         ('ForwarderBindInterface: C.IsDarwin,',

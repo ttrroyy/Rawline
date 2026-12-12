@@ -1,6 +1,6 @@
 --- a/common/urltest/urltest.go
 +++ b/common/urltest/urltest.go
-@@ -59,6 +59,31 @@
+@@ -60,6 +60,31 @@
  	delete(s.delayHistory, tag)
  	s.notifyUpdated()
  	s.access.Unlock()
@@ -34,7 +34,7 @@
  func (s *HistoryStorage) StoreURLTestHistory(tag string, history *adapter.URLTestHistory) {
 --- a/protocol/group/urltest.go
 +++ b/protocol/group/urltest.go
-@@ -183,12 +183,15 @@
+@@ -189,13 +189,14 @@
  	if outbound == nil {
  		return nil, E.New("missing supported outbound")
  	}
@@ -44,14 +44,14 @@
  		return s.group.interruptGroup.NewConn(conn, interrupt.IsExternalConnectionFromContext(ctx)), nil
  	}
  	s.logger.ErrorContext(ctx, err)
--	s.group.history.DeleteURLTestHistory(outbound.Tag())
-+	if ctx.Err() == nil {
+-	if !E.IsClosedOrCanceled(err) {
+-		s.group.history.DeleteURLTestHistory(RealTag(outbound, N.NetworkName(network)))
++	if ctx.Err() == nil && !E.IsClosedOrCanceled(err) {
 +		s.group.history.DeleteURLTestHistoryIfCurrent(tag, sample)
-+	}
+ 		s.PerformUpdateCheck()
+ 	}
  	return nil, err
- }
- 
-@@ -201,12 +204,15 @@
+@@ -210,13 +211,14 @@
  	if outbound == nil {
  		return nil, E.New("missing supported outbound")
  	}
@@ -61,16 +61,16 @@
  		return s.group.interruptGroup.NewPacketConn(conn, interrupt.IsExternalConnectionFromContext(ctx)), nil
  	}
  	s.logger.ErrorContext(ctx, err)
--	s.group.history.DeleteURLTestHistory(outbound.Tag())
-+	if ctx.Err() == nil {
+-	if !E.IsClosedOrCanceled(err) {
+-		s.group.history.DeleteURLTestHistory(RealTag(outbound, N.NetworkUDP))
++	if ctx.Err() == nil && !E.IsClosedOrCanceled(err) {
 +		s.group.history.DeleteURLTestHistoryIfCurrent(tag, sample)
-+	}
+ 		s.PerformUpdateCheck()
+ 	}
  	return nil, err
- }
- 
 --- a/route/conn.go
 +++ b/route/conn.go
-@@ -106,6 +106,7 @@
+@@ -107,6 +107,7 @@
  }
  
  func (m *ConnectionManager) NewConnection(ctx context.Context, this N.Dialer, conn net.Conn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
@@ -78,20 +78,20 @@
  	ctx = adapter.WithContext(ctx, &metadata)
  	var (
  		remoteConn net.Conn
-@@ -128,8 +129,10 @@
+@@ -131,8 +132,10 @@
  			dialerString = " using outbound/" + outbound.Type() + "[" + outbound.Tag() + "]"
  		}
  		err = E.Cause(err, "open connection to ", remoteString, dialerString)
--		m.deleteURLTestHistory(metadata.OutboundChain)
+-		m.deleteURLTestHistory(metadata.OutboundChain, err)
 -		notifyDialFailure(metadata.OutboundChain, N.NetworkTCP, err)
-+		if ctx.Err() == nil {
-+			m.urlTestHistory.DeleteURLTestHistoryIfCurrent(historyTag, sample)
++		if ctx.Err() == nil && !E.IsClosedOrCanceled(err) {
++			m.invalidateURLTestSample(metadata.OutboundChain, historyTag, sample)
 +			notifyDialFailure(metadata.OutboundChain, N.NetworkTCP, err)
 +		}
  		N.CloseOnHandshakeFailure(conn, onClose, err)
  		m.logger.ErrorContext(ctx, err)
  		return
-@@ -182,6 +185,7 @@
+@@ -190,6 +193,7 @@
  }
  
  func (m *ConnectionManager) NewPacketConnection(ctx context.Context, this N.Dialer, conn N.PacketConn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
@@ -99,45 +99,66 @@
  	ctx = adapter.WithContext(ctx, &metadata)
  	var (
  		remotePacketConn   net.PacketConn
-@@ -218,8 +222,10 @@
+@@ -217,8 +221,10 @@
  				dialerString = " using outbound/" + outbound.Type() + "[" + outbound.Tag() + "]"
  			}
  			err = E.Cause(err, "open packet connection to ", remoteString, dialerString)
--			m.deleteURLTestHistory(metadata.OutboundChain)
+-			m.deleteURLTestHistory(metadata.OutboundChain, err)
 -			notifyDialFailure(metadata.OutboundChain, N.NetworkUDP, err)
-+			if ctx.Err() == nil {
-+				m.urlTestHistory.DeleteURLTestHistoryIfCurrent(historyTag, sample)
++			if ctx.Err() == nil && !E.IsClosedOrCanceled(err) {
++				m.invalidateURLTestSample(metadata.OutboundChain, historyTag, sample)
 +				notifyDialFailure(metadata.OutboundChain, N.NetworkUDP, err)
 +			}
  			N.CloseOnHandshakeFailure(conn, onClose, err)
  			m.logger.ErrorContext(ctx, err)
  			return
-@@ -243,8 +249,10 @@
+@@ -244,8 +250,10 @@
  				dialerString = " using outbound/" + outbound.Type() + "[" + outbound.Tag() + "]"
  			}
  			err = E.Cause(err, "listen packet connection", dialerString)
--			m.deleteURLTestHistory(metadata.OutboundChain)
+-			m.deleteURLTestHistory(metadata.OutboundChain, err)
 -			notifyDialFailure(metadata.OutboundChain, N.NetworkUDP, err)
-+			if ctx.Err() == nil {
-+				m.urlTestHistory.DeleteURLTestHistoryIfCurrent(historyTag, sample)
++			if ctx.Err() == nil && !E.IsClosedOrCanceled(err) {
++				m.invalidateURLTestSample(metadata.OutboundChain, historyTag, sample)
 +				notifyDialFailure(metadata.OutboundChain, N.NetworkUDP, err)
 +			}
  			N.CloseOnHandshakeFailure(conn, onClose, err)
  			m.logger.ErrorContext(ctx, err)
  			return
-@@ -303,17 +311,19 @@
+@@ -307,25 +315,31 @@
  	go m.packetConnectionCopy(ctx, destination, conn, true, &done, onClose)
  }
  
--func (m *ConnectionManager) deleteURLTestHistory(chain []adapter.Outbound) {
--	if slices.ContainsFunc(chain, func(it adapter.Outbound) bool {
+-func (m *ConnectionManager) deleteURLTestHistory(chain []adapter.Outbound, err error) {
+-	if E.IsClosedOrCanceled(err) {
++func (m *ConnectionManager) invalidateURLTestSample(chain []adapter.Outbound, tag string, sample *adapter.URLTestHistory) {
++	if m.urlTestHistory == nil {
+ 		return
+ 	}
+-	urlTestGroups := common.FilterIsInstance(chain, func(it adapter.Outbound) (adapter.URLTestGroup, bool) {
+-		group, isURLTestGroup := it.(adapter.URLTestGroup)
+-		return group, isURLTestGroup
+-	})
+-	if len(urlTestGroups) == 0 {
+-		return
+-	}
+-	m.urlTestHistory.DeleteURLTestHistory(chain[len(chain)-1].Tag())
+-	for _, group := range slices.Backward(urlTestGroups) {
+-		group.PerformUpdateCheck()
+-	}
++	m.urlTestHistory.DeleteURLTestHistoryIfCurrent(tag, sample)
++	for _, ob := range slices.Backward(chain) {
++		if group, ok := ob.(adapter.URLTestGroup); ok {
++			group.PerformUpdateCheck()
++		}
++	}
++}
++
 +func (m *ConnectionManager) urlTestSample(chain []adapter.Outbound) (string, *adapter.URLTestHistory) {
 +	if m.urlTestHistory != nil && slices.ContainsFunc(chain, func(it adapter.Outbound) bool {
- 		_, isURLTestGroup := it.(adapter.URLTestGroup)
- 		return isURLTestGroup
- 	}) {
--		m.urlTestHistory.DeleteURLTestHistory(chain[len(chain)-1].Tag())
--	}
++		_, isURLTestGroup := it.(adapter.URLTestGroup)
++		return isURLTestGroup
++	}) {
 +		tag := chain[len(chain)-1].Tag()
 +		return tag, m.urlTestHistory.LoadURLTestHistory(tag)
 +	}
@@ -152,7 +173,7 @@
  		}
 --- a/protocol/group/selector.go
 +++ b/protocol/group/selector.go
-@@ -160,16 +160,26 @@
+@@ -162,16 +162,26 @@
  }
  
  func (s *Selector) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
@@ -181,3 +202,60 @@
  		return nil, err
  	}
  	return s.interruptGroup.NewPacketConn(conn, interrupt.IsExternalConnectionFromContext(ctx)), nil
+--- a/protocol/tor/outbound.go
++++ b/protocol/tor/outbound.go
+@@ -21,9 +21,11 @@
+ 	M "github.com/sagernet/sing/common/metadata"
+ 	N "github.com/sagernet/sing/common/network"
+ 	"github.com/sagernet/sing/protocol/socks"
++	"github.com/sagernet/sing/service"
+ 	"github.com/sagernet/sing/service/filemanager"
+ 
+ 	"github.com/cretz/bine/control"
++	"github.com/cretz/bine/process"
+ 	"github.com/cretz/bine/tor"
+ )
+ 
+@@ -75,7 +77,20 @@
+ 		startConf.TorrcFile = torrcFile
+ 	}
+ 	startConf.ExtraArgs = options.ExtraArgs
+-	if options.ExecutablePath != "" {
++	// tor exits if this process dies before the controller takes ownership
++	options.ExtraArgs = append(options.ExtraArgs, "--__OwningControllerProcess", F.ToString(os.Getpid()))
++	startConf.ExtraArgs = options.ExtraArgs
++	processCreator := service.FromContext[ProcessCreator](ctx)
++	if processCreator != nil {
++		executablePath := options.ExecutablePath
++		if executablePath == "" {
++			executablePath = "tor"
++		}
++		startConf.ProcessCreator = processCreatorFunc(func(ctx context.Context, args ...string) (process.Process, error) {
++			return processCreator.NewProcess(ctx, executablePath, args...)
++		})
++		startConf.UseEmbeddedControlConn = false
++	} else if options.ExecutablePath != "" {
+ 		startConf.ExePath = options.ExecutablePath
+ 		startConf.ProcessCreator = nil
+ 		startConf.UseEmbeddedControlConn = false
+--- /dev/null
++++ b/protocol/tor/process.go
+@@ -0,0 +1,18 @@
++package tor
++
++import (
++	"context"
++
++	"github.com/cretz/bine/process"
++)
++
++// ProcessCreator, when registered in the context, starts the tor executable instead of a plain exec.
++type ProcessCreator interface {
++	NewProcess(ctx context.Context, executablePath string, args ...string) (process.Process, error)
++}
++
++type processCreatorFunc func(ctx context.Context, args ...string) (process.Process, error)
++
++func (f processCreatorFunc) New(ctx context.Context, args ...string) (process.Process, error) {
++	return f(ctx, args...)
++}

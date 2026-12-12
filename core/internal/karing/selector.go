@@ -183,15 +183,15 @@ func (s *Selector) AttachConnection(closer io.Closer) func() {
 	return func() { removePinned(); remove() }
 }
 
-func (s *Selector) References() []string {
+func (s *Selector) References() ([]string, []string) {
 	s.mu.Lock()
 	pinned := s.pinned
 	s.mu.Unlock()
-	refs := s.singURLTest.References()
+	refs, providers := s.singURLTest.References()
 	if pinned != "" && !slices.Contains(refs, pinned) {
 		refs = append(refs, pinned)
 	}
-	return refs
+	return refs, providers
 }
 
 func (s *Selector) Status() group.AutoSelectorStatus {

@@ -153,7 +153,7 @@ jobs:
           export GOFLAGS
           go test -race ./internal/process ./internal/rpc ./internal/probe ./internal/relay ./internal/parentcheck ./internal/providergeo ./internal/ssr ./internal/karing
           # TrustTunnel races QUIC against its HTTP/2 fallback like the official client.
-          CGO_ENABLED=0 go test -tags with_quic,with_utls,with_purego github.com/xchacha20-poly1305/sing-trusttunnel
+          CGO_ENABLED=0 go test -tags with_quic,with_utls,with_purego github.com/sagernet/sing-box/transport/trusttunnel
           go vet ./internal/process ./internal/rpc ./internal/relay ./internal/parentcheck ./internal/providergeo
       - name: Test Firefox login browser against a local fixture
         if: runner.os == 'Linux'
@@ -393,11 +393,17 @@ jobs:
           arch: ${{ matrix.target }}
       - name: Setup compiler cache
         if: matrix.launcher != ''
+        id: compiler-cache
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2.24
         with:
           key: ${{ matrix.dest_suffix }}-${{ matrix.qt_version }}
           variant: ${{ matrix.launcher }}
           max-size: 500M
+      - name: Compile without a launcher when the cache is unavailable
+        if: steps.compiler-cache.outcome == 'failure'
+        shell: bash
+        run: echo "LAUNCHER_ARGS=" >> "$GITHUB_ENV"
       - name: Install NASM for 32-bit CSQTT cryptography
         if: runner.os == 'Windows' && matrix.target == 'x86'
         shell: pwsh
