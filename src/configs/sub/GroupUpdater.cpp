@@ -502,12 +502,16 @@ namespace Subscription {
             if (options.remove_unavailable) {
                 QList<int> doomed;
                 QStringList names;
+                bool online = false;
                 forEachProfile(withoutSelectors(group->Profiles()), [&](const std::shared_ptr<Configs::Profile> &ent) {
+                    if (ent->latency > 0) online = true;
                     if (!ent->IsUnavailable()) return;
                     doomed << ent->id;
                     names << ent->outbound->DisplayTypeAndName();
                 });
-                if (!doomed.isEmpty()) {
+                if (!online && !doomed.isEmpty()) {
+                    report += "\n" + QObject::tr("No successful probes. Kept the group for another check.");
+                } else if (!doomed.isEmpty()) {
                     const auto outcome = deleteProfiles(doomed);
                     if (!outcome.ok) {
                         reportDeleteFailure();

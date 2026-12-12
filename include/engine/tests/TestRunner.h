@@ -4,6 +4,7 @@
 #include <QList>
 #include <QMap>
 #include <QMutex>
+#include <QWaitCondition>
 #include <QPair>
 #include <QSet>
 #include <QString>
@@ -170,6 +171,9 @@ namespace Engine {
         void pollUrlStream(const ResultHook &onResult);
         // Profiles of running URL sweeps, so a repeated press can restart them.
         QMutex urlMu_;
+        QMutex probeMu_;
+        QWaitCondition probeAvailable_;
+        int activeProbes_ = 0;
         QSet<int> urlIds_;
         // Main thread only: restarted rows keep their spinner while the stopped sweep reports its aborts.
         QSet<int> restarting_;

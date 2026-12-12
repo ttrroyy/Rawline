@@ -19,6 +19,7 @@
 #include <QDateTime>
 #include <QMutex>
 #include <QSemaphore>
+#include <QScopeGuard>
 #include <QSet>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -772,7 +773,7 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         observer_->testStateChanged(profileIDs, 1);
     });
 
-    runOnNewThread([this, profileIDs, panelKind, isUrl, finish, onResult]() {
+    runOnNewThread([this, profileIDs, panelKind, isUrl, finish, onResult, waitForSession]() {
         observer_->testPanelSeeded(panelKind, profileIDs.size());
         observer_->testViewChanged(true);
 
@@ -816,8 +817,22 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
                 auto *pool = !native ? &pool_ : testRunnerUsesVkCalls(target.qwdttConfig) ? &vkProbePool_ : &nativeProbePool_;
                 auto *done = native ? &nativeDone : isUrl ? &urlDone : &batchDone;
                 ++(native ? nativeCount : isUrl ? urlCount : testCount);
-                pool->start([this, isUrl, target, done] {
+                const int limit = Configs::dataManager->settingsRepo->test_concurrent;
+                pool->start([this, isUrl, target, done, limit] {
                     const QSemaphoreReleaser releaser(*done);
+                    // One budget across subscriptions and all three transport pools.
+                    {
+                        QMutexLocker lock(&probeMu_);
+                        while (limit > 0 && activeProbes_ >= limit && !gate_.stopRequested.load())
+                            probeAvailable_.wait(&probeMu_, 200);
+                        if (gate_.stopRequested.load()) return;
+                        ++activeProbes_;
+                    }
+                    const auto releaseSlot = qScopeGuard([this] {
+                        QMutexLocker lock(&probeMu_);
+                        --activeProbes_;
+                        probeAvailable_.wakeOne();
+                    });
                     if (isUrl) runUrlProbe(target);
                     else runIpProbe(target);
                 });
@@ -889,6 +904,25 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         }
         urlDone.acquire(urlCount);
         nativeDone.acquire(nativeCount);
+        QList<int> confirmed;
+        if (currentGroup && (currentGroup->auto_clear_unavailable ||
+                (waitForSession && currentGroup->sub_options.remove_unavailable)) && !gate_.stopRequested.load()) {
+            bool online = false;
+            for (const auto &profile : Configs::dataManager->profilesRepo->GetProfileBatch(profileIDs)) {
+                if (profile->gid != currentGroup->id) continue;
+                if (profile->latency > 0) online = true;
+                if (profile->IsUnavailable()) confirmed << profile->id;
+            }
+            if (!online) confirmed.clear();
+            urlCount = nativeCount = 0;
+            for (const auto &profile : Configs::dataManager->profilesRepo->GetProfileBatch(confirmed)) {
+                if (gate_.stopRequested.load()) break;
+                runBatch({profile}, {profile->id});
+            }
+            urlDone.acquire(urlCount);
+            nativeDone.acquire(nativeCount);
+            if (gate_.stopRequested.load() || !currentGroup->auto_clear_unavailable) confirmed.clear();
+        }
         Configs::RepositionLater(tested, Configs::SortInput::TestResult);
 
         if (isUrl) {
@@ -900,10 +934,10 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         observer_->testViewChanged(true);
         finish();
 
-        if (currentGroup != nullptr && currentGroup->auto_clear_unavailable) {
+        if (!confirmed.isEmpty()) {
             MW_show_log("URL test finished, clearing unavailable profiles...");
             runOnUiThread([=, this] {
-               ProfileService::RemoveUnavailable(profileIDs);
+               ProfileService::RemoveUnavailable(confirmed);
             });
         }
         MW_show_log(isUrl ? MainWindowTr::tr("URL test finished!") : MainWindowTr::tr("IP test finished!"));
