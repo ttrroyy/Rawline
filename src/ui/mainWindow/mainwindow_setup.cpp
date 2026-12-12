@@ -363,7 +363,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->actionAuto_Selector->setVisible(false);
     connect(ui->actionAuto_Selector, &QAction::triggered, this, [=,this]() {
         if (m_autoSelectorDialog == nullptr) {
-            m_autoSelectorDialog = new DialogAutoSelector(this);
+            m_autoSelectorDialog = new DialogAutoSelector();
+            connect(this, &QObject::destroyed, m_autoSelectorDialog, &QObject::deleteLater);
             connect(m_autoSelectorDialog, &QDialog::finished, this, [this] {
                 m_autoSelectorDialog->deleteLater();
                 m_autoSelectorDialog = nullptr;
@@ -919,6 +920,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     auto* actionWarp = new QAction(ui->menuRouting_Menu);
     actionWarp->setText(tr("Enable Warp"));
     actionWarp->setCheckable(true);
+    actionWarp->setChecked(Configs::dataManager->settingsRepo->enable_warp);
+    actionWarp->setIconText(QStringLiteral("WARP"));
+    actionWarp->setObjectName("warpStatusAction");
+    auto *warpStatus = new QToolButton(this);
+    warpStatus->setDefaultAction(actionWarp);
+    warpStatus->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    ui->horizontalLayout->insertWidget(2, warpStatus);
+    ui->horizontalLayout->setStretch(0, 1);
     connect(actionWarp, &QAction::triggered, this, [=,this](bool checked) {
         if (checked && Configs::dataManager->settingsRepo->WarpConfigMissing()) {
             Configs::dataManager->settingsRepo->enable_warp = false;

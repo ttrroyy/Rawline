@@ -18,6 +18,7 @@
 #include <QListWidget>
 #include <QScreen>
 #include <QScrollBar>
+#include "include/ui/utils/UiMode.h"
 #include <QSet>
 #include <QTableWidget>
 
@@ -130,7 +131,10 @@ void EditAutoSelector::resizeDialogToContent() {
         // Title bar and borders; zero until shown.
         const auto frame = dialog->frameGeometry().size() - dialog->size();
         // adjustSize() would clamp to 2/3 of the screen, so bound it here instead.
-        dialog->resize(dialog->sizeHint().boundedTo(available.size() - frame));
+        const auto preferred = dialog->sizeHint();
+        const int width = qMax(dialog->width(), preferred.width());
+        const int height = ui->advanced_toggle->isChecked() ? qMax(dialog->height(), preferred.height()) : preferred.height();
+        dialog->resize(QSize(width, height).boundedTo(available.size() - frame));
         if (!dialog->isVisible()) return;
 
         // Growing keeps the top-left corner, which can still push the buttons below the screen edge.
@@ -252,7 +256,8 @@ void EditAutoSelector::onStart(std::shared_ptr<Configs::Profile> _ent) {
     const bool advancedInvalid = !AutoSelectorCountries(outbound->countryFilter).isEmpty() ||
                                  !AutoSelectorUrl(outbound->testURL).isEmpty() ||
                                  !AutoSelectorUrl(outbound->connectivityURL).isEmpty();
-    if (advancedInvalid) ui->advanced_toggle->setChecked(true);
+    if (advancedInvalid || !UiMode::Simple()) ui->advanced_toggle->setChecked(true);
+    resizeDialogToContent();
 }
 
 bool EditAutoSelector::onEnd() {

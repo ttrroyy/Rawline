@@ -238,14 +238,25 @@ namespace Stats {
             g.profiles = configGroup.profiles;
             newGroups.append(g);
 
-            const auto key = lineKey(configGroup);
+            const bool bypass = configGroup.watchTag == QStringLiteral("warp-bypass");
+            const auto key = bypass ? QStringLiteral("warp-bypass") : lineKey(configGroup);
             groupKeys << key;
             if (key.isEmpty() || extraKeys.contains(key)) continue;
             extraKeys.insert(key);
-            extras << TrafficLine{key, configGroup.name,
+            extras << TrafficLine{key, bypass ? QStringLiteral("WARP bypass") : configGroup.name,
                                   configGroup.kind == Configs::TrafficChainKind::Route ? TrafficLineKind::Route : TrafficLineKind::Aux};
         }
 
+        // WARP can wrap the whole selector. Its bypass then has a core counter but no profile group.
+        if (!configGroups.isEmpty() && Configs::dataManager->settingsRepo->enable_warp &&
+            !extraKeys.contains(QStringLiteral("warp-bypass"))) {
+            TrafficLooperGroup bypass;
+            bypass.watchTag = QStringLiteral("warp-bypass");
+            bypass.watchTagKey = "warp-bypass";
+            newGroups.append(bypass);
+            groupKeys << bypass.watchTag;
+            extras.prepend(TrafficLine{bypass.watchTag, QStringLiteral("WARP bypass"), TrafficLineKind::Route});
+        }
         QList<TrafficLine> newLines{{QStringLiteral("proxy"), QObject::tr("Proxy"), TrafficLineKind::Proxy}};
         QHash<QString, int> lineOf;
         const auto ownLines = extras.size() <= kTrafficLooperMaxExtraLines ? extras.size() : kTrafficLooperMaxExtraLines - 1;

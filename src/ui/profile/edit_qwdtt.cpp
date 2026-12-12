@@ -167,11 +167,11 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
     workers->setObjectName("qwdttWorkers");
     const auto updateSource = [this] {
         stopHashCheck();
-        form->setRowVisible(hashSource, false);
-        form->setRowVisible(autoHashCount, false);
+        RelayHideField(form, hashSource);
+        RelayHideField(form, autoHashCount);
         if (auto *pick = findChild<QPushButton *>("relayPickHashes")) pick->hide();
         checkHashes->hide();
-        for (int i = 0; i < Configs::qwdtt::MaxHashes; ++i) form->setRowVisible(hashRows[i], false);
+        for (int i = 0; i < Configs::qwdtt::MaxHashes; ++i) RelayHideField(form, hashRows[i]);
         updateWorkers();
     };
     connect(hashSource, &QComboBox::currentIndexChanged, this, updateSource);
@@ -190,6 +190,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
     authorization->addItem(tr("VK call"), "vkcalls");
     authorization->addItem(tr("Captcha"), "legacy");
     form->addRow(tr("VK authorization"), authorization);
+    RelayHideField(form, authorization);
     captcha = new QComboBox(this);
     captcha->setObjectName("qwdttCaptcha");
     captcha->addItem(tr("Automatic, with browser fallback"), "auto");

@@ -18,6 +18,8 @@ namespace {
 
     // Every service the term picks must work; "!term" needs one of them refused. Unpicked terms fall back to the country.
     bool testTermMatches(const ProfilesTableModel::FilterKey &key, const QString &term, bool refused) {
+        if (term == QStringLiteral("ok") || term == QStringLiteral("работает"))
+            return key.reachable != refused;
         int picked = 0, working = 0, refusing = 0;
         for (const auto &service : key.services) {
             if (!serviceMatches(service, term)) continue;

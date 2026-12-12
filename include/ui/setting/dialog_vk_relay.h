@@ -39,6 +39,8 @@ QString RelayProfileAccount(const QString &type, const QString &server, int port
 void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot);
 // The "Аккаунт VK" row of a relay profile editor, shown and saved for the profile's server.
 class QComboBox;
+class QFormLayout;
+void RelayHideField(QFormLayout *form, QWidget *field);
 QComboBox *RelayAccountPicker(QWidget *parent);
 void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port);
 void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port);

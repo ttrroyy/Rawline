@@ -378,6 +378,12 @@ QJsonObject RelayTurnAccount(const QString &type, const QString &server, int por
     }
     return relayAccountValue("account-turn", 0, error, slot).toObject();
 }
+void RelayHideField(QFormLayout *form, QWidget *field) {
+    // Qt 6.2 builds lack QFormLayout::setRowVisible.
+    field->hide();
+    if (auto *label = form->labelForField(field)) label->hide();
+}
+
 QComboBox *RelayAccountPicker(QWidget *parent) {
     auto *picker = new QComboBox(parent);
     picker->setObjectName("relayAccountPicker");

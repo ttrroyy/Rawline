@@ -50,6 +50,7 @@ public:
         QString country;
         QList<ServiceFilterKey> services;
         int port = 0;
+        bool reachable = false;
     };
 
     explicit ProfilesTableModel(QObject *parent = nullptr);

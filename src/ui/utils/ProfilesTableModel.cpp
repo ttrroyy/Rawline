@@ -278,6 +278,7 @@ namespace {
         ProfilesTableModel::FilterKey key;
         key.type = profile->type;
         key.country = profile->test_country;
+        key.reachable = profile->latency > 0;
         key.services = serviceFilterKeys(profile->service_checks);
         if (profile->outbound) {
             key.address = profile->outbound->server;

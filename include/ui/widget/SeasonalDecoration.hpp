@@ -131,7 +131,7 @@ private:
         const QString resolved = selection == "auto" ? themeForDate(QDate::currentDate()) : selection;
         const bool enabled = resolved != "none" && manifest().contains(resolved);
         const QPoint top = anchor->mapTo(parentWidget(), QPoint());
-        const int baseline = bottom->mapTo(parentWidget(), QPoint(0, bottom->height())).y();
+        const int baseline = bottom->mapTo(parentWidget(), QPoint()).y();
         const int height = qMin(64, baseline - top.y());
         // Both areas together are invariant under changes to the spacer width.
         const int left = notice ? notice->mapTo(parentWidget(), QPoint()).x() : top.x();

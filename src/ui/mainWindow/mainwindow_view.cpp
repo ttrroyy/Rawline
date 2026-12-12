@@ -10,6 +10,7 @@
 #include <QScrollBar>
 #include <QTimer>
 #include <QToolButton>
+#include <QAction>
 
 #include "include/api/RPC.h"
 #include "include/configs/outbounds/native.h"
@@ -248,6 +249,8 @@ void MainWindow::refresh_status(const QString &traffic_update) {
 
     refresh_speed_label();
 
+    if (auto *warp = findChild<QAction *>("warpStatusAction"))
+        warp->setChecked(settings->enable_warp);
     const auto running = runningSnapshot();
     QString group_name;
     if (running != nullptr) {
@@ -290,7 +293,7 @@ void MainWindow::refresh_status(const QString &traffic_update) {
         ui->label_running->setText(tr("Select") + " *");
         ui->label_running->setToolTip(tr("Select mode, double-click or press Enter to select a profile, press ESC to exit."));
     } else {
-        ui->label_running->setToolTip({});
+        ui->label_running->setToolTip(running ? tr("Left click to test, right click to show the running profile") : QString{});
     }
 
     const auto route = Configs::dataManager->routesRepo->GetRouteProfile(Configs::ActiveRouteId());

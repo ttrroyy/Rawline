@@ -146,13 +146,13 @@ EditCSQTT::~EditCSQTT() {
 
 void EditCSQTT::updateSource() {
     stopHashCheck();
-    form->setRowVisible(hashSource, false);
-    form->setRowVisible(autoHashCount, false);
+    RelayHideField(form, hashSource);
+    RelayHideField(form, autoHashCount);
     if (auto *pick = findChild<QPushButton *>("relayPickHashes")) pick->hide();
     checkHashes->hide();
-    for (int i = 0; i < 6; ++i) form->setRowVisible(hashRows[i], false);
-    form->setRowVisible(token, false);
-    form->setRowVisible(authorization, false);
+    for (int i = 0; i < 6; ++i) RelayHideField(form, hashRows[i]);
+    RelayHideField(form, token);
+    RelayHideField(form, authorization);
     updateWorkers();
 }
 

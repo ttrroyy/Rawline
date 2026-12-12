@@ -1,6 +1,7 @@
 #include "include/ui/mainwindow.h"
 
 #include <QApplication>
+#include "include/database/GroupsRepo.h"
 #include <QCursor>
 #include <QLineEdit>
 #include <QLabel>
@@ -265,6 +266,23 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
             (obj == ui->masterLogBrowser->viewport() || obj == ui->data_view->viewport() || obj == ui->centralwidget || obj->objectName() == "seasonalDecorationSpace")) {
             ui->profilesTableView->clearSelection();
             ui->profilesTableView->setCurrentIndex(QModelIndex());
+        }
+        if (obj == ui->label_running && mouseEvent->button() == Qt::RightButton) {
+            const auto running = runningSnapshot();
+            if (!running) return true;
+            const auto tab = Configs::dataManager->groupsRepo->GetGroupsTabOrder().indexOf(running->gid);
+            if (tab < 0 || tab >= ui->tabWidget->count()) return true;
+            ui->tabWidget->setCurrentIndex(static_cast<int>(tab));
+            QTimer::singleShot(0, this, [this, id = running->id] {
+                const auto source = profilesTableModel->indexOfProfile(id);
+                if (source < 0) return;
+                const auto row = profilesFilterModel->toProxyRow(source);
+                if (row < 0) return;
+                selectProfileRows({row});
+                ui->profilesTableView->scrollTo(profilesFilterModel->index(row, 0), QAbstractItemView::PositionAtCenter);
+                ui->profilesTableView->setFocus();
+            });
+            return true;
         }
         if (obj == ui->label_running && mouseEvent->button() == Qt::LeftButton && runningSnapshot() != nullptr) {
             url_test_current();

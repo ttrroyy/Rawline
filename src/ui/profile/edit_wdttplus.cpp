@@ -150,11 +150,11 @@ QString EditWdttPlus::HashVerdict(const QString &status) {
 
 void EditWdttPlus::updateSource() {
     stopHashCheck();
-    form->setRowVisible(hashSource, false);
-    form->setRowVisible(autoHashCount, false);
+    RelayHideField(form, hashSource);
+    RelayHideField(form, autoHashCount);
     if (auto *pick = findChild<QPushButton *>("relayPickHashes")) pick->hide();
     checkHashes->hide();
-    for (int i = 0; i < 4; ++i) form->setRowVisible(hashRows[i], false);
+    for (int i = 0; i < 4; ++i) RelayHideField(form, hashRows[i]);
 
 }
 
