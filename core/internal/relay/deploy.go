@@ -140,8 +140,8 @@ func artifact(ctx context.Context, kind string) (*zip.Reader, error) {
 		source = "https://github.com/ttrroyy/MRTT/releases/download/v2.5.0-legacy/CSQTT-universal.apk"
 		digest = "bbc261eff2fce56b0ee774271416b0764b34ee16349e9e250ce3c8d45d660d0f"
 	} else if kind == "wdttplus" {
-		source = "https://github.com/Ivan4537/WDTT-Plus/releases/download/v20/WDTT-Plus-v20-arm64-v8a-release.apk"
-		digest = "918cc7ab477247ebdaca030c13c0d689ca1a9f59152217f8edf0484a943da0e3"
+		source = "https://github.com/Ivan4537/WDTT-Plus/releases/download/v22/TARVIS-v22-arm64-v8a-release.apk"
+		digest = "fdfbb40dbe697895e24ef226f3267ccd3b5a1bf4b63bc03709ce46b235a3cd36"
 	}
 	client := &http.Client{Timeout: 5 * time.Minute}
 	request, e := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
