@@ -844,6 +844,8 @@ QToolButton::menu-indicator {
     <addaction name="menu_scanner"/>
     <addaction name="separator"/>
     <addaction name="actionTraffic_Stats"/>
+    <addaction name="separator"/>
+    <addaction name="actionCheck_For_Update"/>
    </widget>
    <widget class="QMenu" name="menuTesting">
     <property name="title">

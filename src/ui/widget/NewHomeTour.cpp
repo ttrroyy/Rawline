@@ -609,7 +609,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                     const auto expectedFont = NewStyle::active() ? NewStyle::font(12) : qApp->font();
                     check(title && title->font().family() == expectedFont.family(), "caption font did not follow the theme");
                 }
-                check(hasCaption(mainId) != custom, "the native main-window caption has the wrong state");
+                check(hasCaption(mainId) == (classicUsesCustomMainCaption || !custom), "the native main-window caption has the wrong state");
                 checkClientFrame(mainId, custom);
             };
             const auto checkDialogCaption = [&](bool custom) {
@@ -654,6 +654,8 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
             for (const auto &classic : classicThemes) {
                 themeManager()->ApplyTheme(classic);
                 QApplication::processEvents();
+                check(mw->ui->menuTools->actions().count(mw->ui->actionCheck_For_Update) == 1 &&
+                      mw->ui->actionCheck_For_Update->isVisible(), "classic Tools menu lost Check For Update");
                 check(child && dialog.windowFlags() == flags, "classic dialog flags or children changed");
                 check(child->cursor().shape() == Qt::PointingHandCursor, "classic theme lost the pointing cursor");
                 QPushButton classicButton;

@@ -301,11 +301,18 @@ namespace {
         return NewStyle::active() && !qobject_cast<const QMessageBox *>(window);
     }
 
+    bool useShellTransitions(const QWidget *window) {
+        static const bool windows11 = WinVersion::IsBuildNumGreaterOrEqual(BuildNumber::Windows_11_21H2);
+        return windows11 && qobject_cast<const MainWindow *>(window);
+    }
+
     bool handleWindowsFrame(QWidget *window, const MSG *msg, qintptr *result) {
         if (msg->message == WM_STYLECHANGING && static_cast<int>(msg->wParam) == GWL_STYLE &&
             window->property("rawlineSavedCaptionWindow").toULongLong() == quint64(reinterpret_cast<quintptr>(msg->hwnd))) {
             // Qt can reapply the window style after the handle was configured.
-            reinterpret_cast<STYLESTRUCT *>(msg->lParam)->styleNew &= ~DWORD(WS_CAPTION);
+            auto &style = reinterpret_cast<STYLESTRUCT *>(msg->lParam)->styleNew;
+            if (useShellTransitions(window)) style |= WS_CAPTION;
+            else style &= ~DWORD(WS_CAPTION);
             return false;
         }
         if (msg->message == WM_NCCALCSIZE) {
@@ -354,8 +361,9 @@ namespace {
                 window->setProperty("rawlineSavedCaptionWindow", quint64(id));
                 window->setProperty("rawlineSavedCaptionBits", quint32(oldStyle & captionMask));
             }
-            // DefWindowProc can draw WS_CAPTION on title/activation changes without sending WM_NCPAINT.
-            newStyle &= ~captionMask;
+            // Keep the shell's animation eligibility. WM_NCCALCSIZE still gives Qt the entire client area.
+            if (useShellTransitions(window)) newStyle |= captionMask;
+            else newStyle &= ~captionMask;
         } else if (savedWindow == quint64(id)) {
             newStyle |= window->property("rawlineSavedCaptionBits").toUInt();
             window->setProperty("rawlineSavedCaptionWindow", QVariant());
@@ -743,6 +751,10 @@ void NewStyle::themeFrame(QWidget *window) {
     const bool custom = usesCustomWindowsCaption(window);
     clipNativeFrame(window, hwnd, custom);
     if (!set) return;
+    if (useShellTransitions(window)) {
+        const BOOL disabled = FALSE;
+        set(hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, &disabled, sizeof disabled);
+    }
     // Only native captions should be drawn by DWM.
     const DWORD policy = custom ? (qobject_cast<MainWindow *>(window) ? 0 /* DWMNCRP_USEWINDOWSTYLE */ : 1 /* DWMNCRP_DISABLED */)
                                : 2 /* DWMNCRP_ENABLED */;
