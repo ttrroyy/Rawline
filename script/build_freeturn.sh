@@ -3,7 +3,7 @@
 set -euo pipefail
 suffix=$([[ "$GOOS" == windows ]] && echo '.exe' || true)
 
-freeturn_revision=ece7da66058b07a11b8c945a1aa80c6368ec27ac
+freeturn_revision=f254ba7ba83985fd30452254fc314df9b096dac9
 gvisor_version=v0.0.0-20260906120324-45bde0d1defa
 if [ ! -d freeturn-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/hackdiaz-dev/free-turn-proxy.git "$freeturn_revision" freeturn-source

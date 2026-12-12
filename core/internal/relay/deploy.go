@@ -135,7 +135,7 @@ func validateServer(s map[string]string, install bool) error {
 	return nil
 }
 func artifact(ctx context.Context, kind string) (*zip.Reader, error) {
-	source, digest := "https://github.com/SpaceNeuroX/proxy-turn-vk-android/releases/download/v1.4.6/qwdtt-1.4.6-universal.apk", "148b11e0d3a038a44b136864e972e9d1097c8c41db3d74a8cb54a15a94e88e15"
+	source, digest := "https://github.com/SpaceNeuroX/proxy-turn-vk-android/releases/download/v1.5.1/qwdtt-1.5.1-universal.apk", "f2fd464e22083fa7e60c5d5fc83ab1596e2e35789e97ebe25fc9411c40ee5f9a"
 	if kind == "csqtt" {
 		source = "https://github.com/ttrroyy/MRTT/releases/download/v2.5.0-legacy/CSQTT-universal.apk"
 		digest = "bbc261eff2fce56b0ee774271416b0764b34ee16349e9e250ce3c8d45d660d0f"
