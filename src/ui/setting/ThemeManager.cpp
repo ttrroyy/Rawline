@@ -419,6 +419,13 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
             // Native controls may ignore the application palette when the OS is light.
             themeSheet = QStringLiteral(
                 "QMenuBar, QMenu, QToolBar, QStatusBar, QTabWidget::pane { background: #000000; color: #F2F5F8; }"
+                "QTabWidget::pane { border: 1px solid #444B54; }"
+                "QHeaderView::section { border: 1px solid #343B43; padding: 2px; }"
+                "QCheckBox::indicator { width: 14px; height: 14px; }"
+                "QCheckBox::indicator:unchecked { border: 1px solid #959EA9; border-radius: 3px; background: #101317; }"
+                "QCheckBox::indicator:checked { image: url(:/qss_icons/dark/rc/checkbox_checked.png); }"
+                "QCheckBox::indicator:unchecked:hover { border-color: #61C5FF; }"
+                "QCheckBox::indicator:unchecked:disabled { border-color: #59636E; }"
                 "QMenu::item:selected, QMenuBar::item:selected { background: #174E75; color: white; }"
                 "QHeaderView::section, QTabBar::tab, QToolButton, QPushButton, QComboBox { background: #171A1E; color: #F2F5F8; }"
                 "QTabBar::tab:selected, QToolButton:hover, QPushButton:hover { background: #174E75; color: white; }"
