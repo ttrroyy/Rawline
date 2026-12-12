@@ -5,6 +5,7 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QMessageBox>
+#include "include/ui/device_row.h"
 #include <QSignalBlocker>
 #include <QStandardItemModel>
 #include <QApplication>
@@ -219,11 +220,22 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
         const auto status = Configs::qwdtt::FetchDeviceSlots(server, port, pass, id);
         deviceSlots->setEnabled(true);
         if (!status.ok) { MessageBoxWarning("qWDTT", QStringLiteral("Сервер не сообщает об устройствах для этого пароля.")); return; }
-        const auto text = QStringLiteral("Привязано %1 из %2, активно %3.\n%4").arg(status.bound).arg(status.max).arg(status.active)
-            .arg(status.current ? QStringLiteral("Это устройство привязано. Отвязать его? Место на сервере освободится, а следующее подключение привяжет устройство снова, если место будет свободно.")
-                                : QStringLiteral("Это устройство не привязано."));
-        if (!status.current) { QMessageBox::information(this, QStringLiteral("Устройства на сервере"), text); return; }
-        if (QMessageBox::question(this, QStringLiteral("Устройства на сервере"), text) != QMessageBox::Yes) return;
+        QDialog dialog(this);
+        dialog.setWindowTitle(QStringLiteral("Устройства на сервере"));
+        auto *rows = new QVBoxLayout(&dialog);
+        rows->addWidget(new QLabel(QStringLiteral("Привязано %1 из %2, активно %3").arg(status.bound).arg(status.max).arg(status.active)));
+        if (status.current) {
+            auto *unbind = addDeviceRow(rows, QStringLiteral("Это устройство"), id);
+            connect(unbind, &QToolButton::clicked, &dialog, [&dialog] {
+                if (confirmDeviceUnlink(&dialog, QStringLiteral("Это устройство"))) dialog.accept();
+            });
+        } else {
+            rows->addWidget(new QLabel(QStringLiteral("Это устройство не привязано.")));
+        }
+        auto *close = new QPushButton(QStringLiteral("Закрыть"));
+        rows->addWidget(close);
+        connect(close, &QPushButton::clicked, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted || !status.current) return;
         if (Configs::qwdtt::UnbindDevice(server, port, pass, id)) QMessageBox::information(this, "qWDTT", QStringLiteral("Устройство отвязано."));
         else MessageBoxWarning("qWDTT", QStringLiteral("Не удалось отвязать устройство."));
     });

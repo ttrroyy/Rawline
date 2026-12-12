@@ -194,16 +194,16 @@ namespace Configs
         const auto transport = NormalizeXrayNetwork(query.queryItemValue("type"));
         const auto encryption = query.queryItemValue("encryption");
         const auto security = query.queryItemValue("security").trimmed().toLower();
-        const bool xrayOnly = query.hasQueryItem("fm")
-                              || query.hasQueryItem("finalmask")
+        const bool xrayOnly = !query.queryItemValue("fm").trimmed().isEmpty()
+                              || !query.queryItemValue("finalmask").trimmed().isEmpty()
                               // sing-box has no counterpart to verifyPeerCertByName
-                              || query.hasQueryItem("vcn")
+                              || !query.queryItemValue("vcn").trimmed().isEmpty()
                               // sing-box rejects the CBC suites `cs` is used for; Xray accepts them with fp=unsafe
-                              || query.hasQueryItem("cs")
+                              || !query.queryItemValue("cs").trimmed().isEmpty()
                               // sing-box VLESS takes only "" and xtls-rprx-vision
                               || query.queryItemValue("flow").trimmed().toLower() == "xtls-rprx-vision-udp443"
                               || (!encryption.isEmpty() && encryption != "none")
-                              || !query.queryItemValue("extra").isEmpty()
+                              || (!query.queryItemValue("extra").trimmed().isEmpty() && query.queryItemValue("extra", QUrl::FullyDecoded).trimmed() != "{}")
                               // sing-box REALITY cannot verify the ML-DSA-65 signature
                               || (security == "reality" && !query.queryItemValue("pqv").trimmed().isEmpty());
         // Rawline's Xray stream refuses any other network, which sing-box VLESS may still carry (http, quic), but it would drop the Xray-only values.

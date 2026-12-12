@@ -39,6 +39,7 @@
 #include <QMouseEvent>
 #include <QMenu>
 #include <QMessageBox>
+#include "include/ui/device_row.h"
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -500,18 +501,14 @@ class QwdttAccess : public ServerScreen {
             auto *group = new QGroupBox(QStringLiteral("Привязанные устройства"), body);
             auto *rows = new QVBoxLayout(group);
             for (const auto &device : access["device_ids"].toArray()) {
-                auto *row = new QHBoxLayout;
-                auto *name = new QLabel(device.toString(), group);
-                name->setTextInteractionFlags(Qt::TextSelectableByMouse);
-                row->addWidget(name, 1);
-                auto *unbind = new QPushButton(QStringLiteral("Отвязать"), group);
-                connect(unbind, &QPushButton::clicked, &dialog, [this, &dialog, password, device] {
+                auto *unbind = addDeviceRow(rows, device.toString());
+                connect(unbind, &QToolButton::clicked, &dialog, [this, &dialog, password, device] {
+                    if (!confirmDeviceUnlink(&dialog, device.toString())) return;
                     dialog.accept();
                     admin("/admin/passwords/unbind-device", {{"password", password}, {"device_id", device.toString()}},
                           [this](const QJsonObject &updated) { refresh(); details(updated); });
                 });
-                row->addWidget(unbind);
-                rows->addLayout(row);
+
             }
             layout->addWidget(group);
         }
@@ -709,17 +706,17 @@ class WdttPlusClients : public ServerScreen {
                                          .arg(bytesText(double(traffic(access, "today")))).arg(bytesText(double(traffic(access, "month")))), body));
         if (!access["device_id"].toString().isEmpty()) {
             auto *group = new QGroupBox(QStringLiteral("Устройство"), body);
-            auto *row = new QHBoxLayout(group);
+            auto *rows = new QVBoxLayout(group);
             QStringList parts;
             for (const auto &key : {"device_name", "device_ip"})
                 if (!access[key].toString().isEmpty()) parts.append(access[key].toString());
-            row->addWidget(new QLabel(parts.isEmpty() ? access["device_id"].toString() : parts.join(" · "), group), 1);
-            auto *unbind = new QPushButton(QStringLiteral("Отвязать устройство"), group);
-            connect(unbind, &QPushButton::clicked, &dialog, [this, &dialog, password] {
+            const auto id = access["device_id"].toString();
+            auto *unbind = addDeviceRow(rows, parts.isEmpty() ? id : parts.join(" · "), id);
+            connect(unbind, &QToolButton::clicked, &dialog, [this, &dialog, password, id] {
+                if (!confirmDeviceUnlink(&dialog, id)) return;
                 dialog.accept();
                 wdttPlus({"unbind", "--password", password}, [this](const QJsonObject &) { refresh(); });
             });
-            row->addWidget(unbind);
             layout->addWidget(group);
         }
         auto *editGroup = new QGroupBox(QStringLiteral("Изменить"), body);

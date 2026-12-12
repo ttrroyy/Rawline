@@ -216,6 +216,34 @@ def main():
     ])
     for src in Path('testdata/trusttunnel').glob('race_dial*.go'):
         shutil.copyfile(src, tt / src.name)
+    replace_once(copy / 'option/rule_set.go', [
+        ('type RemoteRuleSet struct {', 'type RemoteRuleSet struct {\n\tRawlineDirectFirst bool `json:"rawline_direct_first,omitempty"`'),
+    ])
+    replace_once(copy / 'route/rule/rule_set_remote.go', [
+        ('func (s *RemoteRuleSet) fetch(ctx context.Context, isStart bool) error {', """func (s *RemoteRuleSet) fetch(ctx context.Context, isStart bool) error {
+	if s.options.RemoteOptions.RawlineDirectFirst {
+		manager := service.FromContext[adapter.HTTPClientManager](s.ctx)
+		direct, err := manager.ResolveTransport(s.ctx, s.logger, option.HTTPClientOptions{
+			DialerOptions: option.DialerOptions{Detour: "direct"},
+			DisableEmptyDirectCheck: true,
+		})
+		if err == nil {
+			client := &http.Client{Transport: direct, Timeout: 5*time.Second,
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+			err = s.fetchUsing(ctx, client)
+			client.CloseIdleConnections()
+			if err == nil { return nil }
+			if ctx.Err() != nil { return ctx.Err() }
+		}
+	}
+	if !isStart { defer s.httpClient.CloseIdleConnections() }
+	return s.fetchUsing(ctx, s.httpClient)
+}
+
+func (s *RemoteRuleSet) fetchUsing(ctx context.Context, client *http.Client) error {"""),
+        ('\tif !isStart {\n\t\tdefer s.httpClient.CloseIdleConnections()\n\t}\n\tresponse, err := s.httpClient.Do(request.WithContext(ctx))',
+         '\tresponse, err := client.Do(request.WithContext(ctx))'),
+    ])
     patch_auto_selection(copy)
     replace_once(copy / 'protocol/tun/inbound.go', [
         ('ForwarderBindInterface: C.IsDarwin,',

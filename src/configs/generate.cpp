@@ -3199,6 +3199,18 @@ namespace Configs {
                     ruleSetArray[i] = ruleSet;
                 }
             }
+            // Only the built-in public rule sources may use the direct path before the configured client.
+            if (!settings.net_use_proxy && !routeChain->isRaw && finalTag != tags::direct) {
+                for (qsizetype i = 0; i < ruleSetArray.size(); ++i) {
+                    auto ruleSet = ruleSetArray.at(i).toObject();
+                    const QUrl url(ruleSet["url"].toString());
+                    if (ruleSet["type"] != "remote" || url.scheme() != "https" || url.hasQuery() ||
+                        !url.userInfo().isEmpty() || url.port(443) != 443 || !url.path().endsWith(".srs")) continue;
+                    if (url.host() != "raw.githubusercontent.com" && url.host() != "cdn.jsdelivr.net") continue;
+                    ruleSet["rawline_direct_first"] = true;
+                    ruleSetArray[i] = ruleSet;
+                }
+            }
             // Raw profiles bring their own rule set definitions; preserve their HTTP clients.
             if (routeChain->isRaw) {
                 for (const auto& rs : rawRouteObj.value("rule_set").toArray()) ruleSetArray.append(rs);
