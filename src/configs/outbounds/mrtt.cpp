@@ -229,7 +229,7 @@ QString mrtt::Prepare() {
     if (server.isEmpty() || server_port < 1 || server_port > 65535) return QObject::tr("MRTT: invalid server address or port");
     if (!ValidPassword(password)) return QStringLiteral("MRTT: пароль без пробелов и «|», не длиннее 128 байт");
     if (!QFileInfo(helperPath("mrtt-transport")).isExecutable()) return QStringLiteral("MRTT: клиент не входит в эту сборку");
-    QJsonObject config{{"peer", endpoint(server, server_port)}, {"password", password}, {"device_id", RelayDeviceID()},
+    QJsonObject config{{"backend", "mrtt"}, {"peer", endpoint(server, server_port)}, {"password", password}, {"device_id", RelayDeviceID()},
         {"turn_transport", turnTransport}, {"native_srtp", srtpMode}, {"custom_turn_ips", customTurnIps}, {"diag_key", diagKey}};
     int limit = MaxWorkers;
     if (provider == "teams") {

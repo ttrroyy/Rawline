@@ -95,6 +95,19 @@ func TestRoutedProbeReportsStandaloneTag(t *testing.T) {
 	}
 }
 
+func TestMRTTNativeProbeAndLiveRouting(t *testing.T) {
+	kind := transportKinds["mrtt"]
+	if kind.executable != "mrtt-transport" || kind.flag != "-config" || !isTunnelHelper(kind.executable) || !isTunnelHelper(kind.executable+".exe") {
+		t.Fatal("MRTT probe and routing must use the standalone MRTT client")
+	}
+	for _, source := range []string{
+		`"turn_account":{"provider":"vk"}`, `"turn_account":{"provider":"max"}`,
+		`"binding":{"provider":"vk"}`, `"binding":{"provider":"max"}`, `"teams":true`,
+	} {
+		testLiveTransportHTTP(t, `{"backend":"mrtt","peer":"example.invalid:46000","password":"fixture","device_id":"test",`+source+`}`)
+	}
+}
+
 func TestRoutedURLProbeUsesLiveOutboundWithoutRestart(t *testing.T) {
 	// qWDTT is measured by its own handshake probe; the other transports by HTTP through the live tunnel.
 	for _, backend := range []string{"csqtt", "openflux", "olcrtc"} {

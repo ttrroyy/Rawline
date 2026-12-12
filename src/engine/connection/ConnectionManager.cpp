@@ -1,3 +1,4 @@
+#include <QJsonDocument>
 #include "include/engine/connection/ConnectionManager.h"
 
 #include "include/api/RPC.h"
@@ -202,8 +203,17 @@ namespace Engine {
             {
                 // CSQTT and WDTT Plus run their own transport binary next to the bridge: both need the kill switch's pass.
                 QStringList transportPaths{extraCore.path};
-                if (extraCore.args.startsWith("-csqtt-config") || extraCore.args.startsWith("-wdttplus-config") || extraCore.args.startsWith("-mrtt-config")) {
-                    QString nativeName = extraCore.args.startsWith("-csqtt-config") ? "csqtt-transport" : extraCore.args.startsWith("-mrtt-config") ? "mrtt-transport" : "wdttplus-client";
+                const auto config = QJsonDocument::fromJson(extraCore.config.toUtf8()).object();
+                QString nativeName;
+                if (extraCore.args.startsWith("-csqtt-config")) {
+                    const auto variant = config.value("protocol_variant").toString();
+                    nativeName = variant == "compat" ? "csqtt-compat" : variant == "csqttr" ? "csqttr-transport" : "csqtt-transport";
+                } else if (extraCore.args.startsWith("-wdttplus-config")) {
+                    nativeName = "wdttplus-client";
+                } else if (config.value("backend") == "mrtt" && config.value("binding").isObject()) {
+                    nativeName = "mdtt-client";
+                }
+                if (!nativeName.isEmpty()) {
 #ifdef Q_OS_WIN
                     nativeName += ".exe";
 #endif
