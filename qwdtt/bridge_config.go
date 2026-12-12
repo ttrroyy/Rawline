@@ -16,6 +16,7 @@ import (
 
 // Secrets travel in Rawline's private, temporary extra-core config, never argv.
 type bridgeConfig struct {
+	VKAuth             string `json:"vk_auth"`
 	HashSource         string `json:"hash_source"`
 	VKAccessToken      string `json:"vk_access_token"`
 	TurnTransport      string `json:"turn_transport"`
@@ -66,6 +67,9 @@ func readBridgeConfig(filename string) (*bridgeConfig, error) {
 	if err = json.Unmarshal(b, &c); err != nil {
 		return nil, err
 	}
+	if c.VKAuth == "" {
+		c.VKAuth = "anonymous"
+	}
 	if c.Mode == "" {
 		c.Mode = "raw"
 	}
@@ -87,6 +91,14 @@ func readBridgeConfig(filename string) (*bridgeConfig, error) {
 		if len(c.Hashes) == 0 {
 			c.Hashes = accountGroups(c.Workers)
 		}
+	}
+	if c.VKAuth == vkAuthModeTeams {
+		if c.TurnAccount != nil {
+			return nil, fmt.Errorf("VK Teams cannot use a bound account")
+		}
+		c.Hashes = []string{teamsLinkPlaceholder}
+	} else if c.VKAuth != "" && c.VKAuth != "anonymous" && c.VKAuth != "account" {
+		return nil, fmt.Errorf("invalid VK account mode")
 	}
 	if len(c.Hashes) == 0 || len(c.Hashes) > 6 {
 		return nil, fmt.Errorf("one to six VK hashes required")
@@ -190,7 +202,7 @@ func applyBridgeConfig(filename string) error {
 		"notls":  strconv.FormatBool(c.NoDTLS),
 		"listen": c.Listen, "socks": c.SOCKS, "socks-auth": "true",
 		"socks-user": c.SOCKSUser, "socks-pass": c.SOCKSPass,
-		"captcha-mode": c.CaptchaMode, "vk-auth": "anonymous", "vk-anon-path": c.VKAnonPath,
+		"captcha-mode": c.CaptchaMode, "vk-auth": c.VKAuth, "vk-anon-path": c.VKAnonPath,
 		"turn": c.CustomTurnIPs, "diag-key": c.DiagKey, "diag-ports": c.DiagPorts,
 		"dns-fallback": strings.Join(c.NetworkDNS, ","),
 	}

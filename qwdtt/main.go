@@ -284,6 +284,11 @@ func main() {
 	}
 
 	hashes := ParseHashes(*vkHash)
+	if activeVkAuthMode == vkAuthModeTeams {
+		hashes = []string{teamsLinkPlaceholder}
+		*vkHash = teamsLinkPlaceholder
+		enableTeamsUseTracking()
+	}
 	if *checkHashes {
 		if len(hashes) == 0 {
 			log.Fatal("[CHECK] Нужен -vk со списком хешей")

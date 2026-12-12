@@ -371,6 +371,14 @@ func TestPrivateBridgeConfig(t *testing.T) {
 	if c.NoDTLS {
 		t.Fatal("DTLS must stay enabled for an ordinary bridge")
 	}
+	teams := strings.Replace(valid, `"hashes":["hash"]`, `"vk_auth":"teams","hashes":[]`, 1)
+	if err := os.WriteFile(p, []byte(teams), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tc, err := readBridgeConfig(p)
+	if err != nil || tc.VKAuth != vkAuthModeTeams || len(tc.Hashes) != 1 || tc.Hashes[0] != teamsLinkPlaceholder {
+		t.Fatalf("guest teams config: %v", err)
+	}
 	direct := strings.Replace(valid, `"peer":`, `"no_dtls":true,"mode":"wg","peer":`, 1)
 	if e = os.WriteFile(p, []byte(direct), 0600); e != nil {
 		t.Fatal(e)
