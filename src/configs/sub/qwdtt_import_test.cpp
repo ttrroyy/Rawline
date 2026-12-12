@@ -1880,6 +1880,11 @@ proxies:
         check(mrttServer.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&sa=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(access))), true))
               && mrttServer.provider == "max" && mrttServer.HasServerBinding(), "a link with MDTT server access defaults to the server's MAX account");
         QString bindingError;
+        mrttServer.useServer = false;
+        Configs::mrtt mrttPersonal;
+        check(mrttPersonal.ParseFromLink(mrttServer.ExportToLink()) && !mrttPersonal.useServer && mrttPersonal.provider == "max",
+              "MRTT v2 preserves personal MAX mode even when MDTT is available");
+        mrttServer.useServer = true;
         const auto derived = mrttServer.ServerBinding("vk", &bindingError);
         check(bindingError.isEmpty() && derived["grant"] == "1v4nrvxJQeuezhqNmAuYaoIdvTHu_BowPNYBDBp7C70" && derived["url"] == "https://203.0.113.10:56002/api/turn-binding"
               && derived["dns"] == "t.example.ru" && derived["pin"] == pin, "the server binding grant is the app's bindingKey of the config password");

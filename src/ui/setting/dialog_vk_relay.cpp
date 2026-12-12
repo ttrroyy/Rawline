@@ -467,6 +467,7 @@ QJsonObject freshServer(const QString &kind) {
             {"dns", ""},
             {"directPort", "56002"},
             {"rawPort", "56003"},
+            {"mrttRawPort", "46003"},
             {"adminPort", "56002"},
             {"webPort", "46002"},
             {"dns1", "1.1.1.1"},
@@ -935,6 +936,8 @@ class ServerEditor : public QDialog {
         } else if (server["kind"] == "mrtt") {
             ports.append("adminPort");
             labels.append("Порт API (TCP)");
+            ports.append("mrttRawPort");
+            labels.append("UDP-порт RAW (необязательно)");
         } else {
             ports.append("webPort");
             labels.append("Порт веб-панели");

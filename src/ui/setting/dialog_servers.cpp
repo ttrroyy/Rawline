@@ -510,6 +510,77 @@ class QwdttAccess : public ServerScreen {
         });
     }
 
+    void localProxy(const QString &suffix = {}, const QJsonObject &data = {}) {
+        QJsonObject request{{"path", QStringLiteral("/admin/local-proxy") + suffix}};
+        if (!data.isEmpty()) request["data"] = data;
+        call("qwdtt-admin", request, [this](const QJsonValue &value) {
+            const auto state = value.toObject();
+            QDialog dialog(this);
+            dialog.setWindowTitle(QStringLiteral("Управление трафиком MRTT"));
+            dialog.setMinimumWidth(520);
+            auto *layout = new QVBoxLayout(&dialog);
+            auto *info = new QLabel(QStringLiteral("Локальный SOCKS5 на сервере для всех клиентов. Частные адреса идут напрямую."), &dialog);
+            info->setWordWrap(true);
+            layout->addWidget(info);
+            auto *list = new QComboBox(&dialog);
+            const auto active = state["active_profile_id"].toString();
+            for (const auto &row : state["profiles"].toArray()) {
+                const auto item = row.toObject();
+                list->addItem(item["name"].toString() + QStringLiteral(" · 127.0.0.1:") + QString::number(item["port"].toInt()), item);
+                if (item["id"].toString() == active) list->setCurrentIndex(list->count()-1);
+            }
+            layout->addWidget(new QLabel(active.isEmpty() ? QStringLiteral("Прокси выключен") :
+                QStringLiteral("Активен · ") + list->currentText() + (state["port_listening"].toBool(true) ? QString() : QStringLiteral(" · порт недоступен")), &dialog));
+            layout->addWidget(list);
+            auto *actions = new QHBoxLayout;
+            layout->addLayout(actions);
+            auto selectedProxy = [list] { return list->currentData().toJsonObject(); };
+            auto edit = [&](QJsonObject item) {
+                FormDialog form(&dialog, QStringLiteral("Локальный SOCKS5"));
+                auto *name = new QLineEdit(item["name"].toString(), &form.dialog);
+                auto *port = spin(&form.dialog, 1, 65535, item["port"].toInt(1080));
+                auto *user = new QLineEdit(item["username"].toString(), &form.dialog);
+                auto *pass = new QLineEdit(item["password"].toString(), &form.dialog);
+                pass->setEchoMode(QLineEdit::Password);
+                form.form->addRow(QStringLiteral("Название"), name);
+                form.form->addRow(QStringLiteral("Порт"), port);
+                form.form->addRow(QStringLiteral("Логин"), user);
+                form.form->addRow(QStringLiteral("Пароль"), pass);
+                if (!form.exec([&] {
+                    if (!name->text().trimmed().isEmpty() && user->text().isEmpty() == pass->text().isEmpty()) return true;
+                    QMessageBox::warning(&form.dialog, QStringLiteral("SOCKS5"), QStringLiteral("Укажите название. Логин и пароль задаются вместе."));
+                    return false;
+                })) return;
+                dialog.accept();
+                localProxy({}, {{"id", item["id"].toString()}, {"name", name->text().trimmed()}, {"port", port->value()},
+                                {"username", user->text()}, {"password", pass->text()}});
+            };
+            auto add = [&](const QString &title, const std::function<void()> &handler) {
+                auto *b = new QPushButton(title, &dialog);
+                actions->addWidget(b);
+                connect(b, &QPushButton::clicked, &dialog, handler);
+            };
+            add(QStringLiteral("Добавить"), [&] { edit({}); });
+            if (list->count()) {
+                add(QStringLiteral("Изменить"), [&] { edit(selectedProxy()); });
+                add(QStringLiteral("Направить в прокси"), [&] {
+                    dialog.accept();
+                    localProxy("/activate", {{"id", selectedProxy()["id"].toString()}});
+                });
+                add(QStringLiteral("Удалить"), [&] {
+                    const auto id = selectedProxy()["id"].toString();
+                    if (id == active) { QMessageBox::information(&dialog, "SOCKS5", QStringLiteral("Сначала выключите прокси.")); return; }
+                    if (QMessageBox::question(&dialog, "SOCKS5", QStringLiteral("Удалить выбранный профиль?")) == QMessageBox::Yes) {
+                        dialog.accept();
+                        localProxy("/delete", {{"id", id}});
+                    }
+                });
+            }
+            if (!active.isEmpty()) add(QStringLiteral("Выключить"), [&] { dialog.accept(); localProxy("/activate", {{"id", ""}}); });
+            dialog.exec();
+        });
+    }
+
     void subscriptions() {
         call("qwdtt-admin", {{"path", "/admin/subscriptions"}}, [this](const QJsonValue &value) {
             const auto rows = value.toObject()["subscriptions"].toArray();
@@ -809,6 +880,7 @@ public:
         search->setPlaceholderText(mrtt ? QStringLiteral("Поиск по имени или паролю") : QStringLiteral("Поиск по имени, паролю или хешу"));
         top->addWidget(search, 1);
         button(QStringLiteral("Обновить"), top, [this] { refresh(); });
+        if (mrtt) button(QStringLiteral("Трафик"), top, [this] { localProxy(); });
         if (mrtt) button(QStringLiteral("Подписки"), top, [this] { subscriptions(); });
         if (mrtt) button(QStringLiteral("Аккаунты сервера"), top, [this] { accountsDialog(); });
         button(mrtt ? QStringLiteral("Новый конфиг") : QStringLiteral("Новый доступ"), top, [this] { form(QJsonObject{}); });

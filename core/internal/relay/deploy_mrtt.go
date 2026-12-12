@@ -54,6 +54,16 @@ func validateMRTT(s map[string]string, install bool) error {
 			return e
 		}
 	}
+	if s["manualPorts"] == "true" && s["mrttRawPort"] != "" {
+		raw, err := port(s, "mrttRawPort")
+		if err != nil {
+			return err
+		}
+		peer, _ := port(s, "peerPort")
+		if raw == peer {
+			return fmt.Errorf("UDP-порты RAW и MRTT должны различаться")
+		}
+	}
 	if s["peerPort"] == s["adminPort"] || s["peerPort"] == s["sshPort"] || s["adminPort"] == s["sshPort"] {
 		return fmt.Errorf("Порты MRTT, API и SSH должны различаться")
 	}
@@ -171,7 +181,13 @@ func mrttEnvironment(s map[string]string, dir string) string {
 	if dns == "" {
 		dns = "1.1.1.1,1.0.0.1"
 	}
-	return "env MRTT_UPLOAD_DIR=" + quote(dir) + " MRTT_DNS_SERVERS=" + quote(dns) + " MRTT_DTLS_PORT=" + s["peerPort"] +
+	raw := ""
+	if s["manualPorts"] == "true" && s["mrttRawPort"] != "" {
+		if n, err := port(s, "mrttRawPort"); err == nil {
+			raw = " MRTT_RAW_PORT=" + n
+		}
+	}
+	return "env MRTT_UPLOAD_DIR=" + quote(dir) + " MRTT_DNS_SERVERS=" + quote(dns) + " MRTT_DTLS_PORT=" + s["peerPort"] + raw +
 		" MRTT_ADMIN_PORT=" + s["adminPort"] + " MRTT_DOCKER=" + docker + " MRTT_SSH_PORT=" + s["sshPort"] +
 		" MRTT_DNS_TUNNEL_DOMAIN=" + quote(s["mdttDomain"])
 }
@@ -269,6 +285,11 @@ func mrttLink(s map[string]string, password, name, pin, dnsKey, diagKey string) 
 		}
 		if s["mdttDomain"] != "" && dnsKey != "" {
 			access["dns"], access["dk"] = s["mdttDomain"], dnsKey
+			if provider := s["linkProvider"]; provider == "max" || provider == "vk" {
+				access["prov"] = provider
+			} else {
+				access["server_selected"] = false
+			}
 		}
 		raw, _ := json.Marshal(access)
 		fields = append(fields, "sa="+url.QueryEscape(string(raw)))
@@ -452,7 +473,32 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 		if len(request.DiagKey) > 512 {
 			return nil, fmt.Errorf("Некорректный запрос")
 		}
-		return mrttLink(s, request.Password, request.Name, s["adminPin"], s["mdttKey"], request.DiagKey)
+		query, _ := json.Marshal(map[string]any{"action": "binding-list", "passwords": []string{request.Password}})
+		reply, err := p.mrttAdmin(s, string(query))
+		if err != nil {
+			return nil, err
+		}
+		rows, ok := reply.([]map[string]string)
+		if !ok {
+			return nil, fmt.Errorf("Не удалось прочитать привязку MRTT")
+		}
+		config := make(map[string]string, len(s)+1)
+		for k, v := range s {
+			config[k] = v
+		}
+		delete(config, "linkProvider")
+		if len(rows) > 0 {
+			for _, provider := range []string{"vk", "max"} {
+				if rows[0][provider] != "" {
+					if s["adminPin"] == "" || s["mdttKey"] == "" || s["mdttDomain"] == "" {
+						return nil, fmt.Errorf("Проверьте домен и ключ MDTT для привязки аккаунта сервера")
+					}
+					config["linkProvider"] = provider
+					break
+				}
+			}
+		}
+		return mrttLink(config, request.Password, request.Name, s["adminPin"], s["mdttKey"], request.DiagKey)
 	}
 	for _, id := range append(append([]string{}, request.Accounts...), request.ID) {
 		if id != "" && !mrttAccountID.MatchString(id) {

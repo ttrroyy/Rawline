@@ -25,7 +25,12 @@ var qwdttAdminPaths = map[string]bool{
 	"/admin/passwords/deactivate": true, "/admin/passwords/unbind-device": true, "/admin/passwords/delete": true,
 }
 
+func mrttProxyPath(path string) bool {
+	return path == "/admin/local-proxy" || path == "/admin/local-proxy/activate" || path == "/admin/local-proxy/delete"
+}
+
 type qwdttAdminCall struct {
+	Data map[string]any    `json:"data"`
 	Path string            `json:"path"`
 	Form map[string]string `json:"form"`
 }
@@ -61,7 +66,13 @@ func qwdttAdminClient(pin string, dial func(ctx context.Context, network, addres
 
 func (p *protocol) qwdttAdmin(s map[string]string, raw string) (any, error) {
 	var call qwdttAdminCall
-	if json.Unmarshal([]byte(raw), &call) != nil || (!qwdttAdminPaths[call.Path] &&
+	if json.Unmarshal([]byte(raw), &call) != nil {
+		return nil, errors.New("Некорректный запрос к серверу")
+	}
+	if s["kind"] == "mrtt" && mrttProxyPath(call.Path) && call.Form == nil && (call.Path == "/admin/local-proxy" || call.Data != nil) {
+		return p.adminRequest(s, call, call.Data)
+	}
+	if call.Data != nil || (!qwdttAdminPaths[call.Path] &&
 		!(call.Path == "/admin/subscriptions" && s["kind"] == "mrtt" && call.Form == nil)) {
 		return nil, errors.New("Некорректный запрос к серверу")
 	}
@@ -95,7 +106,7 @@ func (p *protocol) adminRequest(s map[string]string, call qwdttAdminCall, data m
 	address := "https://" + net.JoinHostPort(strings.Trim(s["host"], "[]"), adminPort) + call.Path
 	var request *http.Request
 	if data != nil {
-		if s["kind"] != "mrtt" || call.Path != "/admin/subscriptions" {
+		if s["kind"] != "mrtt" || (call.Path != "/admin/subscriptions" && !mrttProxyPath(call.Path)) {
 			return nil, errors.New("Некорректный запрос")
 		}
 		encoded, e := json.Marshal(data)

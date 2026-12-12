@@ -194,6 +194,7 @@ bool mrtt::ParseFromLink(const QString &link) {
         object["provider"] = selected;
     } else {
         const auto prov = jsonObject(access)["prov"].toString();
+        if (jsonObject(access)["server_selected"].isBool()) object["use_server"] = jsonObject(access)["server_selected"];
         object["provider"] = prov == "max" || prov == "vk" ? prov : values.contains("max") || value("transport") == "max" ? "max" : "vk";
     }
     if (values.contains("workers")) object["workers"] = qBound(1, value("workers").toInt(), int(MaxWorkers));
@@ -213,7 +214,14 @@ QString mrtt::ExportToLink() {
     QStringList query{binding.isEmpty() ? "v=2" : "v=3", "name=" + encode(name.left(100)), "host=" + encode(server), "peer=" + QString::number(server_port),
                       "password=" + encode(password), "client=" + QString::number(clientPort), "workers=" + QString::number(workers)};
     if (!diagKey.isEmpty()) query << "dk=" + encode(diagKey);
-    if (!serverAccess.isEmpty()) query << "sa=" + encode(serverAccess);
+    if (!serverAccess.isEmpty()) {
+        auto sa = jsonObject(serverAccess);
+        if (binding.isEmpty() && provider != "teams" && !sa.isEmpty()) {
+            if (provider == "max" || sa.contains("prov")) sa["prov"] = provider;
+            if (!useServer || sa.contains("server_selected")) sa["server_selected"] = useServer;
+            query << "sa=" + encode(QString::fromUtf8(QJsonDocument(sa).toJson(QJsonDocument::Compact)));
+        } else query << "sa=" + encode(serverAccess);
+    }
     if (!binding.isEmpty()) {
         auto saved = jsonObject(binding);
         if (saved.contains("bindings") && provider != "teams") {

@@ -4,13 +4,13 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/sha256"
-	"encoding/base64"
-	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"github.com/pkg/sftp"
@@ -43,7 +43,21 @@ func TestMRTT13DeployPieces(t *testing.T) {
 			t.Fatalf("%s=%q accepted", k, v)
 		}
 	}
+	s["manualPorts"] = "true"
+	s["mrttRawPort"] = "56000"
+	if validateMRTT(s, true) == nil {
+		t.Fatal("duplicate UDP port accepted")
+	}
+	s["mrttRawPort"] = "46003"
+	if validateMRTT(s, true) != nil || !strings.Contains(mrttEnvironment(s, "/tmp"), " MRTT_RAW_PORT=46003 ") {
+		t.Fatal("missing raw port")
+	}
+	s["manualPorts"] = "false"
 	env := mrttEnvironment(s, "/tmp/mrtt-deploy.abcdefgh")
+	if strings.Contains(env, "MRTT_RAW_PORT") {
+		t.Fatal("unexpected automatic RAW port")
+	}
+	s["linkProvider"] = "max"
 	for _, want := range []string{"MRTT_UPLOAD_DIR='/tmp/mrtt-deploy.abcdefgh'", "MRTT_DTLS_PORT=56000", "MRTT_ADMIN_PORT=56010", "MRTT_DOCKER=0", "MRTT_DNS_TUNNEL_DOMAIN='t.example.org'", "MRTT_DNS_SERVERS='1.1.1.1,1.0.0.1'"} {
 		if !strings.Contains(env, want) {
 			t.Fatalf("env %q lacks %q", env, want)
@@ -60,7 +74,7 @@ func TestMRTT13DeployPieces(t *testing.T) {
 		t.Fatal(e)
 	}
 	var access map[string]any
-	if json.Unmarshal([]byte(values.Get("sa")), &access) != nil || access["pin"] != pin || access["bp"] != float64(56010) || access["dns"] != "t.example.org" || access["dk"] != strings.Repeat("0", 32) {
+	if json.Unmarshal([]byte(values.Get("sa")), &access) != nil || access["prov"] != "max" || access["pin"] != pin || access["bp"] != float64(56010) || access["dns"] != "t.example.org" || access["dk"] != strings.Repeat("0", 32) {
 		t.Fatalf("server access = %v", values.Get("sa"))
 	}
 	if values.Get("v") != "2" || values.Get("name") != "Мой сервер" || values.Get("peer") != "56000" || values.Get("password") != "owner" || values.Get("workers") != "9" || values.Get("dk") != "diag-1" {
