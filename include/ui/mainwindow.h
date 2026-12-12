@@ -498,6 +498,7 @@ private:
     void scheduleProxyListRefresh();
 
     bool m_adjustingColumns = false;
+    bool m_columnRefreshPending = false;
 
     void HotkeyEvent(const QString &id);
 

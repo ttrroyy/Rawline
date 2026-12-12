@@ -156,3 +156,26 @@ func TestWdttPlusHashVerdictHidesTheHash(t *testing.T) {
 		}
 	}
 }
+
+func TestWdttPlusTeamsLaunch(t *testing.T) {
+	c := validWdttPlusConfig()
+	c.Teams = true
+	c.Hashes = nil
+	cfg, err := readWdttPlusConfig(writeWdttPlusConfig(t, c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, arg := range wdttPlusArgs(cfg) {
+		if arg == "-vk-teams=true" {
+			found = true
+		}
+	}
+	if !found || len(cfg.Hashes) != 0 {
+		t.Fatal("expected guest teams without hashes")
+	}
+	c.TurnAccount = &turnAccount{Provider: "vk", Token: "token"}
+	if _, err := readWdttPlusConfig(writeWdttPlusConfig(t, c)); err == nil {
+		t.Fatal("mixed account and Teams accepted")
+	}
+}

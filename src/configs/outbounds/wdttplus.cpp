@@ -193,22 +193,13 @@ QString wdttplus::Prepare() {
         return {};
     }
     hashes = qwdtt::NormalizeHashes(hashes);
-    QStringList effectiveHashes = hashes;
+    const bool teams = RelayProfileAccount("wdttplus", server, server_port) == "teams";
     QString accountError;
-    const auto turnAccount = RelayTurnAccount("wdttplus", server, server_port, &accountError);
+    const auto turnAccount = teams ? QJsonObject{} : RelayTurnAccount("wdttplus", server, server_port, &accountError);
     if (!accountError.isEmpty()) return accountError;
-    if (!turnAccount.isEmpty()) effectiveHashes.clear();
-    else if (hashSource == "auto") {
-        // The calls come from the qWDTT binding; WDTT Plus joins them without a VK login.
-        QString error; effectiveHashes = qwdtt::NormalizeHashes(RelayAutoHashes("wdttplus", server, server_port, autoHashCount, &error)).mid(0, 4);
-        if (!error.isEmpty()) return error;
-    }
     workers = NormalizeWorkers(workers, maxWorkers);
     if (server.isEmpty() || !wdttValidPort(server_port)) return QStringLiteral("WDTT Plus: неверный адрес или порт сервера");
     if (password.isEmpty() || (password + deviceID).contains(QRegularExpression("[\\r\\n]"))) return QStringLiteral("WDTT Plus: неверный пароль подключения");
-    if ((turnAccount.isEmpty() && effectiveHashes.isEmpty()) || effectiveHashes.size() > 4) return QStringLiteral("WDTT Plus: укажите от одного до четырёх хешей звонков VK");
-    const QRegularExpression valid("^[A-Za-z0-9_-]{16,512}$");
-    for (const auto &hash : effectiveHashes) if (!valid.match(hash).hasMatch()) return QStringLiteral("WDTT Plus: некорректный хеш VK");
     if (deviceID.isEmpty()) deviceID = RelayDeviceID();
     QString helper = "qwdtt", client = "wdttplus-client";
 #ifdef Q_OS_WIN
@@ -223,12 +214,13 @@ QString wdttplus::Prepare() {
     socksAddress = "127.0.0.1"; socksPort = tcp.serverPort();
     bridgeUser = QUuid::createUuid().toString(QUuid::Id128); bridgePass = QUuid::createUuid().toString(QUuid::Id128);
     QJsonObject config{{"backend", "wdttplus"}, {"peer", wdttEndpoint(server, server_port)}, {"password", password},
-        {"hashes", QJsonArray::fromStringList(effectiveHashes)}, {"workers", workers}, {"captcha_mode", captchaMode},
+        {"hashes", QJsonArray{}}, {"workers", workers}, {"captcha_mode", captchaMode},
         {"device_id", deviceID}, {"device_info", DeviceInfo()}, {"listen", wdttEndpoint("127.0.0.1", udp.localPort())},
         {"socks", wdttEndpoint(socksAddress, socksPort)}, {"socks_user", bridgeUser}, {"socks_pass", bridgePass},
         {"tcp_only",tcpOnly},{"turn_sni",turnSni},{"rt_masque",rtMasque},{"rt_masque_server_bootstrap",rtMasqueServerBootstrap},
         {"fingerprint",fingerprint},{"client_ids",clientIds},{"vkcalls_preflight",vkCallsPreflight}};
-    if (!turnAccount.isEmpty()) config["turn_account"] = turnAccount;
+    if (teams) config["teams"] = true;
+    else config["turn_account"] = turnAccount;
     extraCoreConf = QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact)); extraCoreArgs = "-wdttplus-config %s";
     return {};
 }

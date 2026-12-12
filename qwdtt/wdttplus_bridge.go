@@ -30,6 +30,7 @@ import (
 // SOCKS5 itself; this bridge answers its numbered captcha requests and keeps its raw
 // output, which carries hashes and captcha tokens, out of Rawline's log.
 type wdttPlusConfig struct {
+	Teams              bool     `json:"teams"`
 	TCPOnly            bool     `json:"tcp_only"`
 	TurnSNI            string   `json:"turn_sni"`
 	RTMasque           bool     `json:"rt_masque"`
@@ -90,7 +91,13 @@ func readWdttPlusConfig(path string) (*wdttPlusConfig, error) {
 			c.Hashes = accountGroups(min(c.Workers, 36))
 		}
 	}
-	if len(c.Hashes) < 1 || len(c.Hashes) > 4 {
+	if c.Teams {
+		if c.TurnAccount != nil {
+			return nil, errors.New("VK Teams cannot use a bound account")
+		}
+		c.Hashes = nil
+	}
+	if !c.Teams && (len(c.Hashes) < 1 || len(c.Hashes) > 4) {
 		return nil, errors.New("WDTT Plus needs one to four VK hashes")
 	}
 	for _, hash := range c.Hashes {
@@ -148,7 +155,9 @@ func wdttPlusArgs(c *wdttPlusConfig) []string {
 	if c.TurnSNI != "" {
 		args = append(args, "-turn-sni", c.TurnSNI)
 	}
-	if len(c.Hashes) > 1 {
+	if c.Teams {
+		args = append(args, "-vk-teams=true")
+	} else if len(c.Hashes) > 1 {
 		args = append(args, "-hash-fallback=true")
 	}
 	return append(args, "-captcha-mode", c.CaptchaMode)
@@ -171,10 +180,13 @@ func wdttPlusValidSNI(host string) bool {
 }
 
 // wdttPlusStartLine is START_CONFIG|<base64url JSON>, as the app hands its secrets over.
-func wdttPlusStartLine(hashes []string, password, socksUser, socksPass string) string {
+func wdttPlusStartLine(hashes []string, password, socksUser, socksPass string, teams ...string) string {
 	start := map[string]string{
 		"vk_hashes": strings.Join(hashes, ","), "connection_password": password,
 		"custom_vk_client_id": "", "custom_vk_client_secret": "",
+	}
+	if len(teams) == 2 {
+		start["teams_store"], start["teams_key"] = teams[0], teams[1]
 	}
 	if socksUser != "" {
 		start["socks_username"], start["socks_password"] = socksUser, socksPass
@@ -351,7 +363,21 @@ func runWdttPlusBridge(path string) error {
 		}
 		env = []string{"RAWLINE_TURN_ACCOUNT_URL=" + address, "RAWLINE_TURN_ACCOUNT_KEY=" + key}
 	}
-	child, err := startWdttPlusChild(args, c.DeviceID, wdttPlusStartLine(c.Hashes, c.Password, c.SOCKSUser, c.SOCKSPass), env...)
+	var teams []string
+	if c.Teams {
+		dir, err := os.UserCacheDir()
+		if err != nil {
+			return err
+		}
+		dir = filepath.Join(dir, "Rawline", "wdttplus", "teams")
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+		id := sha256.Sum256([]byte("wdttplus/teams/id\x00" + c.Peer + "\x00" + c.DeviceID + "\x00" + c.Password))
+		key := sha256.Sum256([]byte("wdttplus/teams/key\x00" + c.DeviceID + "\x00" + c.Password + "\x00" + c.Peer))
+		teams = []string{filepath.Join(dir, fmt.Sprintf("%x.enc", id[:16])), base64.RawURLEncoding.EncodeToString(key[:])}
+	}
+	child, err := startWdttPlusChild(args, c.DeviceID, wdttPlusStartLine(c.Hashes, c.Password, c.SOCKSUser, c.SOCKSPass, teams...), env...)
 	if err != nil {
 		return err
 	}

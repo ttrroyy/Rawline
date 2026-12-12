@@ -46,7 +46,10 @@ EditWdttPlus::EditWdttPlus(QWidget *parent) : QWidget(parent) {
     hashSource->addItem(QStringLiteral("Созданные в клиенте"), "auto");
     qobject_cast<QStandardItemModel *>(hashSource->model())->item(1)->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
     hashSource->setToolTip(QStringLiteral("«Авто» берёт звонки из привязки аккаунта VK механизмом qWDTT. WDTT Plus подключается к ним и не входит в аккаунт VK."));
-    form->addRow(QStringLiteral("Аккаунт VK"), RelayAccountPicker(this));
+    auto *accountPicker = RelayAccountPicker(this);
+    accountPicker->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("teams"));
+    accountPicker->setEnabled(true);
+    form->addRow(QStringLiteral("Источник TURN"), accountPicker);
     form->addRow(QStringLiteral("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, 4);
@@ -146,16 +149,13 @@ QString EditWdttPlus::HashVerdict(const QString &status) {
 }
 
 void EditWdttPlus::updateSource() {
-    const bool automatic = hashSource->currentData() == "auto";
     stopHashCheck();
-    for (int i = 0; i < 4; ++i) {
-        hashRows[i]->setVisible(!automatic);
-        form->labelForField(hashRows[i])->setVisible(!automatic);
-    }
-    checkHashes->setVisible(!automatic);
-    autoHashCount->setVisible(automatic);
-    if (auto *pick = findChild<QPushButton *>("relayPickHashes")) pick->setVisible(automatic);
-    form->labelForField(autoHashCount)->setVisible(automatic);
+    form->setRowVisible(hashSource, false);
+    form->setRowVisible(autoHashCount, false);
+    if (auto *pick = findChild<QPushButton *>("relayPickHashes")) pick->hide();
+    checkHashes->hide();
+    for (int i = 0; i < 4; ++i) form->setRowVisible(hashRows[i], false);
+
 }
 
 // WDTT Plus's own check, as its app runs it: its client with -check-hashes, its captcha

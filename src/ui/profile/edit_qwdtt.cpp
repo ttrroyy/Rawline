@@ -36,7 +36,10 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
     qobject_cast<QStandardItemModel *>(hashSource->model())
         ->item(1)
         ->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
-    form->addRow(QStringLiteral("Аккаунт VK"), RelayAccountPicker(this));
+    auto *accountPicker = RelayAccountPicker(this);
+    accountPicker->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("teams"));
+    accountPicker->setEnabled(true);
+    form->addRow(QStringLiteral("Источник TURN"), accountPicker);
     form->addRow(QStringLiteral("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, Configs::qwdtt::MaxHashes);
@@ -163,17 +166,12 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
     workers = new QComboBox(this);
     workers->setObjectName("qwdttWorkers");
     const auto updateSource = [this] {
-        const bool automatic = hashSource->currentData() == "auto";
         stopHashCheck();
-        for (int i = 0; i < Configs::qwdtt::MaxHashes; ++i) {
-            hashes[i]->setVisible(!automatic);
-            hashRows[i]->setVisible(!automatic);
-            form->labelForField(hashRows[i])->setVisible(!automatic);
-        }
-        checkHashes->setVisible(!automatic);
-        autoHashCount->setVisible(automatic);
-        if (auto *pick = findChild<QPushButton *>("relayPickHashes")) pick->setVisible(automatic);
-        form->labelForField(autoHashCount)->setVisible(automatic);
+        form->setRowVisible(hashSource, false);
+        form->setRowVisible(autoHashCount, false);
+        if (auto *pick = findChild<QPushButton *>("relayPickHashes")) pick->hide();
+        checkHashes->hide();
+        for (int i = 0; i < Configs::qwdtt::MaxHashes; ++i) form->setRowVisible(hashRows[i], false);
         updateWorkers();
     };
     connect(hashSource, &QComboBox::currentIndexChanged, this, updateSource);
@@ -362,11 +360,7 @@ bool EditQWDTT::onEnd() {
 }
 
 void EditQWDTT::updateWorkers(int requested) {
-    QStringList values;
-    for (auto *field : hashes)
-        values.append(field->text());
-    const int hashCount =
-        hashSource->currentData() == "auto" ? autoHashCount->value() : Configs::qwdtt::NormalizeHashes(values).size();
+    constexpr int hashCount = Configs::qwdtt::MaxHashes;
     if (requested < 0)
         requested = workers->currentData().toInt();
     const int selected = Configs::qwdtt::NormalizeWorkers(requested, hashCount);

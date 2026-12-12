@@ -357,7 +357,7 @@ void RelaySetProfileAccount(const QString &type, const QString &server, int port
 }
 QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider) {
     auto slot = RelayProfileAccount(type, server, port);
-    if (slot == "hashes") return {};
+    if (slot == "hashes") slot.clear();
     QString ignored;
     const auto accounts = RelayAccounts(slot.isEmpty() ? &ignored : error);
     bool found = false;
@@ -370,10 +370,10 @@ QJsonObject RelayTurnAccount(const QString &type, const QString &server, int por
         if (found) break;
     }
     if (!found) {
-        if (!RelayProfileAccount(type, server, port).isEmpty() && error->isEmpty())
+        if (!slot.isEmpty() && error->isEmpty())
             *error = QStringLiteral("Аккаунт %1 профиля отвязан. Выберите другой аккаунт в профиле").arg(provider.toUpper());
-        else if (type == "mrtt" && error->isEmpty())
-            *error = QStringLiteral("Привяжите аккаунт %1 в лаборатории аккаунтов: профиль MRTT работает через него").arg(provider.toUpper());
+        else if (error->isEmpty())
+            *error = QStringLiteral("Привяжите аккаунт %1 в лаборатории аккаунтов").arg(provider.toUpper());
         return {};
     }
     return relayAccountValue("account-turn", 0, error, slot).toObject();
@@ -381,8 +381,7 @@ QJsonObject RelayTurnAccount(const QString &type, const QString &server, int por
 QComboBox *RelayAccountPicker(QWidget *parent) {
     auto *picker = new QComboBox(parent);
     picker->setObjectName("relayAccountPicker");
-    picker->setToolTip(QStringLiteral("Через какой аккаунт VK профиль получает TURN: звонок создаётся от аккаунта, без анонимного входа. "
-                                      "«Режим хешей» возвращает работу по хешам ниже. Выбор хранится для сервера и переживает обновление подписки."));
+    picker->setToolTip(QStringLiteral("Выбор сохраняется для сервера при обновлении подписки."));
     QString ignored;
     bool any = false;
     for (const auto &entry : RelayAccounts(&ignored)) {
@@ -392,7 +391,7 @@ QComboBox *RelayAccountPicker(QWidget *parent) {
         any = true;
         picker->addItem("VK: " + account["name"].toString(), account["id"].toString());
     }
-    picker->addItem(QStringLiteral("Режим хешей"), QStringLiteral("hashes"));
+    if (!any) picker->addItem(QStringLiteral("Привяжите аккаунт VK"), QString());
     picker->setEnabled(any);
     return picker;
 }
@@ -1335,18 +1334,10 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     auto *labTop = new QHBoxLayout;
     accountLayout->addLayout(labTop);
     auto *labHint = new QLabel("Аккаунты VK и MAX, через которые профили получают TURN от своего звонка, без анонимного входа. "
-                               "Все профили работают через первый аккаунт VK; в профиле можно выбрать другой аккаунт или режим хешей. "
+                               "Все профили работают через первый аккаунт VK; в профиле можно выбрать другой аккаунт. "
                                "MRTT берёт аккаунт сервера, а без привязки на сервере первый аккаунт VK или MAX.", accountPage);
     labHint->setWordWrap(true);
     labTop->addWidget(labHint, 1);
-    auto *generate = new QToolButton(accountPage);
-    generate->setObjectName("accountLabHashes");
-    generate->setText("#");
-    generate->setToolTip("Генерация хешей");
-    generate->setFixedSize(34, 30);
-    generate->setEnabled(false);
-    labTop->addWidget(generate, 0, Qt::AlignTop);
-    connect(generate, &QToolButton::clicked, this, [this] { ShowHashGenerator(this); });
     auto *accountList = new QListWidget(accountPage);
     accountList->setObjectName("accountLabList");
     accountLayout->addWidget(accountList, 1);
@@ -1360,21 +1351,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     accountButtons->addStretch();
     relink->setEnabled(false);
     unlink->setEnabled(false);
-    auto *hashGroup = new QGroupBox("Режим хешей", accountPage);
-    accountLayout->addWidget(hashGroup);
-    auto *hashForm = new QFormLayout(hashGroup);
-    auto *source = new QComboBox(hashGroup);
-    source->addItem("Вручную", "manual");
-    source->addItem("Авто", "auto");
-    autoEnabled(source, false);
-    hashForm->addRow("Хеши новых профилей", source);
     auto *settings = Configs::dataManager->settingsRepo.get();
-    source->setCurrentIndex(settings->qwdtt_hash_source == "auto" ? 1 : 0);
-    const auto saveDefaults = [settings, source] {
-        settings->qwdtt_hash_source = source->currentData().toString();
-        settings->Save();
-    };
-    connect(source, &QComboBox::currentIndexChanged, this, saveDefaults);
     auto *status = new QLabel(this);
     status->setWordWrap(true);
     auto *accountTask = new RelayTask(this);
@@ -1423,10 +1400,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
                 item->setFlags(Qt::NoItemFlags);
             }
             settings->vk_relay_linked = vkLinked;
-            autoEnabled(source, vkLinked);
-            if (!vkLinked) source->setCurrentIndex(0);
             settings->Save();
-            generate->setEnabled(vkLinked);
             addVK->setEnabled(!value["free_vk"].toString().isEmpty());
             addMax->setEnabled(!value["free_max"].toString().isEmpty());
         });
@@ -1458,9 +1432,9 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         if (account.isEmpty()) return;
         const auto id = account["id"].toString();
         const auto text = account["provider"] == "vk"
-                              ? (id == "account" ? QStringLiteral("Профили, которые работают через этот аккаунт, перейдут на следующий аккаунт VK или на хеши. "
+                              ? (id == "account" ? QStringLiteral("Профили, которые работают через этот аккаунт, потребуют повторной привязки. "
                                                                   "Профили с хешами «Созданные в клиенте» перейдут в ручной режим. Отвязать аккаунт?")
-                                                 : QStringLiteral("Профили, которые работают через этот аккаунт, перейдут на следующий аккаунт VK или на хеши. Отвязать аккаунт?"))
+                                                 : QStringLiteral("Профили, которые работают через этот аккаунт, потребуют повторной привязки. Отвязать аккаунт?"))
                               : QStringLiteral("Токен и группа MAX будут удалены из этого приложения. Профили MRTT с этим аккаунтом перестанут подключаться. Отвязать?");
         if (QMessageBox::question(this, "Отвязать аккаунт", text) != QMessageBox::Yes) return;
         accountTask->start({{"operation", "secret-delete"}, {"id", id}}, [=](const QJsonObject &event) {

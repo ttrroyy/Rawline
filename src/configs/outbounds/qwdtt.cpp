@@ -119,7 +119,7 @@ bool qwdtt::ParseFromJson(const QJsonObject &o) {
     if (h.isArray()) { for (const auto &v : h.toArray()) values.append(v.toString()); }
     else values.append(h.toString());
     hashes = NormalizeHashes(values).mid(0, MaxHashes);
-    workers = NormalizeWorkers(workers, hashSource == "auto" ? autoHashCount : hashes.size());
+    workers = NormalizeWorkers(workers, MaxHashes);
     // Empty hashes are editable after importing Android profiles using global hashes.
     return !server.isEmpty() && validPort(server_port) && validPort(rawPort) && validPort(directPort) && validPort(wgPort) && validPort(localPort) && hashes.size() <= MaxHashes && (mode == "raw" || mode == "wg") && (vkAnonPath == "vkcalls" || vkAnonPath == "legacy") && (captchaMode == "auto" || captchaMode == "wv" || captchaMode == "rjs");
 }
@@ -214,21 +214,16 @@ QString qwdtt::ExportToLink() {
 }
 
 QString qwdtt::Prepare() {
-    QStringList effectiveHashes = hashes;
+    const bool teams = RelayProfileAccount("qwdtt", server, server_port) == "teams";
     QString accountError;
-    // TURN of the bound VK account, unless this server is switched to hashes.
-    const auto turnAccount = RelayTurnAccount("qwdtt", server, server_port, &accountError);
+    const auto turnAccount = teams ? QJsonObject{} : RelayTurnAccount("qwdtt", server, server_port, &accountError);
     if (!accountError.isEmpty()) return accountError;
-    if (!turnAccount.isEmpty()) effectiveHashes.clear();
-    else if (hashSource == "auto") { QString error; effectiveHashes = RelayAutoHashes("qwdtt", server, server_port, autoHashCount, &error); if (!error.isEmpty()) return error; }
-    effectiveHashes = NormalizeHashes(effectiveHashes).mid(0, MaxHashes);
-    hashes = NormalizeHashes(hashes).mid(0, MaxHashes);
-    workers = NormalizeWorkers(workers, turnAccount.isEmpty() ? effectiveHashes.size() : MaxHashes);
+    workers = NormalizeWorkers(workers, MaxHashes);
     if (server.isEmpty() || !validPort(server_port) || !validPort(rawPort) || !validPort(directPort)) return QObject::tr("qWDTT: invalid server address or port");
     if (!diagKey.isEmpty() && QByteArray::fromBase64(diagKey.toLatin1(), QByteArray::Base64UrlEncoding | QByteArray::AbortOnBase64DecodingErrors).size() != 32)
         return QObject::tr("qWDTT: invalid diagnostic key");
     if (password.isEmpty() || password.contains('|') || password.contains('\n') || password.contains('\r')) return QObject::tr("qWDTT: a valid connection password is required");
-    if ((turnAccount.isEmpty() && effectiveHashes.isEmpty()) || effectiveHashes.size() > MaxHashes) return QObject::tr("qWDTT: enter one to six VK call hashes");
+
     if (workers < 1 || workers > MaxWorkers(MaxHashes)) return QObject::tr("qWDTT: workers must be between 1 and 162");
     if (mode != "raw" && mode != "wg") return QObject::tr("qWDTT: invalid tunnel mode");
     if (obfs != "audio" && obfs != "video") return QObject::tr("qWDTT: invalid obfuscation mode");
@@ -249,7 +244,7 @@ QString qwdtt::Prepare() {
     socksPort = tcp.serverPort();
     const auto auth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     QJsonObject conf{{"peer", peerString(server, mode == "raw" ? rawPort : server_port)},
-                     {"password", password}, {"hashes", QJsonArray::fromStringList(effectiveHashes)},
+                     {"password", password}, {"hashes", QJsonArray{}},
                      {"mode", mode}, {"workers", workers}, {"device_id", deviceID},
                      {"turn_tcp", turnTCP}, {"obfs", obfs}, {"go_dns", goDNS},
                      {"custom_turn_ips", customTurnIps}, {"diag_key", diagKey},
@@ -257,7 +252,8 @@ QString qwdtt::Prepare() {
                      {"vk_anon_path", vkAnonPath}, {"captcha_mode", captchaMode},
                      {"listen", peerString("127.0.0.1", udp.localPort())},
                      {"socks", peerString("127.0.0.1", socksPort)}, {"socks_user", auth}, {"socks_pass", auth}};
-    if (!turnAccount.isEmpty()) conf["turn_account"] = turnAccount;
+    if (teams) conf["vk_auth"] = "teams";
+    else conf["turn_account"] = turnAccount;
     extraCoreConf = QString::fromUtf8(QJsonDocument(conf).toJson(QJsonDocument::Compact));
     extraCoreArgs = "-config %s";
     bridgeAuth = auth;

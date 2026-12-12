@@ -459,13 +459,13 @@ void MainWindow::refresh_traffic_graph_settings() {
 }
 
 void MainWindow::refresh_proxy_list_column_size() {
-    const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
-    if (!group || !ui->profilesTableView->isVisible()) return;
-
-    auto *hHeader = dynamic_cast<ProfilesTableFilterHeader*>(ui->profilesTableView->horizontalHeader());
-    QTimer::singleShot(0, ui->profilesTableView, [=, this]() {
-        // The resizeSection / scrollbar-policy changes below re-enter here via valueChanged.
-        if (m_adjustingColumns || hHeader->resizingByMouse() || group != Configs::dataManager->groupsRepo->CurrentGroup()) return;
+    if (m_adjustingColumns || m_columnRefreshPending || !ui->profilesTableView->isVisible()) return;
+    m_columnRefreshPending = true;
+    QTimer::singleShot(0, ui->profilesTableView, [this]() {
+        m_columnRefreshPending = false;
+        const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
+        auto *hHeader = dynamic_cast<ProfilesTableFilterHeader*>(ui->profilesTableView->horizontalHeader());
+        if (!group || !hHeader || hHeader->resizingByMouse() || !ui->profilesTableView->isVisible()) return;
         m_adjustingColumns = true;
         QScrollBar *vBar = ui->profilesTableView->verticalScrollBar();
         const bool vBarBlocked = vBar->blockSignals(true);
@@ -511,7 +511,10 @@ void MainWindow::refresh_proxy_list_column_size() {
         if (group->column_width.isEmpty()) {
             const auto metrics = ui->profilesTableView->fontMetrics();
             const auto *model = ui->profilesTableView->model();
-            for (int row = 0; row < model->rowCount(); ++row)
+            const int first = qMax(0, ui->profilesTableView->rowAt(0));
+            const int last = ui->profilesTableView->rowAt(ui->profilesTableView->viewport()->height() - 1);
+            const int end = last < 0 ? model->rowCount() : last + 1;
+            for (int row = first; row < end; ++row)
                 typeMinimum = qMax(typeMinimum, metrics.horizontalAdvance(model->index(row, ProfilesTableModel::ColType).data().toString()) + 24);
         }
         hHeader->fitToWidth(ui->profilesTableView->viewport()->width(), typeMinimum);

@@ -145,20 +145,14 @@ EditCSQTT::~EditCSQTT() {
 }
 
 void EditCSQTT::updateSource() {
-    const bool automatic = hashSource->currentData() != "manual";
     stopHashCheck();
-    for (int i = 0; i < 6; ++i) {
-        hashRows[i]->setVisible(!automatic);
-        form->labelForField(hashRows[i])->setVisible(!automatic);
-    }
-    checkHashes->setVisible(!automatic);
-    const bool api = hashSource->currentData() == "auto";
-    autoHashCount->setVisible(api);
-    if (auto *pick = findChild<QPushButton *>("relayPickHashes")) pick->setVisible(api);
-    form->labelForField(autoHashCount)->setVisible(api);
-    token->setVisible(hashSource->currentData() == "auto_js");
-    form->labelForField(token)->setVisible(hashSource->currentData() == "auto_js");
-    authorization->setEnabled(hashSource->currentData() != "auto_js");
+    form->setRowVisible(hashSource, false);
+    form->setRowVisible(autoHashCount, false);
+    if (auto *pick = findChild<QPushButton *>("relayPickHashes")) pick->hide();
+    checkHashes->hide();
+    for (int i = 0; i < 6; ++i) form->setRowVisible(hashRows[i], false);
+    form->setRowVisible(token, false);
+    form->setRowVisible(authorization, false);
     updateWorkers();
 }
 
