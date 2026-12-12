@@ -3211,7 +3211,9 @@ namespace Configs {
                     const QUrl url(ruleSet["url"].toString());
                     if (ruleSet["type"] != "remote" || url.scheme() != "https" || url.hasQuery() ||
                         !url.userInfo().isEmpty() || url.port(443) != 443 || !url.path().endsWith(".srs")) continue;
-                    if (url.host() != "raw.githubusercontent.com" && url.host() != "cdn.jsdelivr.net") continue;
+                    if (url.hasFragment() || (url.host() != "raw.githubusercontent.com" && url.host() != "cdn.jsdelivr.net" &&
+                        url.host() != "testingcf.jsdelivr.net" && url.host() != "gcore.jsdelivr.net" &&
+                        url.host() != "quantil.jsdelivr.net" && url.host() != "fastly.jsdelivr.net")) continue;
                     ruleSet["rawline_direct_first"] = true;
                     ruleSetArray[i] = ruleSet;
                 }
