@@ -35,24 +35,9 @@ func wdttPlusBootstrapServer(peer string, servers []map[string]string) map[strin
 }
 
 func (p *protocol) wdttPlusBootstrap(peer string) error {
-	raw, err := secureGet("servers")
+	servers, err := savedDeployServers()
 	if err != nil {
-		return errors.New("Нет сохранённого доступа к VPS для регистрации MASQUE")
-	}
-	var entries []map[string]json.RawMessage
-	if json.Unmarshal([]byte(raw), &entries) != nil {
-		return errors.New("Некорректный список VPS")
-	}
-	var servers []map[string]string
-	for _, entry := range entries {
-		s := map[string]string{}
-		for key, value := range entry {
-			var text string
-			if json.Unmarshal(value, &text) == nil {
-				s[key] = text
-			}
-		}
-		servers = append(servers, s)
+		return err
 	}
 	s := wdttPlusBootstrapServer(peer, servers)
 	if s == nil {
@@ -90,4 +75,27 @@ func (p *protocol) wdttPlusBootstrap(peer string) error {
 			<-done
 		}()
 	}
+}
+
+func savedDeployServers() ([]map[string]string, error) {
+	raw, err := secureGet("servers")
+	if err != nil {
+		return nil, errors.New("Нет сохранённого доступа к VPS")
+	}
+	var entries []map[string]json.RawMessage
+	if json.Unmarshal([]byte(raw), &entries) != nil {
+		return nil, errors.New("Некорректный список VPS")
+	}
+	var servers []map[string]string
+	for _, entry := range entries {
+		s := map[string]string{}
+		for key, value := range entry {
+			var text string
+			if json.Unmarshal(value, &text) == nil {
+				s[key] = text
+			}
+		}
+		servers = append(servers, s)
+	}
+	return servers, nil
 }

@@ -65,6 +65,10 @@ func (p *protocol) qwdttAdmin(s map[string]string, raw string) (any, error) {
 		!(call.Path == "/admin/subscriptions" && s["kind"] == "mrtt" && call.Form == nil)) {
 		return nil, errors.New("Некорректный запрос к серверу")
 	}
+	return p.adminRequest(s, call, nil)
+}
+
+func (p *protocol) adminRequest(s map[string]string, call qwdttAdminCall, data map[string]any) (any, error) {
 	if s["adminToken"] == "" || !addressPattern.MatchString(s["host"]) {
 		return nil, errors.New("Доступно после установки сервера из приложения")
 	}
@@ -90,7 +94,19 @@ func (p *protocol) qwdttAdmin(s map[string]string, raw string) (any, error) {
 	}
 	address := "https://" + net.JoinHostPort(strings.Trim(s["host"], "[]"), adminPort) + call.Path
 	var request *http.Request
-	if call.Form == nil {
+	if data != nil {
+		if s["kind"] != "mrtt" || call.Path != "/admin/subscriptions" {
+			return nil, errors.New("Некорректный запрос")
+		}
+		encoded, e := json.Marshal(data)
+		if e != nil {
+			return nil, e
+		}
+		request, err = http.NewRequestWithContext(p.ctx, http.MethodPost, address, bytes.NewReader(encoded))
+		if err == nil {
+			request.Header.Set("Content-Type", "application/json")
+		}
+	} else if call.Form == nil {
 		request, err = http.NewRequestWithContext(p.ctx, http.MethodGet, address, nil)
 	} else {
 		form := url.Values{}

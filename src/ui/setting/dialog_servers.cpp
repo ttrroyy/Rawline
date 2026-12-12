@@ -17,6 +17,7 @@
 #include <QTabWidget>
 #include <QTextCursor>
 #include <QTimer>
+#include <QUuid>
 #include <QCommandLinkButton>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -442,13 +443,84 @@ class QwdttAccess : public ServerScreen {
     }
 
     // The access with its QR code, both share links, password and bound devices.
+    void newSubscription() {
+        mrttCall({{"action", "subscription-nodes"}}, [this](const QJsonValue &value) {
+            FormDialog form(this, QStringLiteral("Серверы подписки"));
+            auto *list = new QListWidget(&form.dialog);
+            form.layout->addWidget(list);
+            for (const auto &node : value.toArray()) {
+                auto *item = new QListWidgetItem(node.toString(), list);
+                const bool primary = list->count() == 1;
+                item->setCheckState(primary ? Qt::Checked : Qt::Unchecked);
+                if (primary) item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+            }
+            form.form->addRow(new QLabel(QStringLiteral("Устройства и срок действия учитываются на первом сервере."), &form.dialog));
+            if (!form.exec()) return;
+            QJsonArray nodes;
+            for (int i = 0; i < list->count(); ++i)
+                if (list->item(i)->checkState() == Qt::Checked) nodes.append(list->item(i)->text());
+            mrttCall({{"action", "subscription-sources"}, {"nodes", nodes}}, [this, nodes](const QJsonValue &reply) {
+                FormDialog editor(this, QStringLiteral("Новая подписка MRTT"));
+                auto *title = new QLineEdit(&editor.dialog);
+                auto *days = spin(&editor.dialog, 0, 365, 30);
+                auto *limit = spin(&editor.dialog, 0, 10000, 1);
+                auto *provider = new QComboBox(&editor.dialog);
+                provider->addItem("VK", "vk");
+                provider->addItem("MAX", "max");
+                editor.form->addRow(QStringLiteral("Название"), title);
+                editor.form->addRow(QStringLiteral("Дней (0 — бессрочно)"), days);
+                editor.form->addRow(QStringLiteral("Устройств (0 — без ограничения)"), limit);
+                editor.form->addRow(QStringLiteral("Аккаунт"), provider);
+                auto *configs = new QListWidget(&editor.dialog);
+                editor.layout->addWidget(configs);
+                for (const auto &node : nodes) {
+                    const auto address = node.toString();
+                    int index = 0;
+                    for (const auto &item : reply.toObject()[address].toArray()) {
+                        const auto source = item.toObject();
+                        const auto name = textOr(source["label"], QStringLiteral("Конфиг #%1").arg(++index));
+                        auto *row = new QListWidgetItem(address + " · " + name, configs);
+                        row->setCheckState(Qt::Unchecked);
+                        row->setData(Qt::UserRole, address);
+                        row->setData(Qt::UserRole + 1, source["password"].toString());
+                    }
+                }
+                QJsonObject sources;
+                auto *hint = new QLabel(QStringLiteral("Выберите хотя бы один конфиг каждого сервера."), &editor.dialog);
+                editor.layout->addWidget(hint);
+                if (!editor.exec([&] {
+                    if (title->text().trimmed().isEmpty()) { title->setFocus(); return false; }
+                    sources = QJsonObject();
+                    for (int i = 0; i < configs->count(); ++i) {
+                        auto *row = configs->item(i);
+                        if (row->checkState() != Qt::Checked) continue;
+                        const auto address = row->data(Qt::UserRole).toString();
+                        auto passwords = sources[address].toArray();
+                        passwords.append(row->data(Qt::UserRole + 1).toString());
+                        sources[address] = passwords;
+                    }
+                    if (sources.size() == nodes.size()) return true;
+                    hint->setText(QStringLiteral("У одного или нескольких серверов нет выбранного конфига."));
+                    return false;
+                })) return;
+                mrttCall({{"action", "subscription-new"}, {"name", title->text().trimmed()}, {"days", days->value()},
+                          {"limit", limit->value()}, {"provider", provider->currentData().toString()}, {"nodes", nodes},
+                          {"sources", sources}}, [this](const QJsonValue &) { subscriptions(); });
+            });
+        });
+    }
+
     void subscriptions() {
         call("qwdtt-admin", {{"path", "/admin/subscriptions"}}, [this](const QJsonValue &value) {
             const auto rows = value.toObject()["subscriptions"].toArray();
-            if (rows.isEmpty()) { status->setText(QStringLiteral("На сервере нет подписок")); return; }
+
             QDialog dialog(this);
             dialog.setWindowTitle(QStringLiteral("Подписки MRTT"));
             auto *outer = new QVBoxLayout(&dialog);
+            auto *create = new QPushButton(QStringLiteral("Создать подписку"), &dialog);
+            connect(create, &QPushButton::clicked, &dialog, [this, &dialog] { dialog.reject(); newSubscription(); });
+            outer->addWidget(create);
+            if (rows.isEmpty()) outer->addWidget(new QLabel(QStringLiteral("На сервере нет подписок"), &dialog));
             auto *scroll = new QScrollArea(&dialog);
             auto *body = new QWidget;
             auto *list = new QVBoxLayout(body);
@@ -499,6 +571,105 @@ class QwdttAccess : public ServerScreen {
         });
     }
 
+    void createExit(const QString &password) {
+        FormDialog editor(this, QStringLiteral("Новое исходящее MRTT"));
+        auto *name = new QLineEdit(&editor.dialog);
+        auto *host = new QLineEdit(&editor.dialog);
+        auto *port = spin(&editor.dialog, 1, 65535, 46000);
+        auto *kind = new QComboBox(&editor.dialog);
+        kind->addItem(QStringLiteral("Каскад MRTT"), "mrtt");
+        kind->addItem(QStringLiteral("Xray · VLESS, Hysteria 2, WARP MASQUE"), "xray");
+        auto *secret = new QLineEdit(&editor.dialog);
+        secret->setEchoMode(QLineEdit::Password);
+        auto *outbound = new QPlainTextEdit(&editor.dialog);
+        editor.form->addRow(QStringLiteral("Тип"), kind);
+        editor.form->addRow(QStringLiteral("Название"), name);
+        editor.form->addRow(QStringLiteral("Адрес выхода"), host);
+        editor.form->addRow(QStringLiteral("Порт"), port);
+        editor.form->addRow(QStringLiteral("Пароль конфига"), secret);
+        editor.form->addRow(QStringLiteral("Исходящее Xray (JSON)"), outbound);
+        auto show = [=, layout = editor.form](int index) {
+            for (QWidget *field : QList<QWidget *>{port, secret, outbound}) {
+                const bool visible = (field == outbound) == (index == 1);
+                field->setVisible(visible);
+                if (auto *label = layout->labelForField(field)) label->setVisible(visible);
+            }
+        };
+        connect(kind, &QComboBox::currentIndexChanged, &editor.dialog, show);
+        show(0);
+        if (!editor.exec([=] {
+            return !name->text().trimmed().isEmpty() && !host->text().trimmed().isEmpty() &&
+                   (kind->currentIndex() == 0 ? !secret->text().isEmpty() : QJsonDocument::fromJson(outbound->toPlainText().toUtf8()).isObject());
+        })) return;
+        mrttCall({{"action", "create-exit"}, {"kind", kind->currentData().toString()}, {"name", name->text().trimmed()},
+                  {"host", host->text().trimmed()}, {"port", port->value()},
+                  {"password", kind->currentIndex() == 0 ? secret->text() : outbound->toPlainText()}},
+                 [this, password](const QJsonValue &) { chooseRoute(password, false); });
+    }
+
+    void createRouting(const QString &password, const QJsonArray &exits) {
+        FormDialog editor(this, QStringLiteral("Новый профиль правил"));
+        auto *name = new QLineEdit(&editor.dialog);
+        editor.form->addRow(QStringLiteral("Название"), name);
+        editor.form->addRow(new QLabel(QStringLiteral("Правила проверяются сверху вниз. Разделяйте адреса запятой."), &editor.dialog));
+        auto *scroll = new QScrollArea(&editor.dialog);
+        scroll->setWidgetResizable(true);
+        scroll->setMinimumHeight(200);
+        auto *body = new QWidget(scroll);
+        auto *rows = new QVBoxLayout(body);
+        rows->setAlignment(Qt::AlignTop);
+        scroll->setWidget(body);
+        editor.layout->addWidget(scroll);
+        auto *add = new QPushButton(QStringLiteral("Добавить правило"), &editor.dialog);
+        editor.layout->addWidget(add);
+        connect(add, &QPushButton::clicked, &editor.dialog, [rows, body, exits] {
+            if (rows->count() >= 64) return;
+            auto *row = new QWidget(body);
+            auto *line = new QHBoxLayout(row);
+            auto *input = new QLineEdit(row);
+            input->setPlaceholderText(QStringLiteral("Домены, IPv4 или CIDR"));
+            line->addWidget(input, 1);
+            auto *target = new QComboBox(row);
+            target->addItem(QStringLiteral("Входная нода"), "entry");
+            target->addItem(QStringLiteral("Выход подключения"), "direct");
+            target->addItem(QStringLiteral("Блокировать"), "block");
+            for (const auto &value : exits) {
+                const auto item = value.toObject();
+                const auto id = item["id"].toString();
+                if (!id.isEmpty()) target->addItem(textOr(item["name"], id), id);
+            }
+            line->addWidget(target);
+            auto *remove = new QPushButton(QStringLiteral("×"), row);
+            remove->setToolTip(QStringLiteral("Удалить правило"));
+            remove->setAutoDefault(false);
+            line->addWidget(remove);
+            connect(remove, &QPushButton::clicked, row, [rows, row] {
+                rows->removeWidget(row);
+                row->deleteLater();
+            });
+            rows->addWidget(row);
+        });
+        add->click();
+        QJsonArray rules;
+        if (!editor.exec([&] {
+            if (name->text().trimmed().isEmpty()) { name->setFocus(); return false; }
+            rules = QJsonArray();
+            for (int i = 0; i < rows->count(); ++i) {
+                auto *row = rows->itemAt(i)->widget();
+                auto *input = row->findChild<QLineEdit *>();
+                QJsonArray selectors;
+                for (auto part : input->text().toLower().split(','))
+                    if (!part.trimmed().isEmpty()) selectors.append(part.trimmed());
+                if (selectors.isEmpty() || selectors.size() > 64) { input->setFocus(); return false; }
+                rules.append(QJsonObject{{"selectors", selectors}, {"exit", row->findChild<QComboBox *>()->currentData().toString()}});
+            }
+            return true;
+        })) return;
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
+        mrttCall({{"action", "routing-save"}, {"id", id}, {"name", name->text().trimmed()}, {"rules", rules}},
+                 [this, password](const QJsonValue &) { chooseRoute(password, true); });
+    }
+
     void chooseRoute(const QString &password, bool routing) {
         mrttCall({{"action", "routes"}, {"password", password}}, [this, password, routing](const QJsonValue &value) {
             const auto response = value.toObject();
@@ -520,6 +691,22 @@ class QwdttAccess : public ServerScreen {
             const auto selected = response[routing ? "routing_configs" : "configs"].toArray().at(0).toString();
             choices->setCurrentIndex(choices->findData(selected));
             form.form->addRow(routing ? QStringLiteral("Профиль правил") : QStringLiteral("Нода или исходящее"), choices);
+            if (routing) {
+                auto *add = new QPushButton(QStringLiteral("Создать профиль правил"), &form.dialog);
+                connect(add, &QPushButton::clicked, &form.dialog, [this, &form, password, response] {
+                    form.dialog.reject();
+                    createRouting(password, response["exits"].toArray());
+                });
+                form.form->addRow(add);
+            }
+            if (!routing) {
+                auto *create = new QPushButton(QStringLiteral("Добавить исходящее"), &form.dialog);
+                connect(create, &QPushButton::clicked, &form.dialog, [this, &form, password] {
+                    form.dialog.reject();
+                    createExit(password);
+                });
+                form.form->addRow(create);
+            }
             if (!routing && choices->count() > 2) {
                 auto *target = new QLineEdit(QStringLiteral("https://www.google.com/generate_204"), &form.dialog);
                 form.form->addRow(QStringLiteral("Адрес проверки"), target);

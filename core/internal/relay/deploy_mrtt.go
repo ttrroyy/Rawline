@@ -8,6 +8,7 @@ import (
 	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -339,6 +340,10 @@ func mrttServerID(slot string) string {
 }
 
 // mrttRoot runs a root command that reads a JSON request on stdin; sudo takes its password line first.
+//
+//go:embed mrtt_outbound.py
+var mrttOutboundScript string
+
 func (p *protocol) mrttRoot(client *ssh.Client, s map[string]string, script string, payload []byte) (string, error) {
 	input := ""
 	if s["user"] != "root" {
@@ -346,9 +351,17 @@ func (p *protocol) mrttRoot(client *ssh.Client, s map[string]string, script stri
 		if password == "" {
 			password = s["sshPassword"]
 		}
-		input = password + "\n"
+		if strings.ContainsAny(password, "\r\n\x00") {
+			return "", fmt.Errorf("Проверьте пароль sudo")
+		}
+		input = password + "\n__MRTT_PAYLOAD__\n"
+		// With passwordless sudo the first line is still present.
+		script = `IFS= read -r line || exit 97
+if [[ $line != __MRTT_PAYLOAD__ ]]; then IFS= read -r line || exit 97; fi
+[[ $line == __MRTT_PAYLOAD__ ]] || exit 97
+` + script
 	}
-	output, e := p.runInput(client, asRootStdin("bash -c "+quote(script)), input+string(payload), 2*time.Minute)
+	output, e := p.runInput(client, asRootStdin("bash -c "+quote(script)), input+string(payload), 4*time.Minute)
 	if e != nil {
 		message := strings.TrimSpace(output)
 		if len(message) > 300 {
@@ -367,6 +380,10 @@ func mrttPeer(s map[string]string) string { return net.JoinHostPort(s["host"], s
 // mrttAdmin is the app's server account management over SSH; the configs go through the HTTPS API (qwdtt-admin).
 func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 	var request struct {
+		Rules []struct {
+			Exit      string   `json:"exit"`
+			Selectors []string `json:"selectors"`
+		} `json:"rules"`
 		Action    string   `json:"action"`
 		Slot      string   `json:"slot"`
 		ID        string   `json:"id"`
@@ -382,6 +399,50 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 	}
 	if e := validateMRTT(s, false); e != nil {
 		return nil, e
+	}
+	if request.Action == "subscription-nodes" || request.Action == "subscription-sources" || request.Action == "subscription-new" {
+		return p.manageSubscriptions(s, raw)
+	}
+	if request.Action == "create-exit" {
+		var config struct {
+			Host string
+			Port int
+			Kind string
+		}
+		if json.Unmarshal([]byte(raw), &config) != nil || request.Password == "" || len(request.Password) > 512*1024 || (config.Kind != "mrtt" && config.Kind != "xray") {
+			return nil, fmt.Errorf("Проверьте параметры исходящего")
+		}
+		p.secrets = append(p.secrets, request.Password)
+		bundle, e := p.mrttBundle()
+		if e != nil {
+			return nil, e
+		}
+		client, e := p.dial(s, false)
+		if e != nil {
+			return nil, e
+		}
+		defer client.Close()
+		params := map[string]any{"script": string(bundle["cascade-exit.sh"]), "name": request.Name, "host": config.Host, "port": config.Port, "kind": config.Kind, "secret": request.Password}
+		var binary []byte
+		if config.Kind == "mrtt" {
+			machine, e := p.run(client, s, "uname -m", 30*time.Second, false)
+			if e != nil {
+				return nil, e
+			}
+			arch, e := mrttServerArch(strings.TrimSpace(machine))
+			if e != nil {
+				return nil, e
+			}
+			binary = bundle["cascade-linux-"+arch]
+			params["size"] = len(binary)
+			params["digest"] = fmt.Sprintf("%x", sha256.Sum256(binary))
+		}
+		data, _ := json.Marshal(params)
+		_, e = p.mrttRoot(client, s, "python3 -c "+quote(mrttOutboundScript), append(append(data, '\n'), binary...))
+		if e != nil {
+			return nil, e
+		}
+		return true, nil
 	}
 	if request.Action == "link" {
 		// A config's link, made here as the deploy makes the owner's.
@@ -414,6 +475,27 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 		if len(payload) == 0 {
 			return nil, fmt.Errorf("В архиве отсутствует cascade-exit.sh")
 		}
+	case "routing-save":
+		if len(request.Rules) > 64 || strings.TrimSpace(request.Name) == "" || !regexp.MustCompile("^[a-f0-9]{8}$").MatchString(request.ID) {
+			return nil, fmt.Errorf("Проверьте название и число правил")
+		}
+		rules := make([]map[string]any, 0, len(request.Rules))
+		numeric := regexp.MustCompile(`^[0-9./-]+$`)
+		for _, rule := range request.Rules {
+			if len(rule.Selectors) == 0 || len(rule.Selectors) > 64 {
+				return nil, fmt.Errorf("В правиле должно быть от 1 до 64 адресов")
+			}
+			var networks, domains []string
+			for _, value := range rule.Selectors {
+				if numeric.MatchString(value) {
+					networks = append(networks, value)
+				} else {
+					domains = append(domains, value)
+				}
+			}
+			rules = append(rules, map[string]any{"selectors": rule.Selectors, "exit": rule.Exit, "domains": domains, "networks": networks})
+		}
+		payload, _ = json.Marshal(map[string]any{"op": "routing-save", "routing": map[string]any{"name": request.Name, "id": request.ID, "rules": rules}})
 	case "routes", "config", "routing-config":
 		if request.Password == "" || len(request.Password) > 256 || len(request.ID) > 128 {
 			return nil, fmt.Errorf("Некорректный запрос маршрутизации")
@@ -476,7 +558,7 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 			return nil, fmt.Errorf("Выход не ответил")
 		}
 		return int(seconds*1000 + 0.5), nil
-	case "routes", "config", "routing-config":
+	case "routes", "config", "routing-config", "routing-save":
 		output, err := p.mrttRoot(client, s, "/usr/local/bin/mrtt-server --exits", payload)
 		if err != nil {
 			return nil, err
