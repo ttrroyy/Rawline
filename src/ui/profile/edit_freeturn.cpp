@@ -15,9 +15,6 @@ void pick(QComboBox *box, const QString &value) { if (const int index = box->fin
 EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     form = new QFormLayout(this);
     provider = combo(this, {{"vk", QStringLiteral("Через TURN звонка VK")}, {"direct", QStringLiteral("Напрямую к серверу")}});
-    hashSource = combo(this, {{"manual", QStringLiteral("Вручную")}, {"auto", QStringLiteral("Созданные в клиенте")}});
-    // As for qWDTT: calls made in the client need a linked VK account.
-    qobject_cast<QStandardItemModel *>(hashSource->model())->item(1)->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
     tunnelMode = combo(this, {{"udp", QStringLiteral("UDP: встроенный WireGuard")}, {"tcp", QStringLiteral("TCP: первое звено цепочки")}});
     tunnelMode->setToolTip(QStringLiteral("В режиме TCP сервер пересылает потоки своему Xray: поставьте этот профиль первым звеном цепочки перед профилем VLESS и т.п."));
     relayTransport = combo(this, {{"tcp", "TCP/TLS"}, {"udp", "UDP"}});
@@ -37,7 +34,6 @@ EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     if (const int hashes = account->findData(QStringLiteral("hashes")); hashes >= 0) account->removeItem(hashes);
     if (account->count() == 0) account->addItem(QStringLiteral("Привяжите аккаунт VK в лаборатории аккаунтов"), QString());
     form->addRow(QStringLiteral("Аккаунт VK"), account);
-    form->addRow(QStringLiteral("Источник хешей"), hashSource);
     setHashCount(6);
     form->addRow(QStringLiteral("Конфигурация WireGuard или AmneziaWG (пусто: свой VPN-профиль в цепочке)"), wgConfig);
     form->addRow(QStringLiteral("Режим"), tunnelMode);
@@ -53,35 +49,32 @@ EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     form->addRow(QStringLiteral("DNS-серверы клиента"), dnsServers);
     form->addRow(QStringLiteral("TURN-сервер (необязательно)"), turnHost);
     manualCaptcha->hide();
-    connect(hashSource, &QComboBox::currentIndexChanged, this, [this] { updateSource(); });
     connect(provider, &QComboBox::currentIndexChanged, this, [this] { updateSource(); });
     updateSource();
 }
 void EditFreeTurn::setHashCount(int count) {
     while (hashes.size() < count) {
         auto *field = new QLineEdit(this);
-        field->setPlaceholderText(QStringLiteral("Хеш звонка или ссылка на звонок VK"));
+        field->setPlaceholderText(QStringLiteral("https://vk.com/call/join/…"));
         // After the last field already there, so a longer list keeps its order.
         int row = 2;
         if (!hashes.isEmpty()) { QFormLayout::ItemRole role; form->getWidgetPosition(hashes.last(), &row, &role); ++row; }
-        form->insertRow(row, QStringLiteral("Хеш VK %1").arg(hashes.size() + 1), field);
+        form->insertRow(row, QStringLiteral("Ссылка на звонок VK %1").arg(hashes.size() + 1), field);
         hashes << field;
     }
 }
 void EditFreeTurn::updateSource() {
     const bool calls = provider->currentData() != "direct";
-    const bool manual = hashSource->currentData() != "auto";
     // QFormLayout::setRowVisible needs Qt 6.4; the legacy builds use 6.2.
     const auto show = [this](QWidget *field, bool on) {
         field->setVisible(on);
         if (auto *label = form->labelForField(field)) label->setVisible(on);
     };
-    show(hashSource, calls);
-    for (auto *field : hashes) show(field, calls && manual);
+    for (auto *field : hashes) show(field, calls);
 }
 void EditFreeTurn::onStart(std::shared_ptr<Configs::Profile> profile) {
     ent = std::move(profile); const auto *o = dynamic_cast<Configs::freeturn *>(ent->outbound.get()); if (!o) return;
-    pick(hashSource, o->hashSource); pick(provider, o->provider); pick(tunnelMode, o->tunnelMode); pick(relayTransport, o->relayTransport); pick(obfProfile, o->obfProfile); pick(dnsMode, o->dnsMode);
+    pick(provider, o->provider); pick(tunnelMode, o->tunnelMode); pick(relayTransport, o->relayTransport); pick(obfProfile, o->obfProfile); pick(dnsMode, o->dnsMode);
     const auto calls = QString(o->links).replace(',', '\n').split('\n', Qt::SkipEmptyParts);
     setHashCount(std::max<qsizetype>(6, calls.size()));
     for (int i = 0; i < hashes.size(); ++i) hashes[i]->setText(i < calls.size() ? calls[i].trimmed() : QString());
@@ -93,7 +86,7 @@ void EditFreeTurn::onStart(std::shared_ptr<Configs::Profile> profile) {
 }
 bool EditFreeTurn::onEnd() {
     auto *o = dynamic_cast<Configs::freeturn *>(ent->outbound.get()); if (!o) return false;
-    o->hashSource = hashSource->currentData().toString(); o->provider = provider->currentData().toString(); o->tunnelMode = tunnelMode->currentData().toString();
+    o->hashSource = QStringLiteral("manual"); o->provider = provider->currentData().toString(); o->tunnelMode = tunnelMode->currentData().toString();
     o->relayTransport = relayTransport->currentData().toString(); o->obfProfile = obfProfile->currentData().toString(); o->dnsMode = dnsMode->currentData().toString();
     QStringList calls;
     for (auto *field : hashes) if (const auto text = field->text().trimmed(); !text.isEmpty()) calls << text;

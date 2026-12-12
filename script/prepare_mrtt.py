@@ -1,4 +1,4 @@
-"""MRTT 2.3's go_client on desktops and in Rawline Mobile: the transport stays as it is.
+"""MRTT 2.4's go_client on desktops and in Rawline Mobile: the transport stays as it is.
 
 Rawline adds what its app's VpnService and VK sign-in do: a private launch file (-config), an
 in-process IPv4 stack behind a loopback SOCKS5 instead of a TUN descriptor, and TURN of the

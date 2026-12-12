@@ -245,7 +245,7 @@ QSpinBox *spin(QWidget *parent, int minimum, int maximum, int value) {
 }
 
 // «Пользователи и подписки» of a qWDTT server: the original app's access list over its admin API.
-// An MRTT 1.3 server has the same admin API; its configs get their TURN accounts from the server (ProviderSharing.kt).
+// An MRTT 2.4 server has the same admin API; its configs get their TURN accounts from the server (ProviderSharing.kt).
 class QwdttAccess : public ServerScreen {
     QLineEdit *search;
     QTableWidget *view;
@@ -270,6 +270,7 @@ class QwdttAccess : public ServerScreen {
 
     void mrttCall(const QJsonObject &value, const std::function<void(const QJsonValue &)> &done) { call("mrtt-admin", value, done); }
     static int remainingDays(const QJsonObject &access) {
+        if (access["expires_at"].toDouble() == 0) return 365;
         const qint64 left = qint64(access["expires_at"].toDouble()) - QDateTime::currentSecsSinceEpoch();
         return int(std::clamp<qint64>((left + 86399) / 86400, 1, 365));
     }
@@ -406,15 +407,15 @@ class QwdttAccess : public ServerScreen {
         }
         auto *days = new QLineEdit(fresh ? QStringLiteral("30") : QString(), &dialog.dialog);
         days->setPlaceholderText(fresh ? QString() : QStringLiteral("пусто — без изменений"));
-        dialog.form->addRow(fresh ? QStringLiteral("Дней") : QStringLiteral("Продлить на дней"), days);
+        dialog.form->addRow(mrtt ? QStringLiteral("Дней (0 — бессрочно)") : (fresh ? QStringLiteral("Дней") : QStringLiteral("Продлить на дней")), days);
         auto *devices = spin(&dialog.dialog, 1, 100, existing["max_devices"].toInt(1));
         dialog.form->addRow(QStringLiteral("Устройств"), devices);
         bool daysOK = false;
         int dayCount = 0;
         if (!dialog.exec([&] {
                 dayCount = days->text().trimmed().toInt(&daysOK);
-                if ((fresh || !days->text().trimmed().isEmpty()) && (!daysOK || dayCount < 1 || dayCount > dayLimit)) {
-                    QMessageBox::warning(&dialog.dialog, windowTitle(), QStringLiteral("Дней: от 1 до %1").arg(dayLimit));
+                if ((fresh || !days->text().trimmed().isEmpty()) && (!daysOK || dayCount < (mrtt ? 0 : 1) || dayCount > dayLimit)) {
+                    QMessageBox::warning(&dialog.dialog, windowTitle(), QStringLiteral("Дней: от %1 до %2").arg(mrtt ? 0 : 1).arg(dayLimit));
                     return false;
                 }
                 return true;
@@ -441,6 +442,108 @@ class QwdttAccess : public ServerScreen {
     }
 
     // The access with its QR code, both share links, password and bound devices.
+    void subscriptions() {
+        call("qwdtt-admin", {{"path", "/admin/subscriptions"}}, [this](const QJsonValue &value) {
+            const auto rows = value.toObject()["subscriptions"].toArray();
+            if (rows.isEmpty()) { status->setText(QStringLiteral("На сервере нет подписок")); return; }
+            QDialog dialog(this);
+            dialog.setWindowTitle(QStringLiteral("Подписки MRTT"));
+            auto *outer = new QVBoxLayout(&dialog);
+            auto *scroll = new QScrollArea(&dialog);
+            auto *body = new QWidget;
+            auto *list = new QVBoxLayout(body);
+            for (const auto &row : rows) {
+                const auto sub = row.toObject();
+                auto *name = new QLabel(textOr(sub["name"], sub["id"].toString()), body);
+                name->setTextFormat(Qt::PlainText);
+                auto font = name->font(); font.setBold(true); name->setFont(font);
+                list->addWidget(name);
+                QStringList nodes;
+                for (const auto &node : sub["nodes"].toArray()) nodes << node.toString();
+                if (!nodes.isEmpty()) {
+                    auto *peers = new QLabel(nodes.join(", "), body);
+                    peers->setTextFormat(Qt::PlainText);
+                    peers->setWordWrap(true);
+                    list->addWidget(peers);
+                }
+                const auto limit = sub["max_devices"].toInt();
+                list->addWidget(new QLabel(QStringLiteral("%1 · Устройств %2 / %3 · %4")
+                    .arg(sub["enabled"].toBool() ? QStringLiteral("Включена") : QStringLiteral("Отключена"))
+                    .arg(sub["devices"].toArray().size()).arg(limit > 0 ? QString::number(limit) : QStringLiteral("∞"))
+                    .arg(dateText(qint64(sub["expires_at"].toDouble()))), body));
+                for (const auto &entry : sub["members"].toArray()) {
+                    const auto member = entry.toObject();
+                    const auto password = member["password"].toString();
+                    if (password.isEmpty()) continue;
+                    auto *add = new QPushButton(QStringLiteral("Добавить в профили · ") + textOr(member["label"], server["host"].toString()), body);
+                    connect(add, &QPushButton::clicked, &dialog, [this, &dialog, password, member] {
+                        dialog.accept();
+                        mrttCall({{"action", "link"}, {"password", password}, {"name", textOr(member["label"], server["host"].toString())}},
+                                 [this](const QJsonValue &url) {
+                            if (MW_handle_deeplink && !url.toString().isEmpty()) {
+                                MW_handle_deeplink(url.toString());
+                                status->setText(QStringLiteral("Ссылка передана на импорт"));
+                            }
+                        });
+                    });
+                    list->addWidget(add);
+                }
+                list->addSpacing(12);
+            }
+            list->addStretch();
+            scroll->setWidget(body);
+            scroll->setWidgetResizable(true);
+            outer->addWidget(scroll);
+            dialog.resize(520, 450);
+            dialog.exec();
+        });
+    }
+
+    void chooseRoute(const QString &password, bool routing) {
+        mrttCall({{"action", "routes"}, {"password", password}}, [this, password, routing](const QJsonValue &value) {
+            const auto response = value.toObject();
+            if (response["outbound_version"].toInt() < 1) {
+                status->setText(QStringLiteral("Обновите сервер MRTT до версии 2.4"));
+                return;
+            }
+            FormDialog form(this, routing ? QStringLiteral("Серверная маршрутизация") : QStringLiteral("Выход подключения"));
+            auto *choices = new QComboBox(&form.dialog);
+            choices->addItem(routing ? QStringLiteral("Без правил") : QStringLiteral("По умолчанию на сервере"), QString());
+            if (!routing) choices->addItem(QStringLiteral("Входная нода"), QStringLiteral("direct"));
+            for (const auto &item : response[routing ? "routing_profiles" : "exits"].toArray()) {
+                const auto row = item.toObject();
+                const auto id = row["id"].toString();
+                if (id.isEmpty()) continue;
+                const auto kind = row["kind"].toString();
+                choices->addItem(textOr(row["name"], id) + (kind.isEmpty() ? QString() : " · " + kind), id);
+            }
+            const auto selected = response[routing ? "routing_configs" : "configs"].toArray().at(0).toString();
+            choices->setCurrentIndex(choices->findData(selected));
+            form.form->addRow(routing ? QStringLiteral("Профиль правил") : QStringLiteral("Нода или исходящее"), choices);
+            if (!routing && choices->count() > 2) {
+                auto *target = new QLineEdit(QStringLiteral("https://www.google.com/generate_204"), &form.dialog);
+                form.form->addRow(QStringLiteral("Адрес проверки"), target);
+                auto *ping = new QPushButton(QStringLiteral("Проверить выбранный выход"), &form.dialog);
+                ping->setEnabled(choices->currentIndex() >= 2);
+                connect(choices, &QComboBox::currentIndexChanged, ping, [ping](int index) { ping->setEnabled(index >= 2); });
+                connect(ping, &QPushButton::clicked, &form.dialog, [this, &form, choices, target] {
+                    const auto id = choices->currentData().toString();
+                    const auto url = target->text().trimmed();
+                    form.dialog.reject();
+                    mrttCall({{"action", "ping-exit"}, {"id", id}, {"name", url}}, [this](const QJsonValue &ms) {
+                        status->setText(QStringLiteral("Задержка выхода · %1 мс").arg(ms.toInt()));
+                    });
+                });
+                form.form->addRow(ping);
+            }
+            if (!form.exec([choices] { return choices->currentIndex() >= 0; })) return;
+            const auto id = choices->currentData().toString();
+            if (id == selected) return;
+            mrttCall({{"action", routing ? "routing-config" : "config"}, {"password", password}, {"id", id}},
+                     [this](const QJsonValue &) { status->setText(QStringLiteral("Маршрут сохранён на сервере")); });
+        });
+    }
+
     void details(const QJsonObject &access, const QString &mrttLink = {}) {
         if (access.isEmpty()) return;
         const auto password = access["password"].toString();
@@ -462,6 +565,16 @@ class QwdttAccess : public ServerScreen {
         scroll->setWidget(body);
         auto *layout = new QVBoxLayout(body);
         const auto link = mrtt ? mrttLink : ServerLinks::Qwdtt(server, title, password, hashes, access);
+        if (mrtt) {
+            for (bool routing : {false, true}) {
+                auto *button = new QPushButton(routing ? QStringLiteral("Серверная маршрутизация") : QStringLiteral("Выход подключения"), body);
+                connect(button, &QPushButton::clicked, &dialog, [this, &dialog, password, routing] {
+                    dialog.accept();
+                    chooseRoute(password, routing);
+                });
+                layout->addWidget(button);
+            }
+        }
         layout->addWidget(ShareBlocks::Text(body, mrtt ? QStringLiteral("Ссылка MRTT") : QStringLiteral("Ссылка qWDTT"), link));
         layout->addWidget(ShareBlocks::Qr(body, QStringLiteral("QR-код"), link));
         if (!mrtt) layout->addWidget(ShareBlocks::Text(body, QStringLiteral("Ссылка WDTT (легаси)"), ServerLinks::LegacyWdtt(server, password, hashes)));
@@ -509,6 +622,7 @@ public:
         search->setPlaceholderText(mrtt ? QStringLiteral("Поиск по имени или паролю") : QStringLiteral("Поиск по имени, паролю или хешу"));
         top->addWidget(search, 1);
         button(QStringLiteral("Обновить"), top, [this] { refresh(); });
+        if (mrtt) button(QStringLiteral("Подписки"), top, [this] { subscriptions(); });
         if (mrtt) button(QStringLiteral("Аккаунты сервера"), top, [this] { accountsDialog(); });
         button(mrtt ? QStringLiteral("Новый конфиг") : QStringLiteral("Новый доступ"), top, [this] { form(QJsonObject{}); });
         layout->addLayout(top);

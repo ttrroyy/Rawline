@@ -20,6 +20,7 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QNetworkInterface>
+#include "include/global/LocalNetwork.hpp"
 #include <QMutex>
 #include <QRegularExpression>
 #include <QScopeGuard>
@@ -210,13 +211,17 @@ namespace Configs {
         };
 
         // "192.168.1.0/24" for every IPv4 address of an active, non-loopback interface.
-        QStringList localIPv4Networks() {
+        QStringList localIPv4Networks(const QString &onlyAddress = {}) {
             QStringList networks;
             for (const auto &iface : QNetworkInterface::allInterfaces()) {
                 if (!(iface.flags() & QNetworkInterface::IsUp) || (iface.flags() & QNetworkInterface::IsLoopBack)) continue;
                 for (const auto &entry : iface.addressEntries()) {
                     const auto ip = entry.ip();
                     const int length = entry.prefixLength();
+                    if (!onlyAddress.isEmpty() && (ip.toString() != onlyAddress ||
+                        !((length >= 8 && ip.isInSubnet(QHostAddress("10.0.0.0"), 8)) ||
+                          (length >= 12 && ip.isInSubnet(QHostAddress("172.16.0.0"), 12)) ||
+                          (length >= 16 && ip.isInSubnet(QHostAddress("192.168.0.0"), 16))))) continue;
                     if (ip.protocol() != QAbstractSocket::IPv4Protocol || length < 8 || length > 32) continue;
                     const quint32 mask = length == 32 ? 0xFFFFFFFFu : ~(0xFFFFFFFFu >> length);
                     const auto network = QHostAddress(ip.toIPv4Address() & mask).toString() + "/" + QString::number(length);
@@ -3300,6 +3305,16 @@ namespace Configs {
                 if (ctx.sstpRemoteLan) {
                     append(QJsonObject{{"ip_is_private", true}, {"action", "route"}, {"outbound", tags::proxy}}, Kind::EndpointGate, tags::proxy);
                 } else if (ctx.vpnEndpointTags.contains(tags::proxy)) {
+                    // A broad server include (e.g. 192.168/16) should not take the current
+                    // router away. Explicit user rules above still have priority.
+                    if (!settings.disable_private_range_bypass) {
+                        const auto address = LocalNetwork::LanAddress();
+                        QJsonArray lan;
+                        if (!address.isEmpty()) for (const auto &network : localIPv4Networks(address))
+                            if (!prefixesOverlap(network, settings.vpn_tun_ipv4_cidr)) lan.append(network);
+                        if (!lan.isEmpty()) append(QJsonObject{{"ip_cidr", lan}, {"action", "route"}, {"outbound", tags::direct}},
+                                                    Kind::TunnelGate, tags::direct);
+                    }
                     append(QJsonObject{{"ip_is_private", true}, {"preferred_by", QJsonArray{tags::proxy}},
                         {"action", "route"}, {"outbound", tags::proxy}}, Kind::EndpointGate, tags::proxy);
                 }

@@ -120,12 +120,6 @@ QString freeturn::ExportToLink() {
 QString freeturn::Prepare() {
     if (const auto error = Validate(); !error.isEmpty()) return error;
     QStringList calls = linkList();
-    if (provider != "direct" && hashSource == "auto") {
-        QString error;
-        calls.clear();
-        for (const auto &hash : RelayAutoHashes("freeturn", server, server_port, 1, &error)) calls << CallLink(hash);
-        if (calls.isEmpty()) return error.isEmpty() ? QStringLiteral("FreeTurn: не удалось получить звонок из аккаунта VK") : error;
-    }
     if (provider != "direct" && calls.isEmpty()) return QStringLiteral("FreeTurn: добавьте ссылку на звонок VK");
     // FreeTurn 5 joins calls only from a signed-in account: the profile's lab account, by default the first VK.
     QString vkToken;

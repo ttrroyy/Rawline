@@ -61,7 +61,8 @@ func qwdttAdminClient(pin string, dial func(ctx context.Context, network, addres
 
 func (p *protocol) qwdttAdmin(s map[string]string, raw string) (any, error) {
 	var call qwdttAdminCall
-	if json.Unmarshal([]byte(raw), &call) != nil || !qwdttAdminPaths[call.Path] {
+	if json.Unmarshal([]byte(raw), &call) != nil || (!qwdttAdminPaths[call.Path] &&
+		!(call.Path == "/admin/subscriptions" && s["kind"] == "mrtt" && call.Form == nil)) {
 		return nil, errors.New("Некорректный запрос к серверу")
 	}
 	if s["adminToken"] == "" || !addressPattern.MatchString(s["host"]) {
@@ -79,7 +80,9 @@ func (p *protocol) qwdttAdmin(s map[string]string, raw string) (any, error) {
 			return nil, err
 		}
 		defer tunnel.Close()
-		dial = func(context.Context, string, string) (net.Conn, error) { return tunnel.Dial("tcp", net.JoinHostPort("127.0.0.1", adminPort)) }
+		dial = func(context.Context, string, string) (net.Conn, error) {
+			return tunnel.Dial("tcp", net.JoinHostPort("127.0.0.1", adminPort))
+		}
 	}
 	client, err := qwdttAdminClient(s["adminPin"], dial)
 	if err != nil {
@@ -130,6 +133,19 @@ func (p *protocol) qwdttAdmin(s map[string]string, raw string) (any, error) {
 	}
 	if value == nil {
 		value = map[string]any{}
+	}
+	if call.Path == "/admin/subscriptions" {
+		// Admission tokens and source passwords are only used by the issuing server.
+		rows, _ := value["subscriptions"].([]any)
+		for _, row := range rows {
+			sub, _ := row.(map[string]any)
+			delete(sub, "admission")
+			members, _ := sub["members"].([]any)
+			for _, item := range members {
+				member, _ := item.(map[string]any)
+				delete(member, "source")
+			}
+		}
 	}
 	return value, nil
 }

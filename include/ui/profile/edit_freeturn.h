@@ -15,7 +15,7 @@ public:
     bool onEnd() override;
 private:
     std::shared_ptr<Configs::Profile> ent;
-    QComboBox *hashSource, *provider, *tunnelMode, *relayTransport, *obfProfile, *dnsMode;
+    QComboBox *provider, *tunnelMode, *relayTransport, *obfProfile, *dnsMode;
     QPlainTextEdit *wgConfig;
     QFormLayout *form;
     // One call per field, as the other relays' hashes; a profile with more calls gets more fields.

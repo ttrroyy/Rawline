@@ -27,9 +27,9 @@ import (
 
 // MRTT's own server release: deploy.sh, the server and MDTT for each architecture.
 const (
-	mrttServerBundle       = "https://github.com/ttrroyy/MRTT/releases/download/v2.3/mrtt_server-v2.3.tar.gz"
-	mrttServerBundleSHA256 = "3d18edab75e3197d3a05e23861f233fb6c46eee99b90bbdd12dac67638465e1f"
-	mrttBundleDir          = "mrtt-server-v2.3/"
+	mrttServerBundle       = "https://github.com/ttrroyy/MRTT/releases/download/v2.4/mrtt_server-v2.4.tar.gz"
+	mrttServerBundleSHA256 = "50c056222ef39b9b319d6df9593814b278f6d047b5fca60da32d622e686604bf"
+	mrttBundleDir          = "mrtt-server-v2.4/"
 	// The server's own account store, as ProviderSharing.kt of the app calls it.
 	mrttAccountCommand = "/usr/local/bin/mrtt-server --provider-accounts-dir /etc/mrtt/max-accounts --provider-key-file /etc/mrtt/max.key"
 	mrttBindings       = " --turn-bindings /etc/mrtt/turn-bindings.json"
@@ -401,6 +401,33 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 	var payload []byte
 	var turn map[string]any
 	switch request.Action {
+	case "ping-exit":
+		target, err := url.Parse(request.Name)
+		if err != nil || len(request.Name) > 2048 || target.Hostname() == "" || target.User != nil || target.Fragment != "" || (target.Scheme != "https" && target.Scheme != "http") || !regexp.MustCompile("^[a-f0-9]{8}$").MatchString(request.ID) {
+			return nil, fmt.Errorf("Проверьте адрес проверки и идентификатор выхода")
+		}
+		files, err := p.mrttBundle()
+		if err != nil {
+			return nil, err
+		}
+		payload = files["cascade-exit.sh"]
+		if len(payload) == 0 {
+			return nil, fmt.Errorf("В архиве отсутствует cascade-exit.sh")
+		}
+	case "routes", "config", "routing-config":
+		if request.Password == "" || len(request.Password) > 256 || len(request.ID) > 128 {
+			return nil, fmt.Errorf("Некорректный запрос маршрутизации")
+		}
+		p.secrets = append(p.secrets, request.Password)
+		if request.Action == "routes" {
+			payload, _ = json.Marshal(map[string]any{"op": "get", "passwords": []string{request.Password}})
+		} else {
+			key := "exit"
+			if request.Action == "routing-config" {
+				key = "routing_id"
+			}
+			payload, _ = json.Marshal(map[string]string{"op": request.Action, "password": request.Password, key: request.ID})
+		}
 	case "accounts", "account-remove":
 	case "account-import":
 		if !accountSlot.MatchString(request.Slot) {
@@ -439,6 +466,26 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 	}
 	defer client.Close()
 	switch request.Action {
+	case "ping-exit":
+		output, err := p.mrttRoot(client, s, "bash -s -- ping "+quote(request.ID)+" "+quote(request.Name), payload)
+		if err != nil {
+			return nil, err
+		}
+		seconds, err := strconv.ParseFloat(strings.TrimSpace(output), 64)
+		if err != nil || !(seconds >= 0 && seconds <= 120) {
+			return nil, fmt.Errorf("Выход не ответил")
+		}
+		return int(seconds*1000 + 0.5), nil
+	case "routes", "config", "routing-config":
+		output, err := p.mrttRoot(client, s, "/usr/local/bin/mrtt-server --exits", payload)
+		if err != nil {
+			return nil, err
+		}
+		var result map[string]any
+		if json.Unmarshal([]byte(strings.TrimSpace(output)), &result) != nil || result == nil || result["error"] != nil {
+			return nil, fmt.Errorf("Не удалось прочитать маршруты. Обновите сервер MRTT до 2.4")
+		}
+		return result, nil
 	case "accounts":
 		output, e := p.mrttRoot(client, s, "test -d /etc/mrtt/max-accounts && test -s /etc/mrtt/max.key || { echo '{}'; exit 0; }\n"+mrttAccountCommand+" --provider-list", nil)
 		if e != nil {
