@@ -35,8 +35,8 @@ QString RelayAccountToken(QString *error);
 // The account lab: bound VK and MAX accounts in their slots [{id, provider, name, linked, ready}].
 QJsonArray RelayAccounts(QString *error);
 // A server's own choice: a slot, "hashes", or empty for the first bound VK account.
-QString RelayProfileAccount(const QString &type, const QString &server, int port);
-void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot);
+QString RelayProfileAccount(const QString &type, const QString &server, int port, const QString &secret = {});
+void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot, const QString &secret = {});
 // The "Аккаунт VK" row of a relay profile editor, shown and saved for the profile's server.
 class QComboBox;
 class QFormLayout;
@@ -45,7 +45,7 @@ QComboBox *RelayAccountPicker(QWidget *parent);
 void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port);
 void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port);
 // The turn_account of a launch, or empty when the profile works by hashes.
-QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider = QStringLiteral("vk"));
+QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider = QStringLiteral("vk"), const QString &secret = {});
 // The bound MAX account: {token, group}; an error when none is bound.
 QJsonObject RelayMaxAccount(QString *error);
 bool ConfirmMaxRisk(QWidget *parent);

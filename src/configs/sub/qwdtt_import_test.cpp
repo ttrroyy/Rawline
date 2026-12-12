@@ -71,6 +71,7 @@
 #include <QDir>
 #include "ui_mainwindow.h"
 #include "include/ui/widget/SeasonalDecoration.hpp"
+#include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/setting/dialog_basic_settings.h"
 #include "include/configs/outbounds/sstp.h"
 #include "include/configs/outbounds/openconnect.h"
@@ -362,11 +363,17 @@ int TestQwdttImport() {
         auto *decoration = installSeasonalDecoration(ui.centralwidget, ui.horizontalLayout_2, ui.tabWidget->tabBar(), filter);
         const QString screenshots = qEnvironmentVariable("RAWLINE_SEASONAL_PREVIEW_DIR");
         if (!screenshots.isEmpty()) QDir().mkpath(screenshots);
+        const auto previousTheme = themeManager()->current_theme;
+        ui.tabWidget->setTabText(0, QStringLiteral("Rawline"));
         for (bool dark : {false, true}) {
-            auto palette = window.palette();
-            palette.setColor(QPalette::Window, dark ? QColor("#202020") : QColor("#f2f2f2"));
-            palette.setColor(QPalette::WindowText, dark ? Qt::white : Qt::black);
-            window.setPalette(palette);
+            themeManager()->ApplyTheme(dark ? QStringLiteral("System OLED") : QStringLiteral("System"), true);
+            if (dark) {
+                const auto pal = ui.data_view->palette();
+                for (auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+                    check(pal.color(group, QPalette::Base).lightness() < 30 &&
+                          pal.color(group, QPalette::Text).lightness() > 115, "OLED text contrasts with the editor base");
+                }
+            }
             for (const QSize size : {QSize(800, 600), QSize(1152, 720), QSize(1600, 1000)}) {
                 window.resize(size);
                 for (const QString &mode : SeasonalDecoration::manualThemes() + QStringList{"none", "halloween"}) {
@@ -388,7 +395,7 @@ int TestQwdttImport() {
                 for (int i = 0; i < 6; ++i) QApplication::processEvents();
                 if (!screenshots.isEmpty()) check(window.grab().save(screenshots + QString("/newyear-%1-%2.png").arg(dark ? "dark" : "light").arg(size.width())), "newyear screenshot saved");
                 decoration->setNoticePriority(true);
-                ui.data_view->setHtml("<p>Settings changed, restart to apply</p><a href='restart'>Restart</a> В· <a href='dismiss'>Dismiss</a>");
+                ui.data_view->setHtml("<p>Settings changed, restart to apply</p><a href='restart'>Restart</a> · <a href='dismiss'>Dismiss</a>");
                 window.move(window.pos() + QPoint(17, 11));
                 for (int i = 0; i < 6; ++i) QApplication::processEvents();
                 if (size.width() == 1600) check(decoration->isVisible(), "short notice and artwork coexist when there is room");
@@ -409,6 +416,7 @@ int TestQwdttImport() {
                 if (!screenshots.isEmpty()) check(window.grab().save(screenshots + QString("/seasonal-%1-%2.png").arg(dark ? "dark" : "light").arg(size.width())), "seasonal window screenshot saved");
             }
         }
+        themeManager()->ApplyTheme(previousTheme, true);
     }
     {
         QMainWindow window;
@@ -1882,6 +1890,16 @@ proxies:
         check(mrttV3.ParseFromLink(Configs::mrtt::SharePayload(QString(mrttPayload).replace("v=2", "v=3") + "&binding=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(v3))), true))
               && mrttV3.provider == "vk" && mrttV3.HasServerBinding() && mrttV3.ServerBinding("vk", &bindingError)["workers"] == 40,
               "a v3 link keeps the server binding it carries");
+        mrttV3.useServer = false;
+        Configs::mrtt ownV3;
+        check(ownV3.ParseFromLink(mrttV3.ExportToLink()) && !ownV3.useServer && ownV3.HasServerBinding(),
+              "MRTT v3 keeps personal account selection without dropping server credentials");
+        const auto previousAccounts = Configs::dataManager->settingsRepo->vk_account_selection;
+        RelaySetProfileAccount("mrtt", "test.invalid", 46000, "account1", "first");
+        RelaySetProfileAccount("mrtt", "test.invalid", 46000, "max2", "second");
+        check(RelayProfileAccount("mrtt", "test.invalid", 46000, "first") == "account1" &&
+              RelayProfileAccount("mrtt", "test.invalid", 46000, "second") == "max2", "MRTT account selection is per profile");
+        Configs::dataManager->settingsRepo->vk_account_selection = previousAccounts;
         Configs::mrtt mrttWrongPeer;
         check(!mrttWrongPeer.ParseFromLink(Configs::mrtt::SharePayload(QString(mrttPayload).replace("v=2", "v=3").replace("peer=56800", "peer=56801") + "&binding=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(v3))), true)),
               "a v3 link whose binding names another peer is refused");

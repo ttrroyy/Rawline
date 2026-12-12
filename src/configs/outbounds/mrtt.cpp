@@ -145,7 +145,7 @@ bool mrtt::ParseFromJson(const QJsonObject &object) {
     provider = object["provider"].toString(object["transport"].toString() == "max" ? "max" : "vk");
     serverAccess = object["server_access"].toString();
     binding = object["binding"].toString();
-    useServer = object["use_server"].toBool(true);
+    useServer = object["use_server"].toBool(jsonObject(binding)["server_selected"].toBool(true));
     workers = qBound(1, object["workers"].toInt(DefaultWorkers), int(MaxWorkers));
     clientPort = object["client_port"].toInt(9000);
     diagKey = object["diag_key"].toString();
@@ -214,7 +214,15 @@ QString mrtt::ExportToLink() {
                       "password=" + encode(password), "client=" + QString::number(clientPort), "workers=" + QString::number(workers)};
     if (!diagKey.isEmpty()) query << "dk=" + encode(diagKey);
     if (!serverAccess.isEmpty()) query << "sa=" + encode(serverAccess);
-    if (!binding.isEmpty()) query << "binding=" + encode(binding);
+    if (!binding.isEmpty()) {
+        auto saved = jsonObject(binding);
+        if (saved.contains("bindings") && provider != "teams") {
+            for (const auto &entry : bindingGrants(saved))
+                if (entry.toObject()["provider"] == provider) saved["selected"] = provider;
+        }
+        saved["server_selected"] = useServer && provider != "teams";
+        query << "binding=" + encode(QString::fromUtf8(QJsonDocument(saved).toJson(QJsonDocument::Compact)));
+    }
     return SharePayload("connect?" + query.join('&'), true);
 }
 QString mrtt::Prepare() {
@@ -234,7 +242,7 @@ QString mrtt::Prepare() {
         config["binding"] = QJsonObject{{"provider", grant["provider"]}, {"url", grant["url"]}, {"grant", grant["grant"]}, {"pin", grant["pin"]}, {"dns", grant["dns"]}, {"dk", grant["dk"]}};
     } else {
         QString error;
-        const auto account = RelayTurnAccount("mrtt", server, server_port, &error, provider);
+        const auto account = RelayTurnAccount("mrtt", server, server_port, &error, provider, password);
         if (!error.isEmpty()) return "MRTT: " + error;
         if (account.isEmpty()) return QStringLiteral("MRTT: привяжите аккаунт %1 в лаборатории аккаунтов").arg(provider.toUpper());
         config["turn_account"] = account;

@@ -95,7 +95,7 @@ void EditMRTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     }
     source->setCurrentIndex(o->useServer ? 0 : 1);
     fillAccounts();
-    account->setCurrentIndex(qMax(0, account->findData(RelayProfileAccount("mrtt", o->server, o->server_port))));
+    account->setCurrentIndex(qMax(0, account->findData(RelayProfileAccount("mrtt", o->server, o->server_port, o->password))));
     workers->setValue(o->workers);
     transport->setCurrentIndex(qMax(0, transport->findData(o->turnTransport)));
     srtp->setCurrentIndex(qMax(0, srtp->findData(o->srtpMode)));
@@ -119,6 +119,6 @@ bool EditMRTT::onEnd() {
     o->turnTransport = transport->currentData().toString();
     o->srtpMode = srtp->currentData().toString();
     o->customTurnIps = customTurnIps->text().trimmed();
-    if (o->provider != "teams") RelaySetProfileAccount("mrtt", get_edit_text_serverAddress().trimmed(), p, account->currentData().toString());
+    if (o->provider != "teams" && !(o->useServer && o->HasServerBinding())) RelaySetProfileAccount("mrtt", get_edit_text_serverAddress().trimmed(), p, account->currentData().toString(), o->password);
     return true;
 }

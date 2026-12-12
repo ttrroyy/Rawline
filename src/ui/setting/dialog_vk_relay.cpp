@@ -1,3 +1,4 @@
+#include <QCryptographicHash>
 #include "include/ui/setting/dialog_vk_relay.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "include/configs/outbounds/csqtt.h"
@@ -346,21 +347,25 @@ QJsonArray RelayAccounts(QString *error) {
         return QJsonArray{QJsonObject{{"id", "fixture"}, {"provider", "vk"}, {"linked", true}}};
     return relayAccountValue("accounts-list", 0, error).toObject()["accounts"].toArray();
 }
-static QString relayAccountKey(const QString &type, const QString &server, int port) { return relayHashKey(type, server, port); }
-QString RelayProfileAccount(const QString &type, const QString &server, int port) {
-    const auto all = QJsonDocument::fromJson(Configs::dataManager->settingsRepo->vk_account_selection.toUtf8()).object();
-    return all[relayAccountKey(type, server, port)].toString();
+static QString relayAccountKey(const QString &type, const QString &server, int port, const QString &secret = {}) {
+    const auto key = relayHashKey(type, server, port);
+    if (secret.isEmpty()) return key;
+    return key + "|" + QString::fromLatin1(QCryptographicHash::hash(key.toUtf8() + '\0' + secret.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
-void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot) {
+QString RelayProfileAccount(const QString &type, const QString &server, int port, const QString &secret) {
+    const auto all = QJsonDocument::fromJson(Configs::dataManager->settingsRepo->vk_account_selection.toUtf8()).object();
+    return all.value(relayAccountKey(type, server, port, secret)).toString(all.value(relayAccountKey(type, server, port)).toString());
+}
+void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot, const QString &secret) {
     auto *settings = Configs::dataManager->settingsRepo.get();
     auto all = QJsonDocument::fromJson(settings->vk_account_selection.toUtf8()).object();
-    if (slot.isEmpty()) all.remove(relayAccountKey(type, server, port));
-    else all[relayAccountKey(type, server, port)] = slot;
+    if (slot.isEmpty() && secret.isEmpty()) all.remove(relayAccountKey(type, server, port));
+    else all[relayAccountKey(type, server, port, secret)] = slot;
     settings->vk_account_selection = QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
-    settings->Save();
+    if (!relayImportFixture) settings->Save();
 }
-QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider) {
-    auto slot = RelayProfileAccount(type, server, port);
+QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider, const QString &secret) {
+    auto slot = RelayProfileAccount(type, server, port, secret);
     if (slot == "hashes") slot.clear();
     QString ignored;
     const auto accounts = RelayAccounts(slot.isEmpty() ? &ignored : error);

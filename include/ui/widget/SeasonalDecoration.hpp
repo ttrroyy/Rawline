@@ -78,7 +78,7 @@ public:
 protected:
     bool eventFilter(QObject *, QEvent *event) override {
         if (event->type() == QEvent::Resize || event->type() == QEvent::Move ||
-            event->type() == QEvent::Show || event->type() == QEvent::LayoutRequest)
+            event->type() == QEvent::Show || event->type() == QEvent::StyleChange || event->type() == QEvent::LayoutRequest)
             queueBounds();
         return false;
     }
@@ -135,8 +135,8 @@ private:
         const QString resolved = selection == "auto" ? themeForDate(QDate::currentDate()) : selection;
         const bool enabled = resolved != "none" && manifest().contains(resolved);
         const QPoint top = anchor->mapTo(parentWidget(), QPoint());
-        const int baseline = bottom->mapTo(parentWidget(), QPoint()).y();
-        const int height = qMin(64, baseline - top.y());
+        const int tabTop = bottom->mapTo(parentWidget(), QPoint()).y();
+        const int height = qMin(64, tabTop - top.y());
         // Both areas together are invariant under changes to the spacer width.
         const int left = notice ? notice->mapTo(parentWidget(), QPoint()).x() : top.x();
         const int right = parentWidget()->contentsRect().right() - 8;
@@ -169,7 +169,15 @@ private:
             theme = resolved; variant = chosen;
             timer.setInterval(interval);
         }
-        setGeometry(right - rightInset - artWidth + 1, baseline - height, artWidth, height);
+        const int x = right - rightInset - artWidth + 1;
+        int baseline = tabTop;
+        auto *tabs = qobject_cast<QTabBar *>(bottom.data());
+        if (tabs && tabs->count() && tabs->layoutDirection() == Qt::LeftToRight) {
+            const auto last = tabs->tabRect(tabs->count() - 1);
+            if (last.isValid() && tabs->mapTo(parentWidget(), last.topRight()).x() + 6 < x)
+                baseline += tabs->height();
+        }
+        setGeometry(x, baseline - height, artWidth, height);
         setVisible(!atlas.isNull());
         if (isVisible()) timer.start();
         raise();

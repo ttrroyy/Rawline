@@ -416,6 +416,14 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
         requestColorScheme(colors.windowText.lightness() > colors.window.lightness() ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 #endif
         if (lowerTheme == "system oled") {
+            // Native controls may ignore the application palette when the OS is light.
+            themeSheet = QStringLiteral(
+                "QMenuBar, QMenu, QToolBar, QStatusBar, QTabWidget::pane { background: #000000; color: #F2F5F8; }"
+                "QMenu::item:selected, QMenuBar::item:selected { background: #174E75; color: white; }"
+                "QHeaderView::section, QTabBar::tab, QToolButton, QPushButton, QComboBox { background: #171A1E; color: #F2F5F8; }"
+                "QTabBar::tab:selected, QToolButton:hover, QPushButton:hover { background: #174E75; color: white; }"
+                "QAbstractItemView, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox { background: black; color: #F2F5F8; selection-background-color: #174E75; selection-color: white; }"
+                "QWidget:disabled, QMenu::item:disabled, QTabBar::tab:disabled { color: #909AA6; }");
             windows11Tabs = system_style_name.compare(QStringLiteral("windows11"), Qt::CaseInsensitive) == 0;
             macosPane = system_style_name.compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0;
         } else {

@@ -649,7 +649,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
 #else
             check(dialog.testAttribute(Qt::WA_TranslucentBackground), "new dialog must have a translucent surface");
 #endif
-            const QStringList classicThemes = QStringList{"System", "QDarkStyle", "FlatGray", "LightBlue", "SoftPink", "BlackSoft"}
+            const QStringList classicThemes = QStringList{"System", "System OLED", "QDarkStyle", "FlatGray", "LightBlue", "SoftPink", "BlackSoft"}
                 + QStyleFactory::keys();
             for (const auto &classic : classicThemes) {
                 themeManager()->ApplyTheme(classic);
