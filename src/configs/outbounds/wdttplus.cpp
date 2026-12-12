@@ -186,7 +186,7 @@ QString wdttplus::Prepare() {
         object["type"] = "qwdtt"; object["legacy"] = true;
         auto engineProfile = std::make_shared<qwdtt>();
         if (!engineProfile->ParseFromJson(object)) return QStringLiteral("WDTT: неверные настройки движка qWDTT");
-        if (const auto error = engineProfile->Prepare(); !error.isEmpty()) return error;
+        if (const auto error = engineProfile->PrepareWithAccount("wdttplus"); !error.isEmpty()) return error;
         extraCorePath = engineProfile->extraCorePath; extraCoreArgs = engineProfile->extraCoreArgs; extraCoreConf = engineProfile->extraCoreConf;
         socksAddress = engineProfile->socksAddress; socksPort = engineProfile->socksPort;
         qwdttEngine = engineProfile;

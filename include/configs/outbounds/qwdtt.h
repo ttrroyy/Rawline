@@ -45,6 +45,7 @@ namespace Configs {
         QString DisplayType() override { return QString(legacy ? "WDTT" : "qWDTT") + (mode == "wg" ? " (WG)" : " (RAW)"); }
         SecurityInfo GetSecurity() override { return {"RTP AEAD", turnTCP ? "TURN TCP" : "TURN UDP", SecurityLevel::Secure}; }
         QString Prepare();
+        QString PrepareWithAccount(const QString &accountType);
         BuildResult Build() override;
         bool SupportsCredentialStrip() const override { return true; }
         void StripCredentials() override { password.clear(); hashes.clear(); deviceID.clear(); diagKey.clear(); }

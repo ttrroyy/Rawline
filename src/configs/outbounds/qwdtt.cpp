@@ -214,9 +214,13 @@ QString qwdtt::ExportToLink() {
 }
 
 QString qwdtt::Prepare() {
-    const bool teams = RelayProfileAccount("qwdtt", server, server_port) == "teams";
+    return PrepareWithAccount("qwdtt");
+}
+
+QString qwdtt::PrepareWithAccount(const QString &accountType) {
+    const bool teams = RelayProfileAccount(accountType, server, server_port) == "teams";
     QString accountError;
-    const auto turnAccount = teams ? QJsonObject{} : RelayTurnAccount("qwdtt", server, server_port, &accountError);
+    const auto turnAccount = teams ? QJsonObject{} : RelayTurnAccount(accountType, server, server_port, &accountError);
     if (!accountError.isEmpty()) return accountError;
     workers = NormalizeWorkers(workers, MaxHashes);
     if (server.isEmpty() || !validPort(server_port) || !validPort(rawPort) || !validPort(directPort)) return QObject::tr("qWDTT: invalid server address or port");
