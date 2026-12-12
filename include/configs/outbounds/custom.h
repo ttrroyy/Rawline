@@ -128,11 +128,12 @@ namespace Configs
             return {QString2QJsonObject(config), ""};
         }
 
+        QJsonObject XrayRuntimeConfig() const;
         BuildResult BuildXray() override
         {
             if (type == CustomXrayOutbound) {
                 // Domain resolution is wired on at instance creation (RawlineWiring), not as sockopt.domainStrategy.
-                return {QString2QJsonObject(config), ""};
+                return {XrayRuntimeConfig(), ""};
             }
             return {};
         }

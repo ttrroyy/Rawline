@@ -2281,7 +2281,7 @@ namespace Configs {
                     ctx.error = "Failed to cast to Custom for Xray full config hop";
                     return ingressTag;
                 }
-                auto userXrayConfig = QString2QJsonObject(custom->config);
+                auto userXrayConfig = custom->XrayRuntimeConfig();
                 if (userXrayConfig.isEmpty()) {
                     ctx.error = "Custom Xray full config is not valid JSON";
                     return ingressTag;
@@ -4001,7 +4001,7 @@ namespace Configs {
             }
             if (custom->type == Custom::CustomXrayFullConfig)
             {
-                auto xrayConf = QString2QJsonObject(custom->config);
+                auto xrayConf = custom->XrayRuntimeConfig();
                 if (xrayConf.isEmpty()) {
                     MW_show_log("Custom Xray full config is not valid JSON");
                     return false;

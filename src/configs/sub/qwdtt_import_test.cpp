@@ -626,6 +626,11 @@ int TestQwdttImport() {
         check(profiles.size() == 1 && profiles.first()->Custom() && profiles.first()->Custom()->IsXrayFullConfig(), "single full Xray object preserves routing");
         if (!profiles.isEmpty() && profiles.first()->Custom()) {
             check(profiles.first()->outbound->DisplayType() == "VLESS" && profiles.first()->outbound->DisplayAddress() == "example.net:443", "full Xray profile displays actual protocol and address");
+            const auto runtime = profiles.first()->Custom()->XrayRuntimeConfig();
+            const auto flat = runtime.value("outbounds").toArray().first().toObject().value("settings").toObject();
+            check(!flat.contains("vnext") && flat["address"] == "example.net" && flat["port"].toInt() == 443 &&
+                  flat["encryption"] == "none" && !flat["id"].toString().isEmpty() && profiles.first()->Custom()->config.contains("vnext"),
+                  "legacy VLESS is flattened only for runtime and validation");
             check(profiles.first()->Custom()->config.contains("WHITELIST"), "full Xray import keeps provider category");
         }
         const auto balanced = parse(R"([{"remarks":"Auto","outbounds":[{"protocol":"vless","tag":"server1","settings":{"vnext":[{"address":"example.net","port":443,"users":[{"id":"00000000-0000-0000-0000-000000000001"}]}]},"streamSettings":{"sockopt":{"dialerProxy":"front"}}}],"routing":{"balancers":[{"tag":"auto","selector":["server"],"strategy":{"type":"leastPing"}}],"rules":[{"type":"field","balancerTag":"auto","network":"tcp,udp"}]},"observatory":{"subjectSelector":["server"]}}])");

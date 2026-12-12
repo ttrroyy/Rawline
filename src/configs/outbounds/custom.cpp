@@ -14,6 +14,42 @@
 
 namespace Configs
 {
+    // Keep provider JSON intact. Never silently discard a second peer or user.
+    QJsonObject Custom::XrayRuntimeConfig() const {
+        auto result = QString2QJsonObject(config);
+        const auto flatten = [](QJsonObject out) {
+            const auto protocol = out.value("protocol").toString().toLower();
+            const bool vnext = protocol == "vless" || protocol == "vmess";
+            if (!vnext && protocol != "http" && protocol != "socks" && protocol != "trojan" && protocol != "shadowsocks") return out;
+            auto settings = out.value("settings").toObject();
+            const auto key = vnext ? QStringLiteral("vnext") : QStringLiteral("servers");
+            const auto peers = settings.value(key).toArray();
+            if (peers.size() != 1 || !peers.first().isObject()) return out;
+            auto peer = peers.first().toObject();
+            const auto users = peer.take("users");
+            const auto list = users.toArray();
+            if ((!users.isUndefined() && !users.isArray()) || list.size() > 1 ||
+                (vnext && list.isEmpty()) || (!list.isEmpty() && !list.first().isObject())) return out;
+            settings.remove(key);
+            for (const auto &part : {peer, list.isEmpty() ? QJsonObject{} : list.first().toObject()}) {
+                for (auto it = part.constBegin(); it != part.constEnd(); ++it) {
+                    if (settings.contains(it.key()) && settings.value(it.key()) != it.value()) return out;
+                    settings.insert(it.key(), it.value());
+                }
+            }
+            if (protocol == "vless" && !settings.contains("encryption")) settings["encryption"] = "none";
+            out["settings"] = settings;
+            return out;
+        };
+        if (type == CustomXrayOutbound) return flatten(result);
+        if (!result.value("outbounds").isArray()) return result;
+        auto outbounds = result.value("outbounds").toArray();
+        for (int i = 0; i < outbounds.size(); ++i)
+            if (outbounds.at(i).isObject()) outbounds[i] = flatten(outbounds.at(i).toObject());
+        result["outbounds"] = outbounds;
+        return result;
+    }
+
     namespace
     {
         bool isSingBoxInfra(const QString& t)
