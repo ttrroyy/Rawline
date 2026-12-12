@@ -72,3 +72,15 @@ func TestMRTTServerBindingGoesToTheClientEnvironment(t *testing.T) {
 		t.Fatal("binding environment or flags missing")
 	}
 }
+
+func TestMRTTTeamsIsExplicitAndExclusive(t *testing.T) {
+	c := baseMRTTConfig()
+	c["teams"] = true
+	if _, err := readMRTTConfig(writeMRTTConfig(t, c)); err != nil {
+		t.Fatal(err)
+	}
+	c["turn_account"] = map[string]any{"provider": "vk", "token": "t", "device_id": "d"}
+	if _, err := readMRTTConfig(writeMRTTConfig(t, c)); err == nil {
+		t.Fatal("teams with account accepted")
+	}
+}

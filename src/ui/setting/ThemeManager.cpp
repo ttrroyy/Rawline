@@ -96,6 +96,19 @@ static const QMap<QString, ThemeColors> &customThemes() {
     static const QMap<QString, ThemeColors> themes = [] {
         QMap<QString, ThemeColors> m;
 
+        m["system oled"] = {
+            .window = "#000000", .windowText = "#F2F5F8",
+            .base = "#000000", .alternateBase = "#0D0F12",
+            .text = "#F2F5F8",
+            .button = "#171A1E", .buttonText = "#F2F5F8",
+            .brightText = "#FFFFFF",
+            .highlight = "#174E75", .highlightedText = "#FFFFFF",
+            .link = "#61C5FF",
+            .tooltipBase = "#191D22", .tooltipText = "#FFFFFF",
+            .placeholder = "#9CA7B2", .disabledText = "#808891",
+            .runningRow = "#092738",
+        };
+
         m["flatgray"] = {
             .window = "#FFFFFF", .windowText = "#57595B",
             .base = "#FFFFFF", .alternateBase = "#F6F6F6",
@@ -392,7 +405,7 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
             qApp->setFont(font);
         }
     } else if (enteringCustom) {
-        if (leavingNew) {
+        if (leavingNew || lowerTheme == "system oled") {
             qApp->setStyleSheet("");
             qApp->setStyle(system_style_name);
         }
@@ -402,8 +415,13 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
         // After the palette: Qt darkens a title bar only while the app palette is dark.
         requestColorScheme(colors.windowText.lightness() > colors.window.lightness() ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 #endif
-        themeSheet = lowerTheme == "qdarkstyle" ? ReadFileText(":/qdarkstyle/dark/darkstyle.qss")
+        if (lowerTheme == "system oled") {
+            windows11Tabs = system_style_name.compare(QStringLiteral("windows11"), Qt::CaseInsensitive) == 0;
+            macosPane = system_style_name.compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0;
+        } else {
+            themeSheet = lowerTheme == "qdarkstyle" ? ReadFileText(":/qdarkstyle/dark/darkstyle.qss")
                                                 : ReadFileText(":/qss/" + lowerTheme + ".css");
+        }
     } else {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
         // Before restyling: a style takes its palette from the platform theme, which honours the requested scheme.

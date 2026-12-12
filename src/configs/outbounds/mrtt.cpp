@@ -135,7 +135,7 @@ QJsonObject mrtt::ServerBinding(const QString &wanted, QString *error) const {
     return grant;
 }
 QString mrtt::DisplayType() {
-    return QStringLiteral("MRTT (%1)").arg(provider == "max" ? "MAX" : "VK");
+    return QStringLiteral("MRTT (%1)").arg(provider == "max" ? "MAX" : provider == "teams" ? "VK Teams" : "VK");
 }
 bool mrtt::ParseFromJson(const QJsonObject &object) {
     if (object["type"].toString() != "mrtt") return false;
@@ -154,7 +154,7 @@ bool mrtt::ParseFromJson(const QJsonObject &object) {
     customTurnIps = object["custom_turn_ips"].toString();
     const auto access = jsonObject(serverAccess);
     if (!serverAccess.isEmpty() && access.isEmpty()) serverAccess.clear();
-    return !server.isEmpty() && server_port > 0 && server_port <= 65535 && (provider == "vk" || provider == "max")
+    return !server.isEmpty() && server_port > 0 && server_port <= 65535 && (provider == "vk" || provider == "max" || provider == "teams")
         && password.size() <= 256 && !password.contains(QRegularExpression("[|\\x00-\\x1f\\x7f]"))
         && (srtpMode == "auto" || srtpMode == "wrap" || srtpMode == "dtls") && clientPort >= 1 && clientPort <= 65535
         && diagKey.size() <= 512 && serverAccess.size() <= 2048 && binding.size() <= 8192;
@@ -224,7 +224,9 @@ QString mrtt::Prepare() {
     QJsonObject config{{"peer", endpoint(server, server_port)}, {"password", password}, {"device_id", RelayDeviceID()},
         {"turn_transport", turnTransport}, {"native_srtp", srtpMode}, {"custom_turn_ips", customTurnIps}, {"diag_key", diagKey}};
     int limit = MaxWorkers;
-    if (useServer && HasServerBinding()) {
+    if (provider == "teams") {
+        config["teams"] = true;
+    } else if (useServer && HasServerBinding()) {
         QString error;
         const auto grant = ServerBinding(provider, &error);
         if (!error.isEmpty() || grant.isEmpty()) return "MRTT: " + (error.isEmpty() ? QStringLiteral("серверная привязка недоступна") : error);

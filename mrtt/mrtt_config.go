@@ -23,6 +23,7 @@ import (
 // mrttConfig is Rawline's private launch file: the flags and environment the MRTT app's
 // TunnelManager gives this client. Packets go to an in-process IPv4 stack behind a loopback SOCKS5.
 type mrttConfig struct {
+	Teams         bool         `json:"teams"`
 	Peer          string       `json:"peer"`
 	Password      string       `json:"password"`
 	DeviceID      string       `json:"device_id"`
@@ -74,8 +75,8 @@ func readMRTTConfig(path string) (*mrttConfig, error) {
 		c.DeviceID == "" || strings.ContainsAny(c.DeviceID, "|\r\n ") {
 		return nil, errors.New("invalid MRTT credentials")
 	}
-	if (c.TurnAccount == nil) == (c.Binding == nil) {
-		return nil, errors.New("MRTT needs a bound account or the server's binding")
+	if c.Teams && (c.TurnAccount != nil || c.Binding != nil) || !c.Teams && (c.TurnAccount == nil) == (c.Binding == nil) {
+		return nil, errors.New("MRTT requires exactly one TURN source")
 	}
 	if c.TurnAccount != nil && !c.TurnAccount.valid() {
 		return nil, errors.New("invalid bound account")
@@ -140,7 +141,9 @@ func applyMRTTConfig(path string) error {
 	if err != nil {
 		return err
 	}
-	if b := c.Binding; b != nil {
+	if c.Teams {
+		values["vk-auth"] = "teams"
+	} else if b := c.Binding; b != nil {
 		mdtt := "mdtt-client"
 		if runtime.GOOS == "android" {
 			mdtt = "libmdtt.so"
@@ -186,7 +189,7 @@ func applyMRTTConfig(path string) error {
 	if err != nil {
 		return err
 	}
-	key := sha256.Sum256([]byte(c.DeviceID))
+	key := sha256.Sum256([]byte(c.Peer + "\x00" + c.Password + "\x00" + c.DeviceID))
 	state := filepath.Join(cache, "Rawline", "mrtt", fmt.Sprintf("%x", key[:16]))
 	if err := os.MkdirAll(state, 0700); err != nil {
 		return err

@@ -102,7 +102,7 @@ static bool themeUsesDarkLog(const QString &theme) {
     if (lower.contains("vista") || lower.contains("flatgray") || lower.contains("lightblue") || lower.contains("softpink")) {
         return false;
     }
-    if (lower.contains("qdarkstyle") || lower.contains("blacksoft")) {
+    if (lower.contains("qdarkstyle") || lower.contains("blacksoft") || lower == "system oled") {
         return true;
     }
     return isDarkMode();

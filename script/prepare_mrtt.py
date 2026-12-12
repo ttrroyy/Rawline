@@ -1,4 +1,4 @@
-"""MRTT 1.5's go_client on desktops and in Rawline Mobile: the transport stays as it is.
+"""MRTT 2.3's go_client on desktops and in Rawline Mobile: the transport stays as it is.
 
 Rawline adds what its app's VpnService and VK sign-in do: a private launch file (-config), an
 in-process IPv4 stack behind a loopback SOCKS5 instead of a TUN descriptor, and TURN of the
@@ -24,21 +24,27 @@ def patch(name, old, new, count=1):
     path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
 
 
-# The packet device is the in-process stack, not an Android descriptor.
-patch("dispatcher.go", '\t"os"\n', '\t"io"\n')
-patch("dispatcher.go", "tunFile       *os.File", "tunFile       io.ReadWriteCloser")
-patch("dispatcher.go", "func (d *Dispatcher) AttachTUN(f *os.File) {", "func (d *Dispatcher) AttachTUN(f io.ReadWriteCloser) {")
-patch("dispatcher.go", 'rawDiagf("readLoop: разблокирован, начинаю читать из tunFile (fd=%v)", d.tunFile.Fd())',
-      'rawDiagf("readLoop: packet device ready")')
+# Match the upstream cross-process lock on Windows as well.
+store = "creds_teams_store.go"
+source = (client / store).read_text(encoding="utf-8")
+start = source.index("func lockTeamsStore()")
+lock = source[start:source.index("func saveTeamsStored", start)]
+patch(store, lock, "")
+patch(store, '"golang.org/x/sys/unix"', "")
+(client / "teams_lock_unix.go").write_text(
+    '//go:build !windows\n\npackage main\n\nimport ("os"; "golang.org/x/sys/unix")\n\n' + lock,
+    encoding="utf-8", newline="\n")
+shutil.copy(rawline / "mrtt" / "teams_lock_windows.go", client / "teams_lock_windows.go")
 patch("tun_fd.go", "package main\n", "//go:build !windows\n\npackage main\n")
 (client / "tun_fd_windows.go").write_text('''package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 )
 
-func recvTunFD(string) (*os.File, error) {
+func recvTunFD(context.Context, string) (*os.File, error) {
 	return nil, fmt.Errorf("Android FD mode is unavailable on Windows; use -config")
 }
 ''', encoding="utf-8", newline="\n")
