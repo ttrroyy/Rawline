@@ -153,28 +153,6 @@ QTableWidget *table(QWidget *parent, const QStringList &headers) {
 }
 
 // Up to four hash fields; a pasted VK call link is read as its hash.
-class HashFields : public QWidget {
-public:
-    QList<QLineEdit *> fields;
-    HashFields(QWidget *parent, const QStringList &initial, int count = Configs::qwdtt::MaxHashes) : QWidget(parent), limit(count) {
-        auto *column = new QVBoxLayout(this);
-        column->setContentsMargins(0, 0, 0, 0);
-        for (int i = 0; i < limit; ++i) {
-            auto *field = new QLineEdit(i < initial.size() ? initial[i] : QString(), this);
-            field->setPlaceholderText(QStringLiteral("VK хеш или ссылка на звонок"));
-            fields.append(field);
-            column->addWidget(field);
-        }
-    }
-    QStringList hashes() const {
-        QStringList values;
-        for (auto *field : fields) values.append(field->text());
-        return Configs::qwdtt::NormalizeHashes(values).mid(0, limit);
-    }
-private:
-    int limit;
-};
-
 // One server screen: calls go through the core's relay helper; failures land in the status line.
 class ServerScreen : public QDialog {
 protected:
@@ -399,7 +377,7 @@ class QwdttAccess : public ServerScreen {
         }
     }
 
-    // Create or edit: name, up to four VK hashes (sent comma-joined), days and devices.
+    // Create or edit: name, days and devices.
     void form(const QJsonObject &existing) {
         if (mrtt) withBinding(existing["password"].toString(), [this, existing](const QJsonObject &bound) { form(existing, bound); });
         else form(existing, {});
@@ -410,9 +388,6 @@ class QwdttAccess : public ServerScreen {
         FormDialog dialog(this, fresh ? (mrtt ? QStringLiteral("Новый конфиг") : QStringLiteral("Новый пароль доступа")) : (mrtt ? QStringLiteral("Изменить конфиг") : QStringLiteral("Изменить доступ")));
         auto *label = new QLineEdit(existing["label"].toString(), &dialog.dialog);
         dialog.form->addRow(QStringLiteral("Имя (кому выдан)"), label);
-        auto *hashes = new HashFields(&dialog.dialog, hashList(existing["vk_hash"].toString()));
-        if (mrtt) hashes->hide();
-        else dialog.form->addRow(QStringLiteral("VK хеши"), hashes);
         QMap<QString, QComboBox *> accounts;
         if (mrtt) {
             for (const auto &provider : {QStringLiteral("vk"), QStringLiteral("max")}) {
@@ -445,8 +420,7 @@ class QwdttAccess : public ServerScreen {
                 return true;
             }))
             return;
-        QJsonObject values{{"vk_hash", hashes->hashes().join(',')}, {"max_devices", QString::number(devices->value())}, {"label", label->text().trimmed()}};
-        if (mrtt) values.remove("vk_hash");
+        QJsonObject values{{"max_devices", QString::number(devices->value())}, {"label", label->text().trimmed()}};
         if (daysOK) values["days"] = QString::number(dayCount);
         QStringList chosen;
         bool rebind = false;
@@ -656,8 +630,6 @@ class WdttPlusClients : public ServerScreen {
         FormDialog dialog(this, QStringLiteral("Новый клиент"));
         auto *label = new QLineEdit(&dialog.dialog);
         dialog.form->addRow(QStringLiteral("Имя (кому выдан)"), label);
-        auto *hashes = new HashFields(&dialog.dialog, {});
-        dialog.form->addRow(QStringLiteral("VK хеши"), hashes);
         auto *days = spin(&dialog.dialog, 0, 365, 30);
         days->setSpecialValueText(QStringLiteral("бессрочно"));
         dialog.form->addRow(QStringLiteral("Дней"), days);
@@ -675,7 +647,6 @@ class WdttPlusClients : public ServerScreen {
             return;
         QStringList args{"create", "--days", QString::number(days->value())};
         if (!label->text().trimmed().isEmpty()) args += {"--label", label->text().trimmed()};
-        if (!hashes->hashes().isEmpty()) args += {"--vk-hash", hashes->hashes().join(',')};
         if (!password->text().trimmed().isEmpty()) args += {"--client-password", password->text().trimmed()};
         wdttPlus(args, [this](const QJsonObject &) { refresh(); });
     }
@@ -723,8 +694,6 @@ class WdttPlusClients : public ServerScreen {
         auto *form = new QFormLayout(editGroup);
         auto *label = new QLineEdit(access["label"].toString(), editGroup);
         form->addRow(QStringLiteral("Имя"), label);
-        auto *hashes = new HashFields(editGroup, hashList(access["vk_hash"].toString()));
-        form->addRow(QStringLiteral("VK хеши"), hashes);
         auto *days = new QLineEdit(editGroup);
         days->setPlaceholderText(QStringLiteral("пусто — без изменений, 0 — бессрочно"));
         form->addRow(QStringLiteral("Новый срок, дней"), days);
@@ -743,7 +712,6 @@ class WdttPlusClients : public ServerScreen {
             if (!own.isEmpty() && (own.size() < 8 || own.size() > 64)) { QMessageBox::warning(&dialog, windowTitle(), QStringLiteral("Пароль: от 8 до 64 символов")); return; }
             // Each change is its own admin command, applied one after another; the new password last.
             if (label->text().trimmed() != access["label"].toString()) wdttPlus({"set-label", "--password", password, "--label", label->text().trimmed()}, [](const QJsonObject &) {});
-            if (hashes->hashes() != hashList(access["vk_hash"].toString())) wdttPlus({"set-hash", "--password", password, "--vk-hash", hashes->hashes().join(',')}, [](const QJsonObject &) {});
             if (dayCount >= 0) wdttPlus({"set-expiry", "--password", password, "--days", QString::number(dayCount)}, [](const QJsonObject &) {});
             if (!own.isEmpty()) wdttPlus({"set-password", "--password", password, "--new-password", own}, [](const QJsonObject &) {});
             dialog.accept();
