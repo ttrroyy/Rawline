@@ -64,7 +64,7 @@ namespace {
 // default (WG) applies. Links stored by earlier versions said RAW; they read the same now.
 QString kindTitle(const QString &kind) {
     if (kind == "olcrtc") return QStringLiteral("olcRTC");
-    return kind == "qwdtt" ? QStringLiteral("qWDTT") : kind == "csqtt" ? QStringLiteral("CSQTT") : kind == "mrtt" ? QStringLiteral("MRTT") : kind == "freeturn" ? QStringLiteral("FreeTurn") : QStringLiteral("WDTT Plus");
+    return kind == "qwdtt" ? QStringLiteral("qWDTT") : kind == "csqtt" ? QStringLiteral("CSQTT") : kind == "mrtt" ? QStringLiteral("MRTT") : kind == "freeturn" ? QStringLiteral("FreeTurn") : QStringLiteral("TARVIS (WDTT Plus)");
 }
 QString normalizedRelayLink(QString link, const QJsonObject &server) {
     if (server["kind"] == "mrtt") return Configs::mrtt::WithPeerPort(link, server["peerPort"].toString().toInt());

@@ -48,8 +48,8 @@ public:
     QJsonObject ExportIdentity() override;
     QString ExportToLink() override;
     QString DisplayType() override {
-        if (!legacy) return "WDTT Plus";
-        return engine == "qwdtt" ? QString("WDTT · qWDTT (") + (mode == "raw" ? "RAW" : "WG") + ")" : "WDTT Plus";
+        if (!legacy) return "TARVIS (WDTT Plus)";
+        return engine == "qwdtt" ? QString("WDTT · qWDTT (") + (mode == "raw" ? "RAW" : "WG") + ")" : "TARVIS (WDTT Plus)";
     }
     SecurityInfo GetSecurity() override { return {"DTLS", "TURN", SecurityLevel::Secure}; }
     QString Prepare();

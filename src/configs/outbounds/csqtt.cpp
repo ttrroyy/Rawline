@@ -207,7 +207,7 @@ QString csqtt::Prepare() {
         seen.insert(hash);
     }
     if (deviceID.isEmpty()) deviceID = RelayDeviceID();
-    QString helper = "qwdtt", transport = "csqtt-transport";
+    QString helper = "qwdtt", transport = version == "2.5.3" ? "csqttr-transport" : version == "2.1.9" ? "csqtt-compat" : "csqtt-transport";
 #ifdef Q_OS_WIN
     helper += ".exe"; transport += ".exe";
 #endif

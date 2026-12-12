@@ -28,7 +28,7 @@ EditWdttPlus::EditWdttPlus(QWidget *parent) : QWidget(parent) {
     password = new QLineEdit(this);
     form->addRow(tr("Password"), password);
     engine = new QComboBox(this);
-    engine->addItem(QStringLiteral("WDTT Plus"), "wdttplus"); engine->addItem(QStringLiteral("qWDTT"), "qwdtt");
+    engine->addItem(QStringLiteral("TARVIS (WDTT Plus)"), "wdttplus"); engine->addItem(QStringLiteral("qWDTT"), "qwdtt");
     engine->setToolTip(QStringLiteral("Клиент, с которым работает сервер. По ссылке WDTT этого не узнать: если подключение не идёт, выберите другой."));
     form->addRow(QStringLiteral("Движок"), engine);
     qwdttMode = new QComboBox(this);
@@ -172,20 +172,20 @@ void EditWdttPlus::startHashCheck() {
             values.append(normalized.first());
         } else if (!normalized.isEmpty()) hashStatus[i]->setText(QStringLiteral("Некорректный хеш"));
     }
-    if (checking.isEmpty()) { MessageBoxWarning("WDTT Plus", QStringLiteral("Укажите хеши для проверки.")); return; }
+    if (checking.isEmpty()) { MessageBoxWarning("TARVIS (WDTT Plus)", QStringLiteral("Укажите хеши для проверки.")); return; }
     QString helper = "qwdtt", client = "wdttplus-client";
 #ifdef Q_OS_WIN
     helper += ".exe"; client += ".exe";
 #endif
     const QDir directory(QCoreApplication::applicationDirPath());
     if (!QFileInfo(directory.absoluteFilePath(helper)).isExecutable() || !QFileInfo(directory.absoluteFilePath(client)).isExecutable()) {
-        MessageBoxWarning("WDTT Plus", QStringLiteral("Клиент WDTT Plus не найден.")); return;
+        MessageBoxWarning("TARVIS (WDTT Plus)", QStringLiteral("Клиент WDTT Plus не найден.")); return;
     }
     // The hashes travel in a private file, not on the command line other users can read.
     hashCheckDirectory = std::make_unique<QTemporaryDir>(QDir::tempPath() + "/rawline-wdttplus-check-XXXXXX");
     QFile config(hashCheckDirectory->filePath("check.json"));
     if (!hashCheckDirectory->isValid() || !config.open(QIODevice::WriteOnly)) {
-        MessageBoxWarning("WDTT Plus", QStringLiteral("Не удалось создать файл проверки.")); hashCheckDirectory.reset(); return;
+        MessageBoxWarning("TARVIS (WDTT Plus)", QStringLiteral("Не удалось создать файл проверки.")); hashCheckDirectory.reset(); return;
     }
     config.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
     const auto data = QJsonDocument(QJsonObject{{"hashes", values}, {"captcha_mode", captcha->currentData().toString()}}).toJson(QJsonDocument::Compact);
@@ -276,7 +276,7 @@ bool EditWdttPlus::onEnd() {
     for (auto *field : hashes) values.append(field->text());
     values = Configs::qwdtt::NormalizeHashes(values);
     const bool automatic = hashSource->currentData() == "auto";
-    const auto invalid = [](const QString &message) { MessageBoxWarning("WDTT Plus", message); return false; };
+    const auto invalid = [](const QString &message) { MessageBoxWarning("TARVIS (WDTT Plus)", message); return false; };
     if (get_edit_text_serverAddress().trimmed().isEmpty()) return invalid(tr("Server address is required."));
     bool portOK;
     const int p = get_edit_text_serverPort().toInt(&portOK);

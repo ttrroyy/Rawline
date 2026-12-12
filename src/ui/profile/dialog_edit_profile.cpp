@@ -307,7 +307,7 @@ void DialogEditProfile::setupTypeList() {
     };
     const auto addType = [this, offered](const QString &t) {
         // The two VLESS engines are picked here, so only this list names the engine.
-        if (offered(t)) ui->type->addItem(t == "qwdtt" ? QStringLiteral("qWDTT") : t == "csqtt" ? QStringLiteral("CSQTT") : t == "mrtt" ? QStringLiteral("MRTT") : t == "wdttplus" ? QStringLiteral("WDTT Plus") : t == "freeturn" ? QStringLiteral("FreeTurn") : t == "xrayvless" ? QStringLiteral("VLESS (Xray)") : Configs::dataManager->profilesRepo->NewProfile(t)->outbound->DisplayType(), t);
+        if (offered(t)) ui->type->addItem(t == "qwdtt" ? QStringLiteral("qWDTT") : t == "csqtt" ? QStringLiteral("CSQTT") : t == "mrtt" ? QStringLiteral("MRTT") : t == "wdttplus" ? QStringLiteral("TARVIS (WDTT Plus)") : t == "freeturn" ? QStringLiteral("FreeTurn") : t == "xrayvless" ? QStringLiteral("VLESS (Xray)") : Configs::dataManager->profilesRepo->NewProfile(t)->outbound->DisplayType(), t);
     };
     for (const auto *t: {"qwdtt", "csqtt", "mrtt", "wdttplus", "freeturn", "openflux", "openfluxkey", "olcrtc", "masterdns", "cottendns", "soar", "vaydns", "dnstt", "slipstream", "s3bypass", "aivpn", "sstp", "autoselector", "socks", "http", "shadowsocks", "shadowsocksr", "trojan", "vmess", "vless", "xrayvless",
                          "hysteria", "tuic", "juicity", "naive", "trusttunnel", "anytls", "mieru", "snell",

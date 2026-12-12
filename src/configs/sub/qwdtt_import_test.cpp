@@ -1107,7 +1107,7 @@ proxies:
         check(plus.size() == 1 && plus.first()->type == "wdttplus", "wdtt://connect imports a WDTT Plus profile");
         if (plus.size() == 1) {
             auto *o = dynamic_cast<Configs::wdttplus *>(plus.first()->outbound.get());
-            check(o && o->DisplayType() == "WDTT Plus" && o->server == "192.0.2.5" && o->server_port == 56000 && o->wgPort == 56001
+            check(o && o->DisplayType() == "TARVIS (WDTT Plus)" && o->server == "192.0.2.5" && o->server_port == 56000 && o->wgPort == 56001
                   && o->localPort == 9000 && o->password == "p@ss" && o->hashes == QStringList{hash} && o->name == "Home"
                   && o->maxWorkers == 36 && o->workers == 36 && o->turnSni == "ya.ru", "WDTT Plus link fields and original TURN SNI default");
             if (o) {
