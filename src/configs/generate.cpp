@@ -275,6 +275,7 @@ namespace Configs {
             QString sstpDnsTag;
             // The main WireGuard profile's own DNS line, used as the remote resolver.
             QString wireguardDns;
+            QSet<QString> wireguardTags;
             bool warpTcpOnly = false;
             QList<QString> xrayIngressTags;
             QList<QString> singIngressTags;
@@ -1823,7 +1824,7 @@ namespace Configs {
             if (independentCache) dnsObj["independent_cache"] = true;
             if (!settings.dns_query_timeout.isEmpty()) dnsObj["timeout"] = settings.dns_query_timeout;
             // The core refuses the config outright when optimistic meets either cache switch.
-            if (settings.dns_optimistic && !settings.dns_disable_cache && !settings.dns_disable_expire) {
+            if (settings.dns_optimistic && ctx.wireguardDns.isEmpty() && !settings.dns_disable_cache && !settings.dns_disable_expire) {
                 if (settings.dns_optimistic_timeout.isEmpty()) dnsObj["optimistic"] = true;
                 else dnsObj["optimistic"] = QJsonObject{
                     {"enabled", true},
@@ -2158,6 +2159,7 @@ namespace Configs {
                     const auto *sstp = dynamic_cast<Configs::sstp *>(ent->outbound.get());
                     if (sstp != nullptr && sstp->useServerDNS) ctx.sstpDnsTag = tag;
                 }
+                if (!opts.warpWrap && dynamic_cast<Configs::wireguard *>(ent->outbound.get())) ctx.wireguardTags.insert(tag);
                 if (tag == tags::proxy) {
                     if (const auto *wg = dynamic_cast<Configs::wireguard *>(ent->outbound.get())) {
                         QStringList resolvers;
@@ -3345,14 +3347,17 @@ namespace Configs {
 
             // QUIC that a proxy carries badly stalls the browser without an error; refused, it falls back to TCP at once.
             // Only traffic headed for a proxy is refused, so direct QUIC keeps working.
-            if (settings.block_quic && !routeChain->isRaw && !ctx.forTest) {
+            if ((settings.block_quic || settings.block_wg_quic) && !routeChain->isRaw && !ctx.forTest) {
+                const auto blockUdp443 = [&](const QString &outbound) {
+                    return ctx.wireguardTags.contains(outbound) ? settings.block_wg_quic : settings.block_quic;
+                };
                 const QJsonObject quic{{"network", "udp"}, {"port", 443}};
                 QJsonArray guarded;
                 for (qsizetype i = 0; i < routeRules.size(); ++i) {
                     const auto rule = routeRules[i].toObject();
                     const auto outbound = rule.value("outbound").toString();
                     if (i >= quicGuardFrom && rule.value("action").toString("route") == "route" && !outbound.isEmpty()
-                        && outbound != tags::direct && outbound != tags::l3Direct) {
+                        && outbound != tags::direct && outbound != tags::l3Direct && blockUdp443(outbound)) {
                         auto condition = rule;
                         for (const auto *key : {"action", "outbound", "override_address", "override_port", "network_strategy",
                                                 "network_type", "fallback_network_type", "fallback_delay", "udp_disable_domain_unmatch",
@@ -3363,7 +3368,7 @@ namespace Configs {
                     }
                     guarded.append(rule);
                 }
-                if (finalTag != tags::direct && defOut != blockID)
+                if (finalTag != tags::direct && defOut != blockID && blockUdp443(finalTag))
                     guarded.append(QJsonObject{{"network", "udp"}, {"port", 443}, {"action", "reject"}});
                 routeRules = guarded;
             }

@@ -127,6 +127,7 @@ void EditWireguard::onStart(std::shared_ptr<Configs::Profile> _ent) {
     ui->persistent_keepalive->setText(outbound->peer->persistent_keepalive);
     ui->mtu->setText(Int2String(outbound->mtu));
     ui->sys_ifc->setChecked(outbound->system);
+    ui->tunnelDns->setText(outbound->dns.join(", "));
     ui->local_addr->setText(outbound->address.join(","));
     ui->workers->setText(Int2String(outbound->worker_count));
 
@@ -143,6 +144,7 @@ bool EditWireguard::onEnd() {
     outbound->peer->persistent_keepalive = ui->persistent_keepalive->text().trimmed();
     outbound->mtu = ui->mtu->text().trimmed().toInt();
     outbound->system = ui->sys_ifc->isChecked();
+    outbound->dns = SplitAndTrim(ui->tunnelDns->text(), ",", false);
     outbound->address = SplitAndTrim(ui->local_addr->text(), ",", false);
     outbound->FixAddress();
     outbound->worker_count = ui->workers->text().trimmed().toInt();

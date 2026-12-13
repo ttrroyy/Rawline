@@ -6024,8 +6024,12 @@ Close without saving?</source>
         <translation>Останавливает запущенный профиль и перезапускает ядро. Попробуйте, если Tun не запускается, затем снова запустите профиль.</translation>
     </message>
     <message>
-        <source>Block QUIC</source>
-        <translation>Блокировать QUIC</translation>
+        <source>Block QUIC for other proxies</source>
+        <translation>Блокировать QUIC для остальных прокси</translation>
+    </message>
+    <message>
+        <source>Block QUIC for WireGuard</source>
+        <translation>Блокировать QUIC для WireGuard</translation>
     </message>
     <message>
         <source>Refuse QUIC (UDP 443) sent through a proxy, so browsers switch to TCP at once instead of stalling. Direct traffic is not affected.</source>
