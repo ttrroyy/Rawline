@@ -110,7 +110,7 @@ func TestMRTT13BundleLayout(t *testing.T) {
 	var packed bytes.Buffer
 	zipped := gzip.NewWriter(&packed)
 	archive := tar.NewWriter(zipped)
-	for _, name := range []string{"mrtt-server-v2.5.1/", "mrtt-server-v2.5.1/deploy.sh", "mrtt-server-v2.5.1/mrtt-server-linux-amd64"} {
+	for _, name := range []string{"mrtt-server-v2.5.2/", "mrtt-server-v2.5.2/deploy.sh", "mrtt-server-v2.5.2/mrtt-server-linux-amd64"} {
 		header := &tar.Header{Name: name, Mode: 0755, Size: int64(len(name)), Typeflag: tar.TypeReg}
 		if strings.HasSuffix(name, "/") {
 			header.Typeflag, header.Size = tar.TypeDir, 0
@@ -123,7 +123,7 @@ func TestMRTT13BundleLayout(t *testing.T) {
 	_ = archive.Close()
 	_ = zipped.Close()
 	files, e := mrttUnpack(packed.Bytes())
-	if e != nil || string(files["deploy.sh"]) != "mrtt-server-v2.5.1/deploy.sh" || len(files["mrtt-server-linux-amd64"]) == 0 || len(files) != 2 {
+	if e != nil || string(files["deploy.sh"]) != "mrtt-server-v2.5.2/deploy.sh" || len(files["mrtt-server-linux-amd64"]) == 0 || len(files) != 2 {
 		t.Fatal(files, e)
 	}
 	if arch, _ := mrttServerArch("aarch64\n"); arch != "arm64" {

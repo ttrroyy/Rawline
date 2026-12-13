@@ -4,7 +4,7 @@
 set -euo pipefail
 suffix=$([[ "$GOOS" == windows ]] && echo '.exe' || true)
 
-mrtt_revision=2419f7d09952ec10f8e185502aa4326d7c0781b1
+mrtt_revision=7f430f915f9894f3d6f8915e9d07f0edb5533554
 if [ ! -d mrtt-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/ttrroyy/MRTT.git "$mrtt_revision" mrtt-source
 fi

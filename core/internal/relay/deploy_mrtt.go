@@ -28,9 +28,9 @@ import (
 
 // MRTT's own server release: deploy.sh, the server and MDTT for each architecture.
 const (
-	mrttServerBundle       = "https://github.com/ttrroyy/MRTT/releases/download/v2.5.1/mrtt_server-v2.5.1.tar.gz"
-	mrttServerBundleSHA256 = "e29a53fc69bf60987aa6683fe2c84365e2e4ced8e0004096d3396f8503270263"
-	mrttBundleDir          = "mrtt-server-v2.5.1/"
+	mrttServerBundle       = "https://github.com/ttrroyy/MRTT/releases/download/v2.5.2/mrtt_server-v2.5.2.tar.gz"
+	mrttServerBundleSHA256 = "053fa085a1db5c3f71461c20940600ce1d3296e8f39959330b7cd37126c4faca"
+	mrttBundleDir          = "mrtt-server-v2.5.2/"
 	// The server's own account store, as ProviderSharing.kt of the app calls it.
 	mrttAccountCommand = "/usr/local/bin/mrtt-server --provider-accounts-dir /etc/mrtt/max-accounts --provider-key-file /etc/mrtt/max.key"
 	mrttBindings       = " --turn-bindings /etc/mrtt/turn-bindings.json"

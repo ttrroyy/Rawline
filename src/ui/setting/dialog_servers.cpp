@@ -246,7 +246,7 @@ QSpinBox *spin(QWidget *parent, int minimum, int maximum, int value) {
 }
 
 // «Пользователи и подписки» of a qWDTT server: the original app's access list over its admin API.
-// An MRTT 2.5.1 server has the same admin API; its configs get their TURN accounts from the server (ProviderSharing.kt).
+// An MRTT 2.5.2 server has the same admin API; its configs get their TURN accounts from the server (ProviderSharing.kt).
 class QwdttAccess : public ServerScreen {
     QLineEdit *search;
     QTableWidget *view;
@@ -295,7 +295,7 @@ class QwdttAccess : public ServerScreen {
         dialog.setWindowTitle(QStringLiteral("Аккаунты сервера"));
         dialog.resize(480, 380);
         auto *layout = new QVBoxLayout(&dialog);
-        auto *hint = new QLabel(QStringLiteral("Аккаунты VK и MAX, через которые сервер выдаёт TURN конфигам с серверной привязкой (MDTT). Загружаются из лаборатории аккаунтов этого компьютера."), &dialog);
+        auto *hint = new QLabel(QStringLiteral("Аккаунты VK и MAX, через которые сервер выдаёт TURN конфигам с серверной привязкой. Загружаются из лаборатории аккаунтов этого компьютера."), &dialog);
         hint->setWordWrap(true);
         layout->addWidget(hint);
         auto *list = new QListWidget(&dialog);
@@ -402,7 +402,7 @@ class QwdttAccess : public ServerScreen {
                 dialog.form->addRow(QStringLiteral("Аккаунт сервера %1").arg(provider.toUpper()), box);
             }
             auto *hint = new QLabel(serverAccounts.isEmpty() ? QStringLiteral("На сервере нет аккаунтов: конфиг работает через аккаунт VK или MAX того, кто его импортирует. Аккаунты сервера добавляются кнопкой «Аккаунты сервера».")
-                                                             : QStringLiteral("С аккаунтом сервера конфиг получает TURN от сервера через MDTT; без него клиент работает через свой аккаунт VK или MAX."), &dialog.dialog);
+                                                             : QStringLiteral("С аккаунтом сервера клиент получает TURN через MDTT или HTTPS. Для личного режима выберите свой аккаунт VK или MAX."), &dialog.dialog);
             hint->setWordWrap(true);
             dialog.form->addRow(hint);
         }

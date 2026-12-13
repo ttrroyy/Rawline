@@ -59,7 +59,7 @@ mrtt::mrtt() {
     if (dataManager) turnTransport = dataManager->settingsRepo->relay_default_mrtt_transport == "tcp_tls" ? "tcp" : "udp";
 }
 bool mrtt::ValidPassword(const QString &value) {
-    return !value.isEmpty() && value.toUtf8().size() <= 128 && !value.contains(QRegularExpression("[|\\s\\x00-\\x1f\\x7f]"));
+    return !value.trimmed().isEmpty() && value.toUtf8().size() <= 256 && !value.contains(QRegularExpression("[|\\x00-\\x1f\\x7f]"));
 }
 QString mrtt::SharePayload(const QString &value, bool encrypt) {
     if (value.isEmpty() || value.size() > 1 << 20) return {};
@@ -238,7 +238,7 @@ QString mrtt::ExportToLink() {
 }
 QString mrtt::Prepare() {
     if (server.isEmpty() || server_port < 1 || server_port > 65535) return QObject::tr("MRTT: invalid server address or port");
-    if (!ValidPassword(password)) return QStringLiteral("MRTT: пароль без пробелов и «|», не длиннее 128 байт");
+    if (!ValidPassword(password)) return QStringLiteral("MRTT: пароль без «|» и управляющих символов, не длиннее 256 байт");
     if (!QFileInfo(helperPath("mrtt-transport")).isExecutable()) return QStringLiteral("MRTT: клиент не входит в эту сборку");
     QJsonObject config{{"backend", "mrtt"}, {"peer", endpoint(server, server_port)}, {"password", password}, {"device_id", RelayDeviceID()},
         {"turn_transport", turnTransport}, {"native_srtp", srtpMode}, {"custom_turn_ips", customTurnIps}, {"diag_key", diagKey}};

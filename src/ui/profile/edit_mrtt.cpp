@@ -111,7 +111,7 @@ bool EditMRTT::onEnd() {
     bool portOK;
     const int p = get_edit_text_serverPort().toInt(&portOK);
     if (!portOK || p < 1 || p > 65535) return invalid(tr("Server port must be between 1 and 65535."));
-    if (!Configs::mrtt::ValidPassword(password->text())) return invalid(QStringLiteral("Пароль: без пробелов и «|», не длиннее 128 байт."));
+    if (!Configs::mrtt::ValidPassword(password->text())) return invalid(QStringLiteral("Пароль: без «|» и управляющих символов, не длиннее 256 байт."));
     o->password = password->text();
     o->provider = provider->currentData().toString();
     o->useServer = source->currentData().toBool();
