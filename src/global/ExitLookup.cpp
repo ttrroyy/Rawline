@@ -13,7 +13,7 @@ namespace Configs_network {
     namespace {
         constexpr qint64 kExitLookupAutoBudgetMs = 20000;
 
-        enum class ExitLookupFormat { IpApi, IpWho, IpInfo, IpApiCo, Ip2Location, FreeIpApi, CloudflareTrace };
+        enum class ExitLookupFormat { IpApi, IpWho, IpInfo, IpApiCo, Ip2Location, FreeIpApi, CloudflareTrace, InternetData };
 
         struct ExitLookupEntry {
             ExitLookupProvider provider;
@@ -32,6 +32,8 @@ namespace Configs_network {
                  ExitLookupFormat::FreeIpApi},
                 {{QStringLiteral("cloudflare"), QStringLiteral("Cloudflare"), QStringLiteral("https://www.cloudflare.com/cdn-cgi/trace")},
                  ExitLookupFormat::CloudflareTrace},
+                {{QStringLiteral("internetdata"), QStringLiteral("InternetData"), QStringLiteral("https://api.internetdata.io/myip")},
+                 ExitLookupFormat::InternetData},
             };
             return entries;
         }
@@ -106,6 +108,13 @@ namespace Configs_network {
                 case ExitLookupFormat::FreeIpApi:
                     *info = {field("ipAddress"), field("countryCode"), field("countryName"), field("cityName")};
                     break;
+                case ExitLookupFormat::InternetData: {
+                    // Only what an answer carries without a key: https://internetdata.io/terms#no-key
+                    const auto location = obj.value(QLatin1String("location")).toObject();
+                    const auto inLocation = [&location](const char *key) { return location.value(QLatin1String(key)).toString().trimmed(); };
+                    *info = {field("ip"), inLocation("country"), inLocation("country_name"), {}};
+                    break;
+                }
                 case ExitLookupFormat::CloudflareTrace:
                     break;
             }

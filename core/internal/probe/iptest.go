@@ -100,6 +100,7 @@ var ipLookupProviders = []ipLookupProvider{
 	{"ipapi-co", "https://ipapi.co/json/", parseIPAPICo},
 	{"freeipapi", "https://free.freeipapi.com/api/v1/json", jsonFields("ipAddress", "countryCode")},
 	{"cloudflare", "https://www.cloudflare.com/cdn-cgi/trace", parseCloudflareTrace},
+	{"internetdata", "https://api.internetdata.io/myip", parseInternetData},
 }
 
 // Same order as the GUI's automatic exit lookup.
@@ -235,6 +236,16 @@ func parseIPAPICo(body []byte) (string, string, error) {
 		return "", "", failure(stringField(obj, "reason"))
 	}
 	return stringField(obj, "ip"), stringField(obj, "country_code"), nil
+}
+
+// Reads only what InternetData answers without a key (https://internetdata.io/terms#no-key).
+func parseInternetData(body []byte) (string, string, error) {
+	obj, err := decodeObject(body)
+	if err != nil {
+		return "", "", err
+	}
+	location, _ := obj["location"].(map[string]any)
+	return stringField(obj, "ip"), stringField(location, "country"), nil
 }
 
 func parseCloudflareTrace(body []byte) (string, string, error) {
