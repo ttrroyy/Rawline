@@ -305,7 +305,8 @@ void EditQWDTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     auto *o = dynamic_cast<Configs::qwdtt *>(ent->outbound.get());
     if (!o)
         return;
-    RelayShowProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "qwdtt", o->server, o->server_port);
+    if (auto *picker = findChild<QComboBox *>("relayAccountPicker"))
+        picker->setCurrentIndex(qMax(0, picker->findData(RelayProfileAccount("qwdtt", o->server, o->server_port, o->password, o->preferTeams ? "teams" : ""))));
     mode->setCurrentIndex(o->mode == "wg" ? 1 : 0);
     password->setText(o->password);
     autoHashCount->setValue(o->autoHashCount);
@@ -368,7 +369,10 @@ bool EditQWDTT::onEnd() {
     o->obfs = obfs->currentData().toString();
     o->goDNS = dns->currentText().trimmed();
     o->deviceID = device->text().trimmed();
-    RelaySaveProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "qwdtt", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt());
+    if (auto *picker = findChild<QComboBox *>("relayAccountPicker")) {
+        o->preferTeams = picker->currentData().toString() == "teams";
+        RelaySetProfileAccount("qwdtt", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt(), picker->currentData().toString(), o->password);
+    }
     return true;
 }
 

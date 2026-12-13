@@ -1861,6 +1861,12 @@ proxies:
         check(mrttClient.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload, true)) && mrttClient.server_port == 56800 && mrttClient.name == "Home"
               && mrttClient.provider == "vk" && mrttClient.workers == 30 && !mrttClient.HasServerBinding(),
               "an MRTT 1.3 link without server access imports as a client-account VK profile");
+        const auto oldAuth = settings->relay_default_mrtt_auth;
+        settings->relay_default_mrtt_auth = "teams";
+        Configs::mrtt guestDefault;
+        check(guestDefault.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload, true)) && guestDefault.provider == "teams",
+              "MRTT Teams default is used for new links without a binding");
+        settings->relay_default_mrtt_auth = oldAuth;
         const auto staleLink = Configs::mrtt::SharePayload(mrttPayload + "&future=%2B", true);
         const auto fixedLink = Configs::mrtt::WithPeerPort(staleLink, 43817);
         check(Configs::mrtt::SharePayload(fixedLink, false) ==

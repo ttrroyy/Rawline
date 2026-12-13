@@ -399,6 +399,9 @@ namespace Configs {
         QString relay_default_wdttplus_mode = "wg";
         QString relay_default_csqtt_transport = "udp";
         QString relay_default_csqtt_srtp = "auto";
+        QString relay_default_qwdtt_auth = "vk";
+        QString relay_default_wdttplus_auth = "vk";
+        QString relay_default_mrtt_auth = "vk";
         QString relay_default_mrtt_transport = "udp";
         bool mrtt_max_risk_acknowledged = false;
 

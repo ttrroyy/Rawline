@@ -348,35 +348,35 @@ namespace Engine {
             return true;
         };
 
-        if (!mu_starting.tryLock()) {
+        if (!mu_starting.tryAcquire()) {
             failStart(resolved, StartOutcome::Busy, QStringLiteral("Rawline"), MainWindowTr::tr("Another profile is starting..."));
             return;
         }
-        if (!mu_stopping.tryLock()) {
-            mu_starting.unlock();
+        if (!mu_stopping.tryAcquire()) {
+            mu_starting.release();
             failStart(resolved, StartOutcome::Busy, QStringLiteral("Rawline"), MainWindowTr::tr("Another profile is stopping..."));
             return;
         }
-        mu_stopping.unlock();
+        mu_stopping.release();
 
         if (m_coreSupervisor->awaitingCoreStarted()) {
             // coreStarted for the accepted core is still to come, and the start it carries would switch away from this one.
             deferStartToCore(resolved);
             m_coreSupervisor->setStartWhenUp(resolved.profileId);
-            mu_starting.unlock();
+            mu_starting.release();
             return;
         }
 
         if (!Configs::dataManager->settingsRepo->core_running) {
             if (!m_coreSupervisor->canStartCore()) {
-                mu_starting.unlock();
+                mu_starting.release();
                 failStart(resolved, StartOutcome::CoreUnavailable, QStringLiteral("Rawline"), m_coreSupervisor->lastFailure());
                 return;
             }
             deferStartToCore(resolved);
             MW_show_log(MainWindowTr::tr("Try to start the config, but the core has not listened to the RPC port, so restart it..."));
             m_coreSupervisor->restartNotListening(ent->id);
-            mu_starting.unlock();
+            mu_starting.release();
             return;
         }
 
@@ -399,8 +399,8 @@ namespace Engine {
             if (switching) {
                 m_switchingProfile = true;
                 stop({false, false, true, resolved.interactive});
-                mu_stopping.lock();
-                mu_stopping.unlock();
+                mu_stopping.acquire();
+                mu_stopping.release();
                 m_switchingProfile = false;
             }
             MW_show_log(">>>>>>>> " + MainWindowTr::tr("Starting profile %1").arg(ent->outbound->DisplayTypeAndName()));
@@ -409,7 +409,7 @@ namespace Engine {
             if (!started && !m_cancelStarting) {
                 MW_show_log("<<<<<<<< " + MainWindowTr::tr("Failed to start profile %1").arg(ent->outbound->DisplayTypeAndName()));
             }
-            mu_starting.unlock();
+            mu_starting.release();
             runOnUiThread([=, this] {
                 slowStart.dismiss();
                 m_profileConnecting = false;
@@ -508,7 +508,7 @@ namespace Engine {
             return true;
         };
 
-        if (!mu_stopping.tryLock()) {
+        if (!mu_stopping.tryAcquire()) {
             return;
         }
 
@@ -561,7 +561,7 @@ namespace Engine {
                 emit statusChanged();
                 emit profileRowsChanged({id});
 
-                mu_stopping.unlock();
+                mu_stopping.release();
                 emit stopFinished(id);
                 startAfterCancellation();
             }, true);

@@ -13,6 +13,7 @@ public:
     wdttplus();
     QString password;
     // "auto" takes call hashes from the qWDTT VK binding; WDTT Plus never logs into VK itself.
+    bool preferTeams = false;
     QString hashSource = "manual";
     int autoHashCount = 1;
     QStringList hashes;

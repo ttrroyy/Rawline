@@ -352,9 +352,9 @@ static QString relayAccountKey(const QString &type, const QString &server, int p
     if (secret.isEmpty()) return key;
     return key + "|" + QString::fromLatin1(QCryptographicHash::hash(key.toUtf8() + '\0' + secret.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
-QString RelayProfileAccount(const QString &type, const QString &server, int port, const QString &secret) {
+QString RelayProfileAccount(const QString &type, const QString &server, int port, const QString &secret, const QString &fallback) {
     const auto all = QJsonDocument::fromJson(Configs::dataManager->settingsRepo->vk_account_selection.toUtf8()).object();
-    return all.value(relayAccountKey(type, server, port, secret)).toString(all.value(relayAccountKey(type, server, port)).toString());
+    return all.value(relayAccountKey(type, server, port, secret)).toString(all.value(relayAccountKey(type, server, port)).toString(fallback));
 }
 void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot, const QString &secret) {
     auto *settings = Configs::dataManager->settingsRepo.get();
@@ -1539,6 +1539,9 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
             });
             form->addRow(title, box);
         };
+        choice("qWDTT: вход", settings.relay_default_qwdtt_auth, {{"vk", "Аккаунт VK (по умолчанию)"}, {"teams", "VK Teams (без аккаунта)"}});
+        choice("TARVIS (WDTT Plus): вход", settings.relay_default_wdttplus_auth, {{"vk", "Аккаунт VK (по умолчанию)"}, {"teams", "VK Teams (без аккаунта)"}});
+        choice("MRTT: вход", settings.relay_default_mrtt_auth, {{"vk", "Аккаунт VK (по умолчанию)"}, {"teams", "VK Teams (без аккаунта)"}});
         choice("qWDTT", settings.relay_default_qwdtt_mode, {{"wg", "WG (по умолчанию)"}, {"raw", "RAW"}});
         choice("WDTT на движке qWDTT", settings.relay_default_wdttplus_mode, {{"wg", "WG (по умолчанию)"}, {"raw", "RAW"}});
         choice("CSQTT: транспорт TURN", settings.relay_default_csqtt_transport, {{"udp", "UDP (по умолчанию)"}, {"tcp_tls", "TCP/TLS"}});

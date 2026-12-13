@@ -2159,8 +2159,15 @@ namespace Configs {
                     if (sstp != nullptr && sstp->useServerDNS) ctx.sstpDnsTag = tag;
                 }
                 if (tag == tags::proxy) {
-                    if (const auto *wg = dynamic_cast<Configs::wireguard *>(ent->outbound.get()); wg != nullptr && !wg->DnsServer().isEmpty())
-                        ctx.wireguardDns = wg->DnsServer();
+                    if (const auto *wg = dynamic_cast<Configs::wireguard *>(ent->outbound.get())) {
+                        QStringList resolvers;
+                        for (const auto &item : wg->dns) {
+                            const auto address = item.trimmed();
+                            if (address.count('.') == 3 && QHostAddress(address).protocol() == QAbstractSocket::IPv4Protocol &&
+                                !resolvers.contains(address)) resolvers.append(address);
+                        }
+                        ctx.wireguardDns = resolvers.join(',');
+                    }
                 }
                 if (addressableHop && (ent->type == "openvpn" || ent->type == "openconnect")) {
                     ctx.result->vpnEndpointProfiles.insert(tag, ent->id);

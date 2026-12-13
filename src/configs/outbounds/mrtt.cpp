@@ -55,6 +55,7 @@ bool queryValues(QString query, QMap<QString, QString> &values) {
 
 mrtt::mrtt() {
     server_port = 46000; socksPort = 0;
+    if (dataManager && dataManager->settingsRepo->relay_default_mrtt_auth == "teams") provider = "teams";
     if (dataManager) turnTransport = dataManager->settingsRepo->relay_default_mrtt_transport == "tcp_tls" ? "tcp" : "udp";
 }
 bool mrtt::ValidPassword(const QString &value) {
@@ -197,6 +198,9 @@ bool mrtt::ParseFromLink(const QString &link) {
         if (jsonObject(access)["server_selected"].isBool()) object["use_server"] = jsonObject(access)["server_selected"];
         object["provider"] = prov == "max" || prov == "vk" ? prov : values.contains("max") || value("transport") == "max" ? "max" : "vk";
     }
+    if (dataManager && dataManager->settingsRepo->relay_default_mrtt_auth == "teams" && object["provider"] == "vk" &&
+        !object.contains("binding") && !object.contains("use_server") && !jsonObject(access).contains("prov") &&
+        !jsonObject(access).contains("dk") && !values.contains("transport")) object["provider"] = "teams";
     if (values.contains("workers")) object["workers"] = qBound(1, value("workers").toInt(), int(MaxWorkers));
     if (const int client = value("client").toInt(); client >= 1 && client <= 65535) object["client_port"] = client;
     object["diag_key"] = value("dk").left(512);

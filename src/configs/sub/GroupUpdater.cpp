@@ -685,8 +685,14 @@ namespace Subscription {
             }
             if (type == "qwdtt" && incoming["diag_key"].toString().isEmpty() && old.contains("diag_key")) incoming["diag_key"] = old["diag_key"];
             // MRTT 1.3: the service and the TURN source are the user's choice, as the app keeps them per profile.
+            if (type == "qwdtt" || type == "wdttplus") incoming["prefer_teams"] = old.value("prefer_teams").toBool();
             if (type == "mrtt") {
-                for (const auto *key : {"srtp_mode", "turn_transport", "custom_turn_ips", "provider", "use_server"})
+                if (old.value("server")==incoming.value("server") && old.value("server_port")==incoming.value("server_port") &&
+                    old.value("password")==incoming.value("password") && old.value("binding")==incoming.value("binding") &&
+                    old.value("server_access")==incoming.value("server_access")) {
+                    for (const auto *key : {"provider", "use_server"}) if (old.contains(key)) incoming[key] = old.value(key);
+                }
+                for (const auto *key : {"srtp_mode", "turn_transport", "custom_turn_ips"})
                     if (old.contains(key)) incoming[key] = old.value(key);
             }
             if (type == "csqtt") {

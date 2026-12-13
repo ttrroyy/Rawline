@@ -6,6 +6,7 @@
 #include <QElapsedTimer>
 #include <QList>
 #include <QMutex>
+#include <QSemaphore>
 #include <QObject>
 #include <QString>
 
@@ -192,10 +193,10 @@ namespace Engine {
         bool m_killSwitchWasArmed = false;
         QList<RestartReason> m_restartReasons;
 
-        // Locked and unlocked on different threads by design; no owner tracking.
-        QMutex mu_starting;
+        // Start and stop complete on a different thread from the caller.
+        QSemaphore mu_starting{1};
         std::atomic<bool> m_cancelStarting{false};
-        QMutex mu_stopping;
+        QSemaphore mu_stopping{1};
         // Set while start() stops the running profile, so that stop is marked as part of the switch.
         std::atomic<bool> m_switchingProfile{false};
 

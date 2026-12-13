@@ -406,12 +406,23 @@ namespace {
             frame.left < frame.right && frame.top < frame.bottom) visible = frame;
         const QRect bounds(visible.left - outer.left, visible.top - outer.top, visible.right - visible.left, visible.bottom - visible.top);
         const int diameter = qRound(14 * window->devicePixelRatioF());
-        if (!bounds.isValid() || (previous == bounds && window->property("rawlineNativeFrameDiameter").toInt() == diameter)) return;
+        if (!bounds.isValid()) return;
+        // Changing the frame style can discard the HWND's region without resizing the widget.
+        if (previous == bounds && window->property("rawlineNativeFrameDiameter").toInt() == diameter) {
+            const auto existing = CreateRectRgn(0, 0, 0, 0);
+            if (!existing) return;
+            const auto kind = GetWindowRgn(hwnd, existing);
+            DeleteObject(existing);
+            if (kind == COMPLEXREGION || window->property("rawlineSettingRegion").toBool()) return;
+        }
         const HRGN shape = CreateRoundRectRgn(bounds.x(), bounds.y(), bounds.x() + bounds.width(), bounds.y() + bounds.height(), diameter, diameter);
         if (!shape) return;
         window->setProperty("rawlineNativeFrameRegion", bounds);
         window->setProperty("rawlineNativeFrameDiameter", diameter);
-        if (!SetWindowRgn(hwnd, shape, TRUE)) {
+        window->setProperty("rawlineSettingRegion", true);
+        const auto installed = SetWindowRgn(hwnd, shape, TRUE);
+        window->setProperty("rawlineSettingRegion", false);
+        if (!installed) {
             DeleteObject(shape);
             window->setProperty("rawlineNativeFrameRegion", previous);
             window->setProperty("rawlineNativeFrameDiameter", QVariant());
@@ -773,6 +784,7 @@ void NewStyle::themeFrame(QWidget *window) {
     set(hwnd, 34 /* DWMWA_BORDER_COLOR */, &border, sizeof border);
     const DWORD cornerPreference = custom && qobject_cast<MainWindow *>(window) ? 2 /* DWMWCP_ROUND */ : 0 /* DWMWCP_DEFAULT */;
     set(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &cornerPreference, sizeof cornerPreference);
+    if (custom) clipNativeFrame(window, hwnd, true);
 #else
     Q_UNUSED(window)
 #endif

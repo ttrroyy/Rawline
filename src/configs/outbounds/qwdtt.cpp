@@ -51,6 +51,7 @@ QString qwdtt::NativePingConfig(const QString &transportConfig) const {
     return QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
 }
 qwdtt::qwdtt() {
+    preferTeams = dataManager && dataManager->settingsRepo->relay_default_qwdtt_auth == "teams";
     server_port = 56000; socksPort = 0; deviceID = RelayDeviceID();
     if (dataManager) { const auto *settings = dataManager->settingsRepo.get(); hashSource = settings->vk_relay_linked ? settings->qwdtt_hash_source : "manual"; autoHashCount = qBound(1, settings->qwdtt_auto_hash_count, MaxHashes); }
 }
@@ -86,6 +87,7 @@ bool qwdtt::ParseFromJson(const QJsonObject &o) {
     const auto type = o["type"].toString();
     if (!type.isEmpty() && type != "qwdtt" && type != "wdtt") return false;
     outbound::ParseFromJson(o);
+    preferTeams = o["prefer_teams"].toBool();
     if (o.contains("peer") && !setPeer(*this, o["peer"].toString())) return false;
     if (o.contains("name")) name = o["name"].toString();
     password = o.contains("password") ? o["password"].toString() : o["pass"].toString();
@@ -125,6 +127,7 @@ bool qwdtt::ParseFromJson(const QJsonObject &o) {
 }
 
 bool qwdtt::ParseFromLink(const QString &link) {
+    const auto parseLink = [&]() -> bool {
     QString value = link.trimmed();
     if (value.startsWith("qwdtt:config", Qt::CaseInsensitive)) value.replace(0, 12, "qwdtt://config");
     if (value.startsWith("qwdtt://", Qt::CaseInsensitive)) {
@@ -169,19 +172,22 @@ bool qwdtt::ParseFromLink(const QString &link) {
                   {"name", label}, {"password", QUrl::fromPercentEncoding(parts[4].toUtf8())}};
     if (parts.size() == 6) o["hashes"] = QUrl::fromPercentEncoding(parts[5].toUtf8());
     return ParseFromJson(o);
+    };
+    const bool success = parseLink();
+    if (success) preferTeams = dataManager && dataManager->settingsRepo->relay_default_qwdtt_auth == "teams";
+    return success;
 }
-
 QJsonObject qwdtt::ExportToJson() {
     QJsonObject o{{"type", "qwdtt"}, {"tag", name}, {"server", server}, {"server_port", server_port},
             {"password", password}, {"hashes", QJsonArray::fromStringList(hashes)}, {"mode", mode},
             {"raw_port", rawPort}, {"workers", workers}, {"turn_tcp", turnTCP},
             {"direct_port", directPort}, {"diag_key", diagKey}, {"custom_turn_ips", customTurnIps},
             {"obfs", obfs}, {"go_dns", goDNS}, {"device_id", deviceID},
-            {"vk_anon_path", vkAnonPath}, {"captcha_mode", captchaMode}, {"manual_hashes_override", manualRelayHashes}, {"hash_source", hashSource}, {"auto_hash_count", autoHashCount}};
+            {"vk_anon_path", vkAnonPath}, {"captcha_mode", captchaMode}, {"prefer_teams", preferTeams}, {"manual_hashes_override", manualRelayHashes}, {"hash_source", hashSource}, {"auto_hash_count", autoHashCount}};
     if (legacy) { o["legacy"] = true; o["wg_port"] = wgPort; o["local_port"] = localPort; }
     return o;
 }
-QJsonObject qwdtt::ExportIdentity() { auto o = ExportToJson(); o.remove("tag"); o.remove("device_id"); o.remove("hashes"); o.remove("workers"); o.remove("manual_hashes_override"); return o; }
+QJsonObject qwdtt::ExportIdentity() { auto o = ExportToJson(); o.remove("prefer_teams"); o.remove("tag"); o.remove("device_id"); o.remove("hashes"); o.remove("workers"); o.remove("manual_hashes_override"); return o; }
 QString qwdtt::ExportToLink() {
     if (legacy) return "wdtt://" + server + ":" + QString::number(server_port) + ":" + QString::number(wgPort) + ":" + QString::number(localPort) + ":"
         + QString::fromLatin1(QUrl::toPercentEncoding(password)) + ":" + hashes.join(',') + (name.isEmpty() ? "" : "#" + QString::fromLatin1(QUrl::toPercentEncoding(name)));
@@ -218,9 +224,9 @@ QString qwdtt::Prepare() {
 }
 
 QString qwdtt::PrepareWithAccount(const QString &accountType) {
-    const bool teams = RelayProfileAccount(accountType, server, server_port) == "teams";
+    const bool teams = RelayProfileAccount(accountType, server, server_port, password, preferTeams ? "teams" : "") == "teams";
     QString accountError;
-    const auto turnAccount = teams ? QJsonObject{} : RelayTurnAccount(accountType, server, server_port, &accountError);
+    const auto turnAccount = teams ? QJsonObject{} : RelayTurnAccount(accountType, server, server_port, &accountError, "vk", password);
     if (!accountError.isEmpty()) return accountError;
     workers = NormalizeWorkers(workers, MaxHashes);
     if (server.isEmpty() || !validPort(server_port) || !validPort(rawPort) || !validPort(directPort)) return QObject::tr("qWDTT: invalid server address or port");

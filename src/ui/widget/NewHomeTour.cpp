@@ -621,8 +621,8 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
             checkMainCaption(true);
             checkDialogCaption(true);
             // Windows 11 uses DWM corners for the main window; a region would disable them.
-            check(hasRoundedRegion(mainId) != classicUsesCustomMainCaption && hasRoundedRegion(dialogId),
-                  "new Windows frame has the wrong clipping region");
+            check(hasRoundedRegion(mainId) != classicUsesCustomMainCaption, "wrong main window clipping region");
+            check(hasRoundedRegion(dialogId), "missing dialog clipping region");
             {
                 QMessageBox confirmation(QMessageBox::Question, QStringLiteral("Confirmation"),
                     QStringLiteral("Remove one profile?"), QMessageBox::Yes | QMessageBox::No, mw);

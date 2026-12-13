@@ -13,7 +13,8 @@ namespace Configs {
         static int NormalizeWorkers(int count, int hashCount) { return qBound(9, count, MaxWorkers(hashCount)) / 9 * 9; }
         qwdtt();
         [[nodiscard]] QString NativePingConfig(const QString &transportConfig) const;
-        QString hashSource = "manual";
+        bool preferTeams = false;
+    QString hashSource = "manual";
         int autoHashCount = 1;
         QString mode = "wg";
         QString password;
