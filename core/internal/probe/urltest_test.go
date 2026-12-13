@@ -68,3 +68,15 @@ func TestURLWarmupCanBeCancelled(t *testing.T) {
 		t.Fatal("warmup ignored cancellation")
 	}
 }
+
+func TestRetryLatency(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if !retryLatency(ctx, io.EOF) || !retryLatency(ctx, context.DeadlineExceeded) || retryLatency(ctx, nil) || retryLatency(ctx, context.Canceled) {
+		t.Fatal("incorrect retry classification")
+	}
+	cancel()
+	if retryLatency(ctx, io.EOF) {
+		t.Fatal("retried after stop")
+	}
+}

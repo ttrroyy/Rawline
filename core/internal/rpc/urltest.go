@@ -110,7 +110,7 @@ func (s *server) Test(ctx context.Context, in *gen.TestReq) (*gen.TestResp, erro
 		if stream {
 			publish = probe.URLReporter.AddResult
 		}
-		results = probe.BatchURLTestTo(testCtx, env.box, env.tags, in.GetUrl(),
+		results = probe.DesktopURLTest(testCtx, env.box, env.tags, in.GetUrl(),
 			int(in.GetMaxConcurrency()), twice, time.Duration(in.GetTestTimeoutMs())*time.Millisecond, publish)
 		if stream {
 			probe.URLReporter.Reclaim(results)
@@ -168,7 +168,7 @@ func urlProbeBudget(in *gen.TestReq) time.Duration {
 	}
 	count := max(1, len(in.OutboundTags))
 	rounds := (count + concurrency - 1) / concurrency
-	budget := 30*time.Second + time.Duration(rounds)*(2*timeout+probe.TunnelHandshakeTimeout+probe.TunnelStartupTimeout)
+	budget := 30*time.Second + time.Duration(rounds)*(3*timeout+probe.TunnelHandshakeTimeout+probe.TunnelStartupTimeout)
 	if in.GetQwdttConfig() != "" {
 		budget += 5 * time.Minute
 	}

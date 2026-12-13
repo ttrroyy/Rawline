@@ -327,7 +327,7 @@ void TestRunner::runUrlProbe(const Target& target) {
         if (streaming) poller = std::make_unique<TestRunnerResultPoller>([this, onResult = target.onResult] { pollUrlStream(onResult); }, kTestRunnerLatencyPollIntervalMs);
         // Give the core time to return the deadline result and stop its temporary process.
         const auto rpcTimeout = relay ? std::clamp(settings->relay_test_timeout_ms, 100, 60000) + 1500
-            : testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 2, testRunnerStartupAllowanceMs(target.tag2entID, target.entID));
+            : testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 3, testRunnerStartupAllowanceMs(target.tag2entID, target.entID));
         result = API::defaultClient->Test(&rpcOK, req, &coreError, rpcTimeout);
     }
     // What the stream already showed; a late poll tick finds the tags gone and drops its copy.

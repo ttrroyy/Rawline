@@ -513,6 +513,10 @@ int TestQwdttImport() {
             const auto defaults = parse(amnezia({}));
             wg = defaults.size() == 1 ? dynamic_cast<Configs::wireguard *>(defaults.first()->outbound.get()) : nullptr;
             check(wg && wg->dns == QStringList{"1.1.1.1", "1.0.0.1"}, "Amnezia export without DNS fields takes Amnezia defaults");
+            Configs::wireguard routerWg, savedWg;
+            check(routerWg.ParseFromLink(QString(conf).replace("$PRIMARY_DNS, $SECONDARY_DNS", "192.168.1.1\nMTU = 1376")) &&
+                  savedWg.ParseFromJson(routerWg.ExportToJson()) && savedWg.DnsServer() == "192.168.1.1" &&
+                  savedWg.mtu == 1376, "router-managed WireGuard DNS and MTU survive saving");
             Configs::wireguard awg, plainWg;
             check(awg.ParseFromLink(QString(conf).replace("[Peer]", "Jc = 4\nS1 = 20\n[Peer]")) && awg.mtu == 1280, "an AmneziaWG file without MTU runs at 1280");
             check(plainWg.ParseFromLink(QString(conf).replace("DNS = $PRIMARY_DNS, $SECONDARY_DNS\n", "")) && plainWg.mtu == 1280, "a WireGuard file without MTU runs at 1280");

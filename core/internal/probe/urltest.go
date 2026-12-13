@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"syscall"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -30,6 +31,15 @@ func BatchURLTest(ctx context.Context, i Box, outboundTags []string, url string,
 
 // BatchURLTestTo hands every finished result to publish; aborted tags are returned but never published.
 func BatchURLTestTo(ctx context.Context, i Box, outboundTags []string, url string, maxConcurrency int, twice bool, timeout time.Duration, publish func(*URLTestResult), coldAllowance ...time.Duration) []*URLTestResult {
+	return batchURLTest(ctx, i, outboundTags, url, maxConcurrency, twice, timeout, publish, false, coldAllowance...)
+}
+
+// Retry only independent desktop latency checks. The mobile UI owns its own retry.
+func DesktopURLTest(ctx context.Context, i Box, outboundTags []string, url string, maxConcurrency int, twice bool, timeout time.Duration, publish func(*URLTestResult)) []*URLTestResult {
+	return batchURLTest(ctx, i, outboundTags, url, maxConcurrency, twice, timeout, publish, twice)
+}
+
+func batchURLTest(ctx context.Context, i Box, outboundTags []string, url string, maxConcurrency int, twice bool, timeout time.Duration, publish func(*URLTestResult), retry bool, coldAllowance ...time.Duration) []*URLTestResult {
 	if timeout <= 0 {
 		timeout = URLTestTimeout
 	}
@@ -46,6 +56,9 @@ func BatchURLTestTo(ctx context.Context, i Box, outboundTags []string, url strin
 				firstTimeout += coldAllowance[0]
 			}
 			duration, err := urlTestRequests(ctx, client, url, timeout, firstTimeout, twice)
+			if retry && retryLatency(ctx, err) {
+				duration, err = urlTest(ctx, client, url, timeout)
+			}
 			return &URLTestResult{Duration: duration, Tag: tag, Error: err}
 		},
 		fail: func(tag string, err error) *URLTestResult {
@@ -130,4 +143,8 @@ func urlTest(ctx context.Context, client *http.Client, url string, timeout time.
 	// Finish small responses so the next measurement can reuse the connection.
 	_, _ = io.CopyN(io.Discard, resp.Body, urlTestDrainLimit)
 	return duration, nil
+}
+
+func retryLatency(ctx context.Context, err error) bool {
+	return ctx.Err() == nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET))
 }
