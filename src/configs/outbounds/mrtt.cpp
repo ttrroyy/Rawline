@@ -110,7 +110,7 @@ QJsonArray bindingGrants(const QJsonObject &binding) {
 bool mrtt::HasServerBinding() const {
     if (!binding.isEmpty()) return true;
     const auto access = jsonObject(serverAccess);
-    return !access["dk"].toString().isEmpty() && !access["dns"].toString().isEmpty();
+    return access["server_selected"].toBool() || (!access["dk"].toString().isEmpty() && !access["dns"].toString().isEmpty());
 }
 // TurnBindings.forProfile / derivedOptions of the app: the link's binding, else one derived from the config password.
 QJsonObject mrtt::ServerBinding(const QString &wanted, QString *error) const {
@@ -122,7 +122,10 @@ QJsonObject mrtt::ServerBinding(const QString &wanted, QString *error) const {
         if (grant.isEmpty()) { *error = QStringLiteral("В этом профиле нет серверного доступа %1.").arg(wanted.toUpper()); return {}; }
     } else {
         const auto access = jsonObject(serverAccess);
-        if (access["dk"].toString().isEmpty() || access["dns"].toString().isEmpty()) return {};
+        if (access["dk"].toString().isEmpty() || access["dns"].toString().isEmpty()) {
+            *error = QStringLiteral("Для серверной привязки настройте MDTT на сервере и обновите ссылку профиля.");
+            return {};
+        }
         const int apiPort = access["bp"].toInt(BindingPort);
         if (!access["pin"].toString().startsWith("sha256/")) { *error = QStringLiteral("В ссылке нет отпечатка сертификата сервера. Попросите у владельца сервера новую ссылку на конфиг."); return {}; }
         grant = {{"provider", wanted}, {"peer", peer}, {"url", QStringLiteral("https://%1/api/turn-binding").arg(endpoint(server, apiPort > 0 && apiPort <= 65535 ? apiPort : BindingPort))},
@@ -146,7 +149,7 @@ bool mrtt::ParseFromJson(const QJsonObject &object) {
     provider = object["provider"].toString(object["transport"].toString() == "max" ? "max" : "vk");
     serverAccess = object["server_access"].toString();
     binding = object["binding"].toString();
-    useServer = object["use_server"].toBool(jsonObject(binding)["server_selected"].toBool(true));
+    useServer = object["use_server"].toBool(jsonObject(binding.isEmpty() ? serverAccess : binding)["server_selected"].toBool(true));
     workers = qBound(1, object["workers"].toInt(DefaultWorkers), int(MaxWorkers));
     clientPort = object["client_port"].toInt(9000);
     diagKey = object["diag_key"].toString();

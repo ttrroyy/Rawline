@@ -1890,6 +1890,13 @@ proxies:
         check(mrttServer.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&sa=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(access))), true))
               && mrttServer.provider == "max" && mrttServer.HasServerBinding(), "a link with MDTT server access defaults to the server's MAX account");
         QString bindingError;
+        Configs::mrtt incompleteServer;
+        const auto missingDns = QJsonDocument(QJsonObject{{"pin", pin}, {"prov", "vk"}, {"server_selected", true}}).toJson(QJsonDocument::Compact);
+        check(incompleteServer.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&sa=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(missingDns))), true))
+              && incompleteServer.useServer && incompleteServer.HasServerBinding()
+              && incompleteServer.ServerBinding("vk", &bindingError).isEmpty() && bindingError.contains("MDTT"),
+              "MRTT missing server tunnel must not prompt for personal credentials");
+        bindingError.clear();
         mrttServer.useServer = false;
         Configs::mrtt mrttPersonal;
         check(mrttPersonal.ParseFromLink(mrttServer.ExportToLink()) && !mrttPersonal.useServer && mrttPersonal.provider == "max",
