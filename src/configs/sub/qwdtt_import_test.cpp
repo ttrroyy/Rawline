@@ -1890,12 +1890,17 @@ proxies:
         check(mrttServer.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&sa=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(access))), true))
               && mrttServer.provider == "max" && mrttServer.HasServerBinding(), "a link with MDTT server access defaults to the server's MAX account");
         QString bindingError;
-        Configs::mrtt incompleteServer;
+        Configs::mrtt httpsServer;
         const auto missingDns = QJsonDocument(QJsonObject{{"pin", pin}, {"prov", "vk"}, {"server_selected", true}}).toJson(QJsonDocument::Compact);
-        check(incompleteServer.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&sa=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(missingDns))), true))
-              && incompleteServer.useServer && incompleteServer.HasServerBinding()
-              && incompleteServer.ServerBinding("vk", &bindingError).isEmpty() && bindingError.contains("MDTT"),
-              "MRTT missing server tunnel must not prompt for personal credentials");
+        check(httpsServer.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&sa=" + QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(missingDns))), true))
+              && httpsServer.useServer && httpsServer.HasServerBinding(), "MRTT panel account must not prompt for personal credentials");
+        const auto directGrant = httpsServer.ServerBinding("vk", &bindingError);
+        check(bindingError.isEmpty() && directGrant["pin"].toString() == pin && directGrant["dns"].toString().isEmpty()
+              && directGrant["url"] == "https://203.0.113.10:56002/api/turn-binding",
+              "MRTT without MDTT uses pinned HTTPS");
+        httpsServer.serverAccess = QString::fromUtf8(QJsonDocument(QJsonObject{{"pin", pin}, {"dns", "t.example.ru"}, {"server_selected", true}}).toJson(QJsonDocument::Compact));
+        check(httpsServer.ServerBinding("vk", &bindingError).isEmpty() && !bindingError.isEmpty(),
+              "MRTT partial MDTT settings must not silently switch to HTTPS");
         bindingError.clear();
         mrttServer.useServer = false;
         Configs::mrtt mrttPersonal;
