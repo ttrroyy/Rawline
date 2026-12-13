@@ -384,9 +384,21 @@ namespace {
         static const bool nativeMainCorners = WinVersion::IsBuildNumGreaterOrEqual(BuildNumber::Windows_11_21H2);
         if (!themed || window->isMaximized() || window->isFullScreen() ||
             (nativeMainCorners && qobject_cast<MainWindow *>(window))) {
-            if (previous.isValid()) {
+            // Windows can install a caption region during SWP_FRAMECHANGED even if Qt never set a mask.
+            bool clear = previous.isValid();
+            if (!clear && nativeMainCorners && qobject_cast<MainWindow *>(window) && !window->isMinimized() &&
+                !window->isMaximized() && !window->isFullScreen()) {
+                const auto region = CreateRectRgn(0, 0, 0, 0);
+                if (region) {
+                    clear = GetWindowRgn(hwnd, region) == COMPLEXREGION;
+                    DeleteObject(region);
+                }
+            }
+            if (clear && !window->property("rawlineClearingRegion").toBool()) {
+                window->setProperty("rawlineClearingRegion", true);
                 window->setProperty("rawlineNativeFrameRegion", QVariant());
                 if (!SetWindowRgn(hwnd, nullptr, TRUE)) window->setProperty("rawlineNativeFrameRegion", previous);
+                window->setProperty("rawlineClearingRegion", false);
             }
             return;
         }

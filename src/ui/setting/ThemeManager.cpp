@@ -102,7 +102,7 @@ static const QMap<QString, ThemeColors> &customThemes() {
             .text = "#F2F5F8",
             .button = "#171A1E", .buttonText = "#F2F5F8",
             .brightText = "#FFFFFF",
-            .highlight = "#174E75", .highlightedText = "#FFFFFF",
+            .highlight = "#FFFFFF", .highlightedText = "#000000",
             .link = "#61C5FF",
             .tooltipBase = "#191D22", .tooltipText = "#FFFFFF",
             .placeholder = "#9CA7B2", .disabledText = "#808891",
@@ -423,13 +423,13 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
                 "QHeaderView::section { border: 1px solid #343B43; padding: 2px; }"
                 "QCheckBox::indicator { width: 14px; height: 14px; }"
                 "QCheckBox::indicator:unchecked { border: 1px solid #959EA9; border-radius: 3px; background: #101317; }"
-                "QCheckBox::indicator:checked { image: url(:/qss_icons/dark/rc/checkbox_checked.png); }"
+                "QCheckBox::indicator:checked { border: 1px solid transparent; border-radius: 3px; image: url(:/qss_icons/dark/rc/checkbox_checked.png); }"
                 "QCheckBox::indicator:unchecked:hover { border-color: #61C5FF; }"
                 "QCheckBox::indicator:unchecked:disabled { border-color: #59636E; }"
-                "QMenu::item:selected, QMenuBar::item:selected { background: #174E75; color: white; }"
+                "QMenu::item:selected, QMenuBar::item:selected { background: #FFFFFF; color: black; }"
                 "QHeaderView::section, QTabBar::tab, QToolButton, QPushButton, QComboBox { background: #171A1E; color: #F2F5F8; }"
-                "QTabBar::tab:selected, QToolButton:hover, QPushButton:hover { background: #174E75; color: white; }"
-                "QAbstractItemView, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox { background: black; color: #F2F5F8; selection-background-color: #174E75; selection-color: white; }"
+                "QTabBar::tab:selected, QToolButton:hover, QPushButton:hover { background: #FFFFFF; color: black; }"
+                "QAbstractItemView, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox { background: black; color: #F2F5F8; selection-background-color: #FFFFFF; selection-color: black; }"
                 "QWidget:disabled, QMenu::item:disabled, QTabBar::tab:disabled { color: #909AA6; }");
             windows11Tabs = system_style_name.compare(QStringLiteral("windows11"), Qt::CaseInsensitive) == 0;
             macosPane = system_style_name.compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0;

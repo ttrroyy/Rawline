@@ -151,7 +151,7 @@ jobs:
           protoc -I gen --go_out=gen --go-grpc_out=gen gen/libcore.proto
           GOFLAGS=$(python3 ../script/reality_overlay.py)
           export GOFLAGS
-          go test -race ./internal/process ./internal/rpc ./internal/probe ./internal/relay ./internal/parentcheck ./internal/providergeo ./internal/ssr ./internal/karing
+          go test -race ./internal/process ./internal/rpc ./internal/probe ./internal/relay ./internal/parentcheck ./internal/providergeo ./internal/ssr ./internal/karing ./internal/juicity
           # TrustTunnel races QUIC against its HTTP/2 fallback like the official client.
           CGO_ENABLED=0 go test -tags with_quic,with_utls,with_purego github.com/sagernet/sing-box/transport/trusttunnel
           go vet ./internal/process ./internal/rpc ./internal/relay ./internal/parentcheck ./internal/providergeo
