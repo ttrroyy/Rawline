@@ -739,6 +739,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: ./script/test_windows_upgrade.ps1 -Archive "upgrade-package/Rawline-${{ github.event.inputs.tag }}-windows64.zip" -Version "${{ github.event.inputs.tag }}"
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: "1.27.2"
+          cache-dependency-path: qwdtt/go.sum
+      - name: Start packaged TARVIS with a local TURN fixture
+        shell: pwsh
+        working-directory: qwdtt
+        run: |
+          $env:RAWLINE_TEST_TARVIS = (Resolve-Path "$env:RUNNER_TEMP/rawline-upgrade-test/expected/Rawline/wdttplus-client.exe" -ErrorAction Stop).Path
+          go test -count=1 -v -run '^TestTarvis' .
       - name: Verify localized installer and complete uninstall
         shell: pwsh
         run: ./script/test_windows_installer.ps1 -Installer "upgrade-package/Rawline-${{ github.event.inputs.tag }}-windows-universal-installer.exe"

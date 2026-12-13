@@ -334,7 +334,10 @@ func runWdttPlusBridge(path string) error {
 			}
 		}
 	}()
-	args := wdttPlusArgs(c)
+	args, err := wdttPlusPlatformArgs(wdttPlusArgs(c))
+	if err != nil {
+		return err
+	}
 	if c.RTMasque {
 		cache, err := os.UserCacheDir()
 		if err != nil {
@@ -421,7 +424,7 @@ func runWdttPlusBridge(path string) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		return errors.New("WDTT Plus client stopped")
+		return fmt.Errorf("TARVIS client stopped (exit code %d)", child.command.ProcessState.ExitCode())
 	}
 }
 

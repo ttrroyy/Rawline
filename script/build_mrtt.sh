@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# MRTT 2.4's go_client and its MDTT client (TURN over DNS for server bindings).
+# MRTT 2.5's go_client and its MDTT client (TURN over DNS for server bindings).
 # Rawline only adds the desktop launch and packet path: script/prepare_mrtt.py.
 set -euo pipefail
 suffix=$([[ "$GOOS" == windows ]] && echo '.exe' || true)
 
-mrtt_revision=57ffa81a7545d405689f5513fa99e36124a4787f
+mrtt_revision=2419f7d09952ec10f8e185502aa4326d7c0781b1
 if [ ! -d mrtt-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/ttrroyy/MRTT.git "$mrtt_revision" mrtt-source
 fi
