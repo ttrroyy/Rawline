@@ -20,7 +20,7 @@ EditMRTT::EditMRTT(QWidget *parent) : QWidget(parent) {
     form->addRow(QStringLiteral("Сервис"), provider);
     source = new QComboBox(this);
     source->setObjectName("mrttSource");
-    source->addItem(QStringLiteral("Аккаунт сервера (MDTT)"), true);
+    source->addItem(QStringLiteral("Аккаунт сервера"), true);
     source->addItem(QStringLiteral("Свой аккаунт"), false);
     form->addRow(QStringLiteral("Источник TURN"), source);
     account = new QComboBox(this);
@@ -78,7 +78,7 @@ void EditMRTT::updateMode() {
     showRow(account, !server && !teams);
     const auto name = provider->currentData().toString().toUpper();
     if (teams) modeHint->setText(QStringLiteral("Гостевой вход в VK Teams. Аккаунт VK не используется."));
-    else if (server) modeHint->setText(QStringLiteral("Звонок создаёт аккаунт %1 владельца сервера. TURN приходит через MDTT, свой аккаунт не нужен.").arg(name));
+    else if (server) modeHint->setText(QStringLiteral("Звонок создаёт аккаунт %1 владельца сервера. TURN приходит через MDTT или HTTPS, свой аккаунт не нужен.").arg(name));
     else if (account->currentData().toString().isEmpty() && account->count() == 1 && account->itemText(0).startsWith(QStringLiteral("Нет")))
         modeHint->setText(QStringLiteral("Профиль сохранится, но для подключения привяжите аккаунт %1 в лаборатории аккаунтов.").arg(name));
     else modeHint->setText(QStringLiteral("Звонок создаёт ваш аккаунт %1 из лаборатории аккаунтов, без анонимного входа.").arg(name));

@@ -122,18 +122,14 @@ QJsonObject mrtt::ServerBinding(const QString &wanted, QString *error) const {
         if (grant.isEmpty()) { *error = QStringLiteral("В этом профиле нет серверного доступа %1.").arg(wanted.toUpper()); return {}; }
     } else {
         const auto access = jsonObject(serverAccess);
-        if (access["dk"].toString().isEmpty() || access["dns"].toString().isEmpty()) {
-            *error = QStringLiteral("Для серверной привязки настройте MDTT на сервере и обновите ссылку профиля.");
-            return {};
-        }
         const int apiPort = access["bp"].toInt(BindingPort);
         if (!access["pin"].toString().startsWith("sha256/")) { *error = QStringLiteral("В ссылке нет отпечатка сертификата сервера. Попросите у владельца сервера новую ссылку на конфиг."); return {}; }
         grant = {{"provider", wanted}, {"peer", peer}, {"url", QStringLiteral("https://%1/api/turn-binding").arg(endpoint(server, apiPort > 0 && apiPort <= 65535 ? apiPort : BindingPort))},
                  {"grant", BindingGrant(wanted, password)}, {"workers", MaxWorkers}, {"pin", access["pin"]}, {"dns", access["dns"]}, {"dk", access["dk"]}};
     }
     if (!validGrant(grant, peer)) { *error = QStringLiteral("У привязки другой адрес или порт подключения."); return {}; }
-    if (grant["dns"].toString().isEmpty() || grant["dk"].toString().isEmpty()) {
-        *error = QStringLiteral("Серверная привязка работает через MDTT. Попросите у владельца сервера новую ссылку на конфиг.");
+    if (grant["dns"].toString().isEmpty() != grant["dk"].toString().isEmpty() || grant["pin"].toString().isEmpty()) {
+        *error = QStringLiteral("Неполные параметры MDTT или отсутствует отпечаток сертификата. Обновите ссылку профиля.");
         return {};
     }
     return grant;

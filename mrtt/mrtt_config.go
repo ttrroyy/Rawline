@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -84,8 +85,14 @@ func readMRTTConfig(path string) (*mrttConfig, error) {
 	if b := c.Binding; b != nil {
 		endpoint, err := url.Parse(b.URL)
 		if (b.Provider != "vk" && b.Provider != "max") || err != nil || endpoint.Scheme != "https" ||
-			endpoint.Path != "/api/turn-binding" || len(b.Grant) != 43 || b.DNS == "" || b.DNSKey == "" {
+			endpoint.Path != "/api/turn-binding" || len(b.Grant) != 43 || (b.DNS == "") != (b.DNSKey == "") {
 			return nil, errors.New("invalid MRTT server binding")
+		}
+	}
+	if b := c.Binding; b != nil && b.DNS == "" {
+		digest, err := base64.StdEncoding.Strict().DecodeString(strings.TrimPrefix(b.Pin, "sha256/"))
+		if !strings.HasPrefix(b.Pin, "sha256/") || err != nil || len(digest) != sha256.Size {
+			return nil, errors.New("MRTT HTTPS binding requires a server certificate pin")
 		}
 	}
 	if c.Workers < 1 || c.Workers > 162 {

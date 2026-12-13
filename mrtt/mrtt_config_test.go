@@ -43,7 +43,27 @@ func TestMRTTConfigNeedsOneSourceOfTURN(t *testing.T) {
 	binding := both["binding"].(map[string]any)
 	binding["dns"] = ""
 	if _, err := readMRTTConfig(writeMRTTConfig(t, both)); err == nil {
-		t.Fatal("server binding without MDTT was accepted: the app requires the DNS tunnel")
+		t.Fatal("partial MDTT settings were accepted")
+	}
+}
+
+func TestMRTTPinnedHTTPSBinding(t *testing.T) {
+	for _, provider := range []string{"vk", "max"} {
+		c := baseMRTTConfig()
+		b := map[string]any{"provider": provider, "url": "https://203.0.113.5:56002/api/turn-binding", "grant": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "pin": "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}
+		c["binding"] = b
+		if _, err := readMRTTConfig(writeMRTTConfig(t, c)); err != nil {
+			t.Fatal(err)
+		}
+		b["dns"] = "dns.example.org"
+		if _, err := readMRTTConfig(writeMRTTConfig(t, c)); err == nil {
+			t.Fatal("missing MDTT key accepted")
+		}
+		delete(b, "dns")
+		delete(b, "pin")
+		if _, err := readMRTTConfig(writeMRTTConfig(t, c)); err == nil {
+			t.Fatal("unpinned HTTPS binding accepted")
+		}
 	}
 }
 
