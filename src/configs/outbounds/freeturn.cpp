@@ -120,12 +120,13 @@ QString freeturn::ExportToLink() {
 QString freeturn::Prepare() {
     if (const auto error = Validate(); !error.isEmpty()) return error;
     QStringList calls = linkList();
-    if (provider != "direct" && calls.isEmpty()) return QStringLiteral("FreeTurn: добавьте ссылку на звонок VK");
     // FreeTurn 5 joins calls only from a signed-in account: the profile's lab account, by default the first VK.
     QString vkToken;
     if (provider != "direct") {
         QString error;
-        vkToken = RelayTurnAccount("freeturn", server, server_port, &error, "vk")["token"].toString();
+        QString accountCall;
+        vkToken = RelayTurnAccount("freeturn", server, server_port, &error, "vk", {}, calls.isEmpty() ? &accountCall : nullptr)["token"].toString();
+        if (!accountCall.isEmpty()) calls << CallLink(accountCall);
         if (vkToken.isEmpty()) return error.isEmpty() ? QStringLiteral("FreeTurn: привяжите аккаунт VK в лаборатории аккаунтов") : "FreeTurn: " + error;
     }
     const bool tcp = tunnelMode == "tcp";

@@ -364,7 +364,7 @@ void RelaySetProfileAccount(const QString &type, const QString &server, int port
     settings->vk_account_selection = QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
     if (!relayImportFixture) settings->Save();
 }
-QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider, const QString &secret) {
+QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider, const QString &secret, QString *call) {
     auto slot = RelayProfileAccount(type, server, port, secret);
     if (slot == "hashes") slot.clear();
     QString ignored;
@@ -387,6 +387,17 @@ QJsonObject RelayTurnAccount(const QString &type, const QString &server, int por
     }
     if (relayImportFixture == 2 && slot == "fixture")
         return QJsonObject{{"token", "offline-fixture"}, {"provider", "vk"}};
+    if (call) {
+        // Use the same signed-in VK slot as the launch token. Never export the account's call.
+        if (type != "freeturn" || provider != "vk") return {};
+        const auto values = relayAccountValue("vk-hashes", 1, error, slot).toObject()["hashes"].toArray();
+        if (!error->isEmpty()) return {};
+        if (values.isEmpty() || values.first().toString().trimmed().isEmpty()) {
+            *error = QStringLiteral("Не удалось получить ссылку на звонок VK");
+            return {};
+        }
+        *call = values.first().toString();
+    }
     return relayAccountValue("account-turn", 0, error, slot).toObject();
 }
 void RelayHideField(QFormLayout *form, QWidget *field) {
