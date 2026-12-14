@@ -217,6 +217,7 @@ namespace Configs {
             {"relay_default_wdttplus_auth", &relay_default_wdttplus_auth},
             {"relay_default_mrtt_auth", &relay_default_mrtt_auth},
             {"relay_default_mrtt_transport", &relay_default_mrtt_transport},
+            {"relay_import_defaults", &relay_import_defaults},
             {"user_agent2",                &user_agent},
             {"test_url",                   &test_latency_url},
             {"direct_test_url",            &direct_test_url},

@@ -403,6 +403,8 @@ namespace Configs {
         QString relay_default_wdttplus_auth = "vk";
         QString relay_default_mrtt_auth = "vk";
         QString relay_default_mrtt_transport = "udp";
+        // Configs::RelayImportDefaults: {"<protocol>": {"<field>": value}}, the sets chosen per protocol.
+        QString relay_import_defaults = "{}";
         bool mrtt_max_risk_acknowledged = false;
 
         // Last 5 custom entries per field.

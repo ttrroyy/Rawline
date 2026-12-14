@@ -1,4 +1,5 @@
 #include "include/configs/outbounds/qwdtt.h"
+#include "include/configs/RelayImportDefaults.h"
 #include "include/configs/common/utils.h"
 #include "include/global/Configs.hpp"
 #include "include/ui/setting/dialog_vk_relay.h"
@@ -51,7 +52,7 @@ QString qwdtt::NativePingConfig(const QString &transportConfig) const {
     return QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
 }
 qwdtt::qwdtt() {
-    preferTeams = dataManager && dataManager->settingsRepo->relay_default_qwdtt_auth == "teams";
+    preferTeams = dataManager && RelayImportDefaults::Flag("qwdtt", "prefer_teams");
     server_port = 56000; socksPort = 0; deviceID = RelayDeviceID();
     if (dataManager) { const auto *settings = dataManager->settingsRepo.get(); hashSource = settings->vk_relay_linked ? settings->qwdtt_hash_source : "manual"; autoHashCount = qBound(1, settings->qwdtt_auto_hash_count, MaxHashes); }
 }
@@ -80,7 +81,8 @@ QStringList qwdtt::NormalizeHashes(const QStringList &input) {
     return out;
 }
 
-bool qwdtt::ParseFromJson(const QJsonObject &o) {
+bool qwdtt::ParseFromJson(const QJsonObject &source) {
+    const auto o = RelayImportDefaults::Apply("qwdtt", source);
     hashSource = o["hash_source"].toString(hashSource);
     if (hashSource != "auto" && hashSource != "manual") return false;
     autoHashCount = qBound(1, o["auto_hash_count"].toInt(autoHashCount), MaxHashes);
@@ -174,7 +176,7 @@ bool qwdtt::ParseFromLink(const QString &link) {
     return ParseFromJson(o);
     };
     const bool success = parseLink();
-    if (success) preferTeams = dataManager && dataManager->settingsRepo->relay_default_qwdtt_auth == "teams";
+    if (success) preferTeams = dataManager && RelayImportDefaults::Flag("qwdtt", "prefer_teams");
     return success;
 }
 QJsonObject qwdtt::ExportToJson() {

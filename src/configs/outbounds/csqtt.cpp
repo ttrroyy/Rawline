@@ -1,4 +1,5 @@
 #include "include/configs/outbounds/csqtt.h"
+#include "include/configs/RelayImportDefaults.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "include/global/Configs.hpp"
 #include "include/ui/setting/dialog_vk_relay.h"
@@ -46,7 +47,8 @@ QStringList csqtt::NormalizeHashes(const QStringList &input) {
     }
     return result;
 }
-bool csqtt::ParseFromJson(const QJsonObject &object) {
+bool csqtt::ParseFromJson(const QJsonObject &source) {
+    const auto object = RelayImportDefaults::Apply("csqtt", source);
     if (object["type"].toString() != "csqtt") return false;
     outbound::ParseFromJson(object);
     password = object["password"].toString();

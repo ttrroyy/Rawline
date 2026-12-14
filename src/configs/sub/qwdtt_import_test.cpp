@@ -1,4 +1,5 @@
 #include "include/configs/ParseDiagnostics.h"
+#include "include/configs/RelayImportDefaults.h"
 #include "include/configs/outbounds/autoselector.h"
 #include "include/configs/common/xrayStreamSetting.h"
 #include "include/configs/sub/SubscriptionParser.hpp"
@@ -1871,6 +1872,52 @@ proxies:
         check(guestDefault.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload, true)) && guestDefault.provider == "teams",
               "MRTT Teams default is used for new links without a binding");
         settings->relay_default_mrtt_auth = oldAuth;
+        {
+            // Import defaults per protocol: MAX for MRTT, every field only where the source names none, only while importing,
+            // and never over the profile's own choice when its subscription updates.
+            namespace RID = Configs::RelayImportDefaults;
+            const auto savedDefaults = settings->relay_import_defaults;
+            const auto savedMrttAuth = settings->relay_default_mrtt_auth, savedMrttTransport = settings->relay_default_mrtt_transport;
+            const auto savedCsqttTransport = settings->relay_default_csqtt_transport, savedCsqttSrtp = settings->relay_default_csqtt_srtp;
+            RID::Store("mrtt", {{"provider", "max"}, {"turn_transport", "tcp"}, {"srtp_mode", "dtls"}});
+            Configs::mrtt maxDefault;
+            check(maxDefault.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload, true)) && maxDefault.provider == "max" && maxDefault.turnTransport == "tcp",
+                  "MRTT MAX default is used for new links without a binding");
+            check(maxDefault.srtpMode == "auto", "import defaults stay out of profiles parsed outside an import");
+            {
+                RID::ImportScope importing;
+                Configs::mrtt imported;
+                check(imported.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload, true)) && imported.srtpMode == "dtls", "MRTT import takes the chosen SRTP mode");
+            }
+            RID::Store("csqtt", {{"turn_transport", "tcp"}, {"obfs", "video"}, {"csqtt_version", "2.5.3"}});
+            const QJsonObject bare{{"type", "csqtt"}, {"server", "203.0.113.5"}, {"server_port", 3478}, {"password", "fixture"}};
+            {
+                RID::ImportScope importing;
+                Configs::csqtt imported, explicitChoice;
+                check(imported.ParseFromJson(bare) && imported.turnTransport == "tcp" && imported.obfs == "video" && imported.version == "2.5.3",
+                      "CSQTT import takes plain TCP and the other chosen defaults");
+                auto withChoice = bare;
+                withChoice["turn_transport"] = "udp";
+                check(explicitChoice.ParseFromJson(withChoice) && explicitChoice.turnTransport == "udp" && explicitChoice.obfs == "video",
+                      "a value named by the source wins over the import default");
+            }
+            Configs::csqtt storedProfile;
+            check(storedProfile.ParseFromJson(bare) && storedProfile.obfs == "unified" && storedProfile.version == "2.5.0",
+                  "a stored profile is not changed by import defaults");
+            auto previousProfile = bare;
+            previousProfile["_type"] = "csqtt";
+            previousProfile["turn_transport"] = "tcp_tls";
+            previousProfile["obfs"] = "audio";
+            auto incomingProfile = bare;
+            incomingProfile["turn_transport"] = "tcp";
+            incomingProfile["obfs"] = "video";
+            const auto kept = Subscription::PreserveRelaySettings("csqtt", incomingProfile, {previousProfile});
+            check(kept["turn_transport"] == "tcp_tls" && kept["obfs"] == "audio", "the profile's own choice survives a subscription update over import defaults");
+            settings->relay_import_defaults = savedDefaults;
+            settings->relay_default_mrtt_auth = savedMrttAuth; settings->relay_default_mrtt_transport = savedMrttTransport;
+            settings->relay_default_csqtt_transport = savedCsqttTransport; settings->relay_default_csqtt_srtp = savedCsqttSrtp;
+            settings->Save();
+        }
         const auto staleLink = Configs::mrtt::SharePayload(mrttPayload + "&future=%2B", true);
         const auto fixedLink = Configs::mrtt::WithPeerPort(staleLink, 43817);
         check(Configs::mrtt::SharePayload(fixedLink, false) ==

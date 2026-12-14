@@ -1,4 +1,5 @@
 #include "include/configs/outbounds/mrtt.h"
+#include "include/configs/RelayImportDefaults.h"
 #include "include/global/Configs.hpp"
 #include "include/ui/setting/dialog_vk_relay.h"
 #include <QCoreApplication>
@@ -55,8 +56,8 @@ bool queryValues(QString query, QMap<QString, QString> &values) {
 
 mrtt::mrtt() {
     server_port = 46000; socksPort = 0;
-    if (dataManager && dataManager->settingsRepo->relay_default_mrtt_auth == "teams") provider = "teams";
-    if (dataManager) turnTransport = dataManager->settingsRepo->relay_default_mrtt_transport == "tcp_tls" ? "tcp" : "udp";
+    if (dataManager) provider = RelayImportDefaults::Text("mrtt", "provider");
+    if (dataManager) turnTransport = RelayImportDefaults::Text("mrtt", "turn_transport");
 }
 bool mrtt::ValidPassword(const QString &value) {
     return !value.trimmed().isEmpty() && value.toUtf8().size() <= 256 && !value.contains(QRegularExpression("[|\\x00-\\x1f\\x7f]"));
@@ -137,7 +138,8 @@ QJsonObject mrtt::ServerBinding(const QString &wanted, QString *error) const {
 QString mrtt::DisplayType() {
     return QStringLiteral("MRTT (%1)").arg(provider == "max" ? "MAX" : provider == "teams" ? "VK Teams" : "VK");
 }
-bool mrtt::ParseFromJson(const QJsonObject &object) {
+bool mrtt::ParseFromJson(const QJsonObject &source) {
+    const auto object = RelayImportDefaults::Apply("mrtt", source);
     if (object["type"].toString() != "mrtt") return false;
     outbound::ParseFromJson(object);
     password = object["password"].toString();
@@ -197,9 +199,10 @@ bool mrtt::ParseFromLink(const QString &link) {
         if (jsonObject(access)["server_selected"].isBool()) object["use_server"] = jsonObject(access)["server_selected"];
         object["provider"] = prov == "max" || prov == "vk" ? prov : values.contains("max") || value("transport") == "max" ? "max" : "vk";
     }
-    if (dataManager && dataManager->settingsRepo->relay_default_mrtt_auth == "teams" && object["provider"] == "vk" &&
+    // A link that names no service and carries no binding takes the chosen one (VK, MAX or VK Teams).
+    if (dataManager && object["provider"] == "vk" && !values.contains("max") &&
         !object.contains("binding") && !object.contains("use_server") && !jsonObject(access).contains("prov") &&
-        !jsonObject(access).contains("dk") && !values.contains("transport")) object["provider"] = "teams";
+        !jsonObject(access).contains("dk") && !values.contains("transport")) object["provider"] = RelayImportDefaults::Text("mrtt", "provider");
     if (values.contains("workers")) object["workers"] = qBound(1, value("workers").toInt(), int(MaxWorkers));
     if (const int client = value("client").toInt(); client >= 1 && client <= 65535) object["client_port"] = client;
     object["diag_key"] = value("dk").left(512);

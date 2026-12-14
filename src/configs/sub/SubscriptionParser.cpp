@@ -1,4 +1,5 @@
 #include "include/configs/sub/SubscriptionParser.hpp"
+#include "include/configs/RelayImportDefaults.h"
 
 #include "include/configs/ParseDiagnostics.h"
 #include "include/configs/common/DnsTunnel.h"
@@ -1640,6 +1641,8 @@ namespace Subscription {
             if (auto decoded = QByteArray::fromBase64(body); !decoded.isEmpty()) body = std::move(decoded);
         }
 
+        // Every import reads its documents here: relay profiles fill what their links leave out from the chosen defaults.
+        Configs::RelayImportDefaults::ImportScope importing;
         Parser parser(sink);
         parser.document(scan::view(body), false, true, 0);
     }

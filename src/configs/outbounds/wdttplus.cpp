@@ -1,4 +1,5 @@
 #include "include/configs/outbounds/wdttplus.h"
+#include "include/configs/RelayImportDefaults.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "include/global/Configs.hpp"
 #include "include/ui/setting/dialog_vk_relay.h"
@@ -26,7 +27,7 @@ QString wdttDecode(const QString &value) { return QUrl::fromPercentEncoding(valu
 
 namespace Configs {
 wdttplus::wdttplus() {
-    preferTeams = dataManager && dataManager->settingsRepo->relay_default_wdttplus_auth == "teams";
+    preferTeams = dataManager && RelayImportDefaults::Flag("wdttplus", "prefer_teams");
     server_port = 56000; socksPort = 0; deviceID = RelayDeviceID();
     // New profiles follow the default hash source of the VK binding, as qWDTT and CSQTT do.
     if (dataManager) { const auto *settings = dataManager->settingsRepo.get(); hashSource = settings->vk_relay_linked ? settings->qwdtt_hash_source : "manual"; autoHashCount = qBound(1, settings->qwdtt_auto_hash_count, 4); }
@@ -59,7 +60,8 @@ QString wdttplus::DeviceInfo() {
     return QString::fromUtf8(QJsonDocument(info).toJson(QJsonDocument::Compact));
 }
 
-bool wdttplus::ParseFromJson(const QJsonObject &object) {
+bool wdttplus::ParseFromJson(const QJsonObject &source) {
+    const auto object = RelayImportDefaults::Apply("wdttplus", source);
     if (object["type"].toString() != "wdttplus") return false;
     outbound::ParseFromJson(object);
     preferTeams = object["prefer_teams"].toBool();
@@ -155,7 +157,7 @@ bool wdttplus::ParseFromLink(const QString &link) {
     return ParseFromJson(object);
     };
     const bool success = parseLink();
-    if (success) preferTeams = dataManager && dataManager->settingsRepo->relay_default_wdttplus_auth == "teams";
+    if (success) preferTeams = dataManager && RelayImportDefaults::Flag("wdttplus", "prefer_teams");
     return success;
 }
 QJsonObject wdttplus::ExportToJson() {

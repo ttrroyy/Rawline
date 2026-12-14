@@ -366,6 +366,8 @@ set(PROJECT_SOURCES
         src/configs/outbounds/qwdtt.cpp
         src/configs/outbounds/csqtt.cpp
         src/configs/outbounds/wdttplus.cpp
+        include/configs/RelayImportDefaults.h
+        src/configs/RelayImportDefaults.cpp
         src/ui/utils/ShareBlocks.cpp
         include/ui/utils/ShareBlocks.h
         src/ui/setting/dialog_servers.cpp

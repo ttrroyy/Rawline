@@ -6,6 +6,7 @@
 #include "include/database/ProfilesRepo.h"
 #include "include/configs/outbounds/freeturn.h"
 #include "include/configs/outbounds/mrtt.h"
+#include "include/configs/RelayImportDefaults.h"
 #include "include/global/Configs.hpp"
 #include "include/global/Utils.hpp"
 #include "include/ui/profile/edit_qwdtt.h"
@@ -413,6 +414,62 @@ void RelayHideField(QFormLayout *form, QWidget *field) {
     if (auto *label = form->labelForField(field)) label->hide();
 }
 
+// One protocol's import defaults in a window of its own; true when stored.
+static bool RelayImportDefaultsDialog(QWidget *parent, const QString &kind) {
+    const auto *protocol = Configs::RelayImportDefaults::Find(kind);
+    if (!protocol) return false;
+    QDialog dialog(parent);
+    dialog.setObjectName("relayImportDefaults");
+    dialog.setWindowTitle(QStringLiteral("Параметры импорта — ") + protocol->title);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *note = new QLabel(QStringLiteral("Новые и импортированные профили %1 получают эти параметры, если ссылка их не задаёт. "
+                                           "Уже добавленные профили и выбор в самом профиле не меняются.").arg(protocol->title), &dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    auto *form = new QFormLayout;
+    layout->addLayout(form);
+    QList<QPair<QString, QComboBox *>> boxes;
+    for (const auto &field : protocol->fields) {
+        auto *box = new QComboBox(&dialog);
+        box->setObjectName("relayDefault_" + kind + "_" + field.key);
+        for (int i = 0; i < field.options.size(); ++i) {
+            const auto &option = field.options[i];
+            box->addItem(option.value == field.builtin ? option.label + QStringLiteral(" (по умолчанию)") : option.label, i);
+        }
+        const auto current = Configs::RelayImportDefaults::Value(kind, field.key);
+        for (int i = 0; i < field.options.size(); ++i)
+            if (field.options[i].value == current) box->setCurrentIndex(i);
+        if (!field.hint.isEmpty()) box->setToolTip(field.hint);
+        form->addRow(field.title, box);
+        if (!field.hint.isEmpty()) {
+            auto *hint = new QLabel(field.hint, &dialog);
+            hint->setWordWrap(true);
+            hint->setEnabled(false);
+            form->addRow(QString(), hint);
+        }
+        boxes.append({field.key, box});
+    }
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::RestoreDefaults, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    buttons->button(QDialogButtonBox::RestoreDefaults)->setText(QStringLiteral("Сбросить"));
+    QObject::connect(buttons->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked, &dialog, [protocol, &boxes] {
+        for (int f = 0; f < protocol->fields.size(); ++f)
+            for (int i = 0; i < protocol->fields[f].options.size(); ++i)
+                if (protocol->fields[f].options[i].value == protocol->fields[f].builtin) boxes[f].second->setCurrentIndex(i);
+    });
+    layout->addWidget(buttons);
+    // Laid out and sized before it appears: it opens at its final size.
+    dialog.setMinimumWidth(520);
+    layout->activate();
+    dialog.adjustSize();
+    if (dialog.exec() != QDialog::Accepted) return false;
+    QJsonObject values;
+    for (int f = 0; f < protocol->fields.size(); ++f)
+        values[boxes[f].first] = protocol->fields[f].options[boxes[f].second->currentData().toInt()].value;
+    Configs::RelayImportDefaults::Store(kind, values);
+    return true;
+}
 QComboBox *RelayAccountPicker(QWidget *parent) {
     auto *picker = new QComboBox(parent);
     picker->setObjectName("relayAccountPicker");
@@ -1497,34 +1554,31 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         }
     };
     {
-        // The mode each relay protocol takes when a link or a new profile names none.
+        // What each relay protocol's new and imported profiles take where their link names nothing: one window per protocol.
         auto *page = new QWidget(tabs);
         page->setObjectName("relayModesPage");
         tabs->addTab(page, "Режимы по умолчанию");
-        auto *form = new QFormLayout(page);
-        auto *note = new QLabel("Режим, который получают новые и импортированные профили, если ссылка его не задаёт. "
-                                "Профили с уже выбранным режимом не меняются.", page);
+        auto *pageLayout = new QVBoxLayout(page);
+        auto *note = new QLabel("Параметры, с которыми импортируются профили, если ссылка или подписка их не задаёт. "
+                                "Выбор, сделанный в самом профиле, остаётся и после обновления подписки.", page);
         note->setWordWrap(true);
-        form->addRow(note);
-        auto &settings = *Configs::dataManager->settingsRepo;
-        const auto choice = [page, form](const QString &title, QString &value, const QList<QPair<QString, QString>> &items) {
-            auto *box = new QComboBox(page);
-            for (const auto &[key, label] : items) box->addItem(label, key);
-            box->setCurrentIndex(std::max(0, box->findData(value)));
-            QObject::connect(box, &QComboBox::currentIndexChanged, page, [box, &value] {
-                value = box->currentData().toString();
-                Configs::dataManager->settingsRepo->Save();
+        pageLayout->addWidget(note);
+        for (const auto &protocol : Configs::RelayImportDefaults::Protocols()) {
+            auto *group = new QGroupBox(protocol.title, page);
+            group->setObjectName("relayDefaults_" + protocol.kind);
+            auto *row = new QHBoxLayout(group);
+            auto *summary = new QLabel(Configs::RelayImportDefaults::Summary(protocol.kind), group);
+            summary->setWordWrap(true);
+            row->addWidget(summary, 1);
+            auto *configure = new QPushButton("Настроить", group);
+            configure->setObjectName("relayDefaultsOpen_" + protocol.kind);
+            row->addWidget(configure);
+            const auto kind = protocol.kind;
+            connect(configure, &QPushButton::clicked, this, [this, kind, summary] {
+                if (RelayImportDefaultsDialog(this, kind)) summary->setText(Configs::RelayImportDefaults::Summary(kind));
             });
-            form->addRow(title, box);
-        };
-        choice("qWDTT: вход", settings.relay_default_qwdtt_auth, {{"vk", "Аккаунт VK (по умолчанию)"}, {"teams", "VK Teams (без аккаунта)"}});
-        choice("TARVIS (WDTT Plus): вход", settings.relay_default_wdttplus_auth, {{"vk", "Аккаунт VK (по умолчанию)"}, {"teams", "VK Teams (без аккаунта)"}});
-        choice("MRTT: вход", settings.relay_default_mrtt_auth, {{"vk", "Аккаунт VK (по умолчанию)"}, {"teams", "VK Teams (без аккаунта)"}});
-        choice("qWDTT", settings.relay_default_qwdtt_mode, {{"wg", "WG (по умолчанию)"}, {"raw", "RAW"}});
-        choice("WDTT на движке qWDTT", settings.relay_default_wdttplus_mode, {{"wg", "WG (по умолчанию)"}, {"raw", "RAW"}});
-        choice("CSQTT: транспорт TURN", settings.relay_default_csqtt_transport, {{"udp", "UDP (по умолчанию)"}, {"tcp_tls", "TCP/TLS"}});
-        choice("CSQTT: режим SRTP", settings.relay_default_csqtt_srtp, {{"auto", "Автоматически (по умолчанию)"}, {"wrap", "WRAP-SRTP"}, {"dtls", "DTLS-SRTP"}});
-        choice("MRTT: транспорт TURN", settings.relay_default_mrtt_transport, {{"udp", "UDP (по умолчанию)"}, {"tcp_tls", "TCP/TLS"}});
+        }
+        pageLayout->addStretch();
     }
     for (const auto &kind : {QString("mrtt"), QString("qwdtt"), QString("csqtt"), QString("wdttplus"), QString("freeturn"), QString("olcrtc")}) {
         auto *page = new QWidget(tabs);
