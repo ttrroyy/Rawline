@@ -10,6 +10,8 @@ class openfluxkey : public extracore {
 public:
     openfluxkey() { server_port = 443; socksPort = 0; }
     static const QStringList &Transports();
+    // Whether the engine can wrap this carrier in end-to-end encryption (openflux-app turns it off for the rest).
+    static bool E2ESupported(const QString &transport);
     QJsonObject data;
     bool ParseFromLink(const QString &link) override;
     bool ParseFromJson(const QJsonObject &object) override;

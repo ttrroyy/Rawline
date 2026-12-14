@@ -248,6 +248,9 @@ namespace Configs {
             bool remoteLan = false;
             bool sstpRemoteLan = false;
             QSet<QString> ipv4TransportTags;
+            // Chains with a hop that carries TCP only (olcRTC data channels, DNS tunnels, FreeTurn TCP...), by ingress tag:
+            // a resolver behind them must be stream-based.
+            QSet<QString> tcpOnlyTags;
             QList<std::shared_ptr<Profile>> preparedTransports;
             std::shared_ptr<Profile> ent = std::make_shared<Profile>(nullptr, nullptr);
             // The routing profile this build uses (BuildSingBoxConfig only).
@@ -1447,6 +1450,27 @@ namespace Configs {
             return known.value(server, "https://8.8.8.8/dns-query");
         }
 
+        // A resolver whose path carries TCP only: udp keeps its server over TCP and h3 its server over HTTPS. DoQ has no
+        // stream form, so a known public server goes to its own DoH and any other is refused: another provider could
+        // answer an internal zone differently.
+        void adaptDnsToStreamPath(BuildContext &ctx, QJsonObject &server) {
+            const auto type = server.value("type").toString();
+            if (type == "udp") server["type"] = "tcp";
+            else if (type == "h3") server["type"] = "https";
+            else if (type == "quic") {
+                const auto address = server.value("server").toString();
+                const auto doh = upgradeUdpDnsToDoH(address);
+                if (doh != QStringLiteral("https://%1/dns-query").arg(address)) {
+                    ctx.error = QStringLiteral("DNS quic://%1 не проходит через транспорт, который передаёт только TCP. "
+                                               "Укажите адрес tls:// или https:// того же DNS-сервера.").arg(address);
+                    return;
+                }
+                const auto tag = server.value("tag");
+                server = buildDnsObj(ctx, doh);
+                if (!tag.isUndefined()) server["tag"] = tag;
+            }
+        }
+
         void buildDNSSection(BuildContext &ctx, bool useDnsObj = true) {
             const auto &settings = *dataManager->settingsRepo;
             if (!ctx.routeOwnsDns && settings.use_dns_object && useDnsObj) {
@@ -1469,6 +1493,7 @@ namespace Configs {
                 auto res = SplitDnsAddresses(text);
                 return res.isEmpty() ? QStringList{text} : res;
             };
+            const bool proxyStreamOnly = ctx.tcpOnlyTags.contains(tags::proxy) || IsTcpOnlyTransport(ctx.ent->type, ctx.ent->outbound.get());
             const auto directAddresses = roleAddresses(ctx.dns.direct_dns);
             race.members[tags::dnsDirect] = dnsRoleTags(tags::dnsDirect, directAddresses.size());
             if (!ctx.forTest) {
@@ -1485,11 +1510,8 @@ namespace Configs {
                     if ((ctx.proxyUsesXray || torExit()) && ( remoteDnsObj.value("type").toString() == "udp" || remoteDnsObj.value("type").toString() == "quic" )) {
                         remoteDnsObj = buildDnsObj(ctx, upgradeUdpDnsToDoH(remoteDnsObj.value("server").toString()));
                     }
-                    // A TCP-only bridge cannot carry a udp or quic resolver: udp keeps its server over TCP, quic goes to DoH.
-                    if (IsTcpOnlyTransport(ctx.ent->type, ctx.ent->outbound.get())) {
-                        if (remoteDnsObj["type"].toString() == "udp") remoteDnsObj["type"] = "tcp";
-                        else if (remoteDnsObj["type"].toString() == "quic") remoteDnsObj = buildDnsObj(ctx, upgradeUdpDnsToDoH(remoteDnsObj.value("server").toString()));
-                    }
+                    // A TCP-only bridge, alone or as a hop of the chain, cannot carry a udp, h3 or quic resolver.
+                    if (proxyStreamOnly) adaptDnsToStreamPath(ctx, remoteDnsObj);
                     remoteDnsObj["tag"] = remoteTags[i];
                     remoteDnsObj["domain_resolver"] = tags::dnsLocal;
                     remoteDnsObj["detour"] = ctx.sstpDnsTag.isEmpty() ? QString(tags::proxy) : ctx.sstpDnsTag;
@@ -1669,9 +1691,11 @@ namespace Configs {
                     auto server = buildDnsObj(ctx, rule.server);
                     const QString type = server.value("type").toString();
                     const bool viaProxy = !rule.direct && type != "local" && type != "dhcp";
-                    // Through Xray a resolver cannot use udp or quic, as for dns-remote.
-                    if (viaProxy && ctx.proxyUsesXray && (type == "udp" || type == "quic"))
+                    // Through Xray or Tor a resolver cannot use udp or quic, as for dns-remote; a TCP-only bridge takes
+                    // the same care as for dns-remote.
+                    if (viaProxy && (ctx.proxyUsesXray || torExit()) && (type == "udp" || type == "quic"))
                         server = buildDnsObj(ctx, upgradeUdpDnsToDoH(server.value("server").toString()));
+                    if (viaProxy && ctx.sstpDnsTag.isEmpty() && proxyStreamOnly) adaptDnsToStreamPath(ctx, server);
                     server["tag"] = tag;
                     if (type != "local" && type != "dhcp") server["domain_resolver"] = tags::dnsLocal;
                     if (viaProxy) server["detour"] = ctx.sstpDnsTag.isEmpty() ? QString(tags::proxy) : ctx.sstpDnsTag;
@@ -1684,7 +1708,7 @@ namespace Configs {
             // that chain too, or it gets the address the main exit sees. Behind fakeip, which the core skips for a
             // connection's own lookup, so applications keep their fake answers; ahead of the site lists, as the route wins.
             if (!ctx.forTest && !remoteBase.isEmpty()) {
-                const auto route = ctx.route ? ctx.route : dataManager->routesRepo->GetRouteProfile(settings.current_route_id);
+                const auto route = ctx.route ? ctx.route : dataManager->routesRepo->GetRouteProfile(ctx.routeId);
                 const auto &outboundMap = ctx.prerequisites.routing.outboundMap;
                 const auto routingRules = route == nullptr ? QJsonArray()
                     : route->isRaw ? RouteProfile::TranslateRawOutbounds(QString2QJsonObject(route->rawRoute), outboundMap).value("rules").toArray()
@@ -1709,6 +1733,8 @@ namespace Configs {
                         server = QStringLiteral("dns-remote-") + outbound;
                         if (!serverTags.contains(server)) {
                             auto clone = remoteBase;
+                            // The application's own chain may carry TCP only where the main one does not.
+                            if (ctx.tcpOnlyTags.contains(outbound)) adaptDnsToStreamPath(ctx, clone);
                             clone["tag"] = server;
                             clone["detour"] = outbound;
                             servers += clone;
@@ -1767,8 +1793,8 @@ namespace Configs {
             if (ctx.qwdttIPv4Only || (!ctx.forTest && settings.spmode_vpn && !settings.vpn_ipv6)) {
                 rules.prepend(QJsonObject{{"query_type", QJsonArray{"AAAA"}}, {"action", "predefined"}});
             } else if (!ctx.ipv4TransportTags.isEmpty()) {
-                const auto route = ctx.route ? ctx.route : dataManager->routesRepo->GetRouteProfile(settings.current_route_id);
-                const auto routingRules = route->isRaw
+                const auto route = ctx.route ? ctx.route : dataManager->routesRepo->GetRouteProfile(ctx.routeId);
+                const auto routingRules = route == nullptr ? QJsonArray() : route->isRaw
                     ? RouteProfile::TranslateRawOutbounds(QString2QJsonObject(route->rawRoute), ctx.prerequisites.routing.outboundMap).value("rules").toArray()
                     : route->get_route_rules(false, ctx.prerequisites.routing.outboundMap);
                 QJsonArray familyRules;
@@ -2284,6 +2310,7 @@ namespace Configs {
             if (!ctx.error.isEmpty()) return ingressTag;
 
             const bool tcpOnly = std::any_of(ents.begin(), ents.end(), [](const auto &ent) { return IsTcpOnlyTransport(ent->type, ent->outbound.get()); });
+            if (tcpOnly) ctx.tcpOnlyTags.insert(ingressTag);
             for (const auto &ent : ents) if (ent->id == warpProfileID && !adaptWarpToTransport(ctx, ent, tcpOnly)) return ingressTag;
 
             if (!ents.isEmpty() && ents.last()->outbound != nullptr && ents.last()->outbound->IsXrayFullConfig()) {
@@ -3359,9 +3386,12 @@ namespace Configs {
                     if (i >= quicGuardFrom && rule.value("action").toString("route") == "route" && !outbound.isEmpty()
                         && outbound != tags::direct && outbound != tags::l3Direct) {
                         auto condition = rule;
+                        // Only the action and its options go: network_type is a match condition (Wi-Fi, cellular)
+                        // and stays, or a Wi-Fi-only proxy rule would refuse QUIC on every network.
                         for (const auto *key : {"action", "outbound", "override_address", "override_port", "network_strategy",
-                                                "network_type", "fallback_network_type", "fallback_delay", "udp_disable_domain_unmatch",
-                                                "udp_connect", "udp_timeout", "tls_fragment", "tls_fragment_fallback_delay", "tls_record_fragment"})
+                                                "fallback_network_type", "fallback_delay", "udp_disable_domain_unmapping",
+                                                "udp_connect", "udp_timeout", "tls_fragment", "tls_fragment_fallback_delay", "tls_record_fragment",
+                                                "tls_spoof", "tls_spoof_method"})
                             condition.remove(key);
                         guarded.append(condition.isEmpty() ? QJsonObject{{"network", "udp"}, {"port", 443}, {"action", "reject"}}
                             : QJsonObject{{"type", "logical"}, {"mode", "and"}, {"rules", QJsonArray{condition, quic}}, {"action", "reject"}});
@@ -4178,7 +4208,7 @@ namespace Configs {
         const auto skipFailedBuild = [&](const std::shared_ptr<Profile> &item, const ChainBuildMark &mark) {
             if (!options.validate) return false;
             MW_show_log(QObject::tr("Skipped testing %1: %2").arg(item->outbound->DisplayTypeAndName(), ctx.error));
-            item->SetLatency(-1);
+            item->SetLatency(-1); res->untested.insert(item->id);
             mark.rollback(ctx);
             return true;
         };
@@ -4188,13 +4218,13 @@ namespace Configs {
             if (IsNativeTransport(item->type)) {
                 // Clone runtime fields so probing cannot replace live SOCKS credentials.
                 std::unique_ptr<extracore> holder(dynamic_cast<extracore *>(NewOutboundByType(item->type)));
-                if (!holder) { item->SetLatency(-1); continue; }
+                if (!holder) { item->SetLatency(-1); res->untested.insert(item->id); continue; }
                 auto &outbound = *holder;
-                if (!outbound.ParseFromJson(item->outbound->ExportToJson())) { item->SetLatency(-1); continue; }
+                if (!outbound.ParseFromJson(item->outbound->ExportToJson())) { item->SetLatency(-1); res->untested.insert(item->id); continue; }
                 const auto prepareError = PrepareNativeTransport(&outbound);
-                if (!prepareError.isEmpty()) { MW_show_log(prepareError); item->SetLatency(-1); continue; }
+                if (!prepareError.isEmpty()) { MW_show_log(prepareError); item->SetLatency(-1); res->untested.insert(item->id); continue; }
                 auto built = outbound.Build();
-                if (!built.error.isEmpty()) { MW_show_log(built.error); item->SetLatency(-1); continue; }
+                if (!built.error.isEmpty()) { MW_show_log(built.error); item->SetLatency(-1); res->untested.insert(item->id); continue; }
                 built.object["tag"] = "proxy";
                 auto config = ctx.result->coreConfig;
                 config["inbounds"] = QJsonArray{};
@@ -4212,13 +4242,14 @@ namespace Configs {
             if (candidate.kind == testCandidate::Skip)
             {
                 MW_show_log(candidate.skipReason);
+                res->untested.insert(item->id);
                 continue;
             }
             if (candidate.kind == testCandidate::XrayFullConfig)
             {
                 if (options.validate && !IsValid(item)) {
                     MW_show_log("Skipping invalid custom Xray full config: " + item->outbound->name);
-                    item->SetLatency(-1);
+                    item->SetLatency(-1); res->untested.insert(item->id);
                     continue;
                 }
                 // Clear the single xrayConfig slot per full config so they all share one sing-box.
@@ -4234,7 +4265,7 @@ namespace Configs {
                 }
                 if (!ctx.result->isXrayNeeded || ctx.result->xrayConfig.isEmpty()) {
                     MW_show_log("Custom Xray full config produced no Xray config: " + item->outbound->name);
-                    item->SetLatency(-1);
+                    item->SetLatency(-1); res->untested.insert(item->id);
                     continue;
                 }
                 res->xrayFullConfigs << QJsonObject2QString(ctx.result->xrayConfig, false);
@@ -4246,7 +4277,7 @@ namespace Configs {
             }
             if (options.validate && !IsValid(item)) {
                 MW_show_log("Skipping invalid config: " + item->outbound->name);
-                item->SetLatency(-1);
+                item->SetLatency(-1); res->untested.insert(item->id);
                 continue;
             }
             if (item->type == "custom")

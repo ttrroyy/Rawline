@@ -28,7 +28,7 @@ EditOLCRTC::EditOLCRTC(QWidget *parent) : QWidget(parent) {
     add("video-tile-module",QStringLiteral("Tile: размер модуля"),1,270,4); add("video-tile-rs",QStringLiteral("Tile: восстановление, %"),0,200,0);
     codec = new QComboBox(this); codec->addItems({"qrcode","tile"}); recovery = new QComboBox(this); recovery->addItems({"low","medium","high","highest"});
     form->addRow(QStringLiteral("Кодек видео"),codec); form->addRow(QStringLiteral("Восстановление QR"),recovery);
-    auto *note=new QLabel(QStringLiteral("Только TCP. DNS внутри туннеля использует TCP. Параметры транспорта должны совпадать с сервером."),this); note->setWordWrap(true); form->addRow(note);
+    note=new QLabel(this); note->setWordWrap(true); form->addRow(note);
     connect(provider,qOverload<int>(&QComboBox::currentIndexChanged),this,[this]{
         const auto p=provider->currentData().toString(), t=transport->currentData().toString();
         if (p=="salutejazz" || p=="max" || p=="ktalk") transport->setCurrentIndex(0);
@@ -44,13 +44,25 @@ void EditOLCRTC::updateFields() {
         it.value()->setVisible(visible); fields[it.key()]->setVisible(visible);
     }
     codec->setEnabled(t=="videochannel"); recovery->setEnabled(t=="videochannel");
+    // What the chosen service and channel carry, as the profile builds it (olcrtc::SupportsUDP).
+    note->setText((Configs::olcrtc::SupportsUDP(provider->currentData().toString(),t) ? QStringLiteral("Канал передаёт TCP и UDP.")
+                                                                                   : QStringLiteral("Через этот канал передаётся только TCP."))+
+                  QStringLiteral(" Параметры транспорта должны совпадать с сервером."));
 }
 void EditOLCRTC::onStart(std::shared_ptr<Configs::Profile> profile) {
     ent=std::move(profile); const auto *o=dynamic_cast<Configs::olcrtc*>(ent->outbound.get()); if(!o)return;
     provider->setCurrentIndex(provider->findData(o->provider)); transport->setCurrentIndex(transport->findData(o->transport));
     room->setText(o->room); key->setText(o->key); token->setText(o->token); channel->setText(o->channel); dns->setText(o->dns); device->setText(o->deviceID);
-    for(auto it=numbers.begin();it!=numbers.end();++it) if(o->options.contains(it.key()))it.value()->setValue(o->options[it.key()].toVariant().toInt());
-    codec->setCurrentText(o->options["video-codec"].toString("qrcode")); recovery->setCurrentText(o->options["video-qr-recovery"].toString("low")); updateFields();
+    absent.clear();
+    for(auto it=numbers.begin();it!=numbers.end();++it) {
+        if(o->options.contains(it.key())) it.value()->setValue(o->options[it.key()].toVariant().toInt());
+        else absent.insert(it.key());
+    }
+    for(const auto *k : {"video-codec","video-qr-recovery"}) if(!o->options.contains(k)) absent.insert(k);
+    codec->setCurrentText(o->options["video-codec"].toString("qrcode")); recovery->setCurrentText(o->options["video-qr-recovery"].toString("low"));
+    // The bridge's own width: 1920 for QR, 1080 for tile (script/olcrtc).
+    if(absent.contains("video-w")) numbers["video-w"]->setValue(codec->currentText()=="tile" ? 1080 : 1920);
+    updateFields();
 }
 bool EditOLCRTC::onEnd() {
     auto *o=dynamic_cast<Configs::olcrtc*>(ent->outbound.get()); if(!o)return false;
@@ -58,6 +70,14 @@ bool EditOLCRTC::onEnd() {
     updated.room=room->text().trimmed(); updated.key=key->text().trimmed(); updated.token=token->text().trimmed(); updated.channel=channel->text().trimmed(); updated.dns=dns->text().trimmed(); updated.deviceID=device->text().trimmed();
     for(auto it=numbers.begin();it!=numbers.end();++it) if(it.value()->isVisibleTo(this))updated.options[it.key()]=it.value()->value();
     if(updated.transport=="videochannel"){ updated.options["video-codec"]=codec->currentText(); updated.options["video-qr-recovery"]=recovery->currentText(); }
+    // An option the profile left out stays out while it holds the bridge's value, so a rename does not pin a size.
+    const QMap<QString,QString> bridgeValue{{"vp8-fps","30"},{"vp8-batch","64"},{"fps","30"},{"batch","64"},{"frag","900"},{"ack-ms","2000"},
+        {"video-h","1080"},{"video-fps","30"},{"video-qr-size","0"},{"video-tile-module","4"},{"video-tile-rs","0"},{"video-codec","qrcode"},{"video-qr-recovery","low"}};
+    for(const auto &k : absent) {
+        if(!updated.options.contains(k)) continue;
+        const auto text=updated.options[k].toVariant().toString();
+        if(k=="video-w" ? (text=="1080" || text=="1920") : text==bridgeValue.value(k)) updated.options.remove(k);
+    }
     if(const auto error=updated.Validate();!error.isEmpty()){MessageBoxWarning("olcRTC",error);return false;}
     if(updated.deviceID.isEmpty())updated.deviceID=o->deviceID;
     return o->ParseFromJson(updated.ExportToJson());

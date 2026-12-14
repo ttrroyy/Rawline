@@ -71,6 +71,8 @@ void EditFreeTurn::updateSource() {
         if (auto *label = form->labelForField(field)) label->setVisible(on);
     };
     for (auto *field : hashes) show(field, calls);
+    // Direct to the server takes no VK account either.
+    if (auto *account = findChild<QComboBox *>("relayAccountPicker")) show(account, calls);
 }
 void EditFreeTurn::onStart(std::shared_ptr<Configs::Profile> profile) {
     ent = std::move(profile); const auto *o = dynamic_cast<Configs::freeturn *>(ent->outbound.get()); if (!o) return;

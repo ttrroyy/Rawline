@@ -517,7 +517,9 @@ void TestRunner::runServiceProbe(const Target& target, const std::shared_ptr<con
             runOnUiThread([=, this] { observer_->testedProfilesChanged(updated); });
         }, kTestRunnerLatencyPollIntervalMs);
 
-        result = API::defaultClient->ServiceTest(&rpcOK, req, &coreError, testRunnerServiceRpcTimeoutMs(target.outboundTags.size()));
+        // A native bridge may take minutes to start (a captcha, a slow TURN), as SpeedTest allows it.
+        const int timeoutMs = testRunnerServiceRpcTimeoutMs(target.outboundTags.size()) + (target.qwdttConfig.isEmpty() ? 0 : 330000);
+        result = API::defaultClient->ServiceTest(&rpcOK, req, &coreError, timeoutMs);
     }
 
     if (!rpcOK) {
@@ -623,6 +625,8 @@ bool TestRunner::runServiceSession(const QList<int>& requestedIDs, bool testCurr
             for (const auto& entID : buildObject->fullConfigs.keys()) {
                 Target target;
                 target.coreConfig = buildObject->fullConfigs[entID];
+                // A native transport's SOCKS bridge is started for the check, as for the IP and URL tests.
+                target.qwdttConfig = buildObject->qwdttConfigs.value(entID);
                 target.useDefaultOutbound = true;
                 target.entID = entID;
                 probe(target);
@@ -786,16 +790,32 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         // Returns true only for a half of a failed IP-test batch that failed with its parent's error, see splitFailedBuild.
         std::function<bool(const Slice&, const QList<int>&, const QString&)> runBatch;
         std::function<void(const Slice&, const QString&)> splitFailedBuild;
-        runBatch = [this, isUrl, &nativeDone, &nativeCount, &urlDone, &urlCount, &onResult, &splitFailedBuild](const Slice& profileSlice, const QList<int>& ids, const QString& parentError) -> bool {
+        // Profiles this run could not test for a local reason: never removed as unavailable (only network results are).
+        QSet<int> untested;
+        runBatch = [this, isUrl, &nativeDone, &nativeCount, &urlDone, &urlCount, &onResult, &splitFailedBuild, &untested](const Slice& profileSlice, const QList<int>& ids, const QString& parentError) -> bool {
             const auto buildStarted = std::chrono::steady_clock::now();
             auto buildObject = isUrl ? Configs::BuildUrlTestConfig(profileSlice.first()) : Configs::BuildTestConfig(profileSlice);
+            untested.unite(buildObject->untested);
+            if (!buildObject->error.isEmpty() && profileSlice.size() == 1) untested.insert(profileSlice.first()->id);
             if (isUrl) {
                 const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - buildStarted);
                 if (elapsed.count() >= 1000) MW_show_log(QStringLiteral("[URL test] Prepared profile %1 in %2 ms")
                                 .arg(ids.first()).arg(static_cast<qint64>(elapsed.count())));
             }
             if (!buildObject->error.isEmpty()) {
-                MW_show_log(MainWindowTr::tr("Failed to build test config for batch: ") + buildObject->error);
+                if (profileSlice.size() > 1) MW_show_log(MainWindowTr::tr("Failed to build test config for batch: ") + buildObject->error);
+                else MW_show_log(QStringLiteral("[%1] ").arg(profileSlice.first()->outbound->DisplayTypeAndName())
+                                 + MainWindowTr::tr("Failed to build test config: ") + buildObject->error);
+                // A profile of an IP test that cannot be built gets its error in the table, as a URL test's does.
+                if (!isUrl && profileSlice.size() == 1 && !gate_.stopRequested.load()) {
+                    const auto &profile = profileSlice.first();
+                    libcore::IPTestRes failure;
+                    failure.error = buildObject->error.toStdString();
+                    applyIpResult(profile, failure);
+                    observer_->testProgressed();
+                    const auto id = profile->id;
+                    runOnUiThread([this, id] { observer_->testedProfilesChanged({id}); });
+                }
                 if (isUrl && !gate_.stopRequested.load()) {
                     const auto &profile = profileSlice.first();
                     libcore::URLTestResp failure;
@@ -936,7 +956,7 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
             for (const auto &profile : Configs::dataManager->profilesRepo->GetProfileBatch(profileIDs)) {
                 if (profile->gid != currentGroup->id) continue;
                 if (profile->latency > 0) online = true;
-                if (profile->IsUnavailable()) confirmed << profile->id;
+                if (profile->IsUnavailable() && !untested.contains(profile->id)) confirmed << profile->id;
             }
             if (!online) confirmed.clear();
             urlCount = nativeCount = 0;
@@ -947,6 +967,8 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
             urlDone.acquire(urlCount);
             nativeDone.acquire(nativeCount);
             if (gate_.stopRequested.load() || !currentGroup->auto_clear_unavailable) confirmed.clear();
+            // Two network failures of this run only: a profile that could not be built or prepared stays.
+            confirmed.removeIf([&untested](int id) { return untested.contains(id); });
         }
         Configs::RepositionLater(tested, Configs::SortInput::TestResult);
 

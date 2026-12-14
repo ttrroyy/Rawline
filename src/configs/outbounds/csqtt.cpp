@@ -128,6 +128,9 @@ bool csqtt::ParseFromLink(const QString &link) {
         object["server_port"] = port;
         object["password"] = decode("password");
         if (values.contains("device_id")) object["device_id"] = decode("device_id");
+        // An empty "hashes=" is a link without calls: the hashes are added in the client. It is dropped before
+        // the token check, so a token link with an empty hashes= reads as a token link (as Android reads it).
+        if (values.contains("hashes") && values["hashes"].trimmed().isEmpty()) values.remove("hashes");
         if (values.contains("token")) {
             const auto token = decode("token");
             if (token.isEmpty() || values.contains("hashes")) return false;
@@ -135,8 +138,6 @@ bool csqtt::ParseFromLink(const QString &link) {
             object["hash_source"] = "auto_js";
             object["vk_anon_path"] = "auto_js";
         }
-        // An empty "hashes=" is a link without calls: the hashes are added in the client.
-        if (values.contains("hashes") && values["hashes"].trimmed().isEmpty()) values.remove("hashes");
         if (values.contains("hashes")) {
             QStringList list;
             const auto encodedHashes = values["hashes"].split('+').mid(0,6);
@@ -185,9 +186,13 @@ QString csqtt::Prepare() {
     // An imported profile that brings its own VK token (Auto JS) or call hashes connects with them, as before 1.2.0
     // (RawlineMobile#43). The account lab is used when the profile names a lab account or brings neither.
     // The choice is per profile (server, port and password), as for MRTT: two profiles on one server keep their own.
-    const auto chosen = RelayProfileAccount("csqtt", server, server_port, password);
     const bool ownToken = hashSource == "auto_js" && !vkAccessToken.trimmed().isEmpty();
     const bool ownHashes = hashSource != "auto_js" && hashSource != "auto" && !hashes.isEmpty();
+    // Own access predates the per-profile choice: only a choice made for this profile overrides it, never an
+    // older one for the whole server (a later import on the same address must not inherit an unbound account).
+    QString chosen;
+    if (ownToken || ownHashes) RelayProfileAccountChosen("csqtt", server, server_port, password, &chosen);
+    else chosen = RelayProfileAccount("csqtt", server, server_port, password);
     const bool useOwn = (ownToken || ownHashes) && (chosen.isEmpty() || chosen == "hashes");
     QString effectiveToken;
     if (useOwn) {

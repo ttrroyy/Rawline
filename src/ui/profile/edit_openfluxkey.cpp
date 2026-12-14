@@ -1,7 +1,7 @@
 #include "include/ui/profile/edit_openfluxkey.h"
 #include "include/configs/outbounds/openfluxkey.h"
-#include <QFormLayout>
-#include <QLabel>
+#include <QJsonArray>
+#include <QRegularExpressionValidator>
 
 namespace {
 // openflux-app's transport names, in the bridge's order.
@@ -11,7 +11,7 @@ const QStringList kCaptions{QStringLiteral("Яндекс Документы"), Q
 }
 
 EditOpenFluxKey::EditOpenFluxKey(QWidget *parent) : QWidget(parent) {
-    auto *form = new QFormLayout(this);
+    form = new QFormLayout(this);
     transport = new QComboBox(this);
     const auto &names = Configs::openfluxkey::Transports();
     for (int i = 0; i < names.size(); ++i) transport->addItem(kCaptions.value(i, names[i]), names[i]);
@@ -19,13 +19,51 @@ EditOpenFluxKey::EditOpenFluxKey(QWidget *parent) : QWidget(parent) {
     document = new QLineEdit(this);
     document->setPlaceholderText("https://boards.yandex.ru/whiteboard/?hash=…");
     form->addRow(QStringLiteral("Ссылка на документ или доску"), document);
+    // Multistream reads its own list: each line one document, in the order the key was issued.
+    documents = new QPlainTextEdit(this);
+    documents->setPlaceholderText(QStringLiteral("https://disk.yandex.ru/…\nhttps://disk.yandex.ru/…"));
+    documents->setTabChangesFocus(true);
+    documents->setMaximumHeight(96);
+    form->addRow(QStringLiteral("Ссылки на документы (по одной в строке, минимум две)"), documents);
+    maxUid = new QLineEdit(this);
+    maxUid->setValidator(new QRegularExpressionValidator(QRegularExpression("^[0-9]{1,19}$"), maxUid));
+    form->addRow(QStringLiteral("ID собеседника MAX"), maxUid);
+    maxToken = new QLineEdit(this);
+    maxToken->setEchoMode(QLineEdit::Password);
+    form->addRow(QStringLiteral("Токен аккаунта MAX"), maxToken);
     key = new QLineEdit(this);
     form->addRow(QStringLiteral("Ключ доступа"), key);
     e2e = new QCheckBox(QStringLiteral("Сквозное шифрование ключом"), this);
     form->addRow(e2e);
+    e2eNote = new QLabel(this);
+    e2eNote->setWordWrap(true);
+    form->addRow(e2eNote);
     auto *note = new QLabel(QStringLiteral("Профили форка OpenFlux с панелью ключей (ссылки openflux://import). Если Яндекс попросит проверку, она откроется в отдельном окне браузера."), this);
     note->setWordWrap(true);
     form->addRow(note);
+    connect(transport, &QComboBox::currentIndexChanged, this, [this] { updateFields(); });
+    connect(key, &QLineEdit::textChanged, this, [this] { updateFields(); });
+}
+
+void EditOpenFluxKey::setRowShown(QWidget *field, bool shown) {
+    field->setVisible(shown);
+    if (auto *label = form->labelForField(field)) label->setVisible(shown);
+}
+
+// Only the fields the engine reads for this carrier, and E2E only where it is applied.
+void EditOpenFluxKey::updateFields() {
+    const auto current = transport->currentData().toString();
+    setRowShown(document, current != "max" && current != "yandex_multistream");
+    setRowShown(documents, current == "yandex_multistream");
+    setRowShown(maxUid, current == "max");
+    setRowShown(maxToken, current == "max");
+    const bool supported = Configs::openfluxkey::E2ESupported(current);
+    const bool hasKey = !key->text().trimmed().isEmpty();
+    e2e->setEnabled(supported && hasKey);
+    if (!supported) e2e->setChecked(false);
+    e2eNote->setText(!supported ? QStringLiteral("Этот транспорт не поддерживает сквозное шифрование.")
+                     : !hasKey ? QStringLiteral("Сквозное шифрование работает только с ключом доступа.") : QString());
+    e2eNote->setVisible(!e2eNote->text().isEmpty());
 }
 
 void EditOpenFluxKey::onStart(std::shared_ptr<Configs::Profile> profile) {
@@ -35,8 +73,15 @@ void EditOpenFluxKey::onStart(std::shared_ptr<Configs::Profile> profile) {
     const auto current = o->data.value("transport").toString("boards");
     transport->setCurrentIndex(qMax(0, transport->findData(current)));
     document->setText(o->data.value("doc_url").toString());
+    QStringList list;
+    for (const auto &value : o->data.value("doc_urls").toArray()) list << value.toString();
+    documents->setPlainText(list.join('\n'));
+    const auto uid = o->data.value("max_uid").toInteger();
+    maxUid->setText(uid == 0 ? QString() : QString::number(uid));
+    maxToken->setText(o->data.value("max_token").toString());
     key->setText(o->data.value("key_token").toString());
     e2e->setChecked(o->data.value("e2e_encryption").toBool());
+    updateFields();
 }
 
 bool EditOpenFluxKey::onEnd() {
@@ -44,11 +89,19 @@ bool EditOpenFluxKey::onEnd() {
     if (!o) return false;
     // Fields this editor has no control for (from a link) are kept.
     auto updated = o->ExportToJson();
-    updated["transport"] = transport->currentData().toString();
-    const auto doc = document->text().trimmed();
-    if (doc.isEmpty()) updated.remove("doc_url"); else updated["doc_url"] = doc;
-    const auto token = key->text().trimmed();
-    if (token.isEmpty()) updated.remove("key_token"); else updated["key_token"] = token;
+    const auto current = transport->currentData().toString();
+    updated["transport"] = current;
+    const auto set = [&updated](const char *name, const QString &value) {
+        if (value.isEmpty()) updated.remove(name); else updated[name] = value;
+    };
+    set("doc_url", document->text().trimmed());
+    QJsonArray list;
+    for (const auto &line : documents->toPlainText().split('\n')) if (!line.trimmed().isEmpty()) list.append(line.trimmed());
+    if (list.isEmpty()) updated.remove("doc_urls"); else updated["doc_urls"] = list;
+    const auto uid = maxUid->text().trimmed();
+    if (uid.isEmpty()) updated.remove("max_uid"); else updated["max_uid"] = static_cast<qint64>(uid.toLongLong());
+    set("max_token", maxToken->text().trimmed());
+    set("key_token", key->text().trimmed());
     if (e2e->isChecked()) updated["e2e_encryption"] = true; else updated.remove("e2e_encryption");
     Configs::openfluxkey check;
     if (!check.ParseFromJson(updated)) {

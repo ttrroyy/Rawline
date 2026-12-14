@@ -15,7 +15,31 @@ type transportFailure struct {
 	mu        sync.Mutex
 	final     string
 	temporary string
+	// permanent: the server refused this account (password, expiry, device, access, protocol):
+	// starting the helper again cannot help, unlike a local failure or a storage hiccup.
+	permanent bool
 	finalSeen chan struct{}
+}
+
+// transportRefusal is a helper's own refusal. A permanent one ends reconnecting.
+type transportRefusal struct {
+	reason    string
+	permanent bool
+}
+
+func (e *transportRefusal) Error() string { return e.reason }
+
+// permanentRefusal tells a server's verdict on the account from a failure the next launch may pass:
+// a local port, a storage error on the server, a TLS or relay error.
+func permanentRefusal(line string) bool {
+	if m := rejectionCode.FindStringSubmatch(line); m != nil {
+		return m[1] != "server_storage"
+	}
+	return strings.Contains(line, "FATAL_AUTH:") || strings.Contains(line, "FATAL_PROTOCOL:") ||
+		strings.Contains(line, "Пароль CSQTT привязан к другому устройству") ||
+		strings.Contains(line, "Сервер отказал в авторизации CSQTT") ||
+		strings.Contains(line, "Клиент и сервер CSQTT несовместимы") ||
+		strings.Contains(line, "SSTP_AUTH_FAILED")
 }
 
 func newTransportFailure() *transportFailure {
@@ -135,6 +159,7 @@ func (f *transportFailure) accept(line string) {
 	case reason != "" && final:
 		if f.final == "" {
 			f.final = reason
+			f.permanent = permanentRefusal(line)
 			close(f.finalSeen)
 		}
 	case reason != "":
@@ -156,3 +181,16 @@ func (f *transportFailure) reason() string {
 
 // refused is closed once the helper reports a refusal it will not get past.
 func (f *transportFailure) refused() <-chan struct{} { return f.finalSeen }
+
+// refusal is the helper's final refusal, nil before one.
+func (f *transportFailure) refusal() *transportRefusal {
+	if f == nil {
+		return nil
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.final == "" {
+		return nil
+	}
+	return &transportRefusal{reason: f.final, permanent: f.permanent}
+}

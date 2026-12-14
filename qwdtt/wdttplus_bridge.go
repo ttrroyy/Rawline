@@ -347,6 +347,27 @@ func wdttPlusLogLine(line string) string {
 	return ""
 }
 
+// wdttPlusFailureKind names the kind of a client error line in fixed words: the line itself may carry
+// hashes, tokens or addresses and stays out of the log; "" for a line that is not an error.
+func wdttPlusFailureKind(line string) string {
+	text := strings.ToLower(line)
+	switch {
+	case strings.Contains(text, "panic:") || strings.Contains(text, "fatal error:"):
+		return "клиент аварийно завершился"
+	case !strings.Contains(text, "error") && !strings.Contains(text, "failed") && !strings.Contains(text, "ошибка"):
+		return ""
+	case strings.Contains(text, "timeout") || strings.Contains(text, "deadline") || strings.Contains(text, "таймаут"):
+		return "истекло время ожидания"
+	case strings.Contains(text, "lookup") || strings.Contains(text, "no such host") || strings.Contains(text, "dns"):
+		return "не удалось определить адрес сервера"
+	case strings.Contains(text, "refused") || strings.Contains(text, "unreachable") || strings.Contains(text, "network") || strings.Contains(text, "connection reset"):
+		return "сетевая ошибка"
+	case strings.Contains(text, "device") || strings.Contains(text, "config") || strings.Contains(text, "start_config"):
+		return "ошибка параметров запуска"
+	}
+	return "ошибка клиента"
+}
+
 func runWdttPlusBridge(path string) error {
 	c, err := readWdttPlusConfig(path)
 	if err != nil {
@@ -417,6 +438,8 @@ func runWdttPlusBridge(path string) error {
 	var solvers sync.WaitGroup
 	defer solvers.Wait()
 	scanDone := make(chan struct{})
+	// The last error kind the client printed: an exit names it instead of a bare code.
+	var lastFailure string
 	go func() {
 		defer close(scanDone)
 		scanner := bufio.NewScanner(child.output)
@@ -425,6 +448,11 @@ func runWdttPlusBridge(path string) error {
 			line := scanner.Text()
 			if message := wdttPlusLogLine(line); message != "" {
 				fmt.Println(message)
+			} else if kind := wdttPlusFailureKind(line); kind != "" {
+				if kind != lastFailure {
+					fmt.Println("[WDTT Plus] " + kind)
+				}
+				lastFailure = kind
 			}
 			id, visible, redirect, ok := wdttPlusCaptchaRequest(line)
 			if !ok {
@@ -453,7 +481,10 @@ func runWdttPlusBridge(path string) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		return fmt.Errorf("TARVIS client stopped (exit code %d)", child.command.ProcessState.ExitCode())
+		if lastFailure != "" {
+			return fmt.Errorf("WDTT Plus client stopped (exit code %d): %s", child.command.ProcessState.ExitCode(), lastFailure)
+		}
+		return fmt.Errorf("WDTT Plus client stopped (exit code %d)", child.command.ProcessState.ExitCode())
 	}
 }
 

@@ -95,3 +95,30 @@ func TestStartupErrorKeepsCancellationAndLocalSOCKSErrors(t *testing.T) {
 		t.Fatalf("success turned into %v", got)
 	}
 }
+
+func TestOnlyTheServersVerdictStopsReconnecting(t *testing.T) {
+	for line, permanent := range map[string]bool{
+		"[WDTT Plus] SERVER_REJECTED_V1|device_mismatch":            true,
+		"[WDTT Plus] SERVER_REJECTED_V1|expired":                    true,
+		"DENIED:deactivated":                                        true,
+		"FATAL_AUTH: неверный пароль":                               true,
+		"[CSQTT] Сервер отказал в авторизации CSQTT":                true,
+		"SERVER_REJECTED_V1|server_storage":                         false,
+		"FATAL_FREETURN: Cannot open FreeTurn local SOCKS listener": false,
+		"SSTP_TLS_FAILED": false,
+	} {
+		f := newTransportFailure()
+		f.accept(line)
+		refusal := f.refusal()
+		if refusal == nil || refusal.permanent != permanent {
+			t.Fatalf("%q: refusal %+v, want permanent=%v", line, refusal, permanent)
+		}
+	}
+	if newTransportFailure().refusal() != nil {
+		t.Fatal("a helper with no refusal reported one")
+	}
+	var none *transportFailure
+	if none.refusal() != nil {
+		t.Fatal("a nil tracker reported a refusal")
+	}
+}

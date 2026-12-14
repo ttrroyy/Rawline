@@ -140,6 +140,21 @@ func TestWdttPlusCaptchaRequestsAndLog(t *testing.T) {
 	}
 }
 
+func TestWdttPlusFailuresAreNamedWithoutTheirText(t *testing.T) {
+	for line, want := range map[string]string{
+		"[STREAM 1] joined vk.com/call/join/" + testHash:              "",
+		"dial tcp 192.0.2.5:56000: connect: connection refused error": "сетевая ошибка",
+		"error: lookup secret.example.org: no such host":              "не удалось определить адрес сервера",
+		"relay failed: i/o timeout token=abc":                         "истекло время ожидания",
+		"panic: runtime error: index out of range":                    "клиент аварийно завершился",
+		"failed to read START_CONFIG":                                 "ошибка параметров запуска",
+	} {
+		if got := wdttPlusFailureKind(line); got != want {
+			t.Fatalf("%q: %q, want %q", line, got, want)
+		}
+	}
+}
+
 func TestWdttPlusHashVerdictHidesTheHash(t *testing.T) {
 	cases := map[string]string{
 		"HASH_CHECK_START|1|" + testHash:                           "HASH_CHECK_START|1",

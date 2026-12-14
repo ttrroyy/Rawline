@@ -22,6 +22,7 @@ type extraSession struct {
 	mu        sync.Mutex
 	child     *process.Process
 	health    *transportHealth
+	failure   *transportFailure
 	key       [32]byte
 	settings  [32]byte
 	transport bool
@@ -242,7 +243,7 @@ func startExtraSessions(ctx context.Context, in *gen.LoadConfigReq) (err error) 
 			}
 			return e
 		}
-		session.child, session.health = child, health
+		session.child, session.health, session.failure = child, health, failure
 		if session.transport && !optional {
 			if e := awaitTransport(ctx, spec.GetConfig(), child, health, failure); e != nil {
 				session.stop()
@@ -347,7 +348,7 @@ func awaitTransport(ctx context.Context, config string, child *process.Process, 
 		case err := <-result:
 			return startupError(ctx, err, failure)
 		case <-refused:
-			return errors.New(failure.reason())
+			return failure.refusal()
 		case <-ticker.C:
 			if health != nil && health.wrongPassword() {
 				return errWrongTransportPassword
@@ -362,6 +363,9 @@ func startupError(ctx context.Context, err error, failure *transportFailure) err
 	if err == nil || failure == nil || ctx.Err() == context.Canceled ||
 		errors.Is(err, errSOCKSUnauthenticated) || errors.Is(err, errSOCKSRejected) {
 		return err
+	}
+	if refusal := failure.refusal(); refusal != nil {
+		return refusal
 	}
 	if reason := failure.reason(); reason != "" {
 		return errors.New(reason)
@@ -385,13 +389,20 @@ func (s *extraSession) watch() {
 	var restarts []time.Time
 	for {
 		s.mu.Lock()
-		child, health := s.child, s.health
+		child, health, failure := s.child, s.health, s.failure
 		s.mu.Unlock()
 		reason := ""
 		select {
 		case <-s.stopping:
 			return
 		case <-child.Done():
+			// The server refused the account while it ran (expired, deactivated, bound elsewhere):
+			// starting the helper again cannot get past that.
+			if refusal := failure.refusal(); refusal != nil && refusal.permanent {
+				fmt.Println("[Rawline] " + refusal.reason)
+				s.giveUp(child)
+				return
+			}
 			reason = "transport exited"
 		case <-ticker.C:
 			if health != nil && health.wrongPassword() {
@@ -430,7 +441,7 @@ func (s *extraSession) watch() {
 		}
 		next, nextHealth, nextFailure, err := s.launch()
 		if err == nil {
-			s.child, s.health = next, nextHealth
+			s.child, s.health, s.failure = next, nextHealth, nextFailure
 		}
 		s.mu.Unlock()
 		if err != nil {
@@ -450,6 +461,13 @@ func (s *extraSession) watch() {
 		cancel()
 		if errors.Is(err, errWrongTransportPassword) {
 			fmt.Println("[Rawline] " + wrongTransportPassword)
+			s.giveUp(next)
+			return
+		}
+		// A refusal of the account itself ends reconnecting with its reason; a network failure retries.
+		var refusal *transportRefusal
+		if errors.As(err, &refusal) && refusal.permanent {
+			fmt.Println("[Rawline] " + refusal.reason)
 			s.giveUp(next)
 			return
 		}

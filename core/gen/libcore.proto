@@ -860,6 +860,8 @@ message ServiceTestRequest {
   optional bool skip_ip_info = 12 [default = false];
   // Checks the running instance's proxy outbound instead of building a box from `config`.
   optional bool test_current = 13 [default = false];
+  // A native transport's bridge to start for this check, as in TestReq.qwdtt_config.
+  optional string qwdtt_config = 14 [default = ""];
 }
 
 message ServiceCheckOutcome {

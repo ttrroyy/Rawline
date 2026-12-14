@@ -1,7 +1,10 @@
 #pragma once
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFormLayout>
+#include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QWidget>
 #include "profile_editor.h"
 
@@ -12,8 +15,13 @@ public:
     void onStart(std::shared_ptr<Configs::Profile>) override;
     bool onEnd() override;
 private:
+    void updateFields();
+    void setRowShown(QWidget *field, bool shown);
     std::shared_ptr<Configs::Profile> ent;
+    QFormLayout *form;
     QComboBox *transport;
-    QLineEdit *document, *key;
+    QLineEdit *document, *key, *maxUid, *maxToken;
+    QPlainTextEdit *documents;
     QCheckBox *e2e;
+    QLabel *e2eNote;
 };

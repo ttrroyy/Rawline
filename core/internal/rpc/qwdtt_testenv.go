@@ -137,6 +137,8 @@ func prepareQWDTTProbe(ctx context.Context, config string) (func(), error) {
 	}
 	var c struct {
 		SOCKS       string `json:"socks"`
+		User        string `json:"socks_user"`
+		Pass        string `json:"socks_pass"`
 		Peer        string `json:"peer"`
 		Backend     string `json:"backend"`
 		DeviceID    string `json:"device_id"`
@@ -265,8 +267,21 @@ func prepareQWDTTProbe(ctx context.Context, config string) (func(), error) {
 	for {
 		conn, e := (&net.Dialer{Timeout: 100 * time.Millisecond}).DialContext(readyCtx, "tcp", c.SOCKS)
 		if e == nil {
+			// Ready only once the listener takes this launch's login, as for a connection (waitTransportReady):
+			// a port that already listens may not speak SOCKS yet.
+			_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+			e = nil
+			if c.User != "" {
+				e = socksAuthenticate(conn, c.User, c.Pass)
+			}
 			conn.Close()
-			return cleanup, nil
+			if e == nil {
+				return cleanup, nil
+			}
+			if errors.Is(e, errSOCKSUnauthenticated) || errors.Is(e, errSOCKSRejected) {
+				cleanup()
+				return nil, e
+			}
 		}
 		select {
 		case <-captchaRequired:
@@ -281,10 +296,13 @@ func prepareQWDTTProbe(ctx context.Context, config string) (func(), error) {
 			}
 		case <-startupTimer.C:
 			cleanup()
+			if reason := failure.reason(); reason != "" {
+				return nil, errors.New(reason)
+			}
 			return nil, errors.New("transport test startup timed out")
 		case <-failure.refused():
 			cleanup()
-			return nil, errors.New(failure.reason())
+			return nil, failure.refusal()
 		case <-child.Done():
 			cleanup()
 			if reason := failure.reason(); reason != "" {
@@ -296,7 +314,10 @@ func prepareQWDTTProbe(ctx context.Context, config string) (func(), error) {
 			if errors.Is(readyCtx.Err(), context.Canceled) {
 				return nil, context.Canceled
 			}
-			return nil, errors.New("qWDTT test cancelled or bridge startup timed out")
+			if reason := failure.reason(); reason != "" {
+				return nil, errors.New(reason)
+			}
+			return nil, errors.New("transport bridge startup timed out")
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

@@ -34,7 +34,7 @@ func (s *server) ServiceTest(ctx context.Context, in *gen.ServiceTestRequest) (*
 	current := in.GetTestCurrent()
 	env, err := prepareTestEnv(current, in.GetNeedXray(), in.GetXrayConfig(),
 		in.XrayFullConfigs, in.GetConfig(), in.OutboundTags, in.GetUseDefaultOutbound(),
-		in.GetXrayOutboundDnsStrategy())
+		in.GetXrayOutboundDnsStrategy(), in.GetQwdttConfig())
 	if err != nil {
 		return nil, err
 	}

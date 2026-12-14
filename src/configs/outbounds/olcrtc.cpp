@@ -1,8 +1,11 @@
 #include "include/configs/outbounds/olcrtc.h"
 #include "include/global/Utils.hpp"
 #include <algorithm>
+#include <limits>
+#include <optional>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QUrl>
@@ -29,16 +32,26 @@ qsizetype keyStart(const QString &text, qsizetype at) {
     }
     return first;
 }
-// VP8 reads vp8-fps and vp8-batch. Links and older profiles also write fps and batch: the full name wins,
-// a value that is not a number falls back to the default and the rest is clamped, as the upstream app reads it.
+// A whole number of a VP8 option, however large (it is clamped after); nothing for any other value.
+std::optional<qint64> vp8Number(const QJsonValue &raw) {
+    if (raw.isUndefined() || raw.isNull()) return std::nullopt;
+    const auto text = raw.toVariant().toString().trimmed();
+    static const QRegularExpression whole("^[+-]?\\d+$");
+    if (!whole.match(text).hasMatch()) return std::nullopt;
+    bool ok; const qint64 n = text.toLongLong(&ok);
+    if (ok) return n;
+    return text.startsWith('-') ? std::numeric_limits<qint64>::min() : std::numeric_limits<qint64>::max();
+}
+// VP8 reads vp8-fps and vp8-batch. Links and older profiles also write fps and batch. As upstream
+// link.parseTransport reads them: numbers first, then the full name wins, then the range is clamped
+// (vp8-fps=x&fps=25 is 25); with no number on either the bridge's default applies.
 QJsonObject vp8Options(QJsonObject options) {
-    const struct { const char *full, *shortName; int max; } keys[] = {{"vp8-fps", "fps", 120}, {"vp8-batch", "batch", 64}};
+    const struct { const char *full, *shortName; qint64 max; } keys[] = {{"vp8-fps", "fps", 120}, {"vp8-batch", "batch", 64}};
     for (const auto &k : keys) {
-        const QJsonValue raw = options.contains(k.full) ? options.value(k.full) : options.value(k.shortName);
+        auto n = vp8Number(options.value(k.full));
+        if (!n) n = vp8Number(options.value(k.shortName));
         options.remove(k.full); options.remove(k.shortName);
-        if (raw.isUndefined()) continue;
-        bool ok; const int n = raw.toVariant().toString().trimmed().toInt(&ok);
-        if (ok) options[k.full] = QString::number(std::clamp(n, 1, k.max));
+        if (n) options[k.full] = QString::number(std::clamp<qint64>(*n, 1, k.max));
     }
     return options;
 }
@@ -125,6 +138,8 @@ QString olcrtc::Prepare() {
     executable += ".exe";
 #endif
     extraCorePath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(executable);
+    // Like the other bridges: a missing client is named here, not left to a failed process start.
+    if (!QFileInfo(extraCorePath).isExecutable()) return QStringLiteral("olcRTC: клиент не найден рядом с программой. Переустановите Rawline.");
     if (!socksPort) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return QStringLiteral("Не удалось открыть локальный порт olcRTC"); socksPort = ports.first(); }
     if (deviceID.isEmpty()) deviceID = QUuid::createUuid().toString(QUuid::WithoutBraces);
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);

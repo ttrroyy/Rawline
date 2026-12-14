@@ -213,12 +213,26 @@ namespace Engine {
                     nativeName = "wdttplus-client";
                 } else if (config.value("backend") == "mrtt" && config.value("binding").isObject()) {
                     nativeName = "mdtt-client";
+                } else if (config.value("backend") == "slipstream") {
+                    // dnstun runs SlipStream's own client for the QUIC-over-DNS session.
+                    nativeName = "slipstream-client";
                 }
                 if (!nativeName.isEmpty()) {
 #ifdef Q_OS_WIN
                     nativeName += ".exe";
 #endif
-                    transportPaths.append(QFileInfo(QFileInfo(extraCore.path).dir().filePath(nativeName)).canonicalFilePath());
+                    const QFileInfo client(QFileInfo(extraCore.path).dir().filePath(nativeName));
+                    // A client missing from the build is not a kill switch problem: say which file is missing.
+                    if (!client.isExecutable()) {
+                        runOnUiThread([slowStart] { slowStart.dismiss(); });
+                        const auto error = QStringLiteral("Клиент транспорта %1 не найден рядом с программой. Переустановите Rawline.").arg(nativeName);
+                        MW_show_log(error);
+                        finish(StartOutcome::StartFailed, error);
+                        if (resolved.interactive)
+                            runOnUiThread([=, this] { policy()->startFailed(resolved, StartOutcome::StartFailed, "LoadConfig return error", error); });
+                        return false;
+                    }
+                    transportPaths.append(client.canonicalFilePath());
                 }
                 for (const auto &transportPath : transportPaths) {
                     if (transportPath.isEmpty() || !Sys::KillSwitch::instance()->permitExtraCore(transportPath)) {
@@ -302,9 +316,13 @@ namespace Engine {
                         const auto token = m_geoRetryToken.load();
                         runOnUiThread([=, this] {
                             QTimer::singleShot(3000, this, [=, this] {
-                                if (token != m_geoRetryToken.load() || Configs::dataManager->settingsRepo->prepare_exit ||
-                                    connectionState() != ConnectionState::Idle) {
-                                    finish(StartOutcome::TunFailed, error);
+                                // A new start or a stop replaced this request: it ends as superseded, with no TUN error.
+                                if (token != m_geoRetryToken.load() || connectionState() != ConnectionState::Idle) {
+                                    finish(StartOutcome::Superseded, {});
+                                    return;
+                                }
+                                if (Configs::dataManager->settingsRepo->prepare_exit) {
+                                    finish(StartOutcome::Exiting, {});
                                     return;
                                 }
                                 MW_show_log(QStringLiteral("TUN adapter of the previous session is still in use; starting again."));
@@ -321,7 +339,10 @@ namespace Engine {
                         runOnUiThread([=, this] {
                             if (!policy()->offerLeftoverTunAdapterRetry(error)) return;
                             if (Configs::dataManager->settingsRepo->prepare_exit || connectionState() != ConnectionState::Idle) return;
-                            start(StartRequest{ent->id});
+                            // The user already waited and chose to retry: no second quiet 3 s wait before it.
+                            StartRequest again{ent->id};
+                            again.tunRetry = true;
+                            start(again);
                         });
                         return false;
                     }

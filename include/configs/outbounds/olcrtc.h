@@ -17,10 +17,11 @@ public:
     SecurityInfo GetSecurity() override { return {"XChaCha20-Poly1305", "WebRTC", SecurityLevel::Secure}; }
     QString Validate() const;
     QString Prepare();
-    bool SupportsUDP() const {
+    static bool SupportsUDP(const QString &provider, const QString &transport) {
         return transport == "vp8channel" ||
             (transport == "datachannel" && (provider == "wbstream" || provider == "salutejazz"));
     }
+    bool SupportsUDP() const { return SupportsUDP(provider, transport); }
     BuildResult Build() override {
         auto r = extracore::Build();
         if (!SupportsUDP()) r.object["network"] = "tcp";

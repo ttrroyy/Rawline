@@ -355,6 +355,14 @@ QString RelayProfileAccount(const QString &type, const QString &server, int port
     const auto all = QJsonDocument::fromJson(Configs::dataManager->settingsRepo->vk_account_selection.toUtf8()).object();
     return all.value(relayAccountKey(type, server, port, secret)).toString(all.value(relayAccountKey(type, server, port)).toString(fallback));
 }
+bool RelayProfileAccountChosen(const QString &type, const QString &server, int port, const QString &secret, QString *slot) {
+    if (secret.isEmpty()) return false;
+    const auto all = QJsonDocument::fromJson(Configs::dataManager->settingsRepo->vk_account_selection.toUtf8()).object();
+    const auto key = relayAccountKey(type, server, port, secret);
+    if (!all.contains(key)) return false;
+    if (slot) *slot = all.value(key).toString();
+    return true;
+}
 void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot, const QString &secret) {
     auto *settings = Configs::dataManager->settingsRepo.get();
     auto all = QJsonDocument::fromJson(settings->vk_account_selection.toUtf8()).object();
@@ -426,9 +434,11 @@ void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QStri
     if (picker) picker->setCurrentIndex(qMax(0, picker->findData(RelayProfileAccount(type, server, port, secret))));
 }
 void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret) {
-    // Without a bound VK account there is nothing to choose: the profile stays on hashes until one is bound.
-    // With a secret an empty choice is stored too, so this profile no longer follows an old choice for the server.
-    if (picker && picker->isEnabled()) RelaySetProfileAccount(type, server, port, picker->currentData().toString(), secret);
+    // With a secret an empty choice is stored too, so this profile no longer follows an old choice for the server;
+    // also without a bound account, when the picker is off: an unbound old account must not stay in force.
+    if (!picker) return;
+    if (picker->isEnabled()) RelaySetProfileAccount(type, server, port, picker->currentData().toString(), secret);
+    else if (!secret.isEmpty()) RelaySetProfileAccount(type, server, port, QString(), secret);
 }
 QString RelayAccountToken(QString *error) {
     return relayAccountValue("vk-calls-token", 0, error).toString();

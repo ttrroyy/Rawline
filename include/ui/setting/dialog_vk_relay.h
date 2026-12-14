@@ -36,6 +36,8 @@ QString RelayAccountToken(QString *error);
 QJsonArray RelayAccounts(QString *error);
 // A server's own choice: a slot, "hashes", or empty for the first bound VK account.
 QString RelayProfileAccount(const QString &type, const QString &server, int port, const QString &secret = {}, const QString &fallback = {});
+// The choice stored for this very profile (server, port and secret), without the older server-wide one; false when none.
+bool RelayProfileAccountChosen(const QString &type, const QString &server, int port, const QString &secret, QString *slot);
 void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot, const QString &secret = {});
 // The "Аккаунт VK" row of a relay profile editor, shown and saved for the profile's server.
 class QComboBox;

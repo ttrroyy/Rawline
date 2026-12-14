@@ -75,6 +75,8 @@ namespace Configs
         QString error;
         QMap<int, QString> fullConfigs;
         QMap<int, QString> qwdttConfigs;
+        // Profiles left out for a local reason (no client, no account, invalid, skipped): not a network result.
+        QSet<int> untested;
         QStringList xrayFullConfigs;
         QMap<QString, int> tag2entID;
         QJsonObject coreConfig;

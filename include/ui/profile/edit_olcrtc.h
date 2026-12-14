@@ -3,6 +3,8 @@
 #include <QLineEdit>
 #include <QComboBox>
 #include <QSpinBox>
+#include <QLabel>
+#include <QSet>
 #include "profile_editor.h"
 class EditOLCRTC : public QWidget, public ProfileEditor {
     Q_OBJECT
@@ -16,5 +18,8 @@ private:
     QComboBox *provider, *transport, *codec, *recovery;
     QMap<QString,QSpinBox*> numbers;
     QMap<QString,QWidget*> fields;
+    QLabel *note = nullptr;
+    // Options the profile left out: the bridge chooses them, so a save leaves them out again.
+    QSet<QString> absent;
     void updateFields();
 };

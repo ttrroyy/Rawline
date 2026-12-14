@@ -243,8 +243,12 @@ void EditCSQTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     RelayShowProfileAccount(accountPicker, "csqtt", o->server, o->server_port, o->password);
     // A profile with its own VK token or call hashes uses them unless an account is chosen here.
     const bool ownAccess = (o->hashSource == "auto_js" && !o->vkAccessToken.trimmed().isEmpty()) || (o->hashSource == "manual" && !o->hashes.isEmpty());
-    if (accountPicker && ownAccess && accountPicker->count() > 1 && accountPicker->itemData(0).toString().isEmpty())
-        accountPicker->setItemText(0, QStringLiteral("Собственный доступ профиля (по умолчанию)"));
+    if (accountPicker && ownAccess && accountPicker->itemData(0).toString().isEmpty()) {
+        // As the launch reads it (csqtt::Prepare): an older choice for the whole server does not override own access.
+        if (!RelayProfileAccountChosen("csqtt", o->server, o->server_port, o->password, nullptr)) accountPicker->setCurrentIndex(0);
+        accountPicker->setItemText(0, accountPicker->isEnabled() ? QStringLiteral("Собственный доступ профиля (по умолчанию)")
+                                                                 : QStringLiteral("Собственный доступ профиля"));
+    }
     password->setText(o->password);
     autoHashCount->setValue(o->autoHashCount);
     hashSource->setCurrentIndex(hashSource->findData(o->hashSource));

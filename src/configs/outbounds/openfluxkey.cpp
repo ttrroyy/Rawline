@@ -25,12 +25,19 @@ const QStringList &openfluxkey::Transports() {
     return list;
 }
 
+// The links the engine reads (bridge/mobile.go buildTransport): Multistream takes doc_urls only, every other carrier
+// doc_url only, MAX none.
 QStringList openfluxkey::documents() const {
-    QStringList list{data["doc_url"].toString()};
-    for (const auto &value : data["doc_urls"].toArray()) list << value.toString();
+    const auto transport = data["transport"].toString();
+    QStringList list;
+    if (transport == "max") return list;
+    if (transport == "yandex_multistream") { for (const auto &value : data["doc_urls"].toArray()) list << value.toString().trimmed(); }
+    else list << data["doc_url"].toString().trimmed();
     list.removeAll(QString());
     return list;
 }
+
+bool openfluxkey::E2ESupported(const QString &transport) { return !noE2E.contains(transport); }
 
 bool openfluxkey::ParseFromJson(const QJsonObject &o) {
     if (o["type"].toString() != "openfluxkey") return false;
@@ -39,7 +46,18 @@ bool openfluxkey::ParseFromJson(const QJsonObject &o) {
         if (o.contains(key)) data[key] = o[key];
     name = o["name"].toString(o["tag"].toString());
     data["transport"] = data["transport"].toString().toLower().isEmpty() ? QStringLiteral("yandex") : data["transport"].toString().toLower();
-    if (noE2E.contains(data["transport"].toString())) data.remove("e2e_encryption");
+    const auto transport = data["transport"].toString();
+    if (noE2E.contains(transport)) data.remove("e2e_encryption");
+    // One link in the list of a single-document carrier is its document, as the engine reads doc_url only.
+    if (transport != "yandex_multistream" && transport != "max" && data["doc_url"].toString().trimmed().isEmpty()
+        && data["doc_urls"].toArray().size() == 1)
+        data["doc_url"] = data["doc_urls"].toArray().first().toString().trimmed();
+    // The MAX user id is a 64-bit number; links may write it as a string.
+    if (data.contains("max_uid") && data["max_uid"].isString()) {
+        bool ok = false;
+        const auto uid = data["max_uid"].toString().trimmed().toLongLong(&ok);
+        data["max_uid"] = ok ? QJsonValue(static_cast<qint64>(uid)) : QJsonValue(0);
+    }
     server = DisplayAddress();
     server_port = 443;
     return Validate().isEmpty();
@@ -48,12 +66,17 @@ bool openfluxkey::ParseFromJson(const QJsonObject &o) {
 QString openfluxkey::Validate() const {
     const auto transport = data["transport"].toString();
     if (!Transports().contains(transport)) return QStringLiteral("OpenFlux Key: неизвестный транспорт");
+    // The engine wraps the carrier in E2E only with the key's token: a switch that does nothing must not look on.
+    if (data["e2e_encryption"].toBool() && data["key_token"].toString().trimmed().isEmpty())
+        return QStringLiteral("OpenFlux Key: сквозному шифрованию нужен токен ключа (key_token). Выключите его или импортируйте ключ заново");
     if (transport == "max") {
-        if (data["max_token"].toString().trimmed().isEmpty() || data["max_uid"].toVariant().toLongLong() == 0)
+        if (data["max_token"].toString().trimmed().isEmpty() || data["max_uid"].toInteger() == 0)
             return QStringLiteral("OpenFlux Key: для MAX нужны токен и ID");
         return {};
     }
     const auto docs = documents();
+    if (transport == "yandex_multistream" && docs.size() < 2)
+        return QStringLiteral("OpenFlux Key: для нескольких Яндекс Документов нужны минимум две ссылки");
     if (docs.isEmpty()) return QStringLiteral("OpenFlux Key: укажите ссылку на документ или доску");
     for (const auto &address : docs) {
         const QUrl url(address);
@@ -122,7 +145,7 @@ QString openfluxkey::Prepare() {
     // MAX has no document and no key token: its account (uid) is the session, or every MAX profile would share one.
     QString peer, identity;
     if (data["transport"].toString() == "max") {
-        const auto uid = data["max_uid"].toVariant().toString();
+        const auto uid = QString::number(data["max_uid"].toInteger());
         peer = "openfluxkey:max:" + uid;
         identity = "max:" + uid + ":" + data["max_token"].toString();
     } else {
