@@ -718,6 +718,73 @@ jobs:
         with:
           name: Arch-validation-${{ github.sha }}
           path: arch-build/*.log
+  pack-alt:
+    name: Pack and verify ALT Linux x86_64
+    runs-on: ubuntu-latest
+    needs: [pack, verify-pack]
+    if: always() && needs.pack.result == 'success'
+    container: alt:sisyphus
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Prepare ALT Linux environment
+        run: |
+          apt-get update
+          apt-get install -y \
+            ca-certificates git-core python3 su unzip \
+            rpm-build rpm-macros-systemd sisyphus_check \
+            desktop-file-utils dbus xvfb-run xorg-xvfb xdotool weston
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.pack_run_id || github.run_id }}
+          pattern: Pack-${{ needs.verify-pack.outputs.pack_sha || github.sha }}-linux-*
+          merge-multiple: true
+          path: release-archives
+      - name: Package current release binaries
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 script/prepare_alt_release.py "$RELEASE_TAG" release-archives alt-build x86_64
+          useradd -m builder
+          chown -R builder:builder alt-build
+          su - builder -c "rpmbuild -bb --define '_topdir $PWD/alt-build' '$PWD/alt-build/SPECS/rawline.spec'"
+          RPM_FILE="$(find alt-build/RPMS/x86_64 -maxdepth 1 -name 'rawline-*.rpm' -print -quit)"
+          test -f "$RPM_FILE"
+          sisyphus_check --no-check=packager,changelog,gpg,buildhost --files "$RPM_FILE" > alt-build/sisyphus_check.log 2>&1
+          apt-get install -y "$RPM_FILE"
+          desktop-file-validate /usr/share/applications/Rawline.desktop
+          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass slipstream-client aivpn-client wdttplus-client sstp-client; do
+            if [ -f "/usr/lib/rawline/$binary" ]; then
+              ldd "/usr/lib/rawline/$binary" >> alt-build/dependencies.log 2>&1 || true
+            fi
+          done
+          find /usr/lib/rawline/usr/plugins -name '*.so' -exec ldd '{}' \; >> alt-build/dependencies.log 2>&1
+          if grep 'not found' alt-build/dependencies.log; then exit 1; fi
+          chown -R builder:builder alt-build
+          su - builder -c "bash '$GITHUB_WORKSPACE/script/test_alt_package.sh' '$GITHUB_WORKSPACE/alt-build'"
+          su - builder -c 'xvfb-run -a dbus-run-session -- /usr/bin/rawline --self-test-core-startup'
+          test -d /home/builder/.config/Rawline
+          rpm -e rawline
+          test ! -e /usr/bin/rawline
+          test ! -e /usr/lib/rawline
+          test -d /home/builder/.config/Rawline
+          mkdir -p "$GITHUB_WORKSPACE/deployment"
+          cp "$RPM_FILE" "$GITHUB_WORKSPACE/deployment/Rawline-$RELEASE_TAG-alt-x86_64.rpm"
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: Pack-${{ github.sha }}-alt
+          path: deployment/Rawline-*-alt-x86_64.rpm
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v7.0.1
+        if: always()
+        with:
+          name: Alt-validation-${{ github.sha }}
+          path: alt-build/*.log
   test-windows-upgrade:
     name: Verify portable Windows upgrade
     runs-on: windows-latest
@@ -759,8 +826,9 @@ jobs:
       - pack
       - test-windows-upgrade
       - pack-arch
+      - pack-alt
       - verify-pack
-    if: always() && needs.pack.result == 'success' && needs.pack-arch.result == 'success' && (needs.test-windows-upgrade.result == 'success' || needs.test-windows-upgrade.result == 'skipped')
+    if: always() && needs.pack.result == 'success' && needs.pack-arch.result == 'success' && needs.pack-alt.result == 'success' && (needs.test-windows-upgrade.result == 'success' || needs.test-windows-upgrade.result == 'skipped')
     permissions:
       contents: write
       actions: write
