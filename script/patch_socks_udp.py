@@ -35,20 +35,26 @@ def copy_writable(source, destination):
     return shutil.copyfile(source, destination)
 
 
-def patch(core: Path):
-    current = json.loads(subprocess.check_output([os.environ.get("GOCMD", "go"), "mod", "edit", "-json"], cwd=core))
+def patch(core: Path, modfile: Path):
+    # The core is built with -modfile (script/reality_overlay.py): that copy holds the go line the legacy Go 1.26
+    # accepts and is the one the build reads, so the replacement goes there and core/go.mod stays as it is.
+    go = os.environ.get("GOCMD", "go")
+    flags = [f"-modfile={modfile.as_posix()}"]
+    current = json.loads(subprocess.check_output([go, "mod", "edit", "-json", str(modfile)], cwd=core))
     replacement = next((item["New"] for item in current.get("Replace", [])
                         if item["Old"]["Path"] == MODULE), None)
+    target = core / ".rawline" / "sing"
     if replacement not in ({"Path": SOURCE, "Version": VERSION},
                            {"Path": SOURCE, "Version": "v0.9.4-0.20261002235655-c4c9e6e3b2c1"},
-                           {"Path": "./.rawline/sing"}):
+                           {"Path": target.as_posix()}):
         raise ValueError("Core sing replacement changed; review the pinned UDP patch")
     info = json.loads(subprocess.check_output(
-        [os.environ.get("GOCMD", "go"), "mod", "download", "-json", SOURCE + "@" + VERSION], cwd=core))
+        [go, "mod", "download", *flags, "-json", SOURCE + "@" + VERSION], cwd=core))
     if info.get("Sum") != SUM or info.get("GoModSum") != MOD_SUM:
         raise ValueError("Pinned sing source checksum mismatch")
-    target = core / ".rawline" / "sing"
-    shutil.copytree(info["Dir"], target, dirs_exist_ok=True, copy_function=copy_writable)
+    if target.exists():
+        shutil.rmtree(target, onerror=lambda remove, path, _: (os.chmod(path, stat.S_IWRITE), remove(path)))
+    shutil.copytree(info["Dir"], target, copy_function=copy_writable)
     client = target / "protocol" / "socks" / "client.go"
     before = "\tcase Version5:\n\t\tvar response socks5.Response"
     replace_once(client, before,
@@ -84,8 +90,9 @@ def patch(core: Path):
     helper_dir.chmod(helper_dir.stat().st_mode | stat.S_IWUSR)
     for source in (Path(__file__).resolve().parent / "socks_udp").glob("*.go"):
         copy_writable(source, helper_dir / source.name)
-    subprocess.run([os.environ.get("GOCMD", "go"), "mod", "edit", "-replace=" + MODULE + "=./.rawline/sing"], cwd=core, check=True)
+    subprocess.run([go, "mod", "edit", "-replace=" + MODULE + "=" + target.as_posix(), str(modfile)], cwd=core, check=True)
 
 
 if __name__ == "__main__":
-    patch(Path(sys.argv[1]).resolve())
+    core = Path(sys.argv[1]).resolve()
+    patch(core, (core / sys.argv[2]).resolve())
