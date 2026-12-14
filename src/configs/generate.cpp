@@ -2739,6 +2739,10 @@ namespace Configs {
                 ctx.error = "Auto selector produced no usable members";
                 return {};
             }
+            // DNS through the group goes through whichever member it picks: one TCP-only path (a native front proxy
+            // of a member's group) makes the group's resolvers stream-based, or names stop resolving on that member.
+            if (std::any_of(memberTags.begin(), memberTags.end(), [&ctx](const QJsonValue &tag) { return ctx.tcpOnlyTags.contains(tag.toString()); }))
+                ctx.tcpOnlyTags.insert(groupTag);
 
             if (req.warpWrap)
             {

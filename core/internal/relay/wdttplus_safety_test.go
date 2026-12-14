@@ -681,3 +681,55 @@ func TestWdttPlusRecoveryReconnectsAfterStop(t *testing.T) {
 		t.Fatalf("commands %d", len(f.commands))
 	}
 }
+
+func TestQwdttRefusesPathsWdttPlusOwns(t *testing.T) {
+	cases := map[string]func(root string){
+		"clean": func(string) {},
+		"qwdtt": func(root string) {
+			wdttPlusWrite(t, root, "etc/systemd/system/wdtt.service", "[Service]\nExecStart=/usr/local/bin/wdtt-server\n", 0o644)
+		},
+		"standalone": func(root string) { wdttPlusWrite(t, root, "var/lib/wdtt-server-installer/ownership", "x\n", 0o600) },
+		"android deploy": func(root string) {
+			wdttPlusWrite(t, root, "etc/systemd/system/wdtt.service", "# Managed by WDTT Plus Android deploy\n", 0o644)
+		},
+		"kept WDTT Plus data": func(root string) {
+			wdttPlusWrite(t, root, "etc/wdtt/.android-deploy-preserved", "Preserved by WDTT Plus Android deploy", 0o600)
+		},
+	}
+	want := map[string]string{"clean": "0", "qwdtt": "0", "standalone": "1", "android deploy": "1", "kept WDTT Plus data": "1"}
+	for name, prepare := range cases {
+		root := t.TempDir()
+		prepare(root)
+		out, err := wdttPlusShell(t, qwdttForeignInstallProbe(root))
+		if err != nil || wdttPlusMarker(out, "QWDTT_FOREIGN") != want[name] {
+			t.Fatalf("%s: %q %v", name, out, err)
+		}
+	}
+}
+
+func TestQwdttReinstallPutsTheOldServerBackOnFailure(t *testing.T) {
+	stub := t.TempDir()
+	wdttPlusWrite(t, stub, "systemctl", "#!/bin/sh\nexit 0\n", 0o755)
+	for _, c := range []struct {
+		installer, want string
+		restored        bool
+	}{
+		{"{ rm -rf \"$p/etc/wdtt\" \"$p/usr/local/bin/wdtt-server\"; exit 3; }", "WDTT_RESTORED=1", true},
+		{"{ rm -rf \"$p/etc/wdtt\"; echo 'no marker'; }", "WDTT_RESTORED=1", true},
+		{"{ echo new > \"$p/usr/local/bin/wdtt-server\"; echo WDTT_DEPLOY_OK; }", "WDTT_DEPLOY_OK", false},
+	} {
+		root := t.TempDir()
+		wdttPlusWrite(t, root, "etc/systemd/system/wdtt.service", "unit\n", 0o644)
+		wdttPlusWrite(t, root, "usr/local/bin/wdtt-server", "old\n", 0o755)
+		wdttPlusWrite(t, root, "etc/wdtt/passwords.json", "{}\n", 0o600)
+		out, _ := wdttPlusShell(t, qwdttGuardedInstall(c.installer, root), "PATH="+stub+":"+os.Getenv("PATH"))
+		binary, _ := os.ReadFile(filepath.Join(root, "usr/local/bin/wdtt-server"))
+		_, kept := os.Stat(filepath.Join(root, "etc/wdtt/passwords.json"))
+		if !strings.Contains(out, c.want) || (c.restored && (string(binary) != "old\n" || kept != nil)) || (!c.restored && string(binary) != "new\n") {
+			t.Fatalf("%s: %q binary=%q", c.installer, out, binary)
+		}
+		if _, err := os.Stat(filepath.Join(root, "var/backups/rawline-qwdtt")); err == nil {
+			t.Fatal("the copy outlived a finished operation")
+		}
+	}
+}

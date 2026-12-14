@@ -411,7 +411,8 @@ namespace Sys::CoreElevation {
             const QString zip = install.dir + "\\Rawline.zip";
             if (QDir::cleanPath(zipPath).compare(QDir::cleanPath(zip), Qt::CaseInsensitive) != 0
                 && !CopyFileW(qUtf16Printable(zipPath), qUtf16Printable(zip), FALSE)) return HelperUpdaterFailed;
-            if (!CopyFileW(qUtf16Printable(install.dir + "\\updater.exe"), qUtf16Printable(install.dir + "\\updater.old"), FALSE)) {
+            // The build names it RawlineUpdater.exe (build_go.sh), as the portable path in mainwindow_system.cpp runs it.
+            if (!CopyFileW(qUtf16Printable(install.dir + "\\RawlineUpdater.exe"), qUtf16Printable(install.dir + "\\RawlineUpdater.old"), FALSE)) {
                 return HelperUpdaterFailed;
             }
             const bool granted = coreElevationTaskExists(install.taskName) || coreElevationExists(install.grantDir + "\\grant.json");
@@ -448,7 +449,8 @@ namespace Sys::CoreElevation {
                 CloseHandle(gui);
             }
             int result = HelperOk;
-            const QString updater = install.dir + "\\updater.old";
+            // No parent PID: this helper has already waited on the GUI's handle above.
+            const QString updater = install.dir + "\\RawlineUpdater.old";
             std::wstring commandLine = QString("\"%1\"").arg(updater).toStdWString();
             STARTUPINFOW startup{};
             startup.cb = sizeof(startup);

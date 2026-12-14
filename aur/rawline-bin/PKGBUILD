@@ -24,7 +24,7 @@ package() {
   cp -a "$srcdir/Rawline/." "$pkgdir/usr/lib/rawline/"
   # The release omits the library for obsolete wl_shell; modern Wayland uses xdg-shell.
   rm -f "$pkgdir/usr/lib/rawline/usr/plugins/wayland-shell-integration/libwl-shell-plugin.so"
-  for binary in Rawline RawlineCore RawlineUpdater qwdtt olcrtc openflux openfluxkey csqtt-transport dnstun masterdns cottendns soar s3bypass  slipstream-client wdttplus-client; do
+  for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass slipstream-client aivpn-client wdttplus-client sstp-client; do
     chmod 755 "$pkgdir/usr/lib/rawline/$binary"
   done
   install -Dm755 "$srcdir/rawline" "$pkgdir/usr/bin/rawline"

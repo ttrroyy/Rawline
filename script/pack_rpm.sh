@@ -16,6 +16,8 @@ RPM_ARCH=$([[ "$ARCH" == "amd64" ]] && echo "x86_64" || echo "aarch64")
 SUFFIX=""
 [[ "$VARIANT" == "systemqt" ]] && SUFFIX="-system-qt"
 SRC_DIR="$PWD/linux-$ARCH$SUFFIX"
+# The headless service and its environment, as the .deb ships them.
+DIST="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}/dist/linux"
 
 DEPENDS=""
 if [[ "$VARIANT" == "systemqt" ]]; then
@@ -68,16 +70,31 @@ cp -a ${SRC_DIR}/. %{buildroot}/opt/Rawline/
 rm -f %{buildroot}/opt/Rawline/Rawline.debug
 mkdir -p %{buildroot}/usr/share/applications
 cp ${WORK}/Rawline.desktop %{buildroot}/usr/share/applications/Rawline.desktop
+install -Dm0644 ${DIST}/rawline.service %{buildroot}/usr/lib/systemd/system/rawline.service
+install -Dm0644 ${DIST}/rawline.env %{buildroot}/etc/rawline/rawline.env
 
 %files
 /opt/Rawline
 /usr/share/applications/Rawline.desktop
+/usr/lib/systemd/system/rawline.service
+%dir /etc/rawline
+%config(noreplace) /etc/rawline/rawline.env
 
 %post
 update-desktop-database &> /dev/null || :
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload &> /dev/null || :
+  if [ \$1 -ge 2 ]; then systemctl try-restart rawline.service &> /dev/null || :; fi
+fi
+
+%preun
+if [ \$1 -eq 0 ] && [ -d /run/systemd/system ]; then
+  systemctl disable --now rawline.service &> /dev/null || :
+fi
 
 %postun
 update-desktop-database &> /dev/null || :
+if [ -d /run/systemd/system ]; then systemctl daemon-reload &> /dev/null || :; fi
 EOF
 
 # zstd -19 like the .deb files; T0 lets rpm use one worker per core.

@@ -904,7 +904,7 @@ jobs:
           printf '%s\n' '[rawline]' 'name=Rawline RPM repository' \
             'baseurl=https://throneproj.github.io/Throne/rpm' \
             'enabled=1' 'autorefresh=1' 'gpgcheck=1' 'repo_gpgcheck=1' \
-            'gpgkey=https://throneproj.github.io/Throne/throne.asc' > repo/rpm/rawline.repo
+            'gpgkey=https://throneproj.github.io/Throne/rawline.asc' > repo/rpm/rawline.repo
       - name: Build APT repository
         env:
           VERSION: ${{ github.event.inputs.tag }}

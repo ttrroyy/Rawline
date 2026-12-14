@@ -74,12 +74,12 @@ func (h *transportHealth) accept(line string) {
 	if h.workersKnown {
 		h.peak = max(h.peak, h.workers)
 	}
-	// CSQTT's own events, the ones the original app restarts on.
-	if strings.Contains(line, "[CSQTT diagnostic] ACTIVE_ZERO") {
+	// CSQTT's and MRTT's own events, the ones the original apps restart on.
+	if strings.Contains(line, "[CSQTT diagnostic] ACTIVE_ZERO") || strings.Contains(line, "[MRTT diagnostic] ACTIVE_ZERO") {
 		h.workers, h.workersKnown = 0, true
 		h.zeroEventAt = now
 	}
-	if strings.Contains(line, "[CSQTT diagnostic] SERVER_RESTART") {
+	if strings.Contains(line, "[CSQTT diagnostic] SERVER_RESTART") || strings.Contains(line, "[MRTT diagnostic] SERVER_RESTART") {
 		h.restartAt = now
 	}
 	// A DTLS handshake the server never answers: the password (WRAP key) does not match.
@@ -96,7 +96,7 @@ func (h *transportHealth) accept(line string) {
 	} else if lower := strings.ToLower(line); strings.Contains(lower, "captcha") || strings.Contains(lower, "капч") {
 		h.captchaAt = now
 	}
-	if strings.Contains(line, "[READY]") || strings.Contains(line, "[CSQTT diagnostic] READY") || strings.Contains(line, "[CSQTT] SOCKS bridge ready") {
+	if strings.Contains(line, "[READY]") || strings.Contains(line, "[CSQTT diagnostic] READY") || strings.Contains(line, "[MRTT diagnostic] READY") || strings.Contains(line, "[CSQTT] SOCKS bridge ready") {
 		h.workers, h.workersKnown = max(1, h.workers), true
 		h.everActive = true
 	}

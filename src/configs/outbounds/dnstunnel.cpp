@@ -232,6 +232,31 @@ void dnstunnel::StripCredentials() {
     data.remove("backend");
 }
 
+namespace {
+// Fields the dnstun / MasterDNS bridges decode as numbers and switches: text from another exporter ("8") made the
+// whole bridge file invalid before the transport started. Text that is no number or switch stays for Validate.
+const QStringList bridgeInts{"clientid_size", "keep_alive_interval", "encryption"};
+const QStringList bridgeBools{"dnstt_compat", "authoritative"};
+}
+void NormalizeTypedFields(QJsonObject &data, const QStringList &ints, const QStringList &bools) {
+    for (const auto &key : ints) {
+        if (!data[key].isString()) continue;
+        bool ok = false;
+        const auto number = data[key].toString().trimmed().toLongLong(&ok);
+        if (ok) data[key] = number;
+    }
+    for (const auto &key : bools) {
+        if (!data[key].isString()) continue;
+        const auto text = data[key].toString().trimmed().toLower();
+        if (text == "true" || text == "1") data[key] = true;
+        else if (text == "false" || text == "0" || text.isEmpty()) data[key] = false;
+    }
+}
+QString InvalidTypedField(const QJsonObject &data, const QStringList &ints, const QStringList &bools) {
+    for (const auto &key : ints) if (data.contains(key) && !data[key].isDouble() && !data[key].isNull()) return key;
+    for (const auto &key : bools) if (data.contains(key) && !data[key].isBool() && !data[key].isNull()) return key;
+    return {};
+}
 bool dnstunnel::ParseFromJson(const QJsonObject &o) {
     const auto type = o["type"].toString();
     if (!Kinds().contains(type)) return false;
@@ -239,6 +264,7 @@ bool dnstunnel::ParseFromJson(const QJsonObject &o) {
     data = o;
     for (const auto *key : {"type", "tag", "name"}) data.remove(QString::fromLatin1(key));
     name = o["name"].toString(o["tag"].toString());
+    NormalizeTypedFields(data, bridgeInts, bridgeBools);
     auto domain = data["domain"].toString().trimmed();
     while (domain.endsWith('.')) domain.chop(1);
     if (kind == "masterdns" || kind == "cottendns") {
@@ -260,6 +286,8 @@ QString dnstunnel::Validate() const {
     for (const auto &item : domains)
         if (item.isEmpty() || item.size() > 253 || item.contains(QRegularExpression("[\\s/]"))) return QStringLiteral("%1: укажите домен туннеля").arg(Title(kind));
     if (data.contains("options") && !data["options"].isObject()) return QStringLiteral("Дополнительные параметры должны быть объектом JSON");
+    if (const auto field = InvalidTypedField(data, bridgeInts, bridgeBools); !field.isEmpty())
+        return QStringLiteral("%1: неверное значение поля %2").arg(Title(kind), field);
     if ((kind == "dnstt" || kind == "vaydns") && !hex64.match(data["pubkey"].toString()).hasMatch())
         return QStringLiteral("%1: публичный ключ сервера — 64 шестнадцатеричных символа").arg(Title(kind));
     if (kind == "masterdns" || kind == "cottendns") {

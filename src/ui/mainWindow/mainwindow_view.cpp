@@ -597,7 +597,7 @@ void MainWindow::url_test_current() {
         req.test_timeout_ms = relay ? relayTimeout : settings->url_test_timeout_ms;
 
         bool rpcOK = false;
-        auto result = API::defaultClient->Test(&rpcOK, req, nullptr, relay ? relayTimeout + 1500 : 0);
+        auto result = API::defaultClient->Test(&rpcOK, req, nullptr, relay ? 3 * relayTimeout + 5000 : 0);
         if (!rpcOK || result.results.empty()) {
             runOnUiThread([this] { ui->label_running->setText(tr("Test Result") + ": " + tr("Unavailable")); });
             return;

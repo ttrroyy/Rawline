@@ -1,4 +1,5 @@
 #include "include/configs/outbounds/openfluxkey.h"
+#include "include/configs/outbounds/dnstunnel.h"
 #include "include/global/Utils.hpp"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -45,6 +46,8 @@ bool openfluxkey::ParseFromJson(const QJsonObject &o) {
     for (const auto &key : keys)
         if (o.contains(key)) data[key] = o[key];
     name = o["name"].toString(o["tag"].toString());
+    // "mtu":"1400" from another exporter: the bridge decodes numbers and switches typed.
+    NormalizeTypedFields(data, {"mtu", "max_uid"}, {"e2e_encryption"});
     data["transport"] = data["transport"].toString().toLower().isEmpty() ? QStringLiteral("yandex") : data["transport"].toString().toLower();
     const auto transport = data["transport"].toString();
     if (noE2E.contains(transport)) data.remove("e2e_encryption");
@@ -73,6 +76,9 @@ bool openfluxkey::ParseFromJson(const QJsonObject &o) {
 QString openfluxkey::Validate() const {
     const auto transport = data["transport"].toString();
     if (!Transports().contains(transport)) return QStringLiteral("OpenFlux Key: неизвестный транспорт");
+    if (const auto field = InvalidTypedField(data, {"mtu", "max_uid"}, {"e2e_encryption"}); !field.isEmpty())
+        return field == "mtu" ? QStringLiteral("OpenFlux Key: MTU должен быть целым числом")
+                              : QStringLiteral("OpenFlux Key: неверное значение поля %1").arg(field);
     // The engine wraps the carrier in E2E only with the key's token: a switch that does nothing must not look on.
     if (data["e2e_encryption"].toBool() && data["key_token"].toString().trimmed().isEmpty())
         return QStringLiteral("OpenFlux Key: сквозному шифрованию нужен токен ключа (key_token). Выключите его или импортируйте ключ заново");

@@ -592,9 +592,13 @@ namespace Configs {
             if (recv_window > 0) query.addQueryItem("recv_window", QString::number(recv_window));
             if (disable_mtu_discovery) query.addQueryItem("disable_mtu_discovery", "true");
         } else {
-            if (password.contains(":")) {
+            // "demo:" split at its colon would come back as "demo": a pair with nothing after the colon stays one
+            // user name, with the colon written %3A.
+            if (password.contains(":") && !SubStrAfter(password, ":").isEmpty()) {
                 url.setUserName(SubStrBefore(password, ":"));
                 url.setPassword(SubStrAfter(password, ":"));
+            } else if (password.contains(":")) {
+                url.setUserName(QString::fromLatin1(QUrl::toPercentEncoding(password)), QUrl::StrictMode);
             } else {
                 url.setUserName(password);
             }

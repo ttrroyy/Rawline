@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,10 +46,31 @@ func validateFreeturn(s map[string]string, install bool) error {
 	if s["auth"] != "key" && s["sshPassword"] == "" {
 		return fmt.Errorf("Введите пароль SSH")
 	}
-	if install && s["ftBackend"] == "external" && !freeturnConnect.MatchString(s["ftConnect"]) {
-		return fmt.Errorf("Укажите адрес VPN на сервере: хост:порт")
+	if s["ftBackend"] == "external" {
+		if install && !freeturnExternalAddress(s["ftConnect"]) {
+			return fmt.Errorf("Укажите адрес VPN на сервере: хост:порт (порт 1–65535, IPv6 в квадратных скобках)")
+		}
+	} else if s["peerPort"] == s["wgPort"] {
+		// install.sh refuses a new WireGuard that listens on the relay's own port.
+		return fmt.Errorf("Порт WireGuard должен отличаться от порта FreeTurn")
 	}
 	return nil
+}
+
+// freeturnExternalAddress is what install.sh takes as --connect: host:port with the port in 1-65535.
+func freeturnExternalAddress(value string) bool {
+	if !freeturnConnect.MatchString(value) {
+		return false
+	}
+	host, portText, err := net.SplitHostPort(value)
+	if err != nil || host == "" {
+		return false
+	}
+	if strings.Contains(host, ":") && net.ParseIP(host) == nil {
+		return false
+	}
+	n, err := strconv.Atoi(portText)
+	return err == nil && n >= 1 && n <= 65535
 }
 
 func freeturnApplyArguments(s map[string]string) []string {

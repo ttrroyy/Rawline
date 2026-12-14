@@ -25,15 +25,9 @@ func (s *server) Test(ctx context.Context, in *gen.TestReq) (*gen.TestResp, erro
 	if launchedBeforeStop(in.StopEpoch) {
 		return &gen.TestResp{}, nil
 	}
-	if in.GetQwdttConfig() != "" {
-		timeout := time.Duration(in.GetTestTimeoutMs()) * time.Millisecond
-		if timeout <= 0 {
-			timeout = 10 * time.Second
-		}
-		bounded, cancel := context.WithTimeout(testCtx, timeout)
-		defer cancel()
-		testCtx = bounded
-	}
+	// The relay timeout bounds only the measurement. Waiting for a sibling profile's turn, the helper's startup
+	// and VK authorization have budgets of their own (runQWDTTPing, prepareQWDTTProbe, urlProbeBudget): one
+	// 10 s deadline over all of them failed every queued profile of a sweep and the ranking before a connection.
 	// qWDTT is measured like the original app does it: one TURN/DTLS handshake with the
 	// server, no tunnel. A sweep through full tunnels hit VK's Flood control and ended
 	// with a device-wide disconnect that also dropped the connected VPN.

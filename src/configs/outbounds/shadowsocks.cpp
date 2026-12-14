@@ -128,7 +128,11 @@ namespace Configs {
         auto query = QUrlQuery(url.query());
         outbound::ParseFromLink(url.toString());
 
-        if (url.password().isEmpty()) {
+        if (url.password().isEmpty() && url.userName().contains(':')) {
+            // method%3Apassword: an encoded separator leaves the plain pair in the user name; base64 has no ':'.
+            method = SubStrBefore(url.userName(), ":");
+            password = SubStrAfter(url.userName(), ":");
+        } else if (url.password().isEmpty()) {
             // Traditional format: method:password base64 encoded in username
             auto method_password = shadowsocksDecodeBase64(url.userName());
             if (method_password.isEmpty()) {

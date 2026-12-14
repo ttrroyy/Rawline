@@ -87,5 +87,11 @@ fi
 VERSION_SINGBOX=$(go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
 # sing-box's REALITY client keeps X25519MLKEM768, which REALITY servers since Xray 26.7 require.
 export GOFLAGS="$(GOCMD="$GOCMD" python3 ../script/reality_overlay.py)"
+# The SSTP and FreeTurn helpers take UDP only from a loopback source port fixed before authentication, as on Android:
+# the core's SOCKS client is built with the same patch (a copy of the pinned sing in .rawline/sing), or UDP ASSOCIATE
+# is refused and DNS, QUIC and calls through those transports fail. go.mod is put back after the build.
+cp go.mod go.mod.socks-udp
+GOCMD="$GOCMD" GOFLAGS= python3 ../script/patch_socks_udp.py .
 $GOCMD build -v -o "$DEST/RawlineCore$([[ "$GOOS" == "windows" ]] && echo ".exe")" -trimpath -ldflags "-w -s -X 'github.com/sagernet/sing-box/constant.Version=${VERSION_SINGBOX}' -X 'internal/godebug.defaultGODEBUG=multipathtcp=0' -checklinkname=0" -tags "$TAGS"
+mv go.mod.socks-udp go.mod
 popd

@@ -42,4 +42,8 @@ private:
     bool parseWhiteDns(const QString &body, const QString &scheme);
     QString exportWhiteDns() const;
 };
+// Text written for a number or a switch of a native bridge's file becomes the JSON type; InvalidTypedField names the
+// first such field that is still text (not a number or switch at all).
+void NormalizeTypedFields(QJsonObject &data, const QStringList &ints, const QStringList &bools);
+QString InvalidTypedField(const QJsonObject &data, const QStringList &ints, const QStringList &bools);
 }

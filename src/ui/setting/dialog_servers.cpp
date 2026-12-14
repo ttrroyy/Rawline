@@ -172,10 +172,16 @@ protected:
         busy->setRange(0, 0);
         busy->setMaximumHeight(6);
         busy->setTextVisible(false);
+        // The first load starts as the screen opens: a bar that took its row only while loading moved the table
+        // down and back up again, and the status line growing after it moved it once more.
+        auto keep = busy->sizePolicy();
+        keep.setRetainSizeWhenHidden(true);
+        busy->setSizePolicy(keep);
         busy->hide();
         status = new QLabel(this);
         status->setWordWrap(true);
         status->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        status->setMinimumHeight(status->fontMetrics().lineSpacing());
     }
 
     void call(const QString &operation, const QJsonObject &value, const std::function<void(const QJsonValue &)> &done) {
@@ -1350,7 +1356,7 @@ void OpenServerMenu(QWidget *parent, const std::function<QJsonObject()> &current
     auto *menu = new QDialog(parent);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->setWindowTitle(textOr(server["name"], server["host"].toString()));
-    menu->resize(560, 0);
+    menu->setMinimumWidth(560);
     auto *layout = new QVBoxLayout(menu);
     auto *header = new QLabel(QStringLiteral("<b>%1</b><br>%2 · SSH %3 · %4")
                                   .arg(server["name"].toString().toHtmlEscaped(), server["host"].toString().toHtmlEscaped(), server["sshPort"].toString(),
@@ -1411,5 +1417,8 @@ void OpenServerMenu(QWidget *parent, const std::function<QJsonObject()> &current
         menu->accept();
         editor();
     });
+    // Sized with its wrapped descriptions before it appears, not grown from zero height after.
+    layout->activate();
+    menu->adjustSize();
     menu->show();
 }

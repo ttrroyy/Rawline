@@ -161,14 +161,37 @@ namespace Engine {
             return;
         }
 
-        // Ranking must run before the config is built and it blocks, so hop off the UI thread.
-        if (m_autoSelector->rankBeforeStart(ent, resolved.interactive, [=, this] { start(resolved); })) return;
+        std::shared_ptr<Configs::BuildConfigResult> result;
+        if (m_prebuilt != nullptr && m_prebuiltSerial == resolved.serial && m_prebuiltProfile == ent->id) {
+            result = std::exchange(m_prebuilt, nullptr);
+        } else {
+            // Ranking must run before the config is built and it blocks, so hop off the UI thread.
+            if (m_autoSelector->rankBeforeStart(ent, resolved.interactive, [=, this] { start(resolved); })) return;
 
-        const auto configStarted = std::chrono::steady_clock::now();
-        const auto result = Configs::BuildSingBoxConfig(ent);
-        if (const auto elapsed = std::chrono::steady_clock::now() - configStarted; elapsed >= std::chrono::seconds(2)) {
-            MW_show_log(QStringLiteral("[Startup] Config preparation: %1 ms")
-                            .arg(static_cast<qint64>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count())));
+            // The build can wait for Geo downloads (up to 30 s a file, or behind a background download holding
+            // the Geo lock): on the UI thread that froze the window until Windows reported it not responding.
+            const auto token = m_geoRetryToken.load();
+            runOnNewThread([=, this] {
+                const auto configStarted = std::chrono::steady_clock::now();
+                const auto built = Configs::BuildSingBoxConfig(ent);
+                if (const auto elapsed = std::chrono::steady_clock::now() - configStarted; elapsed >= std::chrono::seconds(2)) {
+                    MW_show_log(QStringLiteral("[Startup] Config preparation: %1 ms")
+                                    .arg(static_cast<qint64>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count())));
+                }
+                runOnUiThread([=, this] {
+                    // A newer start or a manual stop while building: this request is over.
+                    if (token != m_geoRetryToken.load()) {
+                        emit startFinished(resolved.serial, resolved.profileId, StartOutcome::Superseded, {});
+                        return;
+                    }
+                    m_prebuilt = built;
+                    m_prebuiltSerial = resolved.serial;
+                    m_prebuiltProfile = ent->id;
+                    start(resolved);
+                    m_prebuilt.reset();
+                });
+            });
+            return;
         }
         if (!result->error.isEmpty()) {
             failStart(resolved, StartOutcome::BuildFailed, MainWindowTr::tr("BuildConfig return error"), result->error);

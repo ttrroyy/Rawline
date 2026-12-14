@@ -61,7 +61,13 @@ func measureNativePing(ctx context.Context, tp *TurnParams, peer *net.UDPAddr, h
 	if desktopPingTimeout > 0 {
 		timeout = desktopPingTimeout
 	}
-	return runPingProbe(ctx, hashes, authTimeout, timeout, GetCreds, func(c context.Context, credentials *Credentials) (int64, error) {
+	var fetch credsFetch = GetCreds
+	var probe credsProbe = func(c context.Context, credentials *Credentials) (int64, error) {
 		return RunPing(c, tp, peer, credentials)
-	})
+	}
+	// A sweep pings many profiles of one VK link one process after another: they share the credentials on disk.
+	if desktopProbeOnly {
+		fetch, probe = cachedPingCredentials(fetch, probe)
+	}
+	return runPingProbe(ctx, hashes, authTimeout, timeout, fetch, probe)
 }

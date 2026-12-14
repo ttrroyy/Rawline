@@ -326,8 +326,9 @@ void TestRunner::runUrlProbe(const Target& target) {
     {
         std::unique_ptr<TestRunnerResultPoller> poller;
         if (streaming) poller = std::make_unique<TestRunnerResultPoller>([this, onResult = target.onResult] { pollUrlStream(onResult); }, kTestRunnerLatencyPollIntervalMs);
-        // Give the core time to return the deadline result and stop its temporary process.
-        const auto rpcTimeout = relay ? std::clamp(settings->relay_test_timeout_ms, 100, 60000) + 1500
+        // A relay probe may wait for its subscription's turn and sign in to VK before the measured round trip;
+        // the core bounds each phase itself and StopTest ends it, so the RPC only guards against a lost core.
+        const auto rpcTimeout = relay ? std::clamp(settings->relay_test_timeout_ms, 100, 60000) + kTestRunnerNativeRpcSlackMs
             : testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 3, testRunnerStartupAllowanceMs(target.tag2entID, target.entID));
         result = API::defaultClient->Test(&rpcOK, req, &coreError, rpcTimeout);
     }

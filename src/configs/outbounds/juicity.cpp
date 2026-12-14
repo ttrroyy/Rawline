@@ -43,6 +43,11 @@ namespace Configs {
         outbound::ParseFromLink(link);
         uuid = url.userName();
         password = url.password();
+        // An exporter that writes the separator as %3A leaves the whole pair in the user name (as Android's userInfoPair).
+        if (password.isEmpty() && uuid.contains(':')) {
+            password = SubStrAfter(uuid, ":");
+            uuid = SubStrBefore(uuid, ":");
+        }
         if (query.hasQueryItem("pinned_certchain_sha256")) pinned_certchain_sha256 = query.queryItemValue("pinned_certchain_sha256", QUrl::FullyDecoded).trimmed();
         
         tls->ParseFromLink(link);

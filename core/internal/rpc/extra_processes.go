@@ -265,8 +265,9 @@ func startExtraSessions(ctx context.Context, in *gen.LoadConfigReq) (err error) 
 
 func launchExtraProcess(session *extraSession, path string, template []string, noOut bool) (*process.Process, *transportHealth, *transportFailure, error) {
 	config := session.config
-	if session.backend == "csqtt" {
-		// Stream counts and panel restarts for the watchdog; no addresses or hashes.
+	if session.backend == "csqtt" || session.backend == "mrtt" {
+		// Stream counts and panel restarts for the watchdog; no addresses or hashes. MRTT's bridge reports the same
+		// events (ACTIVE_ZERO, SERVER_RESTART) as on Android, where MRTT_DIAGNOSTICS turns them on.
 		var c map[string]json.RawMessage
 		if json.Unmarshal([]byte(config), &c) == nil && c != nil {
 			c["diagnostics"] = json.RawMessage("true")

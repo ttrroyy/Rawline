@@ -211,5 +211,9 @@ namespace Engine {
         int m_geoRetriedProfile = -1;
         // Any thread: bumped by start() and every manual stop.
         std::atomic<quint64> m_geoRetryToken{0};
+        // The config built off the UI thread for the request with this serial; start() takes it on resume.
+        std::shared_ptr<Configs::BuildConfigResult> m_prebuilt;
+        quint64 m_prebuiltSerial = 0;
+        int m_prebuiltProfile = -1;
     };
 } // namespace Engine

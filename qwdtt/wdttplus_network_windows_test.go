@@ -25,6 +25,23 @@ func TestTarvisWindowsUnderlay(t *testing.T) {
 	}
 }
 
+func TestTarvisAcceptsCellularLinksAndIPv6OnlyDNS(t *testing.T) {
+	for _, c := range []struct {
+		ifType         uint32
+		usable, onLink bool
+	}{{6, true, false}, {71, true, false}, {23, true, true}, {243, true, true}, {244, true, true}, {53, false, false}, {24, false, false}} {
+		if usable, onLink := tarvisUnderlay(c.ifType); usable != c.usable || onLink != c.onLink {
+			t.Fatalf("type %d: %v %v", c.ifType, usable, onLink)
+		}
+	}
+	if dns := tarvisAdapterDNS(nil); !dns.Equal(tarvisFallbackDNS) {
+		t.Fatal("no IPv4 DNS on the adapter must fall back", dns)
+	}
+	if _, err := (tarvisNetwork{v4: 5, dns: tarvisAdapterDNS(nil)}).args(nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTarvisBundledStartup(t *testing.T) {
 	binary := os.Getenv("RAWLINE_TEST_TARVIS")
 	if binary == "" {

@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 var addressPattern = regexp.MustCompile(`^[A-Za-z0-9.:_-]+$`)
@@ -92,6 +93,11 @@ func validateServer(s map[string]string, install bool) error {
 			return e
 		}
 	}
+	if s["kind"] == "csqtt" {
+		if e := csqttPortConflict(s); e != nil {
+			return e
+		}
+	}
 	if s["auth"] == "key" {
 		if s["key"] == "" {
 			return fmt.Errorf("Загрузите SSH-ключ")
@@ -115,12 +121,18 @@ func validateServer(s map[string]string, install bool) error {
 		if n := len([]rune(s["password"])); n < 8 || n > 256 {
 			return fmt.Errorf("Главный пароль: от 8 до 256 символов")
 		}
-		if s["dns"] != "" && !dnsListPattern.MatchString(s["dns"]) {
-			return fmt.Errorf("DNS: адреса через запятую")
+		if s["dns"] != "" {
+			if e := wdttPlusDNSList(s["dns"]); e != nil {
+				return e
+			}
 		}
 	} else if s["kind"] == "csqtt" {
 		if !panelPattern.MatchString(s["webUser"]) || !panelPattern.MatchString(s["webPassword"]) {
 			return fmt.Errorf("Логин и пароль панели: латиница и цифры")
+		}
+		// Both importers reject a link whose password holds whitespace: the deploy would leave nothing to import.
+		if strings.IndexFunc(s["password"], unicode.IsSpace) >= 0 {
+			return fmt.Errorf("Пароль туннеля CSQTT не должен содержать пробелов")
 		}
 	} else {
 		for _, k := range []string{"dns1", "dns2"} {
@@ -134,6 +146,89 @@ func validateServer(s map[string]string, install bool) error {
 	}
 	return nil
 }
+
+// qwdttForeignInstallProbe finds WDTT Plus's own markers on the paths qWDTT's installer cleans: its
+// server-installer's ownership file, the unit its deploy writes and the marker of its kept data.
+func qwdttForeignInstallProbe(prefix string) string {
+	return `p=` + quote(strings.TrimRight(prefix, "/")) + `
+unit="$p/etc/systemd/system/wdtt.service"
+if [ -e "$p/var/lib/wdtt-server-installer/ownership" ] || [ -L "$p/var/lib/wdtt-server-installer/ownership" ] ||
+   [ -e "$p/etc/wdtt/.android-deploy-preserved" ] || [ -L "$p/etc/wdtt/.android-deploy-preserved" ] ||
+   { [ -f "$unit" ] && grep -Eq '^# (Managed by WDTT Plus|WDTT deploy compatibility:)' "$unit"; }; then
+  printf 'QWDTT_FOREIGN=1\n'
+else
+  printf 'QWDTT_FOREIGN=0\n'
+fi`
+}
+
+const qwdttForeignRefusal = "На сервере установлен WDTT Plus или хранятся его ключи: установщик qWDTT использует те же файлы и удалил бы их. " +
+	"Выберите другой VPS или сначала удалите WDTT Plus из Rawline, сохранив резервную копию"
+
+// qwdttGuardedInstall runs installer (qWDTT's deploy.sh install) after copying the server it replaces: its
+// cleanup stops and deletes wdtt.service, the binary and /etc/wdtt before the new version is prepared. Without
+// WDTT_DEPLOY_OK the copy goes back and the old service starts again; WDTT_RESTORED says whether it did.
+func qwdttGuardedInstall(installer, prefix string) string {
+	return `set -u
+p=` + quote(strings.TrimRight(prefix, "/")) + `
+unit="$p/etc/systemd/system/wdtt.service"; bin="$p/usr/local/bin/wdtt-server"; conf="$p/etc/wdtt"
+keep="$p/var/backups/rawline-qwdtt"; log="$keep.log"
+had=0
+if [ -f "$unit" ] && [ ! -L "$unit" ] && [ -f "$bin" ] && [ ! -L "$bin" ]; then
+  rm -rf "$keep" && mkdir -p "$keep" && chmod 700 "$keep" &&
+    cp -p "$unit" "$keep/wdtt.service" && cp -p "$bin" "$keep/wdtt-server" &&
+    { [ ! -d "$conf" ] || cp -a "$conf" "$keep/wdtt"; } || { echo 'WDTT_BACKUP_FAILED=1'; exit 70; }
+  had=1
+fi
+` + installer + ` 2>&1 | tee "$log"
+rc=${PIPESTATUS[0]}
+if [ "$rc" = 0 ] && grep -q WDTT_DEPLOY_OK "$log"; then
+  rm -rf "$keep" "$log"
+  exit 0
+fi
+rm -f "$log"
+if [ "$had" = 1 ]; then
+  systemctl stop wdtt >/dev/null 2>&1 || true
+  rm -rf "$conf" && { [ ! -d "$keep/wdtt" ] || cp -a "$keep/wdtt" "$conf"; } &&
+    mkdir -p "$(dirname "$bin")" && cp -p "$keep/wdtt-server" "$bin" && cp -p "$keep/wdtt.service" "$unit" &&
+    systemctl daemon-reload && systemctl enable --now wdtt >/dev/null 2>&1 &&
+    { rm -rf "$keep"; echo 'WDTT_RESTORED=1'; } || echo 'WDTT_RESTORED=0'
+fi
+exit 1`
+}
+
+// csqttPortConflict refuses before SSH what CSQTT's validate_distinct_network_ports refuses on the server.
+func csqttPortConflict(s map[string]string) error {
+	peer, web, ssh := s["peerPort"], s["webPort"], s["sshPort"]
+	switch {
+	case peer == ssh:
+		return fmt.Errorf("Порт туннеля совпадает с портом SSH")
+	case peer == "80":
+		return fmt.Errorf("Порт туннеля не может быть 80: его не принимает установщик CSQTT")
+	case web == ssh:
+		return fmt.Errorf("Порт панели совпадает с портом SSH")
+	case peer == web:
+		return fmt.Errorf("Порт туннеля совпадает с портом панели")
+	}
+	return nil
+}
+
+// wdttPlusDNSList parses WDTT_DNS as WDTT Plus's deploy.sh does: one to four addresses, no empty entries.
+func wdttPlusDNSList(value string) error {
+	if !dnsListPattern.MatchString(value) {
+		return fmt.Errorf("DNS: адреса через запятую")
+	}
+	parts := strings.Split(value, ",")
+	if len(parts) > 4 {
+		return fmt.Errorf("DNS: не больше четырёх адресов")
+	}
+	for _, part := range parts {
+		if net.ParseIP(part) == nil {
+			return fmt.Errorf("DNS: некорректный адрес %q", part)
+		}
+	}
+	return nil
+}
+
 func artifact(ctx context.Context, kind string) (*zip.Reader, error) {
 	source, digest := "https://github.com/SpaceNeuroX/proxy-turn-vk-android/releases/download/v1.5.1/qwdtt-1.5.1-universal.apk", "f2fd464e22083fa7e60c5d5fc83ab1596e2e35789e97ebe25fc9411c40ee5f9a"
 	if kind == "csqtt" {
@@ -219,6 +314,16 @@ func (p *protocol) deploy(r Request) error {
 	if s["kind"] == "qwdtt" && machine != "x86_64" && install {
 		return fmt.Errorf("Официальный сервер qWDTT поддерживает x86_64")
 	}
+	if s["kind"] == "qwdtt" {
+		// qWDTT's deploy.sh cleans wdtt.service, /usr/local/bin/wdtt-server and /etc/wdtt, which WDTT Plus uses too.
+		out, e := exec(asRoot(qwdttForeignInstallProbe("")))
+		if e != nil || wdttPlusMarker(out, "QWDTT_FOREIGN") != "0" {
+			if e == nil && wdttPlusMarker(out, "QWDTT_FOREIGN") == "1" {
+				return fmt.Errorf(qwdttForeignRefusal)
+			}
+			return fmt.Errorf("Не удалось проверить, чья установка WDTT на сервере. Операция qWDTT остановлена до изменений")
+		}
+	}
 	if s["kind"] == "csqtt" {
 		switch machine {
 		case "x86_64", "amd64":
@@ -294,9 +399,23 @@ func (p *protocol) deploy(r Request) error {
 		action = "uninstall"
 	}
 	root := asRoot("env " + env + " bash /tmp/deploy.sh " + action)
+	if s["kind"] == "qwdtt" && install {
+		// deploy.sh removes the running server before the new one is ready: keep it to put back on a failure.
+		root = asRoot(qwdttGuardedInstall("env "+env+" bash /tmp/deploy.sh install", ""))
+	}
 	p.emit("progress", "Выполнение установщика", 45)
 	output, e := exec(root)
 	if e != nil {
+		if s["kind"] == "qwdtt" && install {
+			switch {
+			case strings.Contains(output, "WDTT_BACKUP_FAILED=1"):
+				return fmt.Errorf("Не удалось сохранить копию работающего сервера qWDTT. Установка не начиналась, сервис не изменён")
+			case strings.Contains(output, "WDTT_RESTORED=1"):
+				return fmt.Errorf("Установка новой версии qWDTT не удалась; прежний сервер восстановлен и запущен (%w)", e)
+			case strings.Contains(output, "WDTT_RESTORED=0"):
+				return fmt.Errorf("Установка qWDTT не удалась, и прежний сервер не запустился. Копия осталась в /var/backups/rawline-qwdtt (%w)", e)
+			}
+		}
 		return fmt.Errorf("Установщик завершился с ошибкой: %w", e)
 	}
 	if install {

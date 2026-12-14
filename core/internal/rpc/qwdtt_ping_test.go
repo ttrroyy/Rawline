@@ -11,7 +11,7 @@ import (
 	"RawlineCore/gen"
 )
 
-func TestRelayPingRPCDeadlineIncludesWaitingForDevice(t *testing.T) {
+func TestRelayPingWaitsForItsTurnBeyondTheRelayTimeoutAndEndsWithTheRPC(t *testing.T) {
 	config := `{"peer":"example.invalid:56000","device_id":"relay-deadline-test"}`
 	key, valid := qwdttSessionKey(config)
 	if !valid {
@@ -23,11 +23,31 @@ func TestRelayPingRPCDeadlineIncludesWaitingForDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	result, err := (&server{}).Test(ctx, &gen.TestReq{QwdttConfig: To(config), TestTimeoutMs: To(int32(100))})
-	if err != nil || ctx.Err() != nil || len(result.Results) != 1 || result.Results[0].GetError() == "" {
-		t.Fatalf("relay deadline did not end the probe before the RPC deadline: %v, %v", result, err)
+	type outcome struct {
+		result *gen.TestResp
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		result, err := (&server{}).Test(ctx, &gen.TestReq{QwdttConfig: To(config), TestTimeoutMs: To(int32(100))})
+		done <- outcome{result, err}
+	}()
+	// A sibling's turn is not this server's latency: the 100 ms relay timeout must not fail the queued ping.
+	select {
+	case got := <-done:
+		t.Fatalf("queued relay ping ended by its relay timeout: %v, %v", got.result, got.err)
+	case <-time.After(600 * time.Millisecond):
+	}
+	cancel()
+	select {
+	case got := <-done:
+		if got.err != nil || len(got.result.Results) != 1 || got.result.Results[0].GetError() == "" {
+			t.Fatalf("cancelled relay ping: %v, %v", got.result, got.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("ending the RPC did not end the queued relay ping")
 	}
 }
 

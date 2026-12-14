@@ -589,3 +589,48 @@ func TestVKLoginStartsOutsideOAuthWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestDeployValidationRefusesWhatTheInstallersRefuse(t *testing.T) {
+	base := func(kind string, extra map[string]string) map[string]string {
+		s := map[string]string{"kind": kind, "host": "203.0.113.5", "user": "root", "sshPort": "22", "sshPassword": "x",
+			"peerPort": "46000", "webPort": "46002", "wgPort": "56001", "localPort": "9000", "password": "Abcdef1234567890",
+			"webUser": "admin", "webPassword": "Secret1"}
+		for k, v := range extra {
+			s[k] = v
+		}
+		return s
+	}
+	refused := []map[string]string{
+		base("csqtt", map[string]string{"password": "p@ss word"}),
+		base("csqtt", map[string]string{"peerPort": "46002"}),
+		base("csqtt", map[string]string{"peerPort": "22"}),
+		base("csqtt", map[string]string{"peerPort": "80"}),
+		base("csqtt", map[string]string{"webPort": "22"}),
+		base("freeturn", map[string]string{"peerPort": "56000", "wgPort": "56000"}),
+		base("freeturn", map[string]string{"ftBackend": "external", "ftConnect": "10.0.0.1:65536"}),
+		base("freeturn", map[string]string{"ftBackend": "external", "ftConnect": "fd00::1:51820"}),
+		base("wdttplus", map[string]string{"dns": "1.1.1.1,1.0.0.1,8.8.8.8,8.8.4.4,9.9.9.9"}),
+		base("wdttplus", map[string]string{"dns": "1.1.1.1,"}),
+		base("wdttplus", map[string]string{"dns": ",1.1.1.1"}),
+		base("wdttplus", map[string]string{"dns": "1.1.1.1,,8.8.8.8"}),
+	}
+	for _, s := range refused {
+		if validateServer(s, true) == nil {
+			t.Fatalf("accepted %v", s)
+		}
+	}
+	accepted := []map[string]string{
+		base("csqtt", nil),
+		base("freeturn", map[string]string{"peerPort": "56000", "wgPort": "56001"}),
+		// An external VPN may share nothing with the relay but the host: its WG port is not used.
+		base("freeturn", map[string]string{"peerPort": "56000", "wgPort": "56000", "ftBackend": "external", "ftConnect": "[fd00::1]:51820"}),
+		base("freeturn", map[string]string{"ftBackend": "external", "ftConnect": "vpn.example.com:65535"}),
+		base("wdttplus", map[string]string{"dns": "1.1.1.1,1.0.0.1,8.8.8.8,2001:4860:4860::8888"}),
+		base("wdttplus", map[string]string{"dns": ""}),
+	}
+	for _, s := range accepted {
+		if e := validateServer(s, true); e != nil {
+			t.Fatalf("refused %v: %v", s, e)
+		}
+	}
+}

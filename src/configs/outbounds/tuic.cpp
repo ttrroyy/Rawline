@@ -59,6 +59,11 @@ namespace Configs {
         outbound::ParseFromLink(link);
         uuid = url.userName();
         password = url.password();
+        // An exporter that writes the separator as %3A leaves the whole pair in the user name (as Android's userInfoPair).
+        if (password.isEmpty() && uuid.contains(':')) {
+            password = SubStrAfter(uuid, ":");
+            uuid = SubStrBefore(uuid, ":");
+        }
 
         if (query.hasQueryItem("congestion_control")) congestion_control = tuicImportCongestion(query.queryItemValue("congestion_control"));
         if (query.hasQueryItem("udp_relay_mode")) udp_relay_mode = tuicImportRelayMode(query.queryItemValue("udp_relay_mode"));

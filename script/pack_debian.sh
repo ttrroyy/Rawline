@@ -15,6 +15,12 @@ mkdir -p "$PKG/DEBIAN" "$PKG/opt"
 cp -r "linux-$ARCH$SUFFIX" "$PKG/opt/Rawline"
 rm -f "$PKG/opt/Rawline/Rawline.debug"
 
+# The headless service (docs and script/ci/e2e/linux_packages.sh): installed disabled, its environment a conffile.
+DIST="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}/dist/linux"
+install -Dm0644 "$DIST/rawline.service" "$PKG/usr/lib/systemd/system/rawline.service"
+install -Dm0644 "$DIST/rawline.env" "$PKG/etc/rawline/rawline.env"
+echo /etc/rawline/rawline.env >"$PKG/DEBIAN/conffiles"
+
 # basic
 cat >"$PKG/DEBIAN/control" <<-EOF
 Package: rawline
@@ -40,9 +46,36 @@ Categories=Network;Application;
 END
 
 update-desktop-database
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  # An upgrade restarts a running service on the new binaries; a disabled one stays off.
+  systemctl try-restart rawline.service >/dev/null 2>&1 || true
+fi
 EOF
 
-chmod 0755 "$PKG/DEBIAN/postinst"
+cat >"$PKG/DEBIAN/prerm" <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+  systemctl disable --now rawline.service >/dev/null 2>&1 || true
+fi
+EOF
+
+cat >"$PKG/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+set -e
+case "$1" in
+  remove|purge)
+    rm -f /usr/share/applications/Rawline.desktop
+    if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database || true; fi
+    if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
+    ;;
+esac
+# dpkg removes the conffile on purge; the directory goes with it.
+if [ "$1" = purge ]; then rm -rf /etc/rawline; fi
+EOF
+
+chmod 0755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/prerm" "$PKG/DEBIAN/postrm"
 
 # desktop && PATH
 
