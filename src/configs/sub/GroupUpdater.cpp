@@ -497,7 +497,10 @@ namespace Subscription {
             return outcome;
         }
 
-        QList<int> removeUnavailableAndSort(const std::shared_ptr<Configs::Group> &group, const Configs::SubscriptionOptions &options, QString &report) {
+        // Removes only what the test run itself found unavailable: a profile left at -1 by a local failure, an old
+        // latency or a skipped probe is never judged again from the group's current state.
+        QList<int> removeUnavailableAndSort(const std::shared_ptr<Configs::Group> &group, const Configs::SubscriptionOptions &options,
+                                            const QSet<int> &unavailable, QString &report) {
             QList<int> deleted;
             if (options.remove_unavailable) {
                 QList<int> doomed;
@@ -505,7 +508,7 @@ namespace Subscription {
                 bool online = false;
                 forEachProfile(withoutSelectors(group->Profiles()), [&](const std::shared_ptr<Configs::Profile> &ent) {
                     if (ent->latency > 0) online = true;
-                    if (!ent->IsUnavailable()) return;
+                    if (!ent->IsUnavailable() || !unavailable.contains(ent->id)) return;
                     doomed << ent->id;
                     names << ent->outbound->DisplayTypeAndName();
                 });
@@ -728,7 +731,7 @@ namespace Subscription {
         urlTester = std::move(tester);
     }
 
-    void GroupUpdater::SetCountryTester(UrlTester tester) {
+    void GroupUpdater::SetCountryTester(CountryTester tester) {
         QMutexLocker locker(&mutex);
         countryTester = std::move(tester);
     }
@@ -1585,7 +1588,7 @@ namespace Subscription {
 
         // Country rules judge by an IP test: members with a known country are settled here, the rest once tested.
         QList<int> untested;
-        UrlTester countryTest;
+        CountryTester countryTest;
         bool countryFailed = false;
         if (countryRules) {
             {
@@ -1652,8 +1655,11 @@ namespace Subscription {
             tester = urlTester;
         }
         if (tester == nullptr) return;
-        // Back through the queue, so the follow-up never races another job over the group.
-        tester(profileIDs, interactive, [=, this] { enqueue({-1, false, [=, this] { afterUrlTest(gid); }, nullptr}); });
+        // Back through the queue, so the follow-up never races another job over the group. The verdict is the run's
+        // own: a stopped or refused run leaves it empty and removes nothing.
+        auto verdict = std::make_shared<QList<int>>();
+        tester(profileIDs, interactive, [=, this] { enqueue({-1, false, [=, this] { afterUrlTest(gid, *verdict); }, nullptr}); },
+               [verdict](const QList<int> &unavailable) { *verdict = unavailable; });
     }
 
     void GroupUpdater::afterCountryTest(int gid, bool interactive) {
@@ -1675,14 +1681,14 @@ namespace Subscription {
         if (options.url_test) startUrlTest(gid, withoutSelectors(group->Profiles()), interactive);
     }
 
-    void GroupUpdater::afterUrlTest(int gid) {
+    void GroupUpdater::afterUrlTest(int gid, const QList<int> &unavailable) {
         const auto group = Configs::dataManager->groupsRepo->GetGroup(gid);
         if (group == nullptr || group->archive) return;
         const auto options = group->sub_options;
         if (!options.url_test || (!options.remove_unavailable && !options.sort_by_latency)) return;
 
         QString report;
-        const auto deleted = removeUnavailableAndSort(group, options, report);
+        const auto deleted = removeUnavailableAndSort(group, options, QSet<int>(unavailable.begin(), unavailable.end()), report);
         if (!report.isEmpty()) MW_show_log("<<<<<<<< " + QObject::tr("After the URL test of %1:").arg(group->name) + report);
 
         Engine::EngineEvents::SubscriptionGroupChanged(gid, deleted);

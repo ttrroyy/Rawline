@@ -36,6 +36,13 @@ EditOLCRTC::EditOLCRTC(QWidget *parent) : QWidget(parent) {
         updateFields();
     });
     connect(transport,qOverload<int>(&QComboBox::currentIndexChanged),this,[this]{updateFields();}); updateFields();
+    // An automatic width follows the codec until the user sets one: QR 1920, tile 1080 (the bridge's defaults).
+    connect(codec,&QComboBox::currentTextChanged,this,[this](const QString &next){
+        if(!absent.contains("video-w")) return;
+        auto *width=numbers["video-w"];
+        const int previous=next=="tile" ? 1920 : 1080;
+        if(width->value()==previous) width->setValue(next=="tile" ? 1080 : 1920);
+    });
 }
 void EditOLCRTC::updateFields() {
     const auto t=transport->currentData().toString();
@@ -76,7 +83,9 @@ bool EditOLCRTC::onEnd() {
     for(const auto &k : absent) {
         if(!updated.options.contains(k)) continue;
         const auto text=updated.options[k].toVariant().toString();
-        if(k=="video-w" ? (text=="1080" || text=="1920") : text==bridgeValue.value(k)) updated.options.remove(k);
+        // Only the bridge's own value for the chosen codec: a width the user set (1080 for QR, 1920 for tile) stays.
+        const auto bridge=k=="video-w" ? QString(codec->currentText()=="tile" ? "1080" : "1920") : bridgeValue.value(k);
+        if(text==bridge) updated.options.remove(k);
     }
     if(const auto error=updated.Validate();!error.isEmpty()){MessageBoxWarning("olcRTC",error);return false;}
     if(updated.deviceID.isEmpty())updated.deviceID=o->deviceID;

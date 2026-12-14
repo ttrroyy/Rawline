@@ -45,7 +45,8 @@ bool aivpn::ParseFromLink(const QString &link) {
 
 bool aivpn::ParseFromJson(const QJsonObject &o) {
     if (o["type"].toString() != "aivpn") return false;
-    name = o["name"].toString();
+    // As the other transports and Android read it: a profile written with tag only keeps its name.
+    name = o["name"].toString(o["tag"].toString());
     mask = o["mask"].toString("auto");
     polymorphic = o["polymorphic"].toBool();
     adaptiveLevel = o["adaptive_level"].toInt();

@@ -43,6 +43,7 @@ EditOpenFluxKey::EditOpenFluxKey(QWidget *parent) : QWidget(parent) {
     form->addRow(note);
     connect(transport, &QComboBox::currentIndexChanged, this, [this] { updateFields(); });
     connect(key, &QLineEdit::textChanged, this, [this] { updateFields(); });
+    connect(e2e, &QCheckBox::toggled, this, [this] { updateFields(); });
 }
 
 void EditOpenFluxKey::setRowShown(QWidget *field, bool shown) {
@@ -59,8 +60,10 @@ void EditOpenFluxKey::updateFields() {
     setRowShown(maxToken, current == "max");
     const bool supported = Configs::openfluxkey::E2ESupported(current);
     const bool hasKey = !key->text().trimmed().isEmpty();
-    e2e->setEnabled(supported && hasKey);
+    // Without a key, an E2E switch that is on can still be turned off (never on again): protection is not
+    // lowered silently, and the form is not left with a locked switch that the check refuses.
     if (!supported) e2e->setChecked(false);
+    e2e->setEnabled(supported && (hasKey || e2e->isChecked()));
     e2eNote->setText(!supported ? QStringLiteral("Этот транспорт не поддерживает сквозное шифрование.")
                      : !hasKey ? QStringLiteral("Сквозное шифрование работает только с ключом доступа.") : QString());
     e2eNote->setVisible(!e2eNote->text().isEmpty());

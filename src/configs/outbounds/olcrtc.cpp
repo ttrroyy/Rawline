@@ -32,15 +32,16 @@ qsizetype keyStart(const QString &text, qsizetype at) {
     }
     return first;
 }
-// A whole number of a VP8 option, however large (it is clamped after); nothing for any other value.
+// A whole number of a VP8 option that fits in 32 bits, as the pinned olcRTC link package reads it (00189eff):
+// anything else, an overflow included, is no value and leaves the choice to the other name.
 std::optional<qint64> vp8Number(const QJsonValue &raw) {
     if (raw.isUndefined() || raw.isNull()) return std::nullopt;
     const auto text = raw.toVariant().toString().trimmed();
     static const QRegularExpression whole("^[+-]?\\d+$");
     if (!whole.match(text).hasMatch()) return std::nullopt;
-    bool ok; const qint64 n = text.toLongLong(&ok);
-    if (ok) return n;
-    return text.startsWith('-') ? std::numeric_limits<qint64>::min() : std::numeric_limits<qint64>::max();
+    bool ok; const int n = text.toInt(&ok);
+    if (!ok) return std::nullopt;
+    return n;
 }
 // VP8 reads vp8-fps and vp8-batch. Links and older profiles also write fps and batch. As upstream
 // link.parseTransport reads them: numbers first, then the full name wins, then the range is clamped

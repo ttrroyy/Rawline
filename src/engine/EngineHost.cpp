@@ -264,8 +264,9 @@ namespace Engine {
 
         runOnNewThread([] { GetDeviceDetails(); });
 
-        Subscription::updater()->SetUrlTester([this](const QList<int> &profileIDs, bool interactive, const Subscription::GroupUpdater::Finish &done) {
-            m_tests->queueUrlTests(profileIDs, done, interactive);
+        Subscription::updater()->SetUrlTester([this](const QList<int> &profileIDs, bool interactive, const Subscription::GroupUpdater::Finish &done,
+                                                     const Subscription::GroupUpdater::UrlVerdict &verdict) {
+            m_tests->queueUrlTests(profileIDs, done, interactive, verdict);
         });
         Subscription::updater()->SetCountryTester([this](const QList<int> &profileIDs, bool interactive, const Subscription::GroupUpdater::Finish &done) {
             m_tests->queueIpTests(profileIDs, done, interactive);

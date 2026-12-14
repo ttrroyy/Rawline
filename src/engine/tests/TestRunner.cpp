@@ -347,6 +347,8 @@ void TestRunner::runUrlProbe(const Target& target) {
             (coreError.isEmpty() ? QStringLiteral("HTTP test returned no result or exceeded its deadline") : coreError);
         QList<int> updated;
         for (auto it = target.tag2entID.cbegin(); it != target.tag2entID.cend(); ++it) {
+            // The tester failed, not the server: shown as an error, never counted for removal.
+            if (target.localFailures) target.localFailures->add(it.value());
             if (auto ent = Configs::dataManager->profilesRepo->GetProfile(it.value())) {
                 libcore::URLTestResp failed;
                 failed.outbound_tag = it.key().toStdString(); failed.latency_ms = 0;
@@ -452,8 +454,9 @@ bool TestRunner::runUrlTests(const QList<int>& profileIDs, const std::function<v
     return runLatencyGroup(LatencyKind::Url, profileIDs, onFinished, false, interactive, onResult);
 }
 
-void TestRunner::queueUrlTests(const QList<int>& profileIDs, const std::function<void()>& onFinished, bool interactive) {
-    runOnNewThread([=, this] { runLatencyGroup(LatencyKind::Url, profileIDs, onFinished, true, interactive); });
+void TestRunner::queueUrlTests(const QList<int>& profileIDs, const std::function<void()>& onFinished, bool interactive,
+                               const std::function<void(const QList<int>&)>& onVerdict) {
+    runOnNewThread([=, this] { runLatencyGroup(LatencyKind::Url, profileIDs, onFinished, true, interactive, {}, onVerdict); });
 }
 
 bool TestRunner::runIpTests(const QList<int>& profileIDs, const std::function<void()>& onFinished, bool interactive) {
@@ -603,17 +606,27 @@ bool TestRunner::runServiceSession(const QList<int>& requestedIDs, bool testCurr
             runServiceProbe(target, definitions);
             runOnUiThread([=, this] { observer_->testedProfilesChanged(profileIDs); });
         }
-        for (int i = 0; !testCurrent && definitions->error.isEmpty() && i < profileIDs.length(); i += kTestRunnerServiceBatchSize) {
-            if (gate_.stopRequested.load()) break;
-            const auto ids = profileIDs.mid(i, kTestRunnerServiceBatchSize);
+        // A batch that cannot be built as a whole is checked one profile at a time, so one broken profile does not
+        // leave the other 24 without a result; a profile that still fails is named in the log.
+        std::function<void(const QList<int>&)> checkBatch;
+        checkBatch = [&](const QList<int>& ids) {
+            if (gate_.stopRequested.load()) return;
             sessionGen_.fetch_add(1);
             const auto buildObject = Configs::BuildTestConfig(Configs::dataManager->profilesRepo->GetProfileBatch(ids));
             if (!buildObject->error.isEmpty()) {
-                MW_show_log(MainWindowTr::tr("Failed to build test config for batch: ") + buildObject->error);
-                continue;
+                if (ids.size() > 1) {
+                    MW_show_log(MainWindowTr::tr("Failed to build test config for batch: ") + buildObject->error);
+                    for (const int id : ids) checkBatch({id});
+                    return;
+                }
+                const auto profile = Configs::dataManager->profilesRepo->GetProfile(ids.first());
+                MW_show_log(QStringLiteral("[%1] ").arg(profile ? profile->outbound->DisplayTypeAndName() : QString::number(ids.first()))
+                            + MainWindowTr::tr("Failed to build test config: ") + buildObject->error);
+                runOnUiThread([=, this] { observer_->testedProfilesChanged(ids); });
+                return;
             }
             const int testCount = buildObject->fullConfigs.size() + (buildObject->outboundTags.empty() ? 0 : 1);
-            if (testCount == 0) continue;
+            if (testCount == 0) return;
 
             QSemaphore batchDone;
             const auto probe = [this, &definitions, &batchDone](const Target& target) {
@@ -643,6 +656,10 @@ bool TestRunner::runServiceSession(const QList<int>& requestedIDs, bool testCurr
             }
             batchDone.acquire(testCount);
             runOnUiThread([=, this] { observer_->testedProfilesChanged(ids); });
+        };
+        for (int i = 0; !testCurrent && definitions->error.isEmpty() && i < profileIDs.length(); i += kTestRunnerServiceBatchSize) {
+            if (gate_.stopRequested.load()) break;
+            checkBatch(profileIDs.mid(i, kTestRunnerServiceBatchSize));
         }
 
         observer_->testPanelsCleared();
@@ -729,7 +746,7 @@ bool TestRunner::runChainStepTest(const QList<int>& hops, int gid, const std::fu
 
 bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedIDs,
                                  const std::function<void()>& onFinished, bool waitForSession, bool interactive,
-                                 const ResultHook& onResult) {
+                                 const ResultHook& onResult, const std::function<void(const QList<int>&)>& onVerdict) {
     const bool isUrl = kind == LatencyKind::Url;
     const auto panelKind = isUrl ? TestKind::Latency : TestKind::Ip;
     // Must fire on every exit path — a caller may be blocked on it.
@@ -778,7 +795,7 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         observer_->testStateChanged(profileIDs, 1);
     });
 
-    runOnNewThread([this, profileIDs, panelKind, isUrl, finish, onResult, waitForSession]() {
+    runOnNewThread([this, profileIDs, panelKind, isUrl, finish, onResult, waitForSession, onVerdict]() {
         observer_->testPanelSeeded(panelKind, profileIDs.size());
         observer_->testViewChanged(true);
 
@@ -792,7 +809,23 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         std::function<void(const Slice&, const QString&)> splitFailedBuild;
         // Profiles this run could not test for a local reason: never removed as unavailable (only network results are).
         QSet<int> untested;
-        runBatch = [this, isUrl, &nativeDone, &nativeCount, &urlDone, &urlCount, &onResult, &splitFailedBuild, &untested](const Slice& profileSlice, const QList<int>& ids, const QString& parentError) -> bool {
+        // Probes that failed in the tester itself (RPC error, no result) report here from the pool threads.
+        const auto localFailures = std::make_shared<LocalFailures>();
+        // One final status per profile that a build left without a probe: its reason, the counter, the table row.
+        const auto finishWithoutProbe = [this, isUrl](const std::shared_ptr<Configs::Profile>& profile, const QString& reason) {
+            // The build already logged the reason with the profile's name.
+            if (gate_.stopRequested.load()) return;
+            if (!isUrl) {
+                // The old address must not look like this run's result.
+                libcore::IPTestRes failure;
+                failure.error = reason.toStdString();
+                applyIpResult(profile, failure);
+            }
+            observer_->testProgressed();
+            const auto id = profile->id;
+            runOnUiThread([this, id] { observer_->testedProfilesChanged({id}); clearTestState({id}); });
+        };
+        runBatch = [this, isUrl, &nativeDone, &nativeCount, &urlDone, &urlCount, &onResult, &splitFailedBuild, &untested, localFailures, finishWithoutProbe](const Slice& profileSlice, const QList<int>& ids, const QString& parentError) -> bool {
             const auto buildStarted = std::chrono::steady_clock::now();
             auto buildObject = isUrl ? Configs::BuildUrlTestConfig(profileSlice.first()) : Configs::BuildTestConfig(profileSlice);
             untested.unite(buildObject->untested);
@@ -835,6 +868,15 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
                 return false;
             }
 
+            // A profile the build left out for a local reason (no client, invalid, prepare failed) ends here once.
+            {
+                QSet<int> probed(buildObject->tag2entID.begin(), buildObject->tag2entID.end());
+                for (const auto id : buildObject->fullConfigs.keys()) probed.insert(id);
+                for (const auto &profile : profileSlice) {
+                    if (probed.contains(profile->id) || !buildObject->untested.contains(profile->id)) continue;
+                    finishWithoutProbe(profile, buildObject->skipReasons.value(profile->id, MainWindowTr::tr("the profile could not be prepared for the test")));
+                }
+            }
             if (isUrl && buildObject->fullConfigs.isEmpty() && buildObject->outboundTags.isEmpty()) {
                 const auto id = profileSlice.first()->id;
                 runOnUiThread([this, id] { observer_->testedProfilesChanged({id}); clearTestState({id}); });
@@ -875,6 +917,7 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
                 target.useDefaultOutbound = true;
                 target.entID = entID;
                 target.onResult = onResult;
+                target.localFailures = localFailures;
                 target.qwdttConfig = buildObject->qwdttConfigs.value(entID);
                 if (isUrl && !target.qwdttConfig.isEmpty()) {
                     auto config = QJsonDocument::fromJson(target.qwdttConfig.toUtf8()).object();
@@ -903,6 +946,7 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
                 target.tag2entID = buildObject->tag2entID;
                 target.xrayDnsStrategy = buildObject->xrayDnsStrategy;
                 target.onResult = onResult;
+                target.localFailures = localFailures;
                 probe(target);
             }
             for (const auto &target : individualTargets) probe(target);
@@ -917,12 +961,19 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         };
         // The halves are built one after the other down to the profile at fault. When both halves fail with the
         // batch's own error the failure is not any one profile's, and it is logged once instead of 2N-1 builds.
-        splitFailedBuild = [&runBatch, &splitFailedBuild](const Slice& slice, const QString& error) {
+        splitFailedBuild = [&runBatch, &splitFailedBuild, &untested, finishWithoutProbe](const Slice& slice, const QString& error) {
             const auto ids = [](const Slice& part) { QList<int> out; for (const auto& p : part) out << p->id; return out; };
             const auto first = slice.mid(0, slice.size() / 2), second = slice.mid(slice.size() / 2);
             const bool firstSame = runBatch(first, ids(first), error);
             const bool secondSame = runBatch(second, ids(second), error);
-            if (firstSame && secondSame) MW_show_log(MainWindowTr::tr("Failed to build test config for batch: ") + error);
+            if (firstSame && secondSame) {
+                // Not one profile's fault: every profile of the batch still gets a final status, never a network one.
+                MW_show_log(MainWindowTr::tr("Failed to build test config for batch: ") + error);
+                for (const auto& profile : slice) {
+                    untested.insert(profile->id);
+                    finishWithoutProbe(profile, error);
+                }
+            }
             else if (firstSame) splitFailedBuild(first, error);
             else if (secondSame) splitFailedBuild(second, error);
         };
@@ -956,7 +1007,7 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
             for (const auto &profile : Configs::dataManager->profilesRepo->GetProfileBatch(profileIDs)) {
                 if (profile->gid != currentGroup->id) continue;
                 if (profile->latency > 0) online = true;
-                if (profile->IsUnavailable() && !untested.contains(profile->id)) confirmed << profile->id;
+                if (profile->IsUnavailable() && !untested.contains(profile->id) && !localFailures->all().contains(profile->id)) confirmed << profile->id;
             }
             if (!online) confirmed.clear();
             urlCount = nativeCount = 0;
@@ -966,9 +1017,13 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
             }
             urlDone.acquire(urlCount);
             nativeDone.acquire(nativeCount);
-            if (gate_.stopRequested.load() || !currentGroup->auto_clear_unavailable) confirmed.clear();
-            // Two network failures of this run only: a profile that could not be built or prepared stays.
-            confirmed.removeIf([&untested](int id) { return untested.contains(id); });
+            // Two network failures of this run only: a profile that could not be built, prepared or probed stays.
+            const auto local = localFailures->all();
+            confirmed.removeIf([&untested, &local](int id) { return untested.contains(id) || local.contains(id); });
+            if (gate_.stopRequested.load()) confirmed.clear();
+            // The subscription removes by this same verdict, never by re-reading the group.
+            if (onVerdict && waitForSession && currentGroup->sub_options.remove_unavailable) onVerdict(confirmed);
+            if (!currentGroup->auto_clear_unavailable) confirmed.clear();
         }
         Configs::RepositionLater(tested, Configs::SortInput::TestResult);
 

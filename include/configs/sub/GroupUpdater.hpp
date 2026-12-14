@@ -72,7 +72,10 @@ namespace Subscription {
         using OutcomeFinish = std::function<void(const UpdateOutcome &)>;
         // Must return at once; done may fire on any thread.
         // interactive: the update was started by the user in the window (Surface Diff or Report).
-        using UrlTester = std::function<void(const QList<int> &profileIDs, bool interactive, const Finish &done)>;
+        // The profiles this run found unavailable by two network probes of its own; called before done, or never.
+        using UrlVerdict = std::function<void(const QList<int> &unavailable)>;
+        using UrlTester = std::function<void(const QList<int> &profileIDs, bool interactive, const Finish &done, const UrlVerdict &verdict)>;
+        using CountryTester = std::function<void(const QList<int> &profileIDs, bool interactive, const Finish &done)>;
 
         // Where an update's problems go: the log only (automatic), the diff popup (manual refresh), or a report box (a new subscription's first update).
         enum class Surface { Log, Diff, Report };
@@ -105,8 +108,8 @@ namespace Subscription {
 
         void SetUrlTester(UrlTester tester);
 
-        // Runs the IP test that the country filter judges by; same contract as UrlTester.
-        void SetCountryTester(UrlTester tester);
+        // Runs the IP test that the country filter judges by; same contract as UrlTester, without a verdict.
+        void SetCountryTester(CountryTester tester);
 
         // A refresh of gid that reports its outcome; while gid is already queued or running, done shares that job's outcome.
         void RefreshWithOutcome(int gid, Surface surface, const OutcomeFinish &done);
@@ -145,7 +148,8 @@ namespace Subscription {
         void applyRefresh(const std::shared_ptr<Configs::Group> &group, const QString &url, QByteArray body,
                           const Configs::SubUserInfo &subInfo, Surface surface, UpdateOutcome &result,
                           const QList<ProviderRouting::Command> &routing, const QList<QJsonObject> &previousHashes);
-        void afterUrlTest(int gid);
+        // unavailable: the test run's own verdict; only those profiles may be removed.
+        void afterUrlTest(int gid, const QList<int> &unavailable);
         void afterCountryTest(int gid, bool interactive);
         // The post-update URL test, when the group asks for one.
         void startUrlTest(int gid, const QList<int> &profileIDs, bool interactive);
@@ -167,7 +171,7 @@ namespace Subscription {
         int pendingBatch = 0;
         bool running = false;
         UrlTester urlTester;
-        UrlTester countryTester;
+        CountryTester countryTester;
     };
 
     struct AutoUpdatePlan {

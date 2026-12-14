@@ -1465,9 +1465,11 @@ namespace Configs {
                                                "Укажите адрес tls:// или https:// того же DNS-сервера.").arg(address);
                     return;
                 }
-                const auto tag = server.value("tag");
+                // The new object keeps what the server carried besides its address: tag, resolver and detour.
+                const auto old = server;
                 server = buildDnsObj(ctx, doh);
-                if (!tag.isUndefined()) server["tag"] = tag;
+                for (const auto *key : {"tag", "domain_resolver", "detour"})
+                    if (old.contains(key)) server[key] = old.value(key);
             }
         }
 
@@ -4208,7 +4210,7 @@ namespace Configs {
         const auto skipFailedBuild = [&](const std::shared_ptr<Profile> &item, const ChainBuildMark &mark) {
             if (!options.validate) return false;
             MW_show_log(QObject::tr("Skipped testing %1: %2").arg(item->outbound->DisplayTypeAndName(), ctx.error));
-            item->SetLatency(-1); res->untested.insert(item->id);
+            item->SetLatency(-1); res->untested.insert(item->id); res->skipReasons.insert(item->id, ctx.error);
             mark.rollback(ctx);
             return true;
         };
@@ -4218,13 +4220,17 @@ namespace Configs {
             if (IsNativeTransport(item->type)) {
                 // Clone runtime fields so probing cannot replace live SOCKS credentials.
                 std::unique_ptr<extracore> holder(dynamic_cast<extracore *>(NewOutboundByType(item->type)));
-                if (!holder) { item->SetLatency(-1); res->untested.insert(item->id); continue; }
+                const auto skipNative = [&](const QString &reason) {
+                    MW_show_log(QObject::tr("Skipped testing %1: %2").arg(item->outbound->DisplayTypeAndName(), reason));
+                    item->SetLatency(-1); res->untested.insert(item->id); res->skipReasons.insert(item->id, reason);
+                };
+                if (!holder) { skipNative(QObject::tr("unknown transport type")); continue; }
                 auto &outbound = *holder;
-                if (!outbound.ParseFromJson(item->outbound->ExportToJson())) { item->SetLatency(-1); res->untested.insert(item->id); continue; }
+                if (!outbound.ParseFromJson(item->outbound->ExportToJson())) { skipNative(QObject::tr("the profile settings are invalid")); continue; }
                 const auto prepareError = PrepareNativeTransport(&outbound);
-                if (!prepareError.isEmpty()) { MW_show_log(prepareError); item->SetLatency(-1); res->untested.insert(item->id); continue; }
+                if (!prepareError.isEmpty()) { skipNative(prepareError); continue; }
                 auto built = outbound.Build();
-                if (!built.error.isEmpty()) { MW_show_log(built.error); item->SetLatency(-1); res->untested.insert(item->id); continue; }
+                if (!built.error.isEmpty()) { skipNative(built.error); continue; }
                 built.object["tag"] = "proxy";
                 auto config = ctx.result->coreConfig;
                 config["inbounds"] = QJsonArray{};
@@ -4243,6 +4249,7 @@ namespace Configs {
             {
                 MW_show_log(candidate.skipReason);
                 res->untested.insert(item->id);
+                res->skipReasons.insert(item->id, candidate.skipReason);
                 continue;
             }
             if (candidate.kind == testCandidate::XrayFullConfig)

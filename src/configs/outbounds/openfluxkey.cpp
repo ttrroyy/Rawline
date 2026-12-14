@@ -52,6 +52,13 @@ bool openfluxkey::ParseFromJson(const QJsonObject &o) {
     if (transport != "yandex_multistream" && transport != "max" && data["doc_url"].toString().trimmed().isEmpty()
         && data["doc_urls"].toArray().size() == 1)
         data["doc_url"] = data["doc_urls"].toArray().first().toString().trimmed();
+    // Only the fields of this transport stay, on import, save and export alike: a link never carries a MAX token,
+    // or a document of a transport the profile no longer uses.
+    if (transport == "max") { data.remove("doc_url"); data.remove("doc_urls"); }
+    else {
+        data.remove("max_token"); data.remove("max_uid");
+        data.remove(transport == "yandex_multistream" ? "doc_url" : "doc_urls");
+    }
     // The MAX user id is a 64-bit number; links may write it as a string.
     if (data.contains("max_uid") && data["max_uid"].isString()) {
         bool ok = false;

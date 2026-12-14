@@ -4,6 +4,7 @@
 #include "include/database/DatabaseManager.h"
 #include "include/database/GroupsRepo.h"
 #include "include/database/entities/Profile.h"
+#include "include/configs/outbounds/freeturn.h"
 #include "include/engine/EnginePolicy.h"
 #include "include/engine/EngineTr.h"
 #include "include/engine/ThreadCheck.h"
@@ -202,9 +203,16 @@ namespace Engine {
         emit statusChanged();
 
         if (!change.restart || settings->started_id < 0) return false;
-        if (const auto current = runningSnapshot();
-            !enable && current && (current->type == "qwdtt" || current->type == "csqtt" || current->type == "mrtt" || current->type == "wdttplus")) {
-            // Leaving TUN must not silently start a new VK authorization cycle of a native transport.
+        // Transports that sign in on every start: VK calls (FreeTurn through VK too) and OpenFlux's Yandex check.
+        const auto signsIn = [](const std::shared_ptr<Configs::Profile> &profile) {
+            const auto &type = profile->type;
+            if (type == "qwdtt" || type == "csqtt" || type == "mrtt" || type == "wdttplus" || type == "openflux" || type == "openfluxkey") return true;
+            if (type != "freeturn") return false;
+            const auto freeturn = std::dynamic_pointer_cast<Configs::freeturn>(profile->outbound);
+            return freeturn == nullptr || freeturn->provider != "direct";
+        };
+        if (const auto current = runningSnapshot(); !enable && current && signsIn(current)) {
+            // Leaving TUN must not silently start a new authorization cycle of a native transport.
             StopOptions options;
             options.manual = true;
             options.interactive = change.interactive;

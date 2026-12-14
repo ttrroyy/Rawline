@@ -391,10 +391,25 @@ func (s *extraSession) watch() {
 		s.mu.Lock()
 		child, health, failure := s.child, s.health, s.failure
 		s.mu.Unlock()
+		// A refusal the helper reports while it keeps running, after its SOCKS bridge was ready.
+		var refused <-chan struct{}
+		if failure != nil {
+			refused = failure.refused()
+		}
 		reason := ""
 		select {
 		case <-s.stopping:
 			return
+		case <-refused:
+			refusal := failure.refusal()
+			if refusal.permanent {
+				// The account itself was refused: a connection that looks alive would carry nothing.
+				fmt.Println("[Rawline] " + refusal.reason)
+				s.giveUp(child)
+				return
+			}
+			// A refusal the next launch may pass (the server could not store the binding): start again.
+			reason = refusal.reason
 		case <-child.Done():
 			// The server refused the account while it ran (expired, deactivated, bound elsewhere):
 			// starting the helper again cannot get past that.

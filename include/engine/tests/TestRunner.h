@@ -63,7 +63,9 @@ namespace Engine {
                          const ResultHook& onResult = {});
 
         // Waits for speed tests or overlapping profile IDs; returns at once and is safe from any thread.
-        void queueUrlTests(const QList<int>& profileIDs, const std::function<void()>& onFinished, bool interactive = true);
+        // onVerdict gets the profiles two network probes of this run found unavailable, before onFinished.
+        void queueUrlTests(const QList<int>& profileIDs, const std::function<void()>& onFinished, bool interactive = true,
+                           const std::function<void(const QList<int>&)>& onVerdict = {});
 
         bool runIpTests(const QList<int>& profileIDs, const std::function<void()>& onFinished = {}, bool interactive = true);
 
@@ -95,6 +97,12 @@ namespace Engine {
     private:
         enum class LatencyKind { Url, Ip };
 
+        struct LocalFailures {
+            QMutex mu;
+            QSet<int> ids;
+            void add(int id) { QMutexLocker lock(&mu); ids.insert(id); }
+            QSet<int> all() { QMutexLocker lock(&mu); return ids; }
+        };
         struct Target {
             QString coreConfig;
             QString xrayConfig;
@@ -108,11 +116,13 @@ namespace Engine {
             bool useDefaultOutbound = false;
             bool testCurrent = false;
             ResultHook onResult;
+            // Profiles whose probe failed in the tester itself (RPC error, no result): not a network verdict.
+            std::shared_ptr<LocalFailures> localFailures;
         };
 
         bool runLatencyGroup(LatencyKind kind, const QList<int>& requestedIDs,
                              const std::function<void()>& onFinished, bool waitForSession = false, bool interactive = true,
-                             const ResultHook& onResult = {});
+                             const ResultHook& onResult = {}, const std::function<void(const QList<int>&)>& onVerdict = {});
 
         void runUrlProbe(const Target& target);
 

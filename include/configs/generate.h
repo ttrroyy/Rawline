@@ -77,6 +77,8 @@ namespace Configs
         QMap<int, QString> qwdttConfigs;
         // Profiles left out for a local reason (no client, no account, invalid, skipped): not a network result.
         QSet<int> untested;
+        // Why an untested profile was left out, for its own row in the test results.
+        QMap<int, QString> skipReasons;
         QStringList xrayFullConfigs;
         QMap<QString, int> tag2entID;
         QJsonObject coreConfig;
