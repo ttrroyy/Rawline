@@ -1,0 +1,87 @@
+name: ALT Linux package
+on:
+  push:
+    branches: [packaging/altlinux]
+    paths: ['dist/alt/**', '.github/workflows/alt-package.yml', 'script/prepare_alt_release.py', 'script/test_alt_package.sh']
+  pull_request:
+    paths: ['dist/alt/**', '.github/workflows/alt-package.yml', 'script/prepare_alt_release.py', 'script/test_alt_package.sh']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release version to package (defaults to latest GitHub release)'
+        required: false
+        default: ''
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    container: alt:sisyphus
+    steps:
+      - name: Prepare ALT Linux environment
+        run: |
+          apt-get update
+          apt-get install -y \
+            ca-certificates curl git-core python3 su unzip \
+            rpm-build rpm-macros-systemd sisyphus_check \
+            desktop-file-utils dbus xvfb-run xorg-xvfb xdotool weston
+      - uses: actions/checkout@v7.0.1
+      - name: Download release archive
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$INPUT_TAG" ]]; then
+            RELEASE_TAG="$INPUT_TAG"
+            GIT_TAG="rawline-$RELEASE_TAG"
+          else
+            GIT_TAG="$(curl -fsSL \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/ttrroyy/Rawline/releases/latest" \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])')"
+            RELEASE_TAG="${GIT_TAG#rawline-}"
+            RELEASE_TAG="${RELEASE_TAG#v}"
+          fi
+          mkdir -p release-archives
+          curl -fL --retry 3 --retry-delay 5 \
+            -o "release-archives/Rawline-${RELEASE_TAG}-linux-amd64.zip" \
+            "https://github.com/ttrroyy/Rawline/releases/download/${GIT_TAG}/Rawline-${RELEASE_TAG}-linux-amd64.zip"
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+      - name: Build, install and verify RPM
+        run: |
+          set -euo pipefail
+          python3 script/prepare_alt_release.py "$RELEASE_TAG" release-archives alt-build x86_64
+          useradd -m builder
+          chown -R builder:builder alt-build
+          su - builder -c "rpmbuild -bb --define '_topdir $PWD/alt-build' '$PWD/alt-build/SPECS/rawline.spec'"
+          RPM_FILE="$(find alt-build/RPMS/x86_64 -maxdepth 1 -name 'rawline-*.rpm' -print -quit)"
+          test -f "$RPM_FILE"
+          sisyphus_check --no-check=packager,changelog,gpg,buildhost --files "$RPM_FILE" | tee alt-build/sisyphus_check.log
+          apt-get install -y "$RPM_FILE"
+          desktop-file-validate /usr/share/applications/Rawline.desktop
+          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass slipstream-client aivpn-client wdttplus-client sstp-client; do
+            if [ -f "/usr/lib/rawline/$binary" ]; then
+              ldd "/usr/lib/rawline/$binary" >> alt-build/dependencies.log 2>&1 || true
+            fi
+          done
+          find /usr/lib/rawline/usr/plugins -name '*.so' -exec ldd '{}' \; >> alt-build/dependencies.log 2>&1
+          if grep 'not found' alt-build/dependencies.log; then exit 1; fi
+          chown -R builder:builder alt-build
+          su - builder -c "bash '$GITHUB_WORKSPACE/script/test_alt_package.sh' '$GITHUB_WORKSPACE/alt-build'"
+          su - builder -c 'xvfb-run -a dbus-run-session -- /usr/bin/rawline --self-test-core-startup'
+          test -d /home/builder/.config/Rawline
+          rpm -e rawline
+          test ! -e /usr/bin/rawline
+          test ! -e /usr/lib/rawline
+          test -d /home/builder/.config/Rawline
+          mkdir -p "$GITHUB_WORKSPACE/deployment"
+          cp "$RPM_FILE" "$GITHUB_WORKSPACE/deployment/Rawline-$RELEASE_TAG-alt-x86_64.rpm"
+      - uses: actions/upload-artifact@v7.0.1
+        if: always()
+        with:
+          name: rawline-alt-x86_64
+          path: |
+            deployment/Rawline-*-alt-x86_64.rpm
+            alt-build/*.log
