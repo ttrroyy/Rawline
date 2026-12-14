@@ -8,6 +8,19 @@ import time
 import urllib.request
 from pathlib import Path
 
+def snapshot_entry(lock, repository, revision):
+    """The verified snapshot of this exact revision. One repository may pin several revisions
+    (MRTT carries CSQTT 2.5.0, CSQTT 2.1.9 and MRTT itself): an entry is one snapshot or a list of them."""
+    entries = lock.get(repository)
+    if entries is None:
+        raise RuntimeError('Could not fetch %s and it has no verified fallback snapshot' % repository)
+    if isinstance(entries, dict):
+        entries = [entries]
+    for entry in entries:
+        if entry.get('revision') == revision:
+            return entry
+    raise RuntimeError('Could not fetch %s and it has no verified snapshot of %s' % (repository, revision))
+
 def fetch(repository, revision, destination, snapshot_only=False):
     root = Path(__file__).resolve().parent.parent
     lock = json.loads((root / 'transport-sources.lock.json').read_text())
@@ -27,10 +40,7 @@ def fetch(repository, revision, destination, snapshot_only=False):
         if fetched:
             break
     if not fetched:
-        if repository not in lock:
-            raise RuntimeError('Could not fetch %s and it has no verified fallback snapshot' % repository)
-        entry = lock[repository]
-        assert entry['revision'] == revision, 'No verified source snapshot for this revision'
+        entry = snapshot_entry(lock, repository, revision)
         if 'url' not in entry or 'sha256' not in entry:
             raise RuntimeError('Pinned upstream source is unavailable; no verified fallback snapshot')
         with urllib.request.urlopen(entry['url'], timeout=60) as response:

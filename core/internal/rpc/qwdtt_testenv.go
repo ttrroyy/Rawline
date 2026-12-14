@@ -230,11 +230,16 @@ func prepareQWDTTProbe(ctx context.Context, config string) (func(), error) {
 	child.SetCleanupPath(folder)
 	child.EnableStdinShutdown("STOP")
 	captchaRequired := make(chan struct{}, 1)
-	if c.Backend == "csqtt" {
+	// Every helper's own refusal names a failed test, not only the qWDTT bridge's.
+	failure := newTransportFailure()
+	if c.Backend != "csqtt" {
+		child.SetOutputObserver(func(b []byte) { failure.accept(string(b)) })
+	} else {
 		var outputMu sync.Mutex
 		var pending string
 		var captchaOnce sync.Once
 		child.SetOutputObserver(func(b []byte) {
+			failure.accept(string(b))
 			outputMu.Lock()
 			defer outputMu.Unlock()
 			pending += string(b)
@@ -277,9 +282,15 @@ func prepareQWDTTProbe(ctx context.Context, config string) (func(), error) {
 		case <-startupTimer.C:
 			cleanup()
 			return nil, errors.New("transport test startup timed out")
+		case <-failure.refused():
+			cleanup()
+			return nil, errors.New(failure.reason())
 		case <-child.Done():
 			cleanup()
-			return nil, errors.New("qWDTT authentication or bridge startup failed; connect interactively and retry the test")
+			if reason := failure.reason(); reason != "" {
+				return nil, errors.New(reason)
+			}
+			return nil, errors.New("transport authentication or bridge startup failed; connect interactively and retry the test")
 		case <-readyCtx.Done():
 			cleanup()
 			if errors.Is(readyCtx.Err(), context.Canceled) {

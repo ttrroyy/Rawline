@@ -234,7 +234,7 @@ namespace Subscription {
         const char *typeForScheme(std::string_view link) {
             for (const auto &p : kProtocols) {
                 for (const char *scheme : p.schemes) {
-                    if (scheme != nullptr && ((std::string_view(p.type) == "qwdtt" || std::string_view(p.type) == "csqtt" || std::string_view(p.type) == "mrtt" || std::string_view(p.type) == "wdttplus" || std::string_view(p.type) == "shadowsocksr")
+                    if (scheme != nullptr && ((std::string_view(p.type) == "qwdtt" || std::string_view(p.type) == "csqtt" || std::string_view(p.type) == "mrtt" || std::string_view(p.type) == "wdttplus" || std::string_view(p.type) == "freeturn" || std::string_view(p.type) == "sstp" || std::string_view(p.type) == "olcrtc" || std::string_view(p.type) == "shadowsocksr")
                         ? scan::startsWithNoCase(link, scheme) : link.starts_with(scheme))) return p.type;
                 }
             }

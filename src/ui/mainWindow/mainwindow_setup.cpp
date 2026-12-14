@@ -243,7 +243,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(qApp->styleHints(), &QStyleHints::colorSchemeChanged, this, [=,this](const Qt::ColorScheme& scheme) {
         // Windows re-sends its settings on many actions (system proxy, a new TUN adapter); a full restyle on each
         // made the whole interface blink. Only a real change, and only for a theme that follows the system, restyles.
-        static Qt::ColorScheme last = Qt::ColorScheme::Unknown;
+        // Seeded with the scheme at startup, so the first repeated signal is already ignored.
+        static Qt::ColorScheme last = qApp->styleHints()->colorScheme();
         if (scheme == last) return;
         last = scheme;
         const auto theme = Configs::dataManager->settingsRepo->theme;

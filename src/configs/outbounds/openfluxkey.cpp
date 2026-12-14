@@ -97,7 +97,7 @@ QJsonObject openfluxkey::ExportIdentity() { auto o = ExportToJson(); o.remove("n
 QString openfluxkey::ExportToLink() {
     if (!Validate().isEmpty()) return {};
     QJsonObject payload{{"name", name}, {"mode", "key"}};
-    for (const auto *key : {"control_url", "key_token", "doc_url", "doc_urls", "transport", "e2e_encryption", "max_token", "max_uid"})
+    for (const auto *key : {"control_url", "key_token", "doc_url", "doc_urls", "transport", "e2e_encryption", "max_token", "max_uid", "mtu"})
         if (data.contains(QString::fromLatin1(key))) payload[QString::fromLatin1(key)] = data[QString::fromLatin1(key)];
     return prefix + "?data=" + QString::fromLatin1(QJsonDocument(payload).toJson(QJsonDocument::Compact)
                                                      .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
@@ -119,10 +119,20 @@ QString openfluxkey::Prepare() {
     config["socks_user"] = bridgeAuth;
     config["socks_pass"] = bridgeAuth;
     // One board or document carries one client of the fork's exit: profiles on the same one share its session.
-    auto docs = documents();
-    docs.sort();
-    config["peer"] = "openfluxkey:" + docs.join(',');
-    config["device_id"] = QString::fromLatin1(QCryptographicHash::hash(data["key_token"].toString().toUtf8(), QCryptographicHash::Sha256).toHex());
+    // MAX has no document and no key token: its account (uid) is the session, or every MAX profile would share one.
+    QString peer, identity;
+    if (data["transport"].toString() == "max") {
+        const auto uid = data["max_uid"].toVariant().toString();
+        peer = "openfluxkey:max:" + uid;
+        identity = "max:" + uid + ":" + data["max_token"].toString();
+    } else {
+        auto docs = documents();
+        docs.sort();
+        peer = "openfluxkey:" + docs.join(',');
+        identity = data["key_token"].toString();
+    }
+    config["peer"] = peer;
+    config["device_id"] = QString::fromLatin1(QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex());
     extraCoreConf = QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
     extraCoreArgs = "--rawline-config %s";
     noLogs = true;

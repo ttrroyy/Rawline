@@ -150,6 +150,8 @@ bool csqtt::ParseFromLink(const QString &link) {
                 seen.insert(hash);
             }
             object["hashes"] = QJsonArray::fromStringList(list);
+            // Hashes in the link are this profile's own: they must not follow an older global "auto" default.
+            object["hash_source"] = "manual";
         }
     } else {
         object["server"] = url.host(); object["server_port"] = url.port();
@@ -182,7 +184,8 @@ QString csqtt::Prepare() {
     hashes = NormalizeHashes(hashes);
     // An imported profile that brings its own VK token (Auto JS) or call hashes connects with them, as before 1.2.0
     // (RawlineMobile#43). The account lab is used when the profile names a lab account or brings neither.
-    const auto chosen = RelayProfileAccount("csqtt", server, server_port);
+    // The choice is per profile (server, port and password), as for MRTT: two profiles on one server keep their own.
+    const auto chosen = RelayProfileAccount("csqtt", server, server_port, password);
     const bool ownToken = hashSource == "auto_js" && !vkAccessToken.trimmed().isEmpty();
     const bool ownHashes = hashSource != "auto_js" && hashSource != "auto" && !hashes.isEmpty();
     const bool useOwn = (ownToken || ownHashes) && (chosen.isEmpty() || chosen == "hashes");
@@ -191,7 +194,7 @@ QString csqtt::Prepare() {
         effectiveToken = ownToken ? vkAccessToken.trimmed() : QString();
     } else {
         QString accountError;
-        const auto turnAccount = RelayTurnAccount("csqtt", server, server_port, &accountError);
+        const auto turnAccount = RelayTurnAccount("csqtt", server, server_port, &accountError, QStringLiteral("vk"), password);
         if (!accountError.isEmpty()) return accountError;
         effectiveToken = turnAccount["token"].toString();
         if (effectiveToken.isEmpty()) return QStringLiteral("CSQTT: привяжите аккаунт VK в лаборатории аккаунтов");

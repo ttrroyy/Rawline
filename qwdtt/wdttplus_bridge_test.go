@@ -179,3 +179,23 @@ func TestWdttPlusTeamsLaunch(t *testing.T) {
 		t.Fatal("mixed account and Teams accepted")
 	}
 }
+
+func TestWdttPlusRefusalsCrossTheBridgeAsCodes(t *testing.T) {
+	cases := map[string]string{
+		"2026/12/14 10:00:00.000000 SERVER_REJECTED_V1|device_mismatch": "device_mismatch",
+		"SERVER_REJECTED_V1|wrong_password":                             "wrong_password",
+		"SERVER_REJECTED_V1|expired":                                    "expired",
+		"SERVER_REJECTED_V1|deactivated":                                "deactivated",
+		"SERVER_REJECTED_V1|server_storage":                             "server_storage",
+		"SERVER_REJECTED_V1|denied":                                     "denied",
+		"SERVER_REJECTED_V1|raw server text 203.0.113.9":                "denied",
+		"[ВОРКЕР #1] FATAL_AUTH: пароль привязан к другому устройству": "device_mismatch",
+		"FATAL_AUTH: неверный пароль подключения":                      "wrong_password",
+		"FATAL_AUTH: доступ запрещён (203.0.113.9)":                    "denied",
+	}
+	for line, code := range cases {
+		if got := wdttPlusLogLine(line); got != "[WDTT Plus] SERVER_REJECTED_V1|"+code {
+			t.Fatalf("%q: got %q, want code %q", line, got, code)
+		}
+	}
+}

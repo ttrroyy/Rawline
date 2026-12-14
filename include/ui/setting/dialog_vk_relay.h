@@ -42,8 +42,9 @@ class QComboBox;
 class QFormLayout;
 void RelayHideField(QFormLayout *form, QWidget *field);
 QComboBox *RelayAccountPicker(QWidget *parent);
-void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port);
-void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port);
+// With a secret the choice belongs to that profile alone; an older choice for the whole server is read as its default.
+void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret = {});
+void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret = {});
 // The turn_account of a launch, or empty when the profile works by hashes.
 QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider = QStringLiteral("vk"), const QString &secret = {}, QString *call = nullptr);
 // The bound MAX account: {token, group}; an error when none is bound.

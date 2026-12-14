@@ -275,7 +275,6 @@ namespace Configs {
             QString sstpDnsTag;
             // The main WireGuard profile's own DNS line, used as the remote resolver.
             QString wireguardDns;
-            QSet<QString> wireguardTags;
             bool warpTcpOnly = false;
             QList<QString> xrayIngressTags;
             QList<QString> singIngressTags;
@@ -1486,7 +1485,11 @@ namespace Configs {
                     if ((ctx.proxyUsesXray || torExit()) && ( remoteDnsObj.value("type").toString() == "udp" || remoteDnsObj.value("type").toString() == "quic" )) {
                         remoteDnsObj = buildDnsObj(ctx, upgradeUdpDnsToDoH(remoteDnsObj.value("server").toString()));
                     }
-                    if (IsTcpOnlyTransport(ctx.ent->type, ctx.ent->outbound.get()) && (remoteDnsObj["type"].toString() == "udp" || remoteDnsObj["type"].toString() == "quic")) remoteDnsObj["type"] = "tcp";
+                    // A TCP-only bridge cannot carry a udp or quic resolver: udp keeps its server over TCP, quic goes to DoH.
+                    if (IsTcpOnlyTransport(ctx.ent->type, ctx.ent->outbound.get())) {
+                        if (remoteDnsObj["type"].toString() == "udp") remoteDnsObj["type"] = "tcp";
+                        else if (remoteDnsObj["type"].toString() == "quic") remoteDnsObj = buildDnsObj(ctx, upgradeUdpDnsToDoH(remoteDnsObj.value("server").toString()));
+                    }
                     remoteDnsObj["tag"] = remoteTags[i];
                     remoteDnsObj["domain_resolver"] = tags::dnsLocal;
                     remoteDnsObj["detour"] = ctx.sstpDnsTag.isEmpty() ? QString(tags::proxy) : ctx.sstpDnsTag;
@@ -2159,7 +2162,6 @@ namespace Configs {
                     const auto *sstp = dynamic_cast<Configs::sstp *>(ent->outbound.get());
                     if (sstp != nullptr && sstp->useServerDNS) ctx.sstpDnsTag = tag;
                 }
-                if (!opts.warpWrap && dynamic_cast<Configs::wireguard *>(ent->outbound.get())) ctx.wireguardTags.insert(tag);
                 if (tag == tags::proxy) {
                     if (const auto *wg = dynamic_cast<Configs::wireguard *>(ent->outbound.get())) {
                         QStringList resolvers;

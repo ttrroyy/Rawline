@@ -8,6 +8,7 @@
 #include "include/configs/outbounds/s3bypass.h"
 #include "include/configs/outbounds/aivpn.h"
 #include "include/configs/outbounds/openfluxkey.h"
+#include "include/configs/outbounds/freeturn.h"
 #include "include/configs/outbounds/sstp.h"
 #include "include/configs/outbounds/freeturn.h"
 #include "include/configs/outbounds/mrtt.h"
@@ -21,6 +22,8 @@ bool IsNativeTransport(const QString &type) {
 
 bool IsTcpOnlyTransport(const QString &type, const outbound *profile) {
     if (const auto *rtc = dynamic_cast<const olcrtc *>(profile)) return !rtc->SupportsUDP();
+    // FreeTurn in TCP mode sets "network": "tcp" on its outbound (freeturn.cpp), as CarrierKind.FREETURN_TCP on Android.
+    if (const auto *turn = dynamic_cast<const freeturn *>(profile)) return turn->tunnelMode == "tcp";
     static const QSet<QString> types{"dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "soar"};
     return types.contains(type);
 }

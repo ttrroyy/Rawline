@@ -305,8 +305,37 @@ func answerWdttPlusCaptcha(ctx context.Context, send func(string), id string, vi
 	return err == nil
 }
 
-// wdttPlusLogLine keeps only the client's lifecycle words, never hashes, tokens or addresses.
+// wdttPlusRejection is the public reason code of a server refusal: the Windows client logs
+// SERVER_REJECTED_V1|<code>, the others return FATAL_AUTH with a fixed sentence per code.
+func wdttPlusRejection(line string) string {
+	if i := strings.Index(line, "SERVER_REJECTED_V1|"); i >= 0 {
+		code := strings.TrimSpace(line[i+len("SERVER_REJECTED_V1|"):])
+		switch code {
+		case "wrong_password", "expired", "device_mismatch", "deactivated", "server_storage", "denied":
+			return code
+		}
+		return "denied"
+	}
+	i := strings.Index(line, "FATAL_AUTH:")
+	if i < 0 {
+		return ""
+	}
+	switch text := line[i:]; {
+	case strings.Contains(text, "неверный пароль"):
+		return "wrong_password"
+	case strings.Contains(text, "срок действия пароля истёк"):
+		return "expired"
+	case strings.Contains(text, "привязан к другому устройству"):
+		return "device_mismatch"
+	}
+	return "denied"
+}
+
+// wdttPlusLogLine keeps only the client's lifecycle words and refusal codes, never hashes, tokens or addresses.
 func wdttPlusLogLine(line string) string {
+	if code := wdttPlusRejection(line); code != "" {
+		return "[WDTT Plus] SERVER_REJECTED_V1|" + code
+	}
 	switch {
 	case strings.Contains(line, "PROXY_READY|"):
 		return "[WDTT Plus] SOCKS ready"

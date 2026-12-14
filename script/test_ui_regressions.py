@@ -134,13 +134,15 @@ class InterfaceRegressions(unittest.TestCase):
                 with self.subTest(ts=ts, source=source):
                     self.assertIn("<source>%s</source>" % source, text)
 
-    def test_protocol_deploys_live_beside_the_panel(self):
+    def test_protocol_deploys_stay_without_the_panel(self):
+        # The WDTT Panel deploy was removed from the client; the protocol deploys stay.
         relay = read("src/ui/setting/dialog_vk_relay.cpp")
-        self.assertIn('"Деплой WDTT Panel"', relay)
+        self.assertNotIn("WDTT Panel", relay)
         self.assertIn('"Деплой " + kindTitle(kind)', relay)
         protocol = read("core/internal/relay/protocol.go")
         self.assertIn('case "deploy", "uninstall":', protocol)
-        self.assertIn('case "panel":', protocol)
+        self.assertNotIn('case "panel":', protocol)
+        self.assertFalse((ROOT / "core/internal/relay/panel.go").exists())
 
     def test_new_screens_are_translated_to_russian(self):
         # Names of protocols and the like stay as they are.

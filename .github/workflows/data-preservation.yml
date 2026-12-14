@@ -17,7 +17,10 @@ jobs:
           import json, tempfile
           from script.fetch_pinned_source import fetch
           with tempfile.TemporaryDirectory() as folder:
-              for index, (repository, entry) in enumerate(json.load(open('transport-sources.lock.json')).items()):
+              # A repository may pin several revisions: every snapshot of every one is checked.
+              snapshots = [(repository, entry) for repository, entries in json.load(open('transport-sources.lock.json')).items()
+                           for entry in (entries if isinstance(entries, list) else [entries])]
+              for index, (repository, entry) in enumerate(snapshots):
                   fetch(repository, entry['revision'], folder + '/' + str(index), snapshot_only=True)
           PY
       - name: Install Qt development files

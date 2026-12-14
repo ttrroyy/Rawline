@@ -422,12 +422,13 @@ QComboBox *RelayAccountPicker(QWidget *parent) {
     picker->setEnabled(any);
     return picker;
 }
-void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port) {
-    if (picker) picker->setCurrentIndex(qMax(0, picker->findData(RelayProfileAccount(type, server, port))));
+void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret) {
+    if (picker) picker->setCurrentIndex(qMax(0, picker->findData(RelayProfileAccount(type, server, port, secret))));
 }
-void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port) {
+void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret) {
     // Without a bound VK account there is nothing to choose: the profile stays on hashes until one is bound.
-    if (picker && picker->isEnabled()) RelaySetProfileAccount(type, server, port, picker->currentData().toString());
+    // With a secret an empty choice is stored too, so this profile no longer follows an old choice for the server.
+    if (picker && picker->isEnabled()) RelaySetProfileAccount(type, server, port, picker->currentData().toString(), secret);
 }
 QString RelayAccountToken(QString *error) {
     return relayAccountValue("vk-calls-token", 0, error).toString();

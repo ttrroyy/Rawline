@@ -31,8 +31,6 @@ type transportHealth struct {
 	restartAt    time.Time
 	captchaAt    time.Time
 	wrapTimeouts int
-	// The last reason the helper itself gave for failing, shown instead of a bare timeout.
-	failure string
 }
 
 var activeWorkers = regexp.MustCompile(`(?i)(?:Активных:\s*|\bactive=)([0-9]+)`)
@@ -49,46 +47,10 @@ func newTransportHealth(statsClient bool, clock func() time.Time) *transportHeal
 	return &transportHealth{clock: clock, statsClient: statsClient, startedAt: now, zeroSince: now, lastStats: now}
 }
 
-// transportFailureReason picks the helper's own explanation out of a log line: a server refusal
-// (FATAL_AUTH / FATAL_PROTOCOL / FATAL_FREETURN) or MRTT's credential error before it exits.
-func transportFailureReason(line string) string {
-	for _, marker := range []string{"FATAL_AUTH:", "FATAL_PROTOCOL:", "FATAL_FREETURN:", "Ошибка кредов:"} {
-		if index := strings.Index(line, marker); index >= 0 {
-			text := strings.TrimSpace(line[index+len(marker):])
-			if text == "" {
-				return ""
-			}
-			switch marker {
-			case "FATAL_AUTH:":
-				if strings.Contains(text, "привязан") {
-					return "Пароль уже привязан к другому устройству или клиенту. Создайте на сервере отдельный доступ для этого ПК или сбросьте привязку"
-				}
-				return "Сервер отклонил авторизацию: " + text
-			case "FATAL_PROTOCOL:":
-				return "Сервер отклонил протокол: " + text
-			case "FATAL_FREETURN:":
-				return "Ошибка FreeTurn: " + text
-			default:
-				return "Не удалось получить TURN-доступ: " + text
-			}
-		}
-	}
-	return ""
-}
-
-func (h *transportHealth) lastFailure() string {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.failure
-}
-
 func (h *transportHealth) accept(line string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.clock()
-	if reason := transportFailureReason(line); reason != "" {
-		h.failure = reason
-	}
 	if m := workerLimit.FindStringSubmatch(line); h.statsClient && m != nil {
 		h.workerLimit, _ = strconv.Atoi(m[1])
 	}

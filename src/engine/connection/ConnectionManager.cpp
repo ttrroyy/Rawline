@@ -1,7 +1,5 @@
 #include <QJsonDocument>
 #include "include/engine/connection/ConnectionManager.h"
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QTimer>
 
 #include "include/api/RPC.h"
@@ -296,22 +294,28 @@ namespace Engine {
                     return false;
                 }
                 if (error.contains("configure tun interface")) {
-                    finish(StartOutcome::TunFailed, error);
                     // Right after a Windows boot the previous session's adapter is often still being torn down:
-                    // one quiet retry a few seconds later usually starts, the dialog is left for a second failure.
-                    if (error.contains("open existing adapter")) {
-                        static QElapsedTimer lastAutoRetry;
-                        if (!lastAutoRetry.isValid() || lastAutoRetry.elapsed() > 60000) {
-                            lastAutoRetry.start();
-                            runOnUiThread([=, this] {
-                                QTimer::singleShot(3000, QCoreApplication::instance(), [=, this] {
-                                    if (Configs::dataManager->settingsRepo->prepare_exit || connectionState() != ConnectionState::Idle) return;
-                                    start(StartRequest{ent->id});
-                                });
+                    // this attempt is repeated once, quietly, 3 s later. The repeat keeps the request's serial and
+                    // interactivity, so the caller hears one outcome and a second failure shows the dialog once.
+                    // A new start or a manual stop in between (both move m_geoRetryToken) cancels the repeat.
+                    if (error.contains("open existing adapter") && !resolved.tunRetry) {
+                        const auto token = m_geoRetryToken.load();
+                        runOnUiThread([=, this] {
+                            QTimer::singleShot(3000, this, [=, this] {
+                                if (token != m_geoRetryToken.load() || Configs::dataManager->settingsRepo->prepare_exit ||
+                                    connectionState() != ConnectionState::Idle) {
+                                    finish(StartOutcome::TunFailed, error);
+                                    return;
+                                }
+                                MW_show_log(QStringLiteral("TUN adapter of the previous session is still in use; starting again."));
+                                auto again = resolved;
+                                again.tunRetry = true;
+                                start(again);
                             });
-                            return false;
-                        }
+                        });
+                        return false;
                     }
+                    finish(StartOutcome::TunFailed, error);
                     if (!resolved.interactive) return false;
                     if (error.contains("open existing adapter")) {
                         runOnUiThread([=, this] {

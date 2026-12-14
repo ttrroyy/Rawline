@@ -71,12 +71,14 @@ bool wdttplus::ParseFromJson(const QJsonObject &object) {
     const auto h = object["hashes"];
     if (h.isArray()) { for (const auto &v : h.toArray()) values.append(v.toString()); }
     else values.append(h.toString());
-    hashes = qwdtt::NormalizeHashes(values).mid(0, 4);
+    hashes = qwdtt::NormalizeHashes(values);
     wgPort = object["wg_port"].toInt(56001);
     localPort = object["local_port"].toInt(9000);
     maxWorkers = object["max_workers"].toInt(0);
     legacy = object["legacy"].toBool(false);
     engine = object["engine"].toString("qwdtt");
+    // WDTT Plus takes four calls; a legacy wdtt:// profile on the qWDTT engine keeps up to six, as on Android.
+    hashes = hashes.mid(0, legacy && engine == "qwdtt" ? 6 : 4);
     mode = object["mode"].toString(dataManager ? dataManager->settingsRepo->relay_default_wdttplus_mode : QStringLiteral("wg"));
     rawPort = object["raw_port"].toInt(56003);
     workers = NormalizeWorkers(object["workers"].toInt(18), maxWorkers);

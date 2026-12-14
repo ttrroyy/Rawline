@@ -10,6 +10,9 @@
 #include <QAbstractScrollArea>
 #include <QEvent>
 #include <QScroller>
+#include <QAbstractItemView>
+#include <QPlainTextEdit>
+#include <QTextEdit>
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
 #include <QStyleHints>
@@ -324,6 +327,27 @@ static QString macPaneStyleSheet(const ThemeTokens &t) {
     ).arg(paneBorder(t).name(QColor::HexRgb));
 }
 
+// Every state is one image of the same set and size: a border-drawn unchecked box next to the checked picture
+// (its own box inside a 32 px image) made the two look different in size. Check boxes in lists, tables and
+// group titles get the same pictures.
+static QString oledIndicators() {
+    static const QStringList owners{"QCheckBox", "QAbstractItemView", "QGroupBox"};
+    QString rules;
+    const auto rule = [&](const QString &state, const QString &body) {
+        QStringList selectors;
+        for (const auto &owner : owners) selectors << owner + "::indicator" + state;
+        rules += selectors.join(", ") + " { " + body + " }";
+    };
+    rule({}, "width: 16px; height: 16px; border: none; background: transparent;");
+    const QPair<QString, QString> images[] = {
+        {":unchecked", "checkbox_unchecked"}, {":unchecked:hover", "checkbox_unchecked_focus"},
+        {":unchecked:disabled", "checkbox_unchecked_disabled"}, {":checked", "checkbox_checked"},
+        {":checked:hover", "checkbox_checked_focus"}, {":checked:disabled", "checkbox_checked_disabled"},
+        {":indeterminate", "checkbox_indeterminate"}};
+    for (const auto &[state, image] : images) rule(state, "image: url(:/qss_icons/dark/rc/" + image + ".png);");
+    return rules;
+}
+
 // A finger drag on a touch screen scrolls every list and page, as it does in the mobile client. Without a
 // scroller Qt turns the touch into a mouse drag, which selects rows instead of scrolling. Touch only:
 // the mouse and the wheel keep their behaviour.
@@ -344,8 +368,15 @@ protected:
 
 private:
     static void grab(QAbstractScrollArea *area) {
-        if (!area || !area->viewport() || area->property("rawlineTouchScroll").toBool()) return;
+        // In a text field a drag selects text, as the log and editors need.
+        if (!area || !area->viewport() || area->property("rawlineTouchScroll").toBool() ||
+            qobject_cast<QTextEdit *>(area) || qobject_cast<QPlainTextEdit *>(area)) return;
         area->setProperty("rawlineTouchScroll", true);
+        // Kinetic scrolling by whole rows jumps; by pixels it follows the finger.
+        if (auto *view = qobject_cast<QAbstractItemView *>(area)) {
+            view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+            view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+        }
         QScroller::grabGesture(area->viewport(), QScroller::TouchGesture);
     }
 };
@@ -448,9 +479,11 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
         ThemeColors applied = colors;
         if (lowerTheme == "system oled") {
             // The system's own selection (accent and its text), not a white bar on black.
+            // A light accent (Windows 11 dark mode uses #4CC2FF) stays as it is and gets dark text instead.
             const QColor accent = system_palette.color(QPalette::Active, QPalette::Highlight);
-            applied.highlight = accent.isValid() && accent.lightness() < 200 ? accent : QColor("#0078D4");
-            applied.highlightedText = QColor("#FFFFFF");
+            applied.highlight = accent.isValid() ? accent : QColor("#0078D4");
+            const QColor light = Qt::white, dark = Qt::black;
+            applied.highlightedText = contrastRatio(light, applied.highlight) >= contrastRatio(dark, applied.highlight) ? light : dark;
         }
         qApp->setPalette(buildThemePalette(applied));
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
@@ -462,17 +495,8 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
             themeSheet = QStringLiteral(
                 "QMenuBar, QMenu, QToolBar, QStatusBar, QTabWidget::pane { background: #000000; color: #F2F5F8; }"
                 "QTabWidget::pane { border: 1px solid #444B54; }"
-                "QHeaderView::section { border: 1px solid #343B43; padding: 2px; }"
-                // Every state is one image of the same set and size: a border-drawn unchecked box next to the
-                // checked picture (its own box inside a 32 px image) made the two look different in size.
-                "QCheckBox::indicator { width: 16px; height: 16px; border: none; background: transparent; }"
-                "QCheckBox::indicator:unchecked { image: url(:/qss_icons/dark/rc/checkbox_unchecked.png); }"
-                "QCheckBox::indicator:unchecked:hover { image: url(:/qss_icons/dark/rc/checkbox_unchecked_focus.png); }"
-                "QCheckBox::indicator:unchecked:disabled { image: url(:/qss_icons/dark/rc/checkbox_unchecked_disabled.png); }"
-                "QCheckBox::indicator:checked { image: url(:/qss_icons/dark/rc/checkbox_checked.png); }"
-                "QCheckBox::indicator:checked:hover { image: url(:/qss_icons/dark/rc/checkbox_checked_focus.png); }"
-                "QCheckBox::indicator:checked:disabled { image: url(:/qss_icons/dark/rc/checkbox_checked_disabled.png); }"
-                "QCheckBox::indicator:indeterminate { image: url(:/qss_icons/dark/rc/checkbox_indeterminate.png); }"
+                "QHeaderView::section { border: 1px solid #343B43; padding: 2px; }")
+                + oledIndicators() + QStringLiteral(
                 // Selection keeps the system's own colours (palette Highlight); only hover is a soft step up.
                 "QHeaderView::section, QTabBar::tab, QToolButton, QPushButton, QComboBox { background: #171A1E; color: #F2F5F8; }"
                 "QToolButton:hover, QPushButton:hover, QTabBar::tab:hover { background: #262B31; }"

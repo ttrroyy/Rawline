@@ -28,7 +28,7 @@ type extraSession struct {
 	backend   string
 	tag       string
 	release   func()
-	launch    func() (*process.Process, *transportHealth, error)
+	launch    func() (*process.Process, *transportHealth, *transportFailure, error)
 	config    string
 	stopping  chan struct{}
 	stopOnce  sync.Once
@@ -230,10 +230,10 @@ func startExtraSessions(ctx context.Context, in *gen.LoadConfigReq) (err error) 
 			}
 		}
 		path, noOut := spec.GetPath(), spec.GetNoOut()
-		session.launch = func() (*process.Process, *transportHealth, error) {
+		session.launch = func() (*process.Process, *transportHealth, *transportFailure, error) {
 			return launchExtraProcess(session, path, args, noOut)
 		}
-		child, health, e := session.launch()
+		child, health, failure, e := session.launch()
 		if e != nil {
 			session.stop()
 			if optional && ctx.Err() == nil {
@@ -244,7 +244,7 @@ func startExtraSessions(ctx context.Context, in *gen.LoadConfigReq) (err error) 
 		}
 		session.child, session.health = child, health
 		if session.transport && !optional {
-			if e := awaitTransport(ctx, spec.GetConfig(), child, health); e != nil {
+			if e := awaitTransport(ctx, spec.GetConfig(), child, health, failure); e != nil {
 				session.stop()
 				return fmt.Errorf("transport startup failed: %w", e)
 			}
@@ -262,7 +262,7 @@ func startExtraSessions(ctx context.Context, in *gen.LoadConfigReq) (err error) 
 	return nil
 }
 
-func launchExtraProcess(session *extraSession, path string, template []string, noOut bool) (*process.Process, *transportHealth, error) {
+func launchExtraProcess(session *extraSession, path string, template []string, noOut bool) (*process.Process, *transportHealth, *transportFailure, error) {
 	config := session.config
 	if session.backend == "csqtt" {
 		// Stream counts and panel restarts for the watchdog; no addresses or hashes.
@@ -276,7 +276,7 @@ func launchExtraProcess(session *extraSession, path string, template []string, n
 	}
 	confPath, folder, err := process.CreateExtraConfig(config)
 	if err != nil {
-		return nil, nil, errors.New("failed to create private extra process configuration")
+		return nil, nil, nil, errors.New("failed to create private extra process configuration")
 	}
 	args := append([]string(nil), template...)
 	for idx, arg := range args {
@@ -287,7 +287,9 @@ func launchExtraProcess(session *extraSession, path string, template []string, n
 	}
 	child := process.NewProcess(path, args, noOut)
 	var health *transportHealth
+	var failure *transportFailure
 	if session.transport {
+		failure = newTransportFailure()
 		if session.tag != "proxy" {
 			child.SetRoutedTransport()
 		}
@@ -299,6 +301,7 @@ func launchExtraProcess(session *extraSession, path string, template []string, n
 		}
 		child.SetOutputObserver(func(b []byte) {
 			line := string(b)
+			failure.accept(line)
 			if health != nil {
 				health.accept(line)
 			}
@@ -318,38 +321,52 @@ func launchExtraProcess(session *extraSession, path string, template []string, n
 	}
 	child.SetCleanupPath(folder)
 	if err := child.Start(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return child, health, nil
+	return child, health, failure, nil
 }
 
 var errWrongTransportPassword = errors.New(wrongTransportPassword)
 
-// awaitTransport waits for the helper's listener, and stops early on the original
-// apps' wrong-password verdict instead of sitting out the whole authorization budget.
-func awaitTransport(ctx context.Context, config string, child *process.Process, health *transportHealth) error {
+// awaitTransport waits for the helper's listener. It stops early on the original apps'
+// wrong-password verdict and on a refusal the helper reports, instead of sitting out the
+// whole authorization budget, and names the helper's own reason instead of a timeout or exit.
+func awaitTransport(ctx context.Context, config string, child *process.Process, health *transportHealth, failure *transportFailure) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	result := make(chan error, 1)
 	go func() { result <- waitTransportReady(ctx, config, child.Done()) }()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	var refused <-chan struct{}
+	if failure != nil {
+		refused = failure.refused()
+	}
 	for {
 		select {
 		case err := <-result:
-			// The helper's own reason (a refused password, no TURN access) says more than a timeout or an exit.
-			if err != nil && health != nil {
-				if reason := health.lastFailure(); reason != "" {
-					return errors.New(reason)
-				}
-			}
-			return err
+			return startupError(ctx, err, failure)
+		case <-refused:
+			return errors.New(failure.reason())
 		case <-ticker.C:
 			if health != nil && health.wrongPassword() {
 				return errWrongTransportPassword
 			}
 		}
 	}
+}
+
+// startupError keeps a cancellation and a wrong local SOCKS answer as they are; any other
+// failure is explained by the helper's own reason when it gave one.
+func startupError(ctx context.Context, err error, failure *transportFailure) error {
+	if err == nil || failure == nil || ctx.Err() == context.Canceled ||
+		errors.Is(err, errSOCKSUnauthenticated) || errors.Is(err, errSOCKSRejected) {
+		return err
+	}
+	if reason := failure.reason(); reason != "" {
+		return errors.New(reason)
+	}
+	return err
 }
 
 const (
@@ -411,7 +428,7 @@ func (s *extraSession) watch() {
 			return
 		default:
 		}
-		next, nextHealth, err := s.launch()
+		next, nextHealth, nextFailure, err := s.launch()
 		if err == nil {
 			s.child, s.health = next, nextHealth
 		}
@@ -429,7 +446,7 @@ func (s *extraSession) watch() {
 			case <-ctx.Done():
 			}
 		}()
-		err = awaitTransport(ctx, s.config, next, nextHealth)
+		err = awaitTransport(ctx, s.config, next, nextHealth, nextFailure)
 		cancel()
 		if errors.Is(err, errWrongTransportPassword) {
 			fmt.Println("[Rawline] " + wrongTransportPassword)

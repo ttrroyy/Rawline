@@ -127,11 +127,11 @@ QJsonObject mrtt::ServerBinding(const QString &wanted, QString *error) const {
         grant = {{"provider", wanted}, {"peer", peer}, {"url", QStringLiteral("https://%1/api/turn-binding").arg(endpoint(server, apiPort > 0 && apiPort <= 65535 ? apiPort : BindingPort))},
                  {"grant", BindingGrant(wanted, password)}, {"workers", MaxWorkers}, {"pin", access["pin"]}, {"dns", access["dns"]}, {"dk", access["dk"]}};
     }
-    if (!validGrant(grant, peer)) { *error = QStringLiteral("У привязки другой адрес или порт подключения."); return {}; }
-    if (grant["dns"].toString().isEmpty() != grant["dk"].toString().isEmpty() || grant["pin"].toString().isEmpty()) {
-        *error = QStringLiteral("Неполные параметры MDTT или отсутствует отпечаток сертификата. Обновите ссылку профиля.");
-        return {};
-    }
+    // Each check names its own cause, as on Android (Mrtt.kt): a broken pin or MDTT field is not another address.
+    if (grant["peer"].toString() != peer) { *error = QStringLiteral("У привязки другой адрес или порт подключения."); return {}; }
+    if (grant["dns"].toString().isEmpty() != grant["dk"].toString().isEmpty()) { *error = QStringLiteral("Неполные параметры MDTT. Обновите ссылку профиля."); return {}; }
+    if (grant["pin"].toString().isEmpty()) { *error = QStringLiteral("В ссылке нет отпечатка сертификата сервера. Обновите ссылку профиля."); return {}; }
+    if (!validGrant(grant, peer)) { *error = QStringLiteral("Некорректные данные серверной привязки. Обновите ссылку профиля."); return {}; }
     return grant;
 }
 QString mrtt::DisplayType() {

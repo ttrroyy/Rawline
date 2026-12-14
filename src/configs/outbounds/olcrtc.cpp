@@ -1,5 +1,6 @@
 #include "include/configs/outbounds/olcrtc.h"
 #include "include/global/Utils.hpp"
+#include <algorithm>
 #include <QCoreApplication>
 #include <QDir>
 #include <QJsonDocument>
@@ -8,45 +9,80 @@
 #include <QUrlQuery>
 #include <QHash>
 namespace Configs {
+namespace {
+const QString kDefaultDns = QStringLiteral("8.8.8.8:53");
+bool isUrl(const QString &room) { return room.startsWith("https://", Qt::CaseInsensitive); }
+bool isHex(QChar c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+// The '#' that opens the key: the first one after the room followed by exactly 64 hex digits and then the end,
+// '%' or '$'. A room URL may carry its own '#', and a later key-like '#' sits in the label. Without such a '#'
+// it is the first one, as upstream reads it, and validation refuses the key.
+qsizetype keyStart(const QString &text, qsizetype at) {
+    const auto first = text.indexOf('#', at + 1);
+    for (auto i = first; i >= 0; i = text.indexOf('#', i + 1)) {
+        const auto end = i + 65;
+        if (end > text.size()) break;
+        bool hex = true;
+        for (auto j = i + 1; j < end && hex; ++j) hex = isHex(text[j]);
+        if (!hex) continue;
+        const auto rest = text.mid(end).trimmed();
+        if (rest.isEmpty() || rest.startsWith('%') || rest.startsWith('$')) return i;
+    }
+    return first;
+}
+// VP8 reads vp8-fps and vp8-batch. Links and older profiles also write fps and batch: the full name wins,
+// a value that is not a number falls back to the default and the rest is clamped, as the upstream app reads it.
+QJsonObject vp8Options(QJsonObject options) {
+    const struct { const char *full, *shortName; int max; } keys[] = {{"vp8-fps", "fps", 120}, {"vp8-batch", "batch", 64}};
+    for (const auto &k : keys) {
+        const QJsonValue raw = options.contains(k.full) ? options.value(k.full) : options.value(k.shortName);
+        options.remove(k.full); options.remove(k.shortName);
+        if (raw.isUndefined()) continue;
+        bool ok; const int n = raw.toVariant().toString().trimmed().toInt(&ok);
+        if (ok) options[k.full] = QString::number(std::clamp(n, 1, k.max));
+    }
+    return options;
+}
+}
 bool olcrtc::ParseFromJson(const QJsonObject &o) {
     name = o["name"].toString(); provider = o["provider"].toString("jitsi"); transport = o["transport"].toString("datachannel");
     room = o["room"].toString(); key = o["key"].toString(); token = o["token"].toString(); channel = o["channel"].toString();
-    dns = o["dns"].toString("8.8.8.8:53"); options = o["options"].toObject();
+    dns = o["dns"].toString(kDefaultDns); options = o["options"].toObject();
+    if (transport == "vp8channel") options = vp8Options(options);
     if (!o["device_id"].toString().isEmpty()) deviceID = o["device_id"].toString();
-    const QUrl url(room.startsWith("https://") ? room : "https://" + room);
+    const QUrl url(isUrl(room) ? room : "https://" + room);
     server = url.host().isEmpty() ? provider : url.host(); server_port = 443;
     return Validate().isEmpty();
 }
+// olcrtc://PROVIDER?TRANSPORT[<k=v&...>]@ROOM#KEY[%DEVICE][$LABEL], the grammar of the upstream link package.
 bool olcrtc::ParseFromLink(const QString &link) {
-    const auto trimmed = link.trimmed();
-    if (!trimmed.startsWith("olcrtc://", Qt::CaseInsensitive) || trimmed.size() > 16384) return false;
+    auto trimmed = link.trimmed();
+    if (trimmed.startsWith(QChar(0xFEFF))) trimmed = trimmed.mid(1).trimmed();
+    if (!trimmed.startsWith("olcrtc://", Qt::CaseInsensitive) || trimmed.size() > 16384 || trimmed.contains('\n') || trimmed.contains('\r')) return false;
     const auto text = trimmed.mid(9); const auto question = text.indexOf('?'), at = text.indexOf('@', question + 1);
-    // The key is the 64 hex digits closing the link or followed by the comment: a room URL may carry its own '#'.
-    qsizetype hash = -1;
-    if (at >= 0) {
-        static const QRegularExpression keyMark(QStringLiteral("#[0-9a-fA-F]{64}(?=\\$|$)"));
-        for (auto it = keyMark.globalMatch(text, at + 1); it.hasNext();) hash = it.next().capturedStart();
-        if (hash < 0) hash = text.indexOf('#', at + 1);
-    }
-    if (question < 1 || at <= question || hash <= at) return false;
-    const auto dollar = text.indexOf('$', hash + 1);
-    const auto room = text.mid(at + 1, hash - at - 1);
-    QJsonObject o{{"provider", text.left(question).trimmed().toLower()}, {"room", room.startsWith("https://") ? room : QUrl::fromPercentEncoding(room.toUtf8())},
-        {"key", text.mid(hash + 1, dollar < 0 ? -1 : dollar - hash - 1)}, {"name", dollar < 0 ? QString() : QUrl::fromPercentEncoding(text.mid(dollar + 1).toUtf8())}};
-    auto spec = text.mid(question + 1, at - question - 1); const auto bracket = spec.indexOf('<');
+    if (question < 1 || at <= question) return false;
+    const auto hash = keyStart(text, at);
+    if (hash <= at) return false;
+    const auto tail = text.mid(hash + 1); const auto dollar = tail.indexOf('$'); const auto keyEnd = dollar < 0 ? tail.size() : dollar;
+    // The device after '%' is the issuing app's client id: this install keeps its own.
+    const auto percent = tail.left(keyEnd).indexOf('%');
+    const auto room = text.mid(at + 1, hash - at - 1).trimmed();
+    QJsonObject o{{"provider", text.left(question).trimmed().toLower()}, {"room", isUrl(room) ? room : QUrl::fromPercentEncoding(room.toUtf8())},
+        {"key", tail.left(percent < 0 ? keyEnd : percent).trimmed()}, {"name", dollar < 0 ? QString() : QUrl::fromPercentEncoding(tail.mid(dollar + 1).trimmed().toUtf8())}};
+    auto spec = text.mid(question + 1, at - question - 1).trimmed(); const auto bracket = spec.indexOf('<');
     if (bracket >= 0) {
         if (!spec.endsWith('>')) return false;
         QJsonObject params; const QUrlQuery query(spec.mid(bracket + 1, spec.size() - bracket - 2));
-        for (const auto &pair : query.queryItems()) {
-            if (params.contains(pair.first)) return false;
-            if (pair.first == "video-bitrate" || pair.first == "video-hw") continue;
-            params[pair.first] = pair.second;
+        for (const auto &pair : query.queryItems(QUrl::FullyDecoded)) {
+            const auto key = pair.first.trimmed().toLower();
+            if (params.contains(key)) return false;
+            if (key == "video-bitrate" || key == "video-hw") continue;
+            params[key] = pair.second.trimmed();
         }
-        o["options"] = params; spec = spec.left(bracket);
+        o["options"] = params; spec = spec.left(bracket).trimmed();
     }
     // Short names some subscriptions use in place of the transport ids of the URI convention.
     static const QHash<QString, QString> aliases{{"dc", "datachannel"}, {"data", "datachannel"}, {"vp8", "vp8channel"}, {"sei", "seichannel"}, {"video", "videochannel"}};
-    spec = spec.trimmed().toLower();
+    spec = spec.toLower();
     o["transport"] = aliases.value(spec, spec); return ParseFromJson(o);
 }
 QString olcrtc::Validate() const {
@@ -58,7 +94,7 @@ QString olcrtc::Validate() const {
     if (provider == "telemost" && (transport == "datachannel" || transport == "seichannel")) return QStringLiteral("Телемост не поддерживает этот транспорт");
     if (provider == "wbstream" && transport == "datachannel" && token.isEmpty()) return QStringLiteral("WB Stream DataChannel требует токен с правами публикации");
     if (room.trimmed().isEmpty() || room.contains('\n') || room.contains('\r')) return QStringLiteral("Укажите комнату olcRTC");
-    if (provider == "jitsi") { const QUrl u(room.startsWith("https://") ? room : "https://" + room); if (!u.isValid() || u.scheme() != "https" || u.host().isEmpty() || u.path().size() < 2 || !u.userInfo().isEmpty()) return QStringLiteral("Укажите ссылку Jitsi вида https://сервер/комната"); }
+    if (provider == "jitsi") { const QUrl u(isUrl(room) ? room : "https://" + room); if (!u.isValid() || u.scheme() != "https" || u.host().isEmpty() || u.path().size() < 2 || !u.userInfo().isEmpty()) return QStringLiteral("Укажите ссылку Jitsi вида https://сервер/комната"); }
     if (!QRegularExpression("^[0-9a-fA-F]{64}$").match(key).hasMatch()) return QStringLiteral("Ключ olcRTC должен содержать 64 шестнадцатеричных символа");
     const QUrl resolver("tcp://" + dns); if (resolver.host().isEmpty() || resolver.port() < 1 || resolver.port() > 65535 || !resolver.userInfo().isEmpty() || !resolver.path().isEmpty()) return QStringLiteral("DNS: укажите адрес и порт");
     const QMap<QString, QPair<int,int>> limits{{"vp8-fps", {1,120}}, {"vp8-batch", {1,64}}, {"fps", {1,120}}, {"batch", {1,64}}, {"frag", {1,65535}}, {"ack-ms", {1,60000}}, {"video-w", {1,4096}}, {"video-h", {1,4096}}, {"video-fps", {1,120}}, {"video-qr-size", {0,65535}}, {"video-tile-module", {1,270}}, {"video-tile-rs", {0,200}}};
@@ -67,17 +103,20 @@ QString olcrtc::Validate() const {
         else if (it.key() == "video-qr-recovery") { if (!QStringList{"low", "medium", "high", "highest"}.contains(it.value().toString())) return QStringLiteral("Неверное восстановление QR"); }
         else { bool ok; const int n = it.value().toVariant().toString().toInt(&ok); if (!ok || !limits.contains(it.key()) || n < limits[it.key()].first || n > limits[it.key()].second) return QStringLiteral("Неверный параметр olcRTC: ") + it.key(); }
     }
-    if (options["video-codec"].toString() == "tile" && (options["video-w"].toVariant().toInt() != 1080 || options["video-h"].toVariant().toInt() != 1080)) return QStringLiteral("Для Tile нужны размеры 1080 × 1080");
+    // The bridge sizes a tile stream 1080 x 1080 when the profile leaves the size out.
+    if (options["video-codec"].toString() == "tile" && ((options.contains("video-w") && options["video-w"].toVariant().toInt() != 1080) || (options.contains("video-h") && options["video-h"].toVariant().toInt() != 1080))) return QStringLiteral("Для Tile нужны размеры 1080 × 1080");
     return {};
 }
 QJsonObject olcrtc::ExportToJson() { return {{"type","olcrtc"},{"name",name},{"provider",provider},{"transport",transport},{"room",room},{"key",key},{"token",token},{"channel",channel},{"dns",dns},{"options",options},{"device_id",deviceID}}; }
 QJsonObject olcrtc::ExportIdentity() { auto o = ExportToJson(); o.remove("name"); o.remove("device_id"); return o; }
 QString olcrtc::ExportToLink() {
-    if (!Validate().isEmpty() || !token.isEmpty() || !channel.isEmpty()) return {}; // URI v1 has no account-token or channel field.
+    // The URI has no field for an account token, a channel or a resolver: such a profile travels as JSON.
+    if (!Validate().isEmpty() || !token.isEmpty() || !channel.isEmpty() || dns != kDefaultDns) return {};
     QString spec = transport; QStringList params;
     for (auto it = options.begin(); it != options.end(); ++it) params << it.key() + "=" + QString::fromLatin1(QUrl::toPercentEncoding(it.value().toVariant().toString()));
     if (!params.isEmpty()) spec += "<" + params.join('&') + ">";
-    return "olcrtc://" + provider + "?" + spec + "@" + room + "#" + key + (name.isEmpty() ? "" : "$" + QString::fromLatin1(QUrl::toPercentEncoding(name)));
+    const auto linkRoom = isUrl(room) ? room : QString::fromLatin1(QUrl::toPercentEncoding(room));
+    return "olcrtc://" + provider + "?" + spec + "@" + linkRoom + "#" + key + (name.isEmpty() ? "" : "$" + QString::fromLatin1(QUrl::toPercentEncoding(name)));
 }
 QString olcrtc::Prepare() {
     if (const auto error = Validate(); !error.isEmpty()) return error;

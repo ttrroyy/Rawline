@@ -33,6 +33,8 @@ namespace Engine {
         // Unattended callers get every failure through startFinished and the log, never a dialog.
         bool interactive = true;
         quint64 serial = 0;
+        // Set on the one quiet repeat after a leftover TUN adapter, so that repeat is never repeated again.
+        bool tunRetry = false;
     };
 
     struct StopOptions {

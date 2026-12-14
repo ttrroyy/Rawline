@@ -1,4 +1,5 @@
 #include "include/engine/tests/TestRunner.h"
+#include <functional>
 
 #include "include/api/RPC.h"
 #include "include/configs/generate.h"
@@ -781,7 +782,11 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         QSemaphore nativeDone, urlDone;
         int nativeCount = 0;
         int urlCount = 0;
-        auto runBatch = [this, isUrl, &nativeDone, &nativeCount, &urlDone, &urlCount, &onResult](const QList<std::shared_ptr<Configs::Profile>>& profileSlice, const QList<int>& ids) {
+        using Slice = QList<std::shared_ptr<Configs::Profile>>;
+        // Returns true only for a half of a failed IP-test batch that failed with its parent's error, see splitFailedBuild.
+        std::function<bool(const Slice&, const QList<int>&, const QString&)> runBatch;
+        std::function<void(const Slice&, const QString&)> splitFailedBuild;
+        runBatch = [this, isUrl, &nativeDone, &nativeCount, &urlDone, &urlCount, &onResult, &splitFailedBuild](const Slice& profileSlice, const QList<int>& ids, const QString& parentError) -> bool {
             const auto buildStarted = std::chrono::steady_clock::now();
             auto buildObject = isUrl ? Configs::BuildUrlTestConfig(profileSlice.first()) : Configs::BuildTestConfig(profileSlice);
             if (isUrl) {
@@ -802,13 +807,18 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
                     const auto id = profile->id;
                     runOnUiThread([this, id] { observer_->testedProfilesChanged({id}); });
                 }
-                return;
+                // An IP test builds many profiles in one config: one that cannot be built must not fail the rest.
+                if (!isUrl && profileSlice.size() > 1 && !gate_.stopRequested.load()) {
+                    if (buildObject->error == parentError) return true;
+                    splitFailedBuild(profileSlice, buildObject->error);
+                }
+                return false;
             }
 
             if (isUrl && buildObject->fullConfigs.isEmpty() && buildObject->outboundTags.isEmpty()) {
                 const auto id = profileSlice.first()->id;
                 runOnUiThread([this, id] { observer_->testedProfilesChanged({id}); clearTestState({id}); });
-                return;
+                return false;
             }
             QSemaphore batchDone;
             int testCount = 0;
@@ -877,19 +887,31 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
             }
             for (const auto &target : individualTargets) probe(target);
             batchDone.acquire(testCount);
-            if (testCount == 0) return;
+            if (testCount == 0) return false;
 
             MW_show_log(isUrl ? "URL test for batch done." : "IP test for batch done.");
             runOnUiThread([=, this] {
                 observer_->testedProfilesChanged(ids);
             });
+            return false;
+        };
+        // The halves are built one after the other down to the profile at fault. When both halves fail with the
+        // batch's own error the failure is not any one profile's, and it is logged once instead of 2N-1 builds.
+        splitFailedBuild = [&runBatch, &splitFailedBuild](const Slice& slice, const QString& error) {
+            const auto ids = [](const Slice& part) { QList<int> out; for (const auto& p : part) out << p->id; return out; };
+            const auto first = slice.mid(0, slice.size() / 2), second = slice.mid(slice.size() / 2);
+            const bool firstSame = runBatch(first, ids(first), error);
+            const bool secondSame = runBatch(second, ids(second), error);
+            if (firstSame && secondSame) MW_show_log(MainWindowTr::tr("Failed to build test config for batch: ") + error);
+            else if (firstSame) splitFailedBuild(first, error);
+            else if (secondSame) splitFailedBuild(second, error);
         };
 
         std::shared_ptr<Configs::Group> currentGroup;
         QHash<int, QList<int>> tested;
         // The pool must hold as many probes as the user's concurrency allows: with a fixed 10 threads a test of
         // a large subscription ran at a third of the default 32 and dead servers held every slot for their timeout.
-        pool_.setMaxThreadCount(std::clamp(Configs::dataManager->settingsRepo->test_concurrent, kTestRunnerPoolThreads, 32));
+        pool_.setMaxThreadCount(std::clamp(Configs::dataManager->settingsRepo->test_concurrent, kTestRunnerPoolThreads, 128));
         for (int i = 0; i < profileIDs.length(); i += kTestRunnerBatchSize) {
             if (gate_.stopRequested.load()) break;
             const auto profileIDsSlice = profileIDs.mid(i, kTestRunnerBatchSize);
@@ -901,9 +923,9 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
             if (isUrl) {
                 for (const auto &profile : profiles) {
                     if (gate_.stopRequested.load()) break;
-                    runBatch({profile}, {profile->id});
+                    runBatch({profile}, {profile->id}, QString());
                 }
-            } else runBatch(profiles, profileIDsSlice);
+            } else runBatch(profiles, profileIDsSlice, QString());
         }
         urlDone.acquire(urlCount);
         nativeDone.acquire(nativeCount);
@@ -920,7 +942,7 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
             urlCount = nativeCount = 0;
             for (const auto &profile : Configs::dataManager->profilesRepo->GetProfileBatch(confirmed)) {
                 if (gate_.stopRequested.load()) break;
-                runBatch({profile}, {profile->id});
+                runBatch({profile}, {profile->id}, QString());
             }
             urlDone.acquire(urlCount);
             nativeDone.acquire(nativeCount);

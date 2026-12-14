@@ -82,7 +82,7 @@ func Run(input io.Reader, output io.Writer) (err error) {
 			}
 		}
 		// Without its window nobody waits for these: a closed stdin stops them.
-		if r.Operation == "wdttplus-bootstrap" || r.Operation == "panel" {
+		if r.Operation == "wdttplus-bootstrap" {
 			cancel()
 		}
 	}()
@@ -137,8 +137,6 @@ func Run(input io.Reader, output io.Writer) (err error) {
 		if err == keyring.ErrNotFound {
 			err = nil
 		}
-	case "panel":
-		err = p.panel(r)
 	case "deploy", "uninstall":
 		err = p.deploy(r)
 	case "qwdtt-admin", "wdttplus-admin", "wdttplus-backup-export", "wdttplus-exit", "freeturn-admin", "mrtt-admin":
