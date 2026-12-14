@@ -3347,17 +3347,15 @@ namespace Configs {
 
             // QUIC that a proxy carries badly stalls the browser without an error; refused, it falls back to TCP at once.
             // Only traffic headed for a proxy is refused, so direct QUIC keeps working.
-            if ((settings.block_quic || settings.block_wg_quic) && !routeChain->isRaw && !ctx.forTest) {
-                const auto blockUdp443 = [&](const QString &outbound) {
-                    return ctx.wireguardTags.contains(outbound) ? settings.block_wg_quic : settings.block_quic;
-                };
+            // One switch for every proxy, WireGuard and AmneziaWG included.
+            if (settings.block_quic && !routeChain->isRaw && !ctx.forTest) {
                 const QJsonObject quic{{"network", "udp"}, {"port", 443}};
                 QJsonArray guarded;
                 for (qsizetype i = 0; i < routeRules.size(); ++i) {
                     const auto rule = routeRules[i].toObject();
                     const auto outbound = rule.value("outbound").toString();
                     if (i >= quicGuardFrom && rule.value("action").toString("route") == "route" && !outbound.isEmpty()
-                        && outbound != tags::direct && outbound != tags::l3Direct && blockUdp443(outbound)) {
+                        && outbound != tags::direct && outbound != tags::l3Direct) {
                         auto condition = rule;
                         for (const auto *key : {"action", "outbound", "override_address", "override_port", "network_strategy",
                                                 "network_type", "fallback_network_type", "fallback_delay", "udp_disable_domain_unmatch",
@@ -3368,7 +3366,7 @@ namespace Configs {
                     }
                     guarded.append(rule);
                 }
-                if (finalTag != tags::direct && defOut != blockID && blockUdp443(finalTag))
+                if (finalTag != tags::direct && defOut != blockID)
                     guarded.append(QJsonObject{{"network", "udp"}, {"port", 443}, {"action", "reject"}});
                 routeRules = guarded;
             }

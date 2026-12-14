@@ -41,6 +41,9 @@ public:
     ThemeTokens tokens;          // rebuilt by every ApplyTheme(), before themeChanged fires
 
     void ApplyTheme(const QString &theme, bool force = false);
+    // False for the themes that set their own colours (custom ones and the new interface): an OS light/dark
+    // switch changes nothing for them, so it must not restyle the whole window.
+    bool FollowsSystemColorScheme(const QString &theme) const;
 
     // QStyle::standardIcon loads from the system on every call: about 9 ms for a message box icon on Windows.
     QIcon standardIcon(QStyle::StandardPixmap pixmap);

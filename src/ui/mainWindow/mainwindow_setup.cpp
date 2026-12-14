@@ -241,8 +241,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     connect(qApp->styleHints(), &QStyleHints::colorSchemeChanged, this, [=,this](const Qt::ColorScheme& scheme) {
+        // Windows re-sends its settings on many actions (system proxy, a new TUN adapter); a full restyle on each
+        // made the whole interface blink. Only a real change, and only for a theme that follows the system, restyles.
+        static Qt::ColorScheme last = Qt::ColorScheme::Unknown;
+        if (scheme == last) return;
+        last = scheme;
+        const auto theme = Configs::dataManager->settingsRepo->theme;
+        if (!themeManager()->FollowsSystemColorScheme(theme)) return;
         setLogHighlighter(scheme == Qt::ColorScheme::Dark);
-        themeManager()->ApplyTheme(Configs::dataManager->settingsRepo->theme, true);
+        themeManager()->ApplyTheme(theme, true);
     });
 #endif
     connect(themeManager(), &ThemeManager::themeChanged, this, [=,this](const QString& theme){

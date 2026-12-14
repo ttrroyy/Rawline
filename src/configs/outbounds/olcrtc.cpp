@@ -6,6 +6,7 @@
 #include <QRegularExpression>
 #include <QUrl>
 #include <QUrlQuery>
+#include <QHash>
 namespace Configs {
 bool olcrtc::ParseFromJson(const QJsonObject &o) {
     name = o["name"].toString(); provider = o["provider"].toString("jitsi"); transport = o["transport"].toString("datachannel");
@@ -17,12 +18,20 @@ bool olcrtc::ParseFromJson(const QJsonObject &o) {
     return Validate().isEmpty();
 }
 bool olcrtc::ParseFromLink(const QString &link) {
-    if (!link.startsWith("olcrtc://") || link.size() > 16384) return false;
-    const auto text = link.mid(9); const auto question = text.indexOf('?'), at = text.indexOf('@', question + 1), hash = text.indexOf('#', at + 1);
+    const auto trimmed = link.trimmed();
+    if (!trimmed.startsWith("olcrtc://", Qt::CaseInsensitive) || trimmed.size() > 16384) return false;
+    const auto text = trimmed.mid(9); const auto question = text.indexOf('?'), at = text.indexOf('@', question + 1);
+    // The key is the 64 hex digits closing the link or followed by the comment: a room URL may carry its own '#'.
+    qsizetype hash = -1;
+    if (at >= 0) {
+        static const QRegularExpression keyMark(QStringLiteral("#[0-9a-fA-F]{64}(?=\\$|$)"));
+        for (auto it = keyMark.globalMatch(text, at + 1); it.hasNext();) hash = it.next().capturedStart();
+        if (hash < 0) hash = text.indexOf('#', at + 1);
+    }
     if (question < 1 || at <= question || hash <= at) return false;
     const auto dollar = text.indexOf('$', hash + 1);
     const auto room = text.mid(at + 1, hash - at - 1);
-    QJsonObject o{{"provider", text.left(question)}, {"room", room.startsWith("https://") ? room : QUrl::fromPercentEncoding(room.toUtf8())},
+    QJsonObject o{{"provider", text.left(question).trimmed().toLower()}, {"room", room.startsWith("https://") ? room : QUrl::fromPercentEncoding(room.toUtf8())},
         {"key", text.mid(hash + 1, dollar < 0 ? -1 : dollar - hash - 1)}, {"name", dollar < 0 ? QString() : QUrl::fromPercentEncoding(text.mid(dollar + 1).toUtf8())}};
     auto spec = text.mid(question + 1, at - question - 1); const auto bracket = spec.indexOf('<');
     if (bracket >= 0) {
@@ -35,7 +44,10 @@ bool olcrtc::ParseFromLink(const QString &link) {
         }
         o["options"] = params; spec = spec.left(bracket);
     }
-    o["transport"] = spec; return ParseFromJson(o);
+    // Short names some subscriptions use in place of the transport ids of the URI convention.
+    static const QHash<QString, QString> aliases{{"dc", "datachannel"}, {"data", "datachannel"}, {"vp8", "vp8channel"}, {"sei", "seichannel"}, {"video", "videochannel"}};
+    spec = spec.trimmed().toLower();
+    o["transport"] = aliases.value(spec, spec); return ParseFromJson(o);
 }
 QString olcrtc::Validate() const {
     if (!QStringList{"jitsi", "telemost", "wbstream", "vkcalls", "mtslink", "dion", "salutejazz", "max", "ktalk"}.contains(provider)) return QStringLiteral("olcRTC: неизвестный сервис");

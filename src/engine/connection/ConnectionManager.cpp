@@ -1,5 +1,8 @@
 #include <QJsonDocument>
 #include "include/engine/connection/ConnectionManager.h"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QTimer>
 
 #include "include/api/RPC.h"
 #include "include/api/remote/Server.hpp"
@@ -294,6 +297,21 @@ namespace Engine {
                 }
                 if (error.contains("configure tun interface")) {
                     finish(StartOutcome::TunFailed, error);
+                    // Right after a Windows boot the previous session's adapter is often still being torn down:
+                    // one quiet retry a few seconds later usually starts, the dialog is left for a second failure.
+                    if (error.contains("open existing adapter")) {
+                        static QElapsedTimer lastAutoRetry;
+                        if (!lastAutoRetry.isValid() || lastAutoRetry.elapsed() > 60000) {
+                            lastAutoRetry.start();
+                            runOnUiThread([=, this] {
+                                QTimer::singleShot(3000, QCoreApplication::instance(), [=, this] {
+                                    if (Configs::dataManager->settingsRepo->prepare_exit || connectionState() != ConnectionState::Idle) return;
+                                    start(StartRequest{ent->id});
+                                });
+                            });
+                            return false;
+                        }
+                    }
                     if (!resolved.interactive) return false;
                     if (error.contains("open existing adapter")) {
                         runOnUiThread([=, this] {

@@ -21,6 +21,11 @@ namespace Configs {
         auto url = QUrl(link);
         if (!url.isValid()) return false;
         auto query = QUrlQuery(url.query());
+        // A web page is not a proxy: subscriptions (Raw VPN on Linux) also list their site or support links, which
+        // turned into HTTP profiles. A proxy link has no page path (its HTTP path goes in ?path=), and names a port,
+        // credentials or a profile name.
+        if (const auto page = url.path(); !page.isEmpty() && page != "/") return false;
+        if (url.port() == -1 && url.userInfo().isEmpty() && url.fragment().isEmpty()) return false;
 
         outbound::ParseFromLink(link);
         username = url.userName();

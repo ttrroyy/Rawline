@@ -887,6 +887,9 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
 
         std::shared_ptr<Configs::Group> currentGroup;
         QHash<int, QList<int>> tested;
+        // The pool must hold as many probes as the user's concurrency allows: with a fixed 10 threads a test of
+        // a large subscription ran at a third of the default 32 and dead servers held every slot for their timeout.
+        pool_.setMaxThreadCount(std::clamp(Configs::dataManager->settingsRepo->test_concurrent, kTestRunnerPoolThreads, 32));
         for (int i = 0; i < profileIDs.length(); i += kTestRunnerBatchSize) {
             if (gate_.stopRequested.load()) break;
             const auto profileIDsSlice = profileIDs.mid(i, kTestRunnerBatchSize);

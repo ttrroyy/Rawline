@@ -148,13 +148,6 @@
          </widget>
         </item>
         <item>
-         <widget class="QCheckBox" name="block_wg_quic">
-          <property name="text">
-           <string>Block QUIC for WireGuard</string>
-          </property>
-         </widget>
-        </item>
-        <item>
          <widget class="QCheckBox" name="sniff_route_only">
           <property name="toolTip">
            <string>Use the SNI or host found by sniffing only to choose the route, without replacing the connection address: the server gets the IP. Turn it off when the server has to route by domain, for example in a cascade; then the server gets the domain.</string>

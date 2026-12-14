@@ -337,6 +337,12 @@ func awaitTransport(ctx context.Context, config string, child *process.Process, 
 	for {
 		select {
 		case err := <-result:
+			// The helper's own reason (a refused password, no TURN access) says more than a timeout or an exit.
+			if err != nil && health != nil {
+				if reason := health.lastFailure(); reason != "" {
+					return errors.New(reason)
+				}
+			}
 			return err
 		case <-ticker.C:
 			if health != nil && health.wrongPassword() {

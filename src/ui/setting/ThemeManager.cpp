@@ -7,6 +7,9 @@
 #include <QMap>
 #include <QTimer>
 #include <QScopedValueRollback>
+#include <QAbstractScrollArea>
+#include <QEvent>
+#include <QScroller>
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
 #include <QStyleHints>
@@ -321,6 +324,32 @@ static QString macPaneStyleSheet(const ThemeTokens &t) {
     ).arg(paneBorder(t).name(QColor::HexRgb));
 }
 
+// A finger drag on a touch screen scrolls every list and page, as it does in the mobile client. Without a
+// scroller Qt turns the touch into a mouse drag, which selects rows instead of scrolling. Touch only:
+// the mouse and the wheel keep their behaviour.
+class TouchScrolling : public QObject {
+public:
+    using QObject::QObject;
+
+    // Scroll areas built before the filter was installed.
+    static void grabExisting() {
+        for (auto *widget : QApplication::allWidgets()) grab(qobject_cast<QAbstractScrollArea *>(widget));
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (event->type() == QEvent::Polish) grab(qobject_cast<QAbstractScrollArea *>(watched));
+        return false;
+    }
+
+private:
+    static void grab(QAbstractScrollArea *area) {
+        if (!area || !area->viewport() || area->property("rawlineTouchScroll").toBool()) return;
+        area->setProperty("rawlineTouchScroll", true);
+        QScroller::grabGesture(area->viewport(), QScroller::TouchGesture);
+    }
+};
+
 #ifdef Q_OS_MACOS
 // Rewrites only values equal to QMacStyle's form defaults: centred form, right-aligned labels, fields at size hint.
 class UniformFormLayouts : public QObject {
@@ -361,6 +390,10 @@ static void requestColorScheme(Qt::ColorScheme scheme) {
 }
 #endif
 
+bool ThemeManager::FollowsSystemColorScheme(const QString &theme) const {
+    return !NewStyle::isTheme(theme) && !customThemes().contains(theme.toLower());
+}
+
 void ThemeManager::ApplyTheme(const QString &theme, bool force) {
     // A scheme request re-enters through MainWindow's colorSchemeChanged handler; the outer call finishes the job.
     if (applying) return;
@@ -369,6 +402,8 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
     if (this->system_style_name.isEmpty()) {
         this->system_style_name = qApp->style()->name();
         this->system_palette = qApp->palette();
+        qApp->installEventFilter(new TouchScrolling(qApp));
+        TouchScrolling::grabExisting();
 #ifdef Q_OS_MACOS
         qApp->installEventFilter(new UniformFormLayouts(qApp));
 #endif
@@ -410,7 +445,14 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
             qApp->setStyle(system_style_name);
         }
         // The whole palette goes on first, or a colour role leaks from Qt or the previous theme.
-        qApp->setPalette(buildThemePalette(colors));
+        ThemeColors applied = colors;
+        if (lowerTheme == "system oled") {
+            // The system's own selection (accent and its text), not a white bar on black.
+            const QColor accent = system_palette.color(QPalette::Active, QPalette::Highlight);
+            applied.highlight = accent.isValid() && accent.lightness() < 200 ? accent : QColor("#0078D4");
+            applied.highlightedText = QColor("#FFFFFF");
+        }
+        qApp->setPalette(buildThemePalette(applied));
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
         // After the palette: Qt darkens a title bar only while the app palette is dark.
         requestColorScheme(colors.windowText.lightness() > colors.window.lightness() ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
@@ -421,15 +463,21 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
                 "QMenuBar, QMenu, QToolBar, QStatusBar, QTabWidget::pane { background: #000000; color: #F2F5F8; }"
                 "QTabWidget::pane { border: 1px solid #444B54; }"
                 "QHeaderView::section { border: 1px solid #343B43; padding: 2px; }"
-                "QCheckBox::indicator { width: 14px; height: 14px; }"
-                "QCheckBox::indicator:unchecked { border: 1px solid #959EA9; border-radius: 3px; background: #101317; }"
-                "QCheckBox::indicator:checked { border: 1px solid transparent; border-radius: 3px; image: url(:/qss_icons/dark/rc/checkbox_checked.png); }"
-                "QCheckBox::indicator:unchecked:hover { border-color: #61C5FF; }"
-                "QCheckBox::indicator:unchecked:disabled { border-color: #59636E; }"
-                "QMenu::item:selected, QMenuBar::item:selected { background: #FFFFFF; color: black; }"
+                // Every state is one image of the same set and size: a border-drawn unchecked box next to the
+                // checked picture (its own box inside a 32 px image) made the two look different in size.
+                "QCheckBox::indicator { width: 16px; height: 16px; border: none; background: transparent; }"
+                "QCheckBox::indicator:unchecked { image: url(:/qss_icons/dark/rc/checkbox_unchecked.png); }"
+                "QCheckBox::indicator:unchecked:hover { image: url(:/qss_icons/dark/rc/checkbox_unchecked_focus.png); }"
+                "QCheckBox::indicator:unchecked:disabled { image: url(:/qss_icons/dark/rc/checkbox_unchecked_disabled.png); }"
+                "QCheckBox::indicator:checked { image: url(:/qss_icons/dark/rc/checkbox_checked.png); }"
+                "QCheckBox::indicator:checked:hover { image: url(:/qss_icons/dark/rc/checkbox_checked_focus.png); }"
+                "QCheckBox::indicator:checked:disabled { image: url(:/qss_icons/dark/rc/checkbox_checked_disabled.png); }"
+                "QCheckBox::indicator:indeterminate { image: url(:/qss_icons/dark/rc/checkbox_indeterminate.png); }"
+                // Selection keeps the system's own colours (palette Highlight); only hover is a soft step up.
                 "QHeaderView::section, QTabBar::tab, QToolButton, QPushButton, QComboBox { background: #171A1E; color: #F2F5F8; }"
-                "QTabBar::tab:selected, QToolButton:hover, QPushButton:hover { background: #FFFFFF; color: black; }"
-                "QAbstractItemView, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox { background: black; color: #F2F5F8; selection-background-color: #FFFFFF; selection-color: black; }"
+                "QToolButton:hover, QPushButton:hover, QTabBar::tab:hover { background: #262B31; }"
+                "QTabBar::tab:selected { background: #000000; }"
+                "QAbstractItemView, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox { background: black; color: #F2F5F8; }"
                 "QWidget:disabled, QMenu::item:disabled, QTabBar::tab:disabled { color: #909AA6; }");
             windows11Tabs = system_style_name.compare(QStringLiteral("windows11"), Qt::CaseInsensitive) == 0;
             macosPane = system_style_name.compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0;

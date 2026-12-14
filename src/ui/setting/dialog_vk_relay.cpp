@@ -12,7 +12,6 @@
 #include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/utils/ShareBlocks.h"
 #include "include/ui/setting/dialog_servers.h"
-#include "include/ui/setting/dialog_panel_deploy.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
@@ -1286,43 +1285,6 @@ void ShowHashGenerator(QWidget *parent) {
 } // namespace
 
 bool SaveVKRelayPreviews(const QString &directory) {
-    int saves = 0;
-    const auto save = [&saves](const QJsonObject &) { ++saves; };
-    {
-        // A new server opens on its connection screen and is not stored before it connects.
-        QPointer<QDialog> dialog = OpenPanelDeploy(nullptr, NewPanelServer(), save);
-        auto *pages = dialog->findChild<QStackedWidget *>();
-        if (!pages || pages->count() != 9 || pages->currentIndex() != 0) return false;
-        QPushButton *next = nullptr;
-        for (auto *button : dialog->findChildren<QPushButton *>())
-            if (button->text() == "Далее") next = button;
-        if (!next || !next->isEnabled()) return false;
-        next->click();
-        if (pages->currentIndex() != 0 || saves != 0) return false;
-        dialog->close();
-        if (dialog) delete dialog;
-    }
-    QJsonObject installed = NewPanelServer();
-    for (const auto &[key, text] : QList<QPair<QString, QString>>{{"host", "203.0.113.20"}, {"connectedHost", "203.0.113.20"}, {"connectedPort", "22"},
-                                                                  {"installedRole", "combined"}, {"mode", "nginx"}, {"installedDomain", "panel.example.org"},
-                                                                  {"panelUrl", "https://panel.example.org/Abcdefghijklmnopq/"}, {"panelUser", "admin"},
-                                                                  {"panelPassword", "secret-password"}, {"installedProtocols", "wdtt,qwdtt,dnstt"}, {"version", "1.4.83"}})
-        installed[key] = text;
-    {
-        // An installed server opens on its page: the password stays hidden until shown.
-        QPointer<QDialog> dialog = OpenPanelDeploy(nullptr, installed, save);
-        auto *pages = dialog->findChild<QStackedWidget *>();
-        if (!pages || pages->currentIndex() != 8) return false;
-        for (int i = 0; i < 4; ++i) QApplication::processEvents();
-        bool hidden = false;
-        for (auto *edit : dialog->findChildren<QLineEdit *>())
-            if (edit->text() == "secret-password" && edit->isVisible()) hidden = edit->echoMode() == QLineEdit::Password;
-        if (!hidden) return false;
-        // One window per VPS: opening it again brings back the same one, so a hidden install is found again.
-        if (OpenPanelDeploy(nullptr, installed, save) != dialog.data()) return false;
-        dialog->close();
-        if (dialog) delete dialog;
-    }
     if (directory.isEmpty()) return true;
     QDir().mkpath(directory);
     const auto previousTheme = themeManager()->current_theme;
@@ -1338,14 +1300,8 @@ bool SaveVKRelayPreviews(const QString &directory) {
             DialogVKRelay dialog;
             snapshot(dialog, "account");
             auto *tabs = dialog.findChild<QTabWidget *>();
-            tabs->setCurrentIndex(tabs->count() - 1);
+            tabs->setCurrentIndex(0);
             snapshot(dialog, "deploy-list");
-        }
-        for (const auto &[name, server] : QList<QPair<QString, QJsonObject>>{{"deploy-connect", NewPanelServer()}, {"deploy-server", installed}}) {
-            QPointer<QDialog> dialog = OpenPanelDeploy(nullptr, server, save);
-            snapshot(*dialog, name);
-            dialog->close();
-            if (dialog) delete dialog;
         }
     }
     themeManager()->ApplyTheme(previousTheme, true);
@@ -1640,59 +1596,6 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
                              });
         });
     }
-    {
-        // The panel installer, beside each protocol's own deploy; its servers share the stored list.
-        auto *page = new QWidget(tabs);
-        page->setObjectName("panelDeployPage");
-        page->setEnabled(false);
-        pages->append(page);
-        tabs->addTab(page, "Деплой WDTT Panel");
-        auto *pageLayout = new QVBoxLayout(page);
-        auto *intro = new QLabel("Rawline устанавливает на VPS WDTT Panel и ноду с VPN-протоколами. Протоколы, пользователи и подписки "
-                                 "настраиваются в самой панели, здесь доступны адрес панели, вход и удаление.", page);
-        intro->setWordWrap(true);
-        pageLayout->addWidget(intro);
-        auto *deployList = new QListWidget(page);
-        pageLayout->addWidget(deployList, 1);
-        (*lists)["panel"] = deployList;
-        const auto open = [=, this](const QJsonValue &id) {
-            for (const auto &entry : *servers)
-                if (entry.toObject()["id"] == id) {
-                    OpenPanelDeploy(this, entry.toObject(), persist);
-                    return;
-                }
-        };
-        connect(deployList, &QListWidget::itemActivated, this, [=](QListWidgetItem *item) { open(item->data(Qt::UserRole).toJsonValue()); });
-        auto *buttons = new QHBoxLayout;
-        pageLayout->addLayout(buttons);
-        auto *add = new QPushButton("Добавить VPS", page);
-        auto *openButton = new QPushButton("Открыть", page);
-        auto *remove = new QPushButton("Удалить из списка", page);
-        buttons->addWidget(add);
-        buttons->addWidget(openButton);
-        buttons->addStretch();
-        buttons->addWidget(remove);
-        connect(add, &QPushButton::clicked, this, [=, this] { OpenPanelDeploy(this, NewPanelServer(), persist); });
-        connect(openButton, &QPushButton::clicked, this, [=] {
-            if (auto *item = deployList->currentItem()) open(item->data(Qt::UserRole).toJsonValue());
-        });
-        connect(remove, &QPushButton::clicked, this, [=, this] {
-            auto *item = deployList->currentItem();
-            if (!item) return;
-            if (QMessageBox::question(this, "Удалить из списка", "Удалить VPS из списка? Панель и нода на сервере останутся.") != QMessageBox::Yes) return;
-            const auto id = item->data(Qt::UserRole).toJsonValue();
-            for (int i = 0; i < servers->size(); ++i)
-                if ((*servers)[i].toObject()["id"] == id) {
-                    servers->removeAt(i);
-                    break;
-                }
-            refresh();
-            storeTask->start({{"operation", "secret-set"}, {"id", "servers"}, {"value", QString::fromUtf8(QJsonDocument(*servers).toJson(QJsonDocument::Compact))}},
-                             [=](const QJsonObject &event) {
-                                 if (event["type"] == "error") status->setText(event["text"].toString());
-                             });
-        });
-    }
     storeTask->start({{"operation", "secret-get"}, {"id", "servers"}}, [=](const QJsonObject &event) {
         if (event["type"] == "result") {
             const auto raw = event["value"].toString().toUtf8();
@@ -1711,8 +1614,8 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     });
     layout->addWidget(status);
     // The deploy first, then the modes of new profiles, then the VK / MAX bindings and the call hashes.
-    tabs->tabBar()->moveTab(tabs->indexOf(tabs->findChild<QWidget *>("panelDeployPage")), 0);
-    tabs->tabBar()->moveTab(tabs->indexOf(tabs->findChild<QWidget *>("relayModesPage")), 1);
+    tabs->tabBar()->moveTab(tabs->indexOf(tabs->findChild<QWidget *>("relayModesPage")), tabs->count() - 1);
+    tabs->tabBar()->moveTab(tabs->indexOf(accountPage), tabs->count() - 1);
     tabs->setCurrentIndex(0);
     connect(this, &QDialog::finished, accountTask, &RelayTask::cancel);
 }

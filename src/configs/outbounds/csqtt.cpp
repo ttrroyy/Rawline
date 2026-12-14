@@ -180,11 +180,22 @@ QString csqtt::ExportToLink() {
 }
 QString csqtt::Prepare() {
     hashes = NormalizeHashes(hashes);
-    QString accountError;
-    const auto turnAccount = RelayTurnAccount("csqtt", server, server_port, &accountError);
-    if (!accountError.isEmpty()) return accountError;
-    const auto effectiveToken = turnAccount["token"].toString();
-    if (effectiveToken.isEmpty()) return QStringLiteral("CSQTT: привяжите аккаунт VK в лаборатории аккаунтов");
+    // An imported profile that brings its own VK token (Auto JS) or call hashes connects with them, as before 1.2.0
+    // (RawlineMobile#43). The account lab is used when the profile names a lab account or brings neither.
+    const auto chosen = RelayProfileAccount("csqtt", server, server_port);
+    const bool ownToken = hashSource == "auto_js" && !vkAccessToken.trimmed().isEmpty();
+    const bool ownHashes = hashSource != "auto_js" && hashSource != "auto" && !hashes.isEmpty();
+    const bool useOwn = (ownToken || ownHashes) && (chosen.isEmpty() || chosen == "hashes");
+    QString effectiveToken;
+    if (useOwn) {
+        effectiveToken = ownToken ? vkAccessToken.trimmed() : QString();
+    } else {
+        QString accountError;
+        const auto turnAccount = RelayTurnAccount("csqtt", server, server_port, &accountError);
+        if (!accountError.isEmpty()) return accountError;
+        effectiveToken = turnAccount["token"].toString();
+        if (effectiveToken.isEmpty()) return QStringLiteral("CSQTT: привяжите аккаунт VK в лаборатории аккаунтов");
+    }
     workers = NormalizeWorkers(workers, 0);
     if (server.isEmpty() || server_port < 1 || server_port > 65535) return QObject::tr("CSQTT: invalid server address or port");
     if (password.isEmpty() || (password+deviceID).contains(QRegularExpression("[|\\r\\n]"))) return QObject::tr("CSQTT: invalid connection credentials");
@@ -201,10 +212,19 @@ QString csqtt::Prepare() {
     socksAddress = "127.0.0.1"; socksPort = tcp.serverPort(); bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const auto endpoint = [](const QString &host, int port) { return (host.contains(':') ? "["+host+"]" : host)+":"+QString::number(port); };
     auto config = ExportToJson();
-    config["hashes"] = QJsonArray();
-    config["hash_source"] = "auto_js";
-    config["vk_anon_path"] = "auto_js";
-    config["vk_access_token"] = effectiveToken;
+    if (useOwn && ownHashes) {
+        // The profile's own call hashes; the bridge joins them without a token.
+        QJsonArray own;
+        for (const auto &hash : hashes) own.append(hash);
+        config["hashes"] = own;
+        config["hash_source"] = "manual";
+        config.remove("vk_access_token");
+    } else {
+        config["hashes"] = QJsonArray();
+        config["hash_source"] = "auto_js";
+        config["vk_anon_path"] = "auto_js";
+        config["vk_access_token"] = effectiveToken;
+    }
     config.remove("auto_hash_count");
     config["backend"] = "csqtt"; config["peer"] = endpoint(server,server_port);
     config["protocol_variant"] = version == "2.1.9" ? "compat" : version == "2.5.3" ? "csqttr" : "legacy";
