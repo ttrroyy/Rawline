@@ -521,10 +521,10 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
                 "QAbstractItemView, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox { background: black; color: #F2F5F8; }"
                 "QWidget:disabled, QMenu::item:disabled, QTabBar::tab:disabled { color: #909AA6; }"
                 // A styled QMenu is drawn by the sheet: without item rules its hover was all but invisible and its
-                // shortcut column had no gap, so a long title ran into its shortcut.
+                // shortcut column had no gap, so a long title ran into its shortcut. Hover is the buttons' soft grey.
                 "QMenu { border: 1px solid #343B43; padding: 4px 0px; }"
                 "QMenu::item { background: transparent; padding: 5px 28px 5px 24px; }"
-                "QMenu::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
+                "QMenu::item:selected { background: #262B31; color: #F2F5F8; }"
                 "QMenu::item:disabled:selected { background: #171A1E; color: #909AA6; }"
                 "QMenu::separator { height: 1px; background: #343B43; margin: 4px 8px; }"
                 "QMenuBar::item { background: transparent; padding: 4px 8px; }"
