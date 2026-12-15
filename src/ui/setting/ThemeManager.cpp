@@ -7,6 +7,8 @@
 #include <QMap>
 #include <QTimer>
 #include <QScopedValueRollback>
+#include <QPointer>
+#include <QScopeGuard>
 #include <QAbstractScrollArea>
 #include <QEvent>
 #include <QScroller>
@@ -454,6 +456,21 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
     const QColor newGround = leavingNew ? NewStyle::background() : QColor();
     NewStyle::setTheme(theme);
 
+    // The switch restyles in steps (sheet off, style, palette, sheet twice); a visible window painted between them
+    // showed the old look's pieces for a moment. Windows are frozen until the new look is complete, then paint once.
+    QList<QPointer<QWidget>> frozen;
+    for (auto *window : QApplication::topLevelWidgets()) {
+        if (window->isVisible() && window->updatesEnabled()) {
+            window->setUpdatesEnabled(false);
+            frozen << window;
+        }
+    }
+    const auto thaw = [&frozen] {
+        for (const auto &window : std::as_const(frozen)) if (window) window->setUpdatesEnabled(true);
+        frozen.clear();
+    };
+    const auto thawOnExit = qScopeGuard(thaw);
+
     QString themeSheet;
     bool windows11Tabs = false;
     bool macosPane = false;
@@ -502,7 +519,16 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
                 "QToolButton:hover, QPushButton:hover, QTabBar::tab:hover { background: #262B31; }"
                 "QTabBar::tab:selected { background: #000000; }"
                 "QAbstractItemView, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox { background: black; color: #F2F5F8; }"
-                "QWidget:disabled, QMenu::item:disabled, QTabBar::tab:disabled { color: #909AA6; }");
+                "QWidget:disabled, QMenu::item:disabled, QTabBar::tab:disabled { color: #909AA6; }"
+                // A styled QMenu is drawn by the sheet: without item rules its hover was all but invisible and its
+                // shortcut column had no gap, so a long title ran into its shortcut.
+                "QMenu { border: 1px solid #343B43; padding: 4px 0px; }"
+                "QMenu::item { background: transparent; padding: 5px 28px 5px 24px; }"
+                "QMenu::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
+                "QMenu::item:disabled:selected { background: #171A1E; color: #909AA6; }"
+                "QMenu::separator { height: 1px; background: #343B43; margin: 4px 8px; }"
+                "QMenuBar::item { background: transparent; padding: 4px 8px; }"
+                "QMenuBar::item:selected, QMenuBar::item:pressed { background: #262B31; }");
             windows11Tabs = system_style_name.compare(QStringLiteral("windows11"), Qt::CaseInsensitive) == 0;
             macosPane = system_style_name.compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0;
         } else {
@@ -567,6 +593,7 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
     for (const auto pixmap : {QStyle::SP_MessageBoxCritical, QStyle::SP_MessageBoxWarning}) standardIcon(pixmap);
 
     emit themeChanged(theme);
+    thaw();
 
 #ifdef Q_OS_WIN
     for (auto *window : QApplication::topLevelWidgets()) {
