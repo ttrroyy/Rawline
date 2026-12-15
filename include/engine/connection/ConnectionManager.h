@@ -13,6 +13,8 @@
 #include "include/engine/EngineTypes.h"
 #include "include/engine/RuntimeOptions.h"
 
+namespace Configs { class BuildConfigResult; }
+
 namespace Configs {
     class Profile;
 }
