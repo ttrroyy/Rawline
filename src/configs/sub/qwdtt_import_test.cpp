@@ -1889,13 +1889,13 @@ proxies:
                 Configs::mrtt imported;
                 check(imported.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload, true)) && imported.srtpMode == "dtls", "MRTT import takes the chosen SRTP mode");
             }
-            RID::Store("csqtt", {{"turn_transport", "tcp"}, {"obfs", "video"}, {"csqtt_version", "2.5.3"}});
+            RID::Store("csqtt", {{"turn_transport", "tcp_tls"}, {"obfs", "video"}, {"csqtt_version", "2.5.3"}});
             const QJsonObject bare{{"type", "csqtt"}, {"server", "203.0.113.5"}, {"server_port", 3478}, {"password", "fixture"}};
             {
                 RID::ImportScope importing;
                 Configs::csqtt imported, explicitChoice;
-                check(imported.ParseFromJson(bare) && imported.turnTransport == "tcp" && imported.obfs == "video" && imported.version == "2.5.3",
-                      "CSQTT import takes plain TCP and the other chosen defaults");
+                check(imported.ParseFromJson(bare) && imported.turnTransport == "tcp_tls" && imported.obfs == "video" && imported.version == "2.5.3",
+                      "CSQTT import takes TCP/TLS and the other chosen defaults");
                 auto withChoice = bare;
                 withChoice["turn_transport"] = "udp";
                 check(explicitChoice.ParseFromJson(withChoice) && explicitChoice.turnTransport == "udp" && explicitChoice.obfs == "video",
