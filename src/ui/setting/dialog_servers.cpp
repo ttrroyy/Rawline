@@ -252,7 +252,7 @@ QSpinBox *spin(QWidget *parent, int minimum, int maximum, int value) {
 }
 
 // «Пользователи и подписки» of a qWDTT server: the original app's access list over its admin API.
-// An MRTT 2.5.2 server has the same admin API; its configs get their TURN accounts from the server (ProviderSharing.kt).
+// An MRTT 2.6 server has the same admin API; its configs get their TURN accounts from the server (ProviderSharing.kt).
 class QwdttAccess : public ServerScreen {
     QLineEdit *search;
     QTableWidget *view;

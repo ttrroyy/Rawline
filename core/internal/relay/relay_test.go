@@ -94,6 +94,11 @@ func TestMRTT13DeployPieces(t *testing.T) {
 	if got := mrttDeployFailure("[►] step\n[✗] Порт MRTT совпадает с портом SSH (22)\n"); got != "Порт MRTT совпадает с портом SSH (22)" {
 		t.Fatalf("failure = %q", got)
 	}
+	// MRTT 2.6: the die line wins over a later cleanup "[✗]", and a failed cleanup is named.
+	failed := "[✗] Docker не запустился\nMRTT_DEPLOY_ERROR|Docker не запустился\n[!] убираю\n[✗] Частичную установку убрать не удалось\nMRTT_DEPLOY_CLEANUP_FAILED\n"
+	if got := mrttDeployFailure(failed); !strings.HasPrefix(got, "Docker не запустился. ") || !strings.Contains(got, "mrtt и mdtt") {
+		t.Fatalf("2.6 failure = %q", got)
+	}
 	if mrttServerID("account-3") != "vk-3" || mrttServerID("account") != "vk" || mrttServerID("max-2") != "max-2" {
 		t.Fatal("server ids")
 	}
@@ -110,7 +115,7 @@ func TestMRTT13BundleLayout(t *testing.T) {
 	var packed bytes.Buffer
 	zipped := gzip.NewWriter(&packed)
 	archive := tar.NewWriter(zipped)
-	for _, name := range []string{"mrtt-server-v2.5.2/", "mrtt-server-v2.5.2/deploy.sh", "mrtt-server-v2.5.2/mrtt-server-linux-amd64"} {
+	for _, name := range []string{"mrtt-server-v2.6/", "mrtt-server-v2.6/deploy.sh", "mrtt-server-v2.6/mrtt-server-linux-amd64"} {
 		header := &tar.Header{Name: name, Mode: 0755, Size: int64(len(name)), Typeflag: tar.TypeReg}
 		if strings.HasSuffix(name, "/") {
 			header.Typeflag, header.Size = tar.TypeDir, 0
@@ -123,7 +128,7 @@ func TestMRTT13BundleLayout(t *testing.T) {
 	_ = archive.Close()
 	_ = zipped.Close()
 	files, e := mrttUnpack(packed.Bytes())
-	if e != nil || string(files["deploy.sh"]) != "mrtt-server-v2.5.2/deploy.sh" || len(files["mrtt-server-linux-amd64"]) == 0 || len(files) != 2 {
+	if e != nil || string(files["deploy.sh"]) != "mrtt-server-v2.6/deploy.sh" || len(files["mrtt-server-linux-amd64"]) == 0 || len(files) != 2 {
 		t.Fatal(files, e)
 	}
 	if arch, _ := mrttServerArch("aarch64\n"); arch != "arm64" {

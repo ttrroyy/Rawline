@@ -28,9 +28,9 @@ import (
 
 // MRTT's own server release: deploy.sh, the server and MDTT for each architecture.
 const (
-	mrttServerBundle       = "https://github.com/ttrroyy/MRTT/releases/download/v2.5.2/mrtt_server-v2.5.2.tar.gz"
-	mrttServerBundleSHA256 = "053fa085a1db5c3f71461c20940600ce1d3296e8f39959330b7cd37126c4faca"
-	mrttBundleDir          = "mrtt-server-v2.5.2/"
+	mrttServerBundle       = "https://github.com/ttrroyy/MRTT/releases/download/v2.6/mrtt_server-v2.6.tar.gz"
+	mrttServerBundleSHA256 = "2dce5185a56729802e9f3c5051f8b8ed253921e79655ee97f28245e6a0d23599"
+	mrttBundleDir          = "mrtt-server-v2.6/"
 	// The server's own account store, as ProviderSharing.kt of the app calls it.
 	mrttAccountCommand = "/usr/local/bin/mrtt-server --provider-accounts-dir /etc/mrtt/max-accounts --provider-key-file /etc/mrtt/max.key"
 	mrttBindings       = " --turn-bindings /etc/mrtt/turn-bindings.json"
@@ -94,19 +94,33 @@ func mrttDeployed(output string) bool {
 	return false
 }
 
-// The installer's die() prints "[✗] reason"; the last one is why it stopped.
+// Why the installer stopped: die() prints "MRTT_DEPLOY_ERROR|reason" after "[✗] reason". MRTT 2.6 then cleans a
+// failed first install and logs its own "[✗]" when that fails, so the die line wins over the last "[✗]".
 func mrttDeployFailure(output string) string {
-	reason := ""
+	reason, died, cleanupFailed := "", "", false
 	for _, line := range strings.Split(output, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if after, ok := strings.CutPrefix(trimmed, "MRTT_DEPLOY_ERROR|"); ok && strings.TrimSpace(after) != "" {
+			died = strings.TrimSpace(after)
+		}
+		if trimmed == "MRTT_DEPLOY_CLEANUP_FAILED" {
+			cleanupFailed = true
+		}
 		if _, after, ok := strings.Cut(line, "[✗]"); ok && strings.TrimSpace(after) != "" {
 			reason = strings.TrimSpace(after)
 		}
 	}
+	if died != "" {
+		reason = died
+	}
 	if len(reason) > 360 {
-		reason = reason[:360]
+		reason = strings.ToValidUTF8(reason[:360], "")
 	}
 	if reason == "" {
-		return "Установщик не подтвердил запуск MRTT"
+		reason = "Установщик не подтвердил запуск MRTT"
+	}
+	if cleanupFailed {
+		reason += ". Частичную установку убрать не удалось: проверьте службы mrtt и mdtt на VPS"
 	}
 	return reason
 }
