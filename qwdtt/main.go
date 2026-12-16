@@ -146,6 +146,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) == 3 && os.Args[1] == "-turn-account-config" {
+		if err := runTurnAccountServer(os.Args[2]); err != nil {
+			log.Printf("[TURN] %v", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "-csqtt-config" {
 		if err := runCSQTTBridge(os.Args[2]); err != nil {
 			log.Printf("[CSQTT] %v", err)

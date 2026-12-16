@@ -121,3 +121,8 @@ dispatcher.write_text(before + separator + tests, encoding="utf-8", newline="\n"
 integration = root / "rust-client/turn_integration_tests.rs"
 source = integration.read_text(encoding="utf-8").replace('#[cfg(unix)]', '#[cfg(any(target_os = "linux", target_os = "android"))]')
 integration.write_text(source, encoding="utf-8", newline="\n")
+
+# VK Teams: TURN from the bridge when it serves one (csqtt_turn_account.py).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import csqtt_turn_account  # noqa: E402
+csqtt_turn_account.apply(root)

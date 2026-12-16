@@ -10,6 +10,8 @@ public:
     QString provider = "vk", links, relayTransport = "tcp", tunnelMode = "udp", obfProfile = "none", obfKey, clientId, dnsMode = "auto", dnsServers, turnHost, wgConfig;
     int threads = 12, streamsPerCred = 12, obfTiming = 0;
     bool bond = false, manualCaptcha = false;
+    // VK Teams instead of a VK account: TURN from guest VK Teams calls (freeturn/teams.go).
+    bool preferTeams = false;
     QJsonObject kcp;
     bool ParseFromJson(const QJsonObject &) override;
     bool ParseFromLink(const QString &) override;

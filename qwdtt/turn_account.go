@@ -41,6 +41,10 @@ var acctConversationID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9
 var acctGroupID = regexp.MustCompile(`^-?[0-9]{1,64}$`)
 
 func (a *turnAccount) valid() bool {
+	if a != nil && a.Provider == "teams" {
+		// VK Teams needs no account: each group gets a guest call (creds_teams.go).
+		return a.Token == "" && a.DeviceID == "" && a.GroupID == "" && a.ConversationID == ""
+	}
 	if a == nil || len(a.Token) == 0 || len(a.Token) > 8192 || len(a.DeviceID) == 0 || len(a.DeviceID) > 128 ||
 		strings.ContainsAny(a.Token+a.DeviceID, " \t\r\n|") ||
 		(a.ConversationID != "" && !acctConversationID.MatchString(a.ConversationID)) {
@@ -82,6 +86,8 @@ type turnLease struct {
 type accountCall struct {
 	conversation string
 	cached       turnLease
+	// The group's place among the leaser's groups: VK Teams keeps one stored guest call per place.
+	index int
 }
 
 // accountLeaser gives each worker group its own call of the account, as MRTT 1.3 makes one VK call per nine workers.
@@ -114,7 +120,7 @@ func (l *accountLeaser) lease(ctx context.Context, group string) (string, string
 	defer l.mu.Unlock()
 	call := l.groups[group]
 	if call == nil {
-		call = &accountCall{}
+		call = &accountCall{index: len(l.groups)}
 		// The bound call serves the first group; the others start their own.
 		if len(l.groups) == 0 {
 			call.conversation = l.account.ConversationID
@@ -138,7 +144,9 @@ func (l *accountLeaser) lease(ctx context.Context, group string) (string, string
 	if lease.User == "" || lease.Pass == "" || len(lease.URLs) == 0 {
 		return "", "", nil, fmt.Errorf("%s: no TURN in the call parameters", strings.ToUpper(l.account.Provider))
 	}
-	lease.expires = time.Now().Add(acctLeaseLife)
+	if lease.expires.IsZero() || lease.expires.After(time.Now().Add(acctLeaseLife)) {
+		lease.expires = time.Now().Add(acctLeaseLife)
+	}
 	call.cached = lease
 	return lease.User, lease.Pass, cloneStringSlice(lease.URLs), nil
 }
@@ -179,10 +187,25 @@ func (l *accountLeaser) forget(group string) {
 	defer l.mu.Unlock()
 	if call := l.groups[group]; call != nil {
 		call.cached = turnLease{}
+		if l.account.Provider == "teams" {
+			// The stored guest call was refused too: the next lease makes a new one.
+			dropTeamsStored(getCacheID(call.index * streamsPerCache))
+		}
 	}
 }
 
 func (l *accountLeaser) fetch(ctx context.Context, call *accountCall) (turnLease, error) {
+	if l.account.Provider == "teams" {
+		creds, err := fetchTeamsCredentials(ctx, "", call.index*streamsPerCache)
+		if err != nil {
+			return turnLease{}, err
+		}
+		lease := turnLease{User: creds.Username, Pass: creds.Password, expires: creds.ExpiresAt.Add(-time.Minute)}
+		for _, address := range creds.ServerAddrs {
+			lease.URLs = append(lease.URLs, "turn:"+address+"?transport=udp")
+		}
+		return lease, nil
+	}
 	if l.account.Provider == "vk" {
 		return l.vkLease(ctx, call)
 	}

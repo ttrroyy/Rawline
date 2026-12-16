@@ -50,6 +50,7 @@ bool freeturn::ParseFromJson(const QJsonObject &o) {
     links = o["links"].toString().trimmed();
     // Manual unless chosen otherwise, as for the other relay protocols.
     hashSource = o["hash_source"].toString("manual");
+    preferTeams = o["prefer_teams"].toBool();
     threads = o["threads"].toInt(12);
     streamsPerCred = o["streams_per_cred"].toInt(12);
     relayTransport = o["relay_transport"].toString("tcp");
@@ -90,7 +91,7 @@ bool freeturn::ParseFromLink(const QString &link) {
 }
 
 QJsonObject freeturn::ExportToJson() {
-    QJsonObject o{{"type", "freeturn"}, {"name", name}, {"server", server}, {"server_port", server_port}, {"provider", provider}, {"hash_source", hashSource}, {"links", links},
+    QJsonObject o{{"type", "freeturn"}, {"name", name}, {"server", server}, {"server_port", server_port}, {"provider", provider}, {"hash_source", hashSource}, {"prefer_teams", preferTeams}, {"links", links},
         {"threads", threads}, {"streams_per_cred", streamsPerCred}, {"relay_transport", relayTransport}, {"tunnel_mode", tunnelMode}, {"bond", bond},
         {"obf_profile", obfProfile}, {"obf_key", obfKey}, {"obf_timing", obfTiming}, {"client_id", clientId}, {"dns_mode", dnsMode}, {"dns_servers", dnsServers},
         {"manual_captcha", manualCaptcha}, {"turn_host", turnHost}, {"wg_config", wgConfig}};
@@ -98,7 +99,7 @@ QJsonObject freeturn::ExportToJson() {
     return o;
 }
 
-QJsonObject freeturn::ExportIdentity() { auto o = ExportToJson(); o.remove("name"); o.remove("client_id"); return o; }
+QJsonObject freeturn::ExportIdentity() { auto o = ExportToJson(); o.remove("name"); o.remove("client_id"); o.remove("prefer_teams"); return o; }
 
 QString freeturn::ExportToLink() {
     QJsonObject o{{"v", 1}, {"provider", provider}, {"peer", hostPort(server, server_port)}, {"transport", relayTransport}, {"mode", tunnelMode}};
@@ -122,7 +123,8 @@ QString freeturn::Prepare() {
     QStringList calls = linkList();
     // FreeTurn 5 joins calls only from a signed-in account: the profile's lab account, by default the first VK.
     QString vkToken;
-    if (provider != "direct") {
+    const bool teams = provider != "direct" && RelayProfileAccount("freeturn", server, server_port, {}, preferTeams ? "teams" : "") == "teams";
+    if (provider != "direct" && !teams) {
         QString error;
         QString accountCall;
         vkToken = RelayTurnAccount("freeturn", server, server_port, &error, "vk", {}, calls.isEmpty() ? &accountCall : nullptr)["token"].toString();
@@ -149,7 +151,8 @@ QString freeturn::Prepare() {
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     QJsonArray linksArray, dnsArray;
     for (const auto &item : calls) linksArray.append(item);
-    if (linksArray.isEmpty()) linksArray.append(QString());
+    // VK Teams makes its own calls: the link only satisfies the relay's config check.
+    if (linksArray.isEmpty()) linksArray.append(teams ? QStringLiteral("vkteams") : QString());
     for (const auto &item : dnsServers.split(',', Qt::SkipEmptyParts)) dnsArray.append(item.trimmed());
     const bool obf = obfProfile != "none";
     // config.ClientJSON of the core: its decoder refuses unknown fields.
@@ -168,7 +171,7 @@ QString freeturn::Prepare() {
     QDir().mkpath(state);
     QJsonObject config{{"core", core}, {"state_dir", state}, {"backend", "freeturn"}, {"peer", hostPort(server, server_port)},
         {"device_id", QString::fromLatin1(QCryptographicHash::hash((server + QChar(0) + clientId + QChar(0) + links).toUtf8(), QCryptographicHash::Sha256).toHex())},
-        {"socks", "127.0.0.1:" + QString::number(socksPort)}, {"socks_user", bridgeAuth}, {"socks_pass", bridgeAuth}, {"vk_token", vkToken}};
+        {"socks", "127.0.0.1:" + QString::number(socksPort)}, {"socks_user", bridgeAuth}, {"socks_pass", bridgeAuth}, {"vk_token", vkToken}, {"teams", teams}};
     extraCoreConf = QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
     extraCoreArgs = "--rawline-config %s"; noLogs = true;
     return {};

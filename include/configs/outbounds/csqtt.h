@@ -26,6 +26,8 @@ public:
     // The client the server speaks: "2.5.0" (2.5.0 and newer) or "2.1.9", the original device-bound protocol.
     QString version = "2.5.0";
     QString deviceID;
+    // VK Teams instead of a VK account: the bridge takes TURN from a guest VK Teams call (qwdtt/turn_account.go).
+    bool preferTeams = false;
     static int MaxWorkers(int count) { return 100; }
     static int NormalizeWorkers(int requested, int count) { return requested <= 5 ? 5 : qMax(5, qMin(requested, 100)/10*10); }
     static QStringList NormalizeHashes(const QStringList &input);

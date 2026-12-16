@@ -81,6 +81,10 @@ func readCSQTTConfig(path string) (*bridgeConfig, error) {
 	if c.ProtocolVariant != "" && c.ProtocolVariant != "legacy" && c.ProtocolVariant != "compat" && c.ProtocolVariant != "csqttr" {
 		return nil, errors.New("invalid CSQTT version")
 	}
+	// VK Teams: the transport takes TURN from this bridge (serveAccountTURN), its hash is only a placeholder.
+	if c.TurnAccount != nil && (!c.TurnAccount.valid() || c.TurnAccount.Provider != "teams" || automaticJS) {
+		return nil, errors.New("invalid CSQTT VK Teams mode")
+	}
 	return &c, nil
 }
 
@@ -139,6 +143,13 @@ func runCSQTTBridge(path string) error {
 	// Deferred before the shutdown below, so it runs once the transport has stopped.
 	defer os.Remove(launch)
 	command.Env = append(os.Environ(), "CSQTT_EVENTS=1", "CSQTT_CONFIG_FILE="+launch)
+	if c.TurnAccount != nil {
+		address, key, err := serveAccountTURN(ctx, newAccountLeaser(*c.TurnAccount))
+		if err != nil {
+			return err
+		}
+		command.Env = append(command.Env, "RAWLINE_TURN_ACCOUNT_URL="+address, "RAWLINE_TURN_ACCOUNT_KEY="+key)
+	}
 	input, err := command.StdinPipe()
 	if err != nil {
 		return err

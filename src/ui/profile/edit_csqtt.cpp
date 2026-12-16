@@ -39,7 +39,10 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     hashSource->addItem(QStringLiteral("Авто JS"), "auto_js");
     qobject_cast<QStandardItemModel *>(hashSource->model())->item(1)->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
     hashSource->setToolTip(QStringLiteral("«Созданные в клиенте» берёт хеши, созданные в этом клиенте через привязку VK, и при нехватке создаёт новые. «Авто JS» использует токен этой же привязки или токен из ссылки."));
-    form->addRow(QStringLiteral("Аккаунт VK"), RelayAccountPicker(this));
+    auto *accountPicker = RelayAccountPicker(this);
+    accountPicker->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("teams"));
+    accountPicker->setEnabled(true);
+    form->addRow(QStringLiteral("Источник TURN"), accountPicker);
     form->addRow(QStringLiteral("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, 6);
@@ -241,6 +244,8 @@ void EditCSQTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     if (!o) return;
     auto *accountPicker = findChild<QComboBox *>("relayAccountPicker");
     RelayShowProfileAccount(accountPicker, "csqtt", o->server, o->server_port, o->password);
+    if (accountPicker && o->preferTeams && !RelayProfileAccountChosen("csqtt", o->server, o->server_port, o->password, nullptr))
+        accountPicker->setCurrentIndex(qMax(0, accountPicker->findData(QStringLiteral("teams"))));
     // A profile with its own VK token or call hashes uses them unless an account is chosen here.
     const bool ownAccess = (o->hashSource == "auto_js" && !o->vkAccessToken.trimmed().isEmpty()) || (o->hashSource == "manual" && !o->hashes.isEmpty());
     if (accountPicker && ownAccess && accountPicker->itemData(0).toString().isEmpty()) {
@@ -309,6 +314,7 @@ bool EditCSQTT::onEnd() {
     o->fingerprint = fingerprint->currentText();
     o->clientIds = clientIds->text(); o->customTurnIps = customTurnIps->text();
     o->deviceID = device->text().trimmed();
+    if (auto *picker = findChild<QComboBox *>("relayAccountPicker")) o->preferTeams = picker->currentData().toString() == "teams";
     RelaySaveProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "csqtt", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt(), o->password);
     return true;
 }

@@ -742,6 +742,13 @@ class ServerEditor : public QDialog {
         if (docker)
             server["docker"] = docker->isChecked() ? "true" : "false";
         for (auto it = choices.cbegin(); it != choices.cend(); ++it) server[it.key()] = it.value()->currentData().toString();
+        if (choices.contains("profileLogin")) {
+            const auto kind = server["kind"].toString(), host = server["host"].toString();
+            const int port = server["peerPort"].toString().toInt();
+            const bool teams = server["profileLogin"] == "teams";
+            if (teams) RelaySetProfileAccount(kind, host, port, QStringLiteral("teams"), {});
+            else if (RelayProfileAccount(kind, host, port) == "teams") RelaySetProfileAccount(kind, host, port, {}, {});
+        }
     }
     void secrets() {
         QDialog dialog(this);
@@ -991,6 +998,20 @@ class ServerEditor : public QDialog {
             externalVisibility();
             choice("ftMethod", "Запуск", {{"docker", "Docker"}, {"systemd", "systemd"}});
             choice("ftObf", "Обфускация", {{"rtpopus3", "rtpopus3"}, {"rtpopus2", "rtpopus2"}, {"none", "Нет"}});
+        }
+        // How the profiles of this server get TURN: a VK account from the lab or VK Teams, which needs none.
+        if (const auto kind = server["kind"].toString(); kind == "qwdtt" || kind == "csqtt" || kind == "wdttplus" || kind == "freeturn") {
+            auto *login = new QComboBox(group);
+            login->setObjectName("relayProfileLogin");
+            login->addItem(QStringLiteral("Аккаунт VK"), QStringLiteral("vk"));
+            login->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("teams"));
+            const bool teams = server["profileLogin"].toString() == "teams" ||
+                (server["profileLogin"].toString().isEmpty() && RelayProfileAccount(kind, server["host"].toString(), server["peerPort"].toString().toInt()) == "teams");
+            login->setCurrentIndex(teams ? 1 : 0);
+            login->setToolTip(QStringLiteral("Источник TURN для профилей этого сервера. Его можно сменить в профиле."));
+            choices["profileLogin"] = login;
+            form->addRow(QStringLiteral("Вход в профилях"), login);
+            controls.append(login);
         }
         manual = new QCheckBox("Ручное управление портами", group);
         manual->setObjectName("relayManualPorts");

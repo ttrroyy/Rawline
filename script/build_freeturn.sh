@@ -14,6 +14,9 @@ cp freeturn/*.go freeturn-source/cmd/rawline/
 # FreeTurn 5 joins calls from an account: the lab's OAuth token goes in as its web token.
 cp freeturn/patch/vkauth/*.go freeturn-source/internal/provider/vk/internal/vkauth/
 cp freeturn/patch/vk/*.go freeturn-source/internal/provider/vk/
+# VK Teams: a loopback TURN helper replaces the account when the bridge names one (freeturn/teams.go).
+cp freeturn/patch/session/*.go freeturn-source/internal/session/
+python3 freeturn/patch/session/hook.py freeturn-source/internal/session/provider.go
 pushd freeturn-source
 # FreeTurn 5 needs Go 1.27.4. This file is sourced, so the toolchain is set per command: cgo builds fail on 1.27.4.
 GOTOOLCHAIN=go1.27.4 "$GOCMD" get "gvisor.dev/gvisor@$gvisor_version"

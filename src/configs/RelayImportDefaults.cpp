@@ -96,6 +96,7 @@ const QList<Protocol> &Protocols() {
             {"srtp_mode", QStringLiteral("Режим SRTP"), srtpOptions(), "auto", {}, {}},
         }},
         {"csqtt", "CSQTT", {
+            {"prefer_teams", QStringLiteral("Вход"), teamsOptions(), false, {}, {}},
             {"turn_transport", QStringLiteral("Транспорт TURN"), {{"udp", "UDP"}, {"tcp", "TCP"}, {"tcp_tls", "TCP/TLS"}}, "udp", {"turn_tcp"}, {}},
             {"srtp_mode", QStringLiteral("Режим SRTP"), srtpOptions(), "auto", {}, {}},
             {"obfs", QStringLiteral("Обфускация"), {{"unified", QStringLiteral("Унифицированная")}, {"audio", QStringLiteral("Аудио")}, {"video", QStringLiteral("Видео")}}, "unified", {}, {}},

@@ -33,7 +33,9 @@ EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     auto *account = RelayAccountPicker(this);
     if (const int hashes = account->findData(QStringLiteral("hashes")); hashes >= 0) account->removeItem(hashes);
     if (account->count() == 0) account->addItem(QStringLiteral("Привяжите аккаунт VK в лаборатории аккаунтов"), QString());
-    form->addRow(QStringLiteral("Аккаунт VK"), account);
+    account->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("teams"));
+    account->setEnabled(true);
+    form->addRow(QStringLiteral("Источник TURN"), account);
     setHashCount(6);
     form->addRow(QStringLiteral("Конфигурация WireGuard или AmneziaWG (пусто: свой VPN-профиль в цепочке)"), wgConfig);
     form->addRow(QStringLiteral("Режим"), tunnelMode);
@@ -84,7 +86,8 @@ void EditFreeTurn::onStart(std::shared_ptr<Configs::Profile> profile) {
     wgConfig->setPlainText(o->wgConfig); obfKey->setText(o->obfKey); clientId->setText(o->clientId);
     dnsServers->setText(o->dnsServers); turnHost->setText(o->turnHost); threads->setValue(o->threads); streamsPerCred->setValue(o->streamsPerCred);
     obfTiming->setValue(o->obfTiming); bond->setChecked(o->bond); manualCaptcha->setChecked(o->manualCaptcha);
-    RelayShowProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "freeturn", o->server, o->server_port);
+    if (auto *account = findChild<QComboBox *>("relayAccountPicker"))
+        account->setCurrentIndex(qMax(0, account->findData(RelayProfileAccount("freeturn", o->server, o->server_port, {}, o->preferTeams ? "teams" : ""))));
 }
 bool EditFreeTurn::onEnd() {
     auto *o = dynamic_cast<Configs::freeturn *>(ent->outbound.get()); if (!o) return false;
@@ -96,6 +99,7 @@ bool EditFreeTurn::onEnd() {
     o->dnsServers = dnsServers->text().trimmed(); o->turnHost = turnHost->text().trimmed(); o->threads = threads->value(); o->streamsPerCred = streamsPerCred->value();
     o->obfTiming = obfTiming->value(); o->bond = bond->isChecked(); o->manualCaptcha = manualCaptcha->isChecked();
     if (const auto error = o->Validate(); !error.isEmpty()) { MessageBoxWarning("FreeTurn", error); return false; }
+    if (auto *account = findChild<QComboBox *>("relayAccountPicker")) o->preferTeams = account->currentData().toString() == "teams";
     RelaySaveProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "freeturn", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt());
     return true;
 }

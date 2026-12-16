@@ -35,6 +35,7 @@ QString csqttSharePayload(const QString &value, bool encrypt) {
 namespace Configs {
 csqtt::csqtt() {
     server_port = 46000; socksPort = 0; deviceID = RelayDeviceID();
+    preferTeams = dataManager && RelayImportDefaults::Flag("csqtt", "prefer_teams");
     // New profiles follow the default hash source of the VK binding, as qWDTT profiles do.
     if (dataManager) { const auto *settings = dataManager->settingsRepo.get(); hashSource = settings->vk_relay_linked ? settings->qwdtt_hash_source : "manual"; autoHashCount = qBound(1, settings->qwdtt_auto_hash_count, 4); }
 }
@@ -72,6 +73,7 @@ bool csqtt::ParseFromJson(const QJsonObject &source) {
     clientIds = object["client_ids"].toString("8202606,6287487");
     customTurnIps = object["custom_turn_ips"].toString();
     vkAnonPath = object["vk_anon_path"].toString("vkcalls");
+    preferTeams = object.contains("prefer_teams") ? object["prefer_teams"].toBool() : dataManager && RelayImportDefaults::Flag("csqtt", "prefer_teams");
     if (hashSource == "auto_js" || (!object.contains("hash_source") && vkAnonPath == "auto_js")) {
         hashSource = "auto_js"; vkAnonPath = "auto_js";
     } else if (vkAnonPath == "auto_js") vkAnonPath = "vkcalls";
@@ -170,9 +172,9 @@ QJsonObject csqtt::ExportToJson() {
         {"turn_tcp",turnTCP},{"obfs",obfs},{"vk_anon_path",vkAnonPath},{"captcha_mode",captchaMode},{"device_id",deviceID},
         {"manual_hashes_override",manualRelayHashes},{"hash_source",hashSource},{"auto_hash_count",autoHashCount},{"vk_access_token",vkAccessToken},
         {"turn_transport",turnTransport},{"srtp_mode",srtpMode},{"fingerprint",fingerprint},
-        {"client_ids",clientIds},{"custom_turn_ips",customTurnIps},{"csqtt_version",version}};
+        {"client_ids",clientIds},{"custom_turn_ips",customTurnIps},{"csqtt_version",version},{"prefer_teams",preferTeams}};
 }
-QJsonObject csqtt::ExportIdentity() { auto object = ExportToJson(); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
+QJsonObject csqtt::ExportIdentity() { auto object = ExportToJson(); object.remove("prefer_teams"); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
 QString csqtt::ExportToLink() {
     const auto encode = [](const QString &value) { return QString::fromLatin1(QUrl::toPercentEncoding(value)); };
     QString result = "csqtt://connect?v=2&host="+encode(server)+"&peer="+QString::number(server_port)+"&password="+encode(password);
@@ -194,10 +196,13 @@ QString csqtt::Prepare() {
     // older one for the whole server (a later import on the same address must not inherit an unbound account).
     QString chosen;
     if (ownToken || ownHashes) RelayProfileAccountChosen("csqtt", server, server_port, password, &chosen);
-    else chosen = RelayProfileAccount("csqtt", server, server_port, password);
-    const bool useOwn = (ownToken || ownHashes) && (chosen.isEmpty() || chosen == "hashes");
+    else chosen = RelayProfileAccount("csqtt", server, server_port, password, preferTeams ? "teams" : "");
+    const bool teams = chosen == "teams";
+    const bool useOwn = !teams && (ownToken || ownHashes) && (chosen.isEmpty() || chosen == "hashes");
     QString effectiveToken;
-    if (useOwn) {
+    if (teams) {
+        // No VK account: the bridge serves TURN from VK Teams guest calls.
+    } else if (useOwn) {
         effectiveToken = ownToken ? vkAccessToken.trimmed() : QString();
     } else {
         QString accountError;
@@ -222,7 +227,14 @@ QString csqtt::Prepare() {
     socksAddress = "127.0.0.1"; socksPort = tcp.serverPort(); bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const auto endpoint = [](const QString &host, int port) { return (host.contains(':') ? "["+host+"]" : host)+":"+QString::number(port); };
     auto config = ExportToJson();
-    if (useOwn && ownHashes) {
+    if (teams) {
+        // The transport takes TURN from the bridge (csqtt_turn_account.py); its one "hash" only names the call set.
+        config["hashes"] = QJsonArray{QStringLiteral("rawlinevkteamsguest")};
+        config["hash_source"] = "manual";
+        config["vk_anon_path"] = "vkcalls";
+        config.remove("vk_access_token");
+        config["turn_account"] = QJsonObject{{"provider", "teams"}};
+    } else if (useOwn && ownHashes) {
         // The profile's own call hashes; the bridge joins them without a token.
         QJsonArray own;
         for (const auto &hash : hashes) own.append(hash);

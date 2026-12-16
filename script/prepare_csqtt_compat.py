@@ -107,3 +107,8 @@ assert tun_source.count("#[cfg(unix)]") == 3 and tun_source.count("#[cfg(not(uni
 tun_source = (tun_source.replace("#[cfg(all(test, unix))]", f"#[cfg(all(test, {linux}))]")
               .replace("#[cfg(not(unix))]", f"#[cfg(not({linux}))]").replace("#[cfg(unix)]", f"#[cfg({linux})]"))
 tun.write_text(tun_source, encoding="utf-8", newline="\n")
+
+# VK Teams: TURN from the bridge when it serves one (csqtt_turn_account.py).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import csqtt_turn_account  # noqa: E402
+csqtt_turn_account.apply(root)
