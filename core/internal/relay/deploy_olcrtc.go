@@ -25,6 +25,20 @@ var olcRTCTeamsEngine string
 
 var olcRTCRoom = regexp.MustCompile(`^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/[a-zA-Z0-9._/-]+$`)
 var olcRTCTeamsInvite = regexp.MustCompile(`^https://calls\.myteam\.mail\.ru/join/[a-zA-Z0-9_-]+$`)
+var olcRTCTeamsCode = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+// olcRTCTeamsRoom takes a VK Teams invite or its bare code, as the provider itself does; "" for anything else.
+func olcRTCTeamsRoom(value string) string {
+	value = strings.TrimSpace(value)
+	if olcRTCTeamsCode.MatchString(value) {
+		value = "https://calls.myteam.mail.ru/join/" + value
+	}
+	if olcRTCTeamsInvite.MatchString(value) {
+		return value
+	}
+	return ""
+}
+
 var olcRTCDeploymentID = regexp.MustCompile(`^[a-fA-F0-9-]{36}$`)
 var olcRTCKey = regexp.MustCompile(`(?m)^OLCRTC_KEY=([a-f0-9]{64})\r?$`)
 var olcRTCRoomLine = regexp.MustCompile(`(?m)^OLCRTC_ROOM=(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/[a-zA-Z0-9._/-]+)\r?$`)
@@ -40,6 +54,9 @@ func (p *protocol) deployOLCRTC(client *ssh.Client, s map[string]string, install
 	provider, transport := "jitsi", "datachannel"
 	if s["olcService"] == "vkteams" {
 		provider, transport = "vkteams", "vp8channel"
+		if room != "" {
+			room = olcRTCTeamsRoom(room)
+		}
 	}
 	command := "bash -c " + quote(strings.ReplaceAll(olcRTCInstaller, "\r\n", "\n")) + " olcrtc " +
 		quote(action) + " " + quote(s["id"]) + " " + quote(room)

@@ -27,7 +27,10 @@ type teamsStored struct {
 
 var (
 	teamsStoreMu   sync.Mutex
-	teamsCacheFile string // пусто — на диск не пишем
+	teamsCacheFile string // пусто — на диск не пишем, кэш живёт в памяти процесса
+	// teamsMemStore — кэш без файла (Rawline не передаёт -teams-cache): потоки одной группы
+	// и переподключения внутри процесса берут один звонок, а не регистрируют гостя каждый.
+	teamsMemStore = map[string]teamsStored{}
 	// teamsTrackUse включает пометки «на проверке»: только в процессе туннеля.
 	// Пинг и диагностика потоков не поднимают и подтвердить креды не могут.
 	teamsTrackUse bool
@@ -46,12 +49,16 @@ func setTeamsCacheFile(path string) {
 	teamsStoreMu.Lock()
 	defer teamsStoreMu.Unlock()
 	teamsCacheFile = path
+	teamsMemStore = map[string]teamsStored{}
 }
 
 // readTeamsStoreLocked: повреждённый или отсутствующий файл — пустой кэш.
 func readTeamsStoreLocked() map[string]teamsStored {
 	entries := map[string]teamsStored{}
 	if teamsCacheFile == "" {
+		for key, value := range teamsMemStore {
+			entries[key] = value
+		}
 		return entries
 	}
 	raw, err := os.ReadFile(teamsCacheFile)
@@ -66,6 +73,10 @@ func readTeamsStoreLocked() map[string]teamsStored {
 
 func writeTeamsStoreLocked(entries map[string]teamsStored) {
 	if teamsCacheFile == "" {
+		teamsMemStore = map[string]teamsStored{}
+		for key, value := range entries {
+			teamsMemStore[key] = value
+		}
 		return
 	}
 	err := func() error {

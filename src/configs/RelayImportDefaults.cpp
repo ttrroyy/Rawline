@@ -13,6 +13,10 @@ QList<Option> captchaOptions() {
 QList<Option> fingerprintOptions() {
     return {{"firefox", "Firefox"}, {"chrome", "Chrome"}, {"safari", "Safari"}, {"ios", "iOS"}, {"android", "Android"}, {"random", QStringLiteral("Случайный")}};
 }
+// CSQTT's own TLS profiles (rust-client/profiles.rs, as its Android app lists them); others fall back to Chrome.
+QList<Option> csqttFingerprintOptions() {
+    return {{"firefox", "Firefox"}, {"chrome", "Chrome"}, {"safari", "Safari"}, {"edge", "Edge"}, {"opera", "Opera"}};
+}
 QList<Option> srtpOptions() {
     return {{"auto", QStringLiteral("Автоматически")}, {"wrap", "WRAP-SRTP"}, {"dtls", "DTLS-SRTP"}};
 }
@@ -97,11 +101,12 @@ const QList<Protocol> &Protocols() {
         }},
         {"csqtt", "CSQTT", {
             {"prefer_teams", QStringLiteral("Вход"), teamsOptions(), false, {}, {}},
-            {"turn_transport", QStringLiteral("Транспорт TURN"), {{"udp", "UDP"}, {"tcp", "TCP"}, {"tcp_tls", "TCP/TLS"}}, "udp", {"turn_tcp"}, {}},
+            // CSQTT reads "tcp" as TCP/TLS (rust-client/turn_endpoint.rs): one choice, as in its app.
+            {"turn_transport", QStringLiteral("Транспорт TURN"), {{"udp", "UDP"}, {"tcp_tls", "TCP/TLS"}}, "udp", {"turn_tcp"}, {}},
             {"srtp_mode", QStringLiteral("Режим SRTP"), srtpOptions(), "auto", {}, {}},
             {"obfs", QStringLiteral("Обфускация"), {{"unified", QStringLiteral("Унифицированная")}, {"audio", QStringLiteral("Аудио")}, {"video", QStringLiteral("Видео")}}, "unified", {}, {}},
             {"captcha_mode", QStringLiteral("Обработка капчи"), captchaOptions(), "auto", {}, {}},
-            {"fingerprint", QStringLiteral("Отпечаток TLS"), fingerprintOptions(), "firefox", {}, {}},
+            {"fingerprint", QStringLiteral("Отпечаток TLS"), csqttFingerprintOptions(), "firefox", {}, {}},
             {"csqtt_version", QStringLiteral("Версия"), {{"2.5.0", "CSQTT 2.5.0"}, {"2.5.3", "CSQTTR 2.5.3"}, {"2.1.9", "2.1.9"}}, "2.5.0", {},
                 QStringLiteral("Если ссылка не называет версию")},
         }},

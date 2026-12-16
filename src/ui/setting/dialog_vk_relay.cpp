@@ -569,7 +569,8 @@ QSet<int> relayServicePorts(const QJsonObject &s) {
         keys << "adminPort";
         if (s["manualPorts"].toString() == "true") keys << "mrttRawPort";
     } else if (kind == "olcrtc") return {};
-    else keys << "wgPort" << "webPort";
+    else if (kind == "freeturn") keys << "wgPort";
+    else keys << "webPort"; // CSQTT: the tunnel and its panel; its wgPort is only an unused form default.
     QSet<int> ports;
     for (const auto &key : keys)
         if (const int port = s[key].toString().toInt(); port > 0) ports.insert(port);
@@ -578,6 +579,8 @@ QSet<int> relayServicePorts(const QJsonObject &s) {
 // Automatic ports: the installer's defaults, moved up in steps of 10 until no other service saved for this
 // host holds one of them. qWDTT, MRTT and TARVIS all start at 56000, so a second one on a VPS used to clash.
 void chooseAutoPorts(QJsonObject &server) {
+    // olcRTC listens on nothing of its own: it meets its clients in a call.
+    if (server["kind"].toString() == "olcrtc") return;
     const auto defaults = freshServer(server["kind"].toString());
     const QStringList keys{"peerPort", "wgPort", "rawPort", "directPort", "adminPort", "webPort", "localPort"};
     QSet<int> taken;
@@ -589,11 +592,15 @@ void chooseAutoPorts(QJsonObject &server) {
             taken.unite(relayServicePorts(other));
         }
     }
+    // A reinstall keeps the ports the service already has, unless another service took one of them since.
+    if (const auto current = relayServicePorts(server); !server["config"].toString().isEmpty() && !current.isEmpty() &&
+        !current.intersects(taken) && *std::max_element(current.begin(), current.end()) <= 65535)
+        return;
     for (int step = 0; step < 100; ++step) {
         auto candidate = server;
         for (const auto &key : keys) candidate[key] = QString::number(defaults[key].toString().toInt() + step * 10);
         const auto ports = relayServicePorts(candidate);
-        if (!ports.intersects(taken) && *std::max_element(ports.begin(), ports.end()) <= 65535) {
+        if (!ports.isEmpty() && !ports.intersects(taken) && *std::max_element(ports.begin(), ports.end()) <= 65535) {
             server = candidate;
             return;
         }
@@ -850,10 +857,22 @@ class ServerEditor : public QDialog {
             return;
         // Removal works on the ports the service was installed with.
         if (!uninstall && !manual->isChecked()) {
+            const int formerPeer = server["peerPort"].toString().toInt();
             chooseAutoPorts(server);
-            // "Вход в профилях" is kept per endpoint: follow the tunnel port the server got.
-            if (server["profileLogin"].toString() == "teams")
-                RelaySetProfileAccount(server["kind"].toString(), server["host"].toString(), server["peerPort"].toString().toInt(), QStringLiteral("teams"), {});
+            // "Вход в профилях" is kept per endpoint: it follows the tunnel port the server got.
+            const auto kind = server["kind"].toString(), host = server["host"].toString();
+            const int peer = server["peerPort"].toString().toInt();
+            if (server["profileLogin"].toString() == "teams" && peer != formerPeer) {
+                if (RelayProfileAccount(kind, host, formerPeer) == "teams") RelaySetProfileAccount(kind, host, formerPeer, {}, {});
+                RelaySetProfileAccount(kind, host, peer, QStringLiteral("teams"), {});
+            }
+            // The list keeps the ports this install uses even if the editor is closed unsaved:
+            // the next service on this VPS and a later removal go by them.
+            if (checkpoint) {
+                auto ports = server;
+                ports["deployedPorts"] = true;
+                checkpoint(ports);
+            }
         }
         console->clear();
         progress->setValue(0);
@@ -1661,7 +1680,10 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
             if (sameEndpoint || state["config"].toString().isEmpty())
                 stored["config"] = state["config"];
             if (sameEndpoint)
-                for (const auto &key : {"hostKey", "adminPin"})
+                for (const auto &key : {"hostKey", "adminPin", "mdttKey"})
+                    stored[key] = state[key];
+            if (sameEndpoint && state["deployedPorts"].toBool())
+                for (const auto &key : {"manualPorts", "peerPort", "wgPort", "rawPort", "directPort", "adminPort", "webPort", "localPort"})
                     stored[key] = state[key];
             persist(stored);
             return;
@@ -1691,6 +1713,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
             connect(configure, &QPushButton::clicked, this, [this, kind, summary] {
                 if (RelayImportDefaultsDialog(this, kind)) summary->setText(Configs::RelayImportDefaults::Summary(kind));
             });
+            pageLayout->addWidget(group);
         }
         pageLayout->addStretch();
     }

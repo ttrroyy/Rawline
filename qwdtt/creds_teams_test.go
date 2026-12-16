@@ -240,3 +240,23 @@ func TestTeamsLive(t *testing.T) {
 	}
 	t.Logf("TURN %v, expires in %v", creds.ServerAddrs, time.Until(creds.ExpiresAt))
 }
+
+// Без файла кэша (так запускает Rawline) звонок одной группы берётся один раз на процесс.
+func TestTeamsMemoryCacheWithoutFile(t *testing.T) {
+	mints := withFakeSource(t, fakeTeams(t, time.Now(), goodTurnReply()))
+	for i := 0; i < 3; i++ {
+		if _, err := fetchTeamsCredentials(context.Background(), teamsLinkPlaceholder, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if *mints != 1 {
+		t.Fatalf("mints = %d, want 1", *mints)
+	}
+	dropTeamsStored(getCacheID(0))
+	if _, err := fetchTeamsCredentials(context.Background(), teamsLinkPlaceholder, 0); err != nil {
+		t.Fatal(err)
+	}
+	if *mints != 2 {
+		t.Fatalf("mints after drop = %d, want 2", *mints)
+	}
+}

@@ -29,3 +29,12 @@ func TestOLCRTCTeamsInvite(t *testing.T) {
 		}
 	}
 }
+
+func TestOLCRTCTeamsRoomTakesTheBareCode(t *testing.T) {
+	if got := olcRTCTeamsRoom(" 42m0mOTS_rL-OS "); got != "https://calls.myteam.mail.ru/join/42m0mOTS_rL-OS" {
+		t.Fatal(got)
+	}
+	if got := olcRTCTeamsRoom("https://evil.example/join/x"); got != "" {
+		t.Fatal(got)
+	}
+}

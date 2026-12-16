@@ -121,7 +121,8 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     srtp->addItem(QStringLiteral("Авто"), "auto"); srtp->addItem("WRAP-SRTP", "wrap"); srtp->addItem("DTLS-SRTP", "dtls");
     form->addRow("SRTP", srtp);
     fingerprint = new QComboBox(this);
-    fingerprint->addItems({"firefox", "chrome", "safari", "ios", "android", "random"});
+    // CSQTT's own TLS profiles (rust-client/profiles.rs); any other name falls back to Chrome there.
+    fingerprint->addItems({"firefox", "chrome", "safari", "edge", "opera"});
     form->addRow(QStringLiteral("TLS-отпечаток"), fingerprint);
     clientIds = new QLineEdit(this); form->addRow(QStringLiteral("ID клиентов VK"), clientIds);
     customTurnIps = new QLineEdit(this); form->addRow(QStringLiteral("Собственные IP TURN"), customTurnIps);
@@ -267,6 +268,8 @@ void EditCSQTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     obfs->setCurrentIndex(obfs->findData(o->obfs));
     srtp->setCurrentIndex(srtp->findData(o->srtpMode));
     version->setCurrentIndex(qMax(0, version->findData(o->version)));
+    // A profile saved with a name CSQTT does not know keeps it until changed.
+    if (fingerprint->findText(o->fingerprint) < 0 && !o->fingerprint.isEmpty()) fingerprint->addItem(o->fingerprint);
     fingerprint->setCurrentText(o->fingerprint);
     clientIds->setText(o->clientIds); customTurnIps->setText(o->customTurnIps);
     device->setText(o->deviceID);

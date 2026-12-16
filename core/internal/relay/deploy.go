@@ -77,8 +77,8 @@ func validateServer(s map[string]string, install bool) error {
 		room := strings.TrimSpace(s["olcRoom"])
 		if s["olcService"] == "vkteams" {
 			// VK Teams: the server makes its own guest call, unless an invite is given.
-			if install && room != "" && !olcRTCTeamsInvite.MatchString(room) {
-				return fmt.Errorf("Укажите приглашение VK Teams вида https://calls.myteam.mail.ru/join/код или оставьте поле пустым")
+			if install && room != "" && olcRTCTeamsRoom(room) == "" {
+				return fmt.Errorf("Укажите приглашение VK Teams (https://calls.myteam.mail.ru/join/код или сам код) или оставьте поле пустым")
 			}
 		} else if install && !olcRTCRoom.MatchString(room) {
 			return fmt.Errorf("Укажите адрес комнаты Jitsi вида https://сервер/комната")
