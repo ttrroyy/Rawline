@@ -848,8 +848,13 @@ class ServerEditor : public QDialog {
                                   "Удалить установленный сервис и его серверную конфигурацию с этого VPS?") !=
                 QMessageBox::Yes)
             return;
-        if (!manual->isChecked())
+        // Removal works on the ports the service was installed with.
+        if (!uninstall && !manual->isChecked()) {
             chooseAutoPorts(server);
+            // "Вход в профилях" is kept per endpoint: follow the tunnel port the server got.
+            if (server["profileLogin"].toString() == "teams")
+                RelaySetProfileAccount(server["kind"].toString(), server["host"].toString(), server["peerPort"].toString().toInt(), QStringLiteral("teams"), {});
+        }
         console->clear();
         progress->setValue(0);
         setBusy(true);
