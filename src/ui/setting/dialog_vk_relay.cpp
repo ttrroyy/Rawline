@@ -796,8 +796,18 @@ class ServerEditor : public QDialog {
             const auto kind = server["kind"].toString(), host = server["host"].toString();
             const int port = server["peerPort"].toString().toInt();
             const bool teams = server["profileLogin"] == "teams";
-            if (teams) RelaySetProfileAccount(kind, host, port, QStringLiteral("teams"), {});
-            else if (RelayProfileAccount(kind, host, port) == "teams") RelaySetProfileAccount(kind, host, port, {}, {});
+            // A port another saved server of this kind has on this VPS is that server's: a new server still on the
+            // default port (its install moves it) must not change that server's choice.
+            bool othersPort = false;
+            if (const auto all = savedRelayServers.lock())
+                for (const auto &value : *all) {
+                    const auto other = value.toObject();
+                    othersPort = othersPort || (other["id"] != server["id"] && other["kind"] == server["kind"] &&
+                        other["host"].toString().trimmed().compare(host.trimmed(), Qt::CaseInsensitive) == 0 &&
+                        other["peerPort"].toString().toInt() == port);
+                }
+            if (!othersPort && teams) RelaySetProfileAccount(kind, host, port, QStringLiteral("teams"), {});
+            else if (!othersPort && RelayProfileAccount(kind, host, port) == "teams") RelaySetProfileAccount(kind, host, port, {}, {});
         }
     }
     void secrets() {
