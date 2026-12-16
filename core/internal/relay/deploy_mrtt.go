@@ -252,6 +252,11 @@ func (p *protocol) deployMRTT(client *ssh.Client, s map[string]string, install b
 		p.emit("progress", "Готово", 100)
 		return nil
 	}
+	// Since MRTT 2.1 deploy.sh installs no owner password: it turns a key left in its config
+	// directory into an ordinary profile, so the password of the link is the one the server accepts.
+	if _, e = p.run(client, s, asRoot("install -d -m 0700 /etc/mrtt && install -m 0600 "+quote(dir+"/mrtt-main.password")+" /etc/mrtt/main.password"), time.Minute, false); e != nil {
+		return fmt.Errorf("Не удалось передать пароль туннеля серверу MRTT")
+	}
 	p.emit("progress", "Установка сервера", 15)
 	output, e := p.run(client, s, asRoot(mrttEnvironment(s, dir)+" bash "+quote(dir+"/deploy.sh")+" install"), 30*time.Minute, true)
 	if e != nil || !mrttDeployed(output) {
