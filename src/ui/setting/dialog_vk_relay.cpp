@@ -557,6 +557,49 @@ QJsonObject freshServer(const QString &kind) {
             {"adminToken", QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-') +
                                QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-')}};
 }
+// The saved VPS list of the open deploy window: automatic ports avoid the other services on the same host.
+std::weak_ptr<QJsonArray> savedRelayServers;
+// The ports a deployed service holds on its VPS, as the installers use them.
+QSet<int> relayServicePorts(const QJsonObject &s) {
+    const auto kind = s["kind"].toString();
+    QStringList keys{"peerPort"};
+    if (kind == "qwdtt") keys << "wgPort" << "rawPort" << "adminPort" << "directPort";
+    else if (kind == "wdttplus") keys << "wgPort" << "localPort";
+    else if (kind == "mrtt") {
+        keys << "adminPort";
+        if (s["manualPorts"].toString() == "true") keys << "mrttRawPort";
+    } else if (kind == "olcrtc") return {};
+    else keys << "wgPort" << "webPort";
+    QSet<int> ports;
+    for (const auto &key : keys)
+        if (const int port = s[key].toString().toInt(); port > 0) ports.insert(port);
+    return ports;
+}
+// Automatic ports: the installer's defaults, moved up in steps of 10 until no other service saved for this
+// host holds one of them. qWDTT, MRTT and TARVIS all start at 56000, so a second one on a VPS used to clash.
+void chooseAutoPorts(QJsonObject &server) {
+    const auto defaults = freshServer(server["kind"].toString());
+    const QStringList keys{"peerPort", "wgPort", "rawPort", "directPort", "adminPort", "webPort", "localPort"};
+    QSet<int> taken;
+    if (const auto all = savedRelayServers.lock()) {
+        const auto host = server["host"].toString().trimmed().toLower();
+        for (const auto &value : *all) {
+            const auto other = value.toObject();
+            if (other["id"] == server["id"] || other["host"].toString().trimmed().toLower() != host) continue;
+            taken.unite(relayServicePorts(other));
+        }
+    }
+    for (int step = 0; step < 100; ++step) {
+        auto candidate = server;
+        for (const auto &key : keys) candidate[key] = QString::number(defaults[key].toString().toInt() + step * 10);
+        const auto ports = relayServicePorts(candidate);
+        if (!ports.intersects(taken) && *std::max_element(ports.begin(), ports.end()) <= 65535) {
+            server = candidate;
+            return;
+        }
+    }
+    for (const auto &key : keys) server[key] = defaults[key];
+}
 // The MRTT installs going on now, as its app shows them: several run side by side, each with its own step.
 namespace MrttJobs {
 struct Job {
@@ -805,11 +848,8 @@ class ServerEditor : public QDialog {
                                   "Удалить установленный сервис и его серверную конфигурацию с этого VPS?") !=
                 QMessageBox::Yes)
             return;
-        if (!manual->isChecked()) {
-            const auto defaults = freshServer(server["kind"].toString());
-            for (const auto &key : {"peerPort", "wgPort", "rawPort", "directPort", "adminPort", "webPort", "localPort"})
-                server[key] = defaults[key];
-        }
+        if (!manual->isChecked())
+            chooseAutoPorts(server);
         console->clear();
         progress->setValue(0);
         setBusy(true);
@@ -1570,6 +1610,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     connect(this, &QDialog::finished, accountTask, &RelayTask::cancel);
     auto *storeTask = new RelayTask(this);
     auto servers = std::make_shared<QJsonArray>();
+    savedRelayServers = servers;
     auto lists = std::make_shared<QMap<QString, QListWidget *>>();
     auto pages = std::make_shared<QList<QWidget *>>();
     const auto refresh = [servers, lists] {
