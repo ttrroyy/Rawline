@@ -1295,7 +1295,8 @@ public:
     }
 };
 
-bool installed(const QJsonObject &server) { return !server["config"].toString().isEmpty(); }
+// MRTT 2.1+ deploys give no link: its editor marks the install itself, as Android's DeployServer does.
+bool installed(const QJsonObject &server) { return !server["config"].toString().isEmpty() || server["installed"].toString() == "true"; }
 }
 
 // The clients of a deployed FreeTurn server, as its app lists them: each has its own link and WireGuard peer.

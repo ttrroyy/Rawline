@@ -593,7 +593,8 @@ void chooseAutoPorts(QJsonObject &server) {
         }
     }
     // A reinstall keeps the ports the service already has, unless another service took one of them since.
-    if (const auto current = relayServicePorts(server); !server["config"].toString().isEmpty() && !current.isEmpty() &&
+    const bool deployed = !server["config"].toString().isEmpty() || server["installed"].toString() == "true";
+    if (const auto current = relayServicePorts(server); deployed && !current.isEmpty() &&
         !current.intersects(taken) && *std::max_element(current.begin(), current.end()) <= 65535)
         return;
     for (int step = 0; step < 100; ++step) {
@@ -787,6 +788,7 @@ class ServerEditor : public QDialog {
             server["hostKey"] = "";
             server["adminPin"] = "";
             server["mdttKey"] = "";
+            server["installed"] = "";
         }
         server["manualPorts"] = manual->isChecked() ? "true" : "false";
         if (docker)
@@ -905,7 +907,7 @@ class ServerEditor : public QDialog {
         for (const auto &key : {"console", "status", "progress"})
             requestServer.remove(key);
         task->start({{"operation", uninstall ? "uninstall" : "deploy"}, {"server", requestServer}},
-                    [this, mrttJob, jobId](const QJsonObject &event) {
+                    [this, mrttJob, jobId, uninstall](const QJsonObject &event) {
                         const auto type = event["type"].toString();
                         const auto text = event["text"].toString();
                         if (mrttJob && type == "progress") MrttJobs::update(jobId, text, event["value"].isDouble() ? event["value"].toInt() : -1);
@@ -934,6 +936,8 @@ class ServerEditor : public QDialog {
                                 progress->setValue(event["value"].toInt());
                         }
                         if (type == "config") {
+                            // The deploy's end: MRTT 2.1+ sends an empty link, so the install is marked here.
+                            server["installed"] = uninstall ? "" : "true";
                             applyConfiguration(event["value"]);
                         }
                         if (type == "error") {
@@ -1181,6 +1185,8 @@ class ServerEditor : public QDialog {
         connect(stopButton, &QPushButton::clicked, task, &RelayTask::cancel);
         auto *configGroup = new QGroupBox("Ссылка " + kindTitle(server["kind"].toString()), body);
         layout->addWidget(configGroup);
+        // MRTT 2.1+ gives no link on deploy (configs are made on the server); a link kept from an older install stays shown.
+        configGroup->setVisible(server["kind"] != "mrtt" || !server["config"].toString().isEmpty());
         auto *configLayout = new QVBoxLayout(configGroup);
         configuration = new QPlainTextEdit(normalizedRelayLink(server["config"].toString(), server), configGroup);
         configuration->setReadOnly(true);
@@ -1699,8 +1705,10 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
             for (const auto &key : {"console", "status", "progress"})
                 stored[key] = state[key];
             const bool sameEndpoint = stored["host"] == state["host"] && stored["sshPort"] == state["sshPort"];
-            if (sameEndpoint || state["config"].toString().isEmpty())
+            if (sameEndpoint || state["config"].toString().isEmpty()) {
                 stored["config"] = state["config"];
+                stored["installed"] = state["installed"];
+            }
             if (sameEndpoint)
                 for (const auto &key : {"hostKey", "adminPin", "mdttKey"})
                     stored[key] = state[key];
