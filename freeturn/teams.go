@@ -17,9 +17,10 @@ import (
 
 var teamsAnnouncement = regexp.MustCompile(`^TURN_ACCOUNT\|(http://127\.0\.0\.1:\d{1,5}/turn)\|([A-Za-z0-9_-]{16,128})$`)
 
-// useTeamsTURN points the session at a VK Teams TURN helper instead of the VK account. Android starts the helper
-// itself and names it in the environment; on the desktop the bundled qwdtt beside this client is started here.
-// The returned stop ends the helper, a no-op when it is not ours.
+// useTeamsTURN points the session at a VK Teams TURN helper instead of the VK account. An owner that runs the
+// helper itself names it in the environment; otherwise the bundled qwdtt beside this client is started here
+// (libqwdtt.so in the Android app's native library folder). The returned stop ends the helper, a no-op when it is
+// not ours; the helper also ends when this client dies and its stdin closes.
 func useTeamsTURN(stateDir string) (func(), error) {
 	if url, key := os.Getenv("RAWLINE_TURN_ACCOUNT_URL"), os.Getenv("RAWLINE_TURN_ACCOUNT_KEY"); url != "" && key != "" {
 		session.RawlineTurnURL, session.RawlineTurnKey = url, key
@@ -30,8 +31,11 @@ func useTeamsTURN(stateDir string) (func(), error) {
 		return nil, err
 	}
 	name := "qwdtt"
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "windows":
 		name += ".exe"
+	case "android":
+		name = "libqwdtt.so"
 	}
 	config, err := os.CreateTemp(stateDir, "teams-*.json")
 	if err != nil {

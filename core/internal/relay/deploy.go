@@ -71,7 +71,16 @@ func validateServer(s map[string]string, install bool) error {
 		if _, e := port(s, "sshPort"); e != nil {
 			return e
 		}
-		if !olcRTCDeploymentID.MatchString(s["id"]) || (install && !olcRTCRoom.MatchString(strings.TrimSpace(s["olcRoom"]))) {
+		if !olcRTCDeploymentID.MatchString(s["id"]) {
+			return fmt.Errorf("Неверный идентификатор olcRTC")
+		}
+		room := strings.TrimSpace(s["olcRoom"])
+		if s["olcService"] == "vkteams" {
+			// VK Teams: the server makes its own guest call, unless an invite is given.
+			if install && room != "" && !olcRTCTeamsInvite.MatchString(room) {
+				return fmt.Errorf("Укажите приглашение VK Teams вида https://calls.myteam.mail.ru/join/код или оставьте поле пустым")
+			}
+		} else if install && !olcRTCRoom.MatchString(room) {
 			return fmt.Errorf("Укажите адрес комнаты Jitsi вида https://сервер/комната")
 		}
 		if (s["auth"] == "key" && s["key"] == "") || (s["auth"] != "key" && s["sshPassword"] == "") {

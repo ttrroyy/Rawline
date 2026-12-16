@@ -100,8 +100,8 @@ bool olcrtc::ParseFromLink(const QString &link) {
     o["transport"] = aliases.value(spec, spec); return ParseFromJson(o);
 }
 QString olcrtc::Validate() const {
-    if (!QStringList{"jitsi", "telemost", "wbstream", "vkcalls", "mtslink", "dion", "salutejazz", "max", "ktalk"}.contains(provider)) return QStringLiteral("olcRTC: неизвестный сервис");
-    if ((provider == "vkcalls" || provider == "mtslink" || provider == "dion") && transport != "vp8channel") return QStringLiteral("VK Calls / MTS Link / DION: требуется VP8");
+    if (!QStringList{"jitsi", "telemost", "wbstream", "vkcalls", "vkteams", "mtslink", "dion", "salutejazz", "max", "ktalk"}.contains(provider)) return QStringLiteral("olcRTC: неизвестный сервис");
+    if ((provider == "vkcalls" || provider == "vkteams" || provider == "mtslink" || provider == "dion") && transport != "vp8channel") return QStringLiteral("VK Calls / VK Teams / MTS Link / DION: требуется VP8");
     if ((provider == "salutejazz" || provider == "max" || provider == "ktalk") && transport != "datachannel") return QStringLiteral("SaluteJazz / MAX / Kontur Talk: требуется DataChannel");
     if (provider == "max" && token.trimmed().isEmpty()) return QStringLiteral("MAX: требуется токен звонков");
     if (!QStringList{"datachannel", "vp8channel", "seichannel", "videochannel"}.contains(transport)) return QStringLiteral("olcRTC: неизвестный транспорт");

@@ -926,7 +926,25 @@ class ServerEditor : public QDialog {
         add("host", "IP / домен");
         add("user", "Логин SSH");
         add("sshPort", "Порт SSH");
-        if (server["kind"] == "olcrtc") add("olcRoom", "Ссылка на комнату Jitsi");
+        if (server["kind"] == "olcrtc") {
+            // Jitsi: a room the user gives. VK Teams: the server makes its own guest call, or joins a given invite.
+            auto *service = new QComboBox(group);
+            service->setObjectName("relayOlcService");
+            service->addItem(QStringLiteral("Jitsi"), QStringLiteral("jitsi"));
+            service->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("vkteams"));
+            service->setCurrentIndex(server["olcService"].toString() == "vkteams" ? 1 : 0);
+            choices["olcService"] = service;
+            form->addRow(QStringLiteral("Сервис звонков"), service);
+            controls.append(service);
+            auto *room = add("olcRoom", "Ссылка на комнату Jitsi");
+            const auto serviceLabels = [=] {
+                const bool teams = service->currentData() == "vkteams";
+                if (auto *label = qobject_cast<QLabel *>(form->labelForField(room))) label->setText(teams ? QStringLiteral("Приглашение VK Teams (необязательно)") : QStringLiteral("Ссылка на комнату Jitsi"));
+                room->setPlaceholderText(teams ? QStringLiteral("Пусто: сервер создаст звонок сам") : QStringLiteral("https://meet.example.org/room"));
+            };
+            connect(service, &QComboBox::currentIndexChanged, this, serviceLabels);
+            serviceLabels();
+        }
         auth = new QComboBox(group);
         auth->setObjectName("relayAuth");
         auth->addItem("Пароль", "password");

@@ -5,6 +5,8 @@ if [ ! -d olcrtc-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/ghostlane-project/olcrtc.git "$olcrtc_revision" olcrtc-source
 fi
 test "$(git -C olcrtc-source rev-parse HEAD)" = "$olcrtc_revision"
+# VK Teams guest calls as the "vkteams" provider (script/olcrtc/patch/hook.py).
+python3 script/olcrtc/patch/hook.py olcrtc-source
 mkdir -p olcrtc-source/cmd/rawline-olcrtc
 cp script/olcrtc/*.go olcrtc-source/cmd/rawline-olcrtc/
 pushd olcrtc-source
