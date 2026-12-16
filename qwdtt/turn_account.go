@@ -88,6 +88,8 @@ type accountCall struct {
 	cached       turnLease
 	// The group's place among the leaser's groups: VK Teams keeps one stored guest call per place.
 	index int
+	// When the group's TURN was last fetched: a refresh asked sooner gets that same fresh lease.
+	fetched time.Time
 }
 
 // accountLeaser gives each worker group its own call of the account, as MRTT 1.3 makes one VK call per nine workers.
@@ -148,6 +150,7 @@ func (l *accountLeaser) lease(ctx context.Context, group string) (string, string
 		lease.expires = time.Now().Add(acctLeaseLife)
 	}
 	call.cached = lease
+	call.fetched = time.Now()
 	return lease.User, lease.Pass, cloneStringSlice(lease.URLs), nil
 }
 
@@ -181,11 +184,16 @@ func serveAccountTURN(ctx context.Context, leaser *accountLeaser) (string, strin
 	return "http://" + listener.Addr().String() + "/turn", key, nil
 }
 
+// acctRefreshAfter: CSQTT asks a group's TURN again when the relay refused it (invalid or quota, worker.rs), its
+// generations keep the workers of a group from asking at once. A lease younger than this is handed out again all
+// the same, so a relay that keeps refusing makes at most one new call (a VK Teams guest) per group in this time.
+const acctRefreshAfter = 30 * time.Second
+
 // forget drops a group's TURN after the relay refused it; its call stays.
 func (l *accountLeaser) forget(group string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if call := l.groups[group]; call != nil {
+	if call := l.groups[group]; call != nil && time.Since(call.fetched) >= acctRefreshAfter {
 		call.cached = turnLease{}
 		if l.account.Provider == "teams" {
 			// The stored guest call was refused too: the next lease makes a new one.

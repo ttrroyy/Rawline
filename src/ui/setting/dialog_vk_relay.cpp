@@ -863,7 +863,18 @@ class ServerEditor : public QDialog {
             const auto kind = server["kind"].toString(), host = server["host"].toString();
             const int peer = server["peerPort"].toString().toInt();
             if (server["profileLogin"].toString() == "teams" && peer != formerPeer) {
-                if (RelayProfileAccount(kind, host, formerPeer) == "teams") RelaySetProfileAccount(kind, host, formerPeer, {}, {});
+                // The old port goes back to the server of this kind that has it on this VPS, if any: capture()
+                // wrote this server's choice there before the port moved.
+                QJsonObject owner;
+                if (const auto all = savedRelayServers.lock())
+                    for (const auto &value : *all) {
+                        const auto other = value.toObject();
+                        if (other["id"] != server["id"] && other["kind"] == server["kind"] &&
+                            other["host"].toString().trimmed().compare(host.trimmed(), Qt::CaseInsensitive) == 0 &&
+                            other["peerPort"].toString().toInt() == formerPeer) owner = other;
+                    }
+                if (owner["profileLogin"].toString() != "teams" && RelayProfileAccount(kind, host, formerPeer) == "teams")
+                    RelaySetProfileAccount(kind, host, formerPeer, {}, {});
                 RelaySetProfileAccount(kind, host, peer, QStringLiteral("teams"), {});
             }
             // The list keeps the ports this install uses even if the editor is closed unsaved:

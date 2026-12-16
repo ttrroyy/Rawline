@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 )
 
 type fakeCalls struct {
@@ -73,6 +74,12 @@ func TestAccountGroupsGetTheirOwnCalls(t *testing.T) {
 	if _, _, _, err = l.lease(ctx, "account-group-1"); err != nil || len(fake.params) != 2 || fake.params[fake.started[0]] != 1 {
 		t.Fatalf("lease was not cached: %v %v", fake.params, err)
 	}
+	// A refresh right after the fetch hands out the same lease: no new call for a burst of re-asks.
+	l.forget("account-group-1")
+	if _, _, _, err = l.lease(ctx, "account-group-1"); err != nil || fake.params[fake.started[0]] != 1 {
+		t.Fatalf("a fresh lease was dropped: %v %v", fake.params, err)
+	}
+	l.groups["account-group-1"].fetched = time.Now().Add(-acctRefreshAfter)
 	l.forget("account-group-1")
 	if _, _, _, err = l.lease(ctx, "account-group-1"); err != nil || fake.params[fake.started[0]] != 2 || len(fake.started) != 2 {
 		t.Fatalf("forgotten lease did not reuse its call: %v started=%d %v", fake.params, len(fake.started), err)
