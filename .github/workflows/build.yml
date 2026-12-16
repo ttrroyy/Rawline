@@ -357,7 +357,7 @@ jobs:
           {"platform":"macos-15-intel","qt_version":"6.12.0","target":"x86_64","dest_suffix":"darwin-amd64","common":"darwin-amd64"},
           {"platform":"macos-15-intel","qt_version":"6.12.0","target":"arm64","dest_suffix":"darwin-arm64","common":"darwin-arm64"},
           {"platform":"macos-15-intel","qt_version":"6.4.3","target":"x86_64","dest_suffix":"darwinlegacy-amd64","common":"darwinlegacy-amd64"},
-          {"platform":"windows-latest","qt_version":"6.2.13","target":"x64","dest_suffix":"windowslegacy-amd64","common":"windowslegacy-amd64","launcher":"sccache"},
+          {"platform":"windows-2022","qt_version":"6.2.13","target":"x64","dest_suffix":"windowslegacy-amd64","common":"windowslegacy-amd64","launcher":"sccache"},
           {"platform":"windows-2022","qt_version":"6.2.13","target":"x86","dest_suffix":"windowslegacy-386","common":"windowslegacy-386","launcher":"sccache"}
           ]') }}
       fail-fast: false

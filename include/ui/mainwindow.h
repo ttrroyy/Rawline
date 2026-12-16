@@ -280,6 +280,8 @@ private:
     std::optional<Icon::TrayIconStatus> icon_status;
     QString traffic_update_cache;
     qint64 last_test_time = 0;
+    // The step a native client is on while the profile connects (NativeStageText).
+    QString nativeStageText;
     bool select_mode = false;
     // Esc leaves select mode; enabled only meanwhile, so the profile table keeps Esc for clearing its selection.
     QShortcut *shortcut_select_cancel = nullptr;

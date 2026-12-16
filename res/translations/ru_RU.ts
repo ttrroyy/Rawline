@@ -11572,6 +11572,10 @@ Name: %1</source>
         <translation>Сначала сгенерируйте конфиг WARP в настройках маршрутизации.</translation>
     </message>
     <message>
+        <source>Exit through Cloudflare WARP after the proxy. Configure it in Routing Settings.</source>
+        <translation>Выход в интернет через Cloudflare WARP после прокси. Настраивается в настройках маршрутизации.</translation>
+    </message>
+    <message>
         <source>Import</source>
         <translation>Импорт</translation>
     </message>
@@ -19478,6 +19482,29 @@ connection</source>
     <message>
         <source>DNS server «%1»: %2</source>
         <translation>DNS-сервер «%1»: %2</translation>
+    </message>
+</context>
+<context>
+    <name>NativeStage</name>
+    <message>
+        <source>Getting TURN credentials</source>
+        <translation>Получение TURN-кредов</translation>
+    </message>
+    <message>
+        <source>Solving Smart Captcha</source>
+        <translation>Решение Smart Captcha</translation>
+    </message>
+    <message>
+        <source>Connecting via TURN</source>
+        <translation>Подключение через TURN</translation>
+    </message>
+    <message>
+        <source>Handshake with the server</source>
+        <translation>Handshake с сервером</translation>
+    </message>
+    <message>
+        <source>Activating workers</source>
+        <translation>Активация воркеров</translation>
     </message>
 </context>
 </TS>

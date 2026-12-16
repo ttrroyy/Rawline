@@ -251,6 +251,8 @@ void MainWindow::refresh_status(const QString &traffic_update) {
 
     if (auto *warp = findChild<QAction *>("warpStatusAction"))
         warp->setChecked(settings->enable_warp);
+    if (auto *warpButton = findChild<QToolButton *>("warpStatusButton"))
+        warpButton->setVisible(settings->enable_warp || !settings->WarpConfigMissing());
     const auto running = runningSnapshot();
     QString group_name;
     if (running != nullptr) {
@@ -265,7 +267,10 @@ void MainWindow::refresh_status(const QString &traffic_update) {
 
     if (QDateTime::currentSecsSinceEpoch() - last_test_time > 2) {
         QString runningLabelText;
-        if (running) {
+        if (connection()->connectionState() != ConnectionState::Connecting) nativeStageText.clear();
+        if (!nativeStageText.isEmpty()) {
+            runningLabelText = nativeStageText;
+        } else if (running) {
             runningLabelText = QString("[%1] %2").arg(group_name, running->outbound->DisplayName());
             if (!runningDetail.isEmpty()) {
                 runningLabelText += "\n" + runningDetail;

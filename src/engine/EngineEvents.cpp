@@ -48,6 +48,10 @@ namespace Engine {
         emit instance()->extraCoreExited();
     }
 
+    void EngineEvents::NativeStage(const QString &text) {
+        emit instance()->nativeStage(text);
+    }
+
     void EngineEvents::GroupsChanged() {
         emit instance()->groupsChanged();
     }

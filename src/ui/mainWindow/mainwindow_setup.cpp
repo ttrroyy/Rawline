@@ -199,6 +199,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(engineEvents, &Engine::EngineEvents::profilesChanged, this, [this](const QList<int> &) { refresh_proxy_list({}, true); });
     // The title and tray tooltip name the routing profile in effect.
     connect(engineEvents, &Engine::EngineEvents::routesChanged, this, [this] { refresh_status(); });
+    connect(engineEvents, &Engine::EngineEvents::nativeStage, this, [this](const QString &text) {
+        nativeStageText = text == "-" ? QString() : text;
+        if (connection()->connectionState() == ConnectionState::Connecting && !nativeStageText.isEmpty()) ui->label_running->setText(nativeStageText);
+    });
     connect(engineEvents, &Engine::EngineEvents::settingsChanged, this, [this, syncSettingsMirrors](const QStringList &) {
         refresh_status();
         syncSettingsMirrors();
@@ -933,8 +937,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     actionWarp->setIconText(QStringLiteral("WARP"));
     actionWarp->setObjectName("warpStatusAction");
     auto *warpStatus = new QToolButton(this);
+    warpStatus->setObjectName("warpStatusButton");
     warpStatus->setDefaultAction(actionWarp);
     warpStatus->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    // A quick switch for the WARP exit (Routing > Enable Warp): the running profile's traffic leaves through
+    // Cloudflare WARP. Without a generated WARP config it can only refuse, so it shows up once there is one.
+    warpStatus->setToolTip(tr("Exit through Cloudflare WARP after the proxy. Configure it in Routing Settings."));
+    warpStatus->setVisible(Configs::dataManager->settingsRepo->enable_warp || !Configs::dataManager->settingsRepo->WarpConfigMissing());
     ui->horizontalLayout->insertWidget(2, warpStatus);
     ui->horizontalLayout->setStretch(0, 1);
     connect(actionWarp, &QAction::triggered, this, [=,this](bool checked) {

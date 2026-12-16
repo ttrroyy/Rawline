@@ -21,6 +21,7 @@ namespace Engine {
         static void RoutingRestartNeeded();
         static void GroupOrderChanged(const QList<int> &groupIds);
         static void ExtraCoreExited();
+        static void NativeStage(const QString &text);
         static void GroupsChanged();
         static void ProfilesRemoved(const QList<int> &profileIds);
         static void ProfilesChanged(const QList<int> &profileIds);
@@ -39,6 +40,8 @@ namespace Engine {
         void routingRestartNeeded();
         void groupOrderChanged(const QList<int> &groupIds);
         void extraCoreExited();
+        // A native client reached a connection step; "-" when it is up.
+        void nativeStage(const QString &text);
         // Groups were added, deleted or repaired outside the window.
         void groupsChanged();
         void profilesRemoved(const QList<int> &profileIds);

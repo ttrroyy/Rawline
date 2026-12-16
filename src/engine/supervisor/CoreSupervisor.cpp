@@ -1,6 +1,7 @@
 #include "include/engine/supervisor/CoreSupervisor.h"
 
 #include "include/api/RPC.h"
+#include "include/configs/outbounds/native.h"
 #include "include/engine/EngineEvents.h"
 #include "include/engine/Lifecycle.h"
 #include "include/engine/ThreadCheck.h"
@@ -504,6 +505,9 @@ namespace Engine {
                 EngineEvents::ExtraCoreExited();
             }
             coreSupervisorWarnEgressForwarding(log);
+            for (const auto &line : QString::fromUtf8(log).split('\n')) {
+                if (const auto stage = Configs::NativeStageText(line); !stage.isEmpty()) EngineEvents::NativeStage(stage);
+            }
             // The window opens at the first chunk after the last one expired; the pre-add count is compared, so the crossing chunk still shows.
             const qint64 now = MonotonicMs();
             if (now - m_logWindowStartMs >= kLogWindowMs) {
