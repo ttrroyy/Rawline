@@ -29,11 +29,11 @@ import (
 
 func TestMRTT13DeployPieces(t *testing.T) {
 	s := map[string]string{"host": "203.0.113.10", "user": "root", "auth": "password", "sshPassword": "x", "sshPort": "22", "peerPort": "56000",
-		"adminPort": "56010", "password": "owner", "adminToken": strings.Repeat("a", 64), "mdttDomain": "t.example.org", "name": "Мой сервер"}
+		"adminPort": "56010", "adminToken": strings.Repeat("a", 64), "mdttDomain": "t.example.org", "name": "Мой сервер"}
 	if e := validateMRTT(s, true); e != nil {
 		t.Fatal(e)
 	}
-	for k, v := range map[string]string{"adminPort": "56000", "mdttDomain": "Bad_Domain", "password": "a b", "adminToken": ""} {
+	for k, v := range map[string]string{"adminPort": "56000", "mdttDomain": "Bad_Domain", "adminToken": ""} {
 		bad := map[string]string{}
 		for key, value := range s {
 			bad[key] = value

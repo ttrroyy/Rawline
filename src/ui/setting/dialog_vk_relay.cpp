@@ -553,7 +553,7 @@ QJsonObject freshServer(const QString &kind) {
             // The server is bound to this computer, like the original apps bind it to the phone:
             // the deployment link names no device and new profiles take this ID.
             {"deviceId", Configs::RelayDeviceID()},
-            {"password", kind == "mrtt" ? QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-').left(16) : QString()},
+            {"password", QString()},
             {"adminToken", QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-') +
                                QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-')}};
 }
@@ -981,7 +981,8 @@ class ServerEditor : public QDialog {
             new QPushButton(server["kind"] == "mrtt" ? "Пароль владельца" : server["kind"] == "qwdtt" ? "Секреты (бот, пароли)" : server["kind"] == "wdttplus" ? "Главный пароль" : "Авторизация", body);
         secretsButton->setObjectName("relaySecrets");
         // FreeTurn's installer generates its own keys: there is nothing to enter.
-        secretsButton->setVisible(server["kind"] != "freeturn" && server["kind"] != "olcrtc");
+        // MRTT 2.1+ has no owner password: configs are made on the server.
+        secretsButton->setVisible(server["kind"] != "freeturn" && server["kind"] != "olcrtc" && server["kind"] != "mrtt");
         layout->addWidget(secretsButton);
         controls.append(secretsButton);
         connect(secretsButton, &QPushButton::clicked, this, [this] { secrets(); });

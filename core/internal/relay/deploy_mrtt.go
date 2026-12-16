@@ -76,9 +76,6 @@ func validateMRTT(s map[string]string, install bool) error {
 	if s["auth"] != "key" && s["sshPassword"] == "" {
 		return fmt.Errorf("Введите пароль SSH")
 	}
-	if install && (len(s["password"]) > 128 || !mrttTunnelPassword.MatchString(s["password"])) {
-		return fmt.Errorf("Пароль владельца: без пробелов и «|», не длиннее 128 байт")
-	}
 	if install && len(s["adminToken"]) < 32 {
 		return fmt.Errorf("Нет токена API: создайте сервер заново")
 	}
@@ -232,7 +229,6 @@ func (p *protocol) deployMRTT(client *ssh.Client, s map[string]string, install b
 	if install {
 		upload["mrtt-server"] = bundle["mrtt-server-linux-"+arch]
 		upload["mrtt-admin.token"] = []byte(s["adminToken"])
-		upload["mrtt-main.password"] = []byte(s["password"])
 		if s["mdttDomain"] != "" {
 			upload["mdtt-server"] = bundle["mdtt-server-linux-"+arch]
 		}
@@ -252,11 +248,6 @@ func (p *protocol) deployMRTT(client *ssh.Client, s map[string]string, install b
 		p.emit("progress", "Готово", 100)
 		return nil
 	}
-	// Since MRTT 2.1 deploy.sh installs no owner password: it turns a key left in its config
-	// directory into an ordinary profile, so the password of the link is the one the server accepts.
-	if _, e = p.run(client, s, asRoot("install -d -m 0700 /etc/mrtt && install -m 0600 "+quote(dir+"/mrtt-main.password")+" /etc/mrtt/main.password"), time.Minute, false); e != nil {
-		return fmt.Errorf("Не удалось передать пароль туннеля серверу MRTT")
-	}
 	p.emit("progress", "Установка сервера", 15)
 	output, e := p.run(client, s, asRoot(mrttEnvironment(s, dir)+" bash "+quote(dir+"/deploy.sh")+" install"), 30*time.Minute, true)
 	if e != nil || !mrttDeployed(output) {
@@ -274,11 +265,10 @@ func (p *protocol) deployMRTT(client *ssh.Client, s map[string]string, install b
 		p.emit("log", "MDTT не установлен: "+strings.TrimSpace(failed[1])+"\n", nil)
 	}
 	p.emit("mdtt-key", key, nil)
-	link, e := mrttLink(s, s["password"], s["name"], pin[1], key, "")
-	if e != nil {
-		return e
-	}
-	p.emit("config", "", link)
+	// MRTT 2.1+ has no owner password: as in the original app the deploy gives the server's API,
+	// and configs are made on the server, each with a password the server generates.
+	p.emit("log", "Сервер установлен. Создайте конфиг в управлении сервером: пароль выдаёт сервер.\n", nil)
+	p.emit("config", "", "")
 	p.emit("progress", "Готово", 100)
 	return nil
 }
@@ -485,7 +475,7 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 		return true, nil
 	}
 	if request.Action == "link" {
-		// A config's link, made here as the deploy makes the owner's.
+		// A config's link: the password of a config made on the server.
 		if request.Password == "" || len(request.Password) > 128 || !mrttTunnelPassword.MatchString(request.Password) {
 			return nil, fmt.Errorf("Некорректный пароль конфига")
 		}
