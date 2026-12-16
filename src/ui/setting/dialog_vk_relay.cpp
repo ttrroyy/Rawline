@@ -717,6 +717,7 @@ class ServerEditor : public QDialog {
     QCheckBox *docker = nullptr;
     QPlainTextEdit *console;
     QPlainTextEdit *configuration;
+    QGroupBox *configGroup = nullptr;
     QProgressBar *progress;
     QLabel *step;
     RelayTask *task;
@@ -746,7 +747,7 @@ class ServerEditor : public QDialog {
     }
     QJsonObject editableState() const {
         auto state = server;
-        for (const auto &key : {"console", "status", "progress", "config", "hostKey", "adminPin", "mdttKey"})
+        for (const auto &key : {"console", "status", "progress", "config", "installed", "hostKey", "adminPin", "mdttKey"})
             state.remove(key);
         return state;
     }
@@ -757,6 +758,8 @@ class ServerEditor : public QDialog {
     void applyConfiguration(const QJsonValue &value) {
         server["config"] = normalizedRelayLink(value.toString(), server);
         configuration->setPlainText(server["config"].toString());
+        // MRTT 2.1+ gives no link: the box shows only a link kept from an older install.
+        if (configGroup) configGroup->setVisible(server["kind"] != "mrtt" || !server["config"].toString().isEmpty());
         refreshShare();
         rememberConsole();
     }
@@ -1183,7 +1186,7 @@ class ServerEditor : public QDialog {
         stopButton->setEnabled(false);
         consoleLayout->addWidget(stopButton);
         connect(stopButton, &QPushButton::clicked, task, &RelayTask::cancel);
-        auto *configGroup = new QGroupBox("Ссылка " + kindTitle(server["kind"].toString()), body);
+        configGroup = new QGroupBox("Ссылка " + kindTitle(server["kind"].toString()), body);
         layout->addWidget(configGroup);
         // MRTT 2.1+ gives no link on deploy (configs are made on the server); a link kept from an older install stays shown.
         configGroup->setVisible(server["kind"] != "mrtt" || !server["config"].toString().isEmpty());
