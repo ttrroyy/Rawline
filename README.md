@@ -6,6 +6,14 @@
 
 **Клиент для Windows, Linux и macOS на ядрах sing-box и Xray**
 
+![Windows](https://img.shields.io/badge/Windows-24292f?style=flat-square&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzRDQzJGRiI+PHBhdGggZD0iTTAgMGgxMS40djExLjRIMHpNMTIuNiAwSDI0djExLjRIMTIuNnpNMCAxMi42aDExLjRWMjRIMHpNMTIuNiAxMi42SDI0VjI0SDEyLjZ6Ii8+PC9zdmc+)
+![Linux](https://img.shields.io/badge/Linux-24292f?style=flat-square&logo=linux&logoColor=FCC624)
+![macOS](https://img.shields.io/badge/macOS-24292f?style=flat-square&logo=apple&logoColor=white)
+![Qt](https://img.shields.io/badge/Qt-24292f?style=flat-square&logo=qt&logoColor=41CD52)
+![Go](https://img.shields.io/badge/Go-24292f?style=flat-square&logo=go&logoColor=00ADD8)
+[![sing-box](https://img.shields.io/badge/sing--box-24292f?style=flat-square)](https://github.com/SagerNet/sing-box)
+[![Xray](https://img.shields.io/badge/Xray-24292f?style=flat-square)](https://github.com/XTLS/Xray-core)
+
 </div>
 
 Помимо стандартных протоколов sing-box и Xray поддерживает MRTT, qWDTT, WDTT Plus, CSQTT 2.5.0 Legacy, FreeTurn, SSTP, olcRTC, OpenFlux, DNSTT, VayDNS, SlipStream, MasterDNS, CottenDNS, Soar, S3 Bypass и обфускацию WireGuard (wg-obfuscator, Phobos, wgobfs) - с подписками, тестом пинга и раздельной маршрутизацией.
