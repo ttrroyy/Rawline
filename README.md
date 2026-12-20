@@ -7,14 +7,14 @@
 **Клиент для Windows, Linux и macOS на ядрах sing-box и Xray**
 
 <p>
-<a href="https://www.microsoft.com/windows"><img src="docs/badges/windows.svg?v=4" alt="Windows"></a>
-<a href="https://www.kernel.org"><img src="docs/badges/linux.svg?v=4" alt="Linux"></a>
-<a href="https://www.apple.com/macos/"><img src="docs/badges/macos.svg?v=4" alt="macOS"></a>
-<a href="https://www.qt.io"><img src="docs/badges/qt.svg?v=4" alt="Qt"></a>
-<a href="https://go.dev"><img src="docs/badges/go.svg?v=4" alt="Go"></a>
-<a href="https://github.com/SagerNet/sing-box"><img src="docs/badges/sing-box.svg?v=4" alt="sing-box"></a>
-<a href="https://github.com/XTLS/Xray-core"><img src="docs/badges/xray.svg?v=4" alt="Xray"></a>
-<a href="https://t.me/raw_comm"><img src="docs/badges/telegram.svg?v=4" alt="Telegram"></a>
+<a href="https://www.microsoft.com/windows"><img src="docs/badges/windows.svg" alt="Windows"></a>
+<a href="https://www.kernel.org"><img src="docs/badges/linux.svg" alt="Linux"></a>
+<a href="https://www.apple.com/macos/"><img src="docs/badges/macos.svg" alt="macOS"></a>
+<a href="https://www.qt.io"><img src="docs/badges/qt.svg" alt="Qt"></a>
+<a href="https://go.dev"><img src="docs/badges/go.svg" alt="Go"></a>
+<a href="https://github.com/SagerNet/sing-box"><img src="docs/badges/sing-box.svg" alt="sing-box"></a>
+<a href="https://github.com/XTLS/Xray-core"><img src="docs/badges/xray.svg" alt="Xray"></a>
+<a href="https://t.me/raw_comm"><img src="docs/badges/telegram.svg" alt="Telegram"></a>
 </p>
 
 </div>
