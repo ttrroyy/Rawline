@@ -6,18 +6,6 @@
 
 **Клиент для Windows, Linux и macOS на ядрах sing-box и Xray**
 
-Форк [Throne](https://github.com/throneproj/Throne)
-
-![Windows](https://img.shields.io/badge/Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)
-![Linux](https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black)
-![macOS](https://img.shields.io/badge/macOS-000000?style=for-the-badge&logo=apple&logoColor=white)
-![Qt](https://img.shields.io/badge/Qt-41CD52?style=for-the-badge&logo=qt&logoColor=white)
-![Go](https://img.shields.io/badge/Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
-[![sing-box](https://img.shields.io/badge/sing--box-1F2937?style=for-the-badge)](https://github.com/SagerNet/sing-box)
-[![Xray](https://img.shields.io/badge/Xray-2563EB?style=for-the-badge)](https://github.com/XTLS/Xray-core)
-
-[![Downloads](https://img.shields.io/github/downloads/ttrroyy/Rawline/total?label=downloads-total&color=brightgreen&cacheSeconds=3600)](https://github.com/ttrroyy/Rawline/releases)
-
 </div>
 
 Помимо стандартных протоколов sing-box и Xray поддерживает MRTT, qWDTT, WDTT Plus, CSQTT 2.5.0 Legacy, FreeTurn, SSTP, olcRTC, OpenFlux, DNSTT, VayDNS, SlipStream, MasterDNS, CottenDNS, Soar, S3 Bypass и обфускацию WireGuard (wg-obfuscator, Phobos, wgobfs) - с подписками, тестом пинга и раздельной маршрутизацией.
