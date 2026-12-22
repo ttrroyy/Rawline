@@ -156,7 +156,7 @@ func readBridgeConfig(filename string) (*bridgeConfig, error) {
 	if c.Obfs == "" {
 		c.Obfs = "audio"
 	}
-	if c.Obfs != "audio" && c.Obfs != "video" {
+	if c.Obfs != "audio" && c.Obfs != "video" && c.Obfs != "unified" {
 		return nil, fmt.Errorf("invalid obfuscation mode")
 	}
 	if c.DNS == "" {

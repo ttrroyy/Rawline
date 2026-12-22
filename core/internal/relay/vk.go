@@ -256,6 +256,20 @@ func hasVKSession(cookies []browserCookie) bool {
 // Where the sign-in starts; VK ID's «Unknown method passed» moves it to the next one.
 var vkLoginRoutes = []string{"https://m.vk.ru/login", "https://m.vk.ru/", "https://vk.ru/login"}
 
+// m.vk opens VK ID without the number when its token request fails. This returns the number typed on m.vk and fills
+// VK ID's empty field with it once.
+const vkCarryLogin = `(function(typed){var f=document.querySelector('input[name="login"]');if(!f)return '';var d=f.value.replace(/\D/g,'');if(!/^id\.vk\.(ru|com)$/.test(location.hostname))return d.length>=10?f.value:'';var want=typed.replace(/\D/g,'');if(window.__rawlineLogin||want.length<10||d.length>3||want.indexOf(d)!==0||/[^+\d\s]/.test(f.value))return '';window.__rawlineLogin=true;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(f,typed);f.dispatchEvent(new Event('input',{bubbles:true}));return '';})`
+
+func vkCarryLoginScript(typed string) string {
+	typed = strings.Map(func(r rune) rune {
+		if r == '+' || r == ' ' || (r >= '0' && r <= '9') {
+			return r
+		}
+		return -1
+	}, typed)
+	return vkCarryLogin + "('" + typed + "')"
+}
+
 const vkDesktopUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 func vkLoginComplete(location string, cookies []browserCookie) bool {
@@ -555,7 +569,7 @@ func (p *protocol) login(r Request) error {
 		_, _ = c.call("Browser.close", map[string]any{})
 	}()
 	var saved account
-	linked := false
+	linked, typed := false, ""
 	for ctx.Err() == nil {
 		{
 			pages, err := c.tabs(httpClient, endpoint)
@@ -618,6 +632,11 @@ func (p *protocol) login(r Request) error {
 			break
 		}
 		if !authorizing {
+			if trustedVK(location) {
+				if value, _ := c.evaluate(vkCarryLoginScript(typed)); value != "" {
+					typed = value
+				}
+			}
 			body, _ := c.evaluate("document.body ? document.body.innerText : ''")
 			if strings.Contains(strings.ToLower(body), "unknown method") && loginRoute < len(vkLoginRoutes)-1 {
 				loginRoute++

@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/mrtt.h"
 #include "include/configs/RelayImportDefaults.h"
 #include "include/global/Configs.hpp"
@@ -120,19 +121,19 @@ QJsonObject mrtt::ServerBinding(const QString &wanted, QString *error) const {
     if (!binding.isEmpty()) {
         for (const auto &entry : bindingGrants(jsonObject(binding)))
             if (entry.toObject()["provider"] == wanted) grant = entry.toObject();
-        if (grant.isEmpty()) { *error = QStringLiteral("В этом профиле нет серверного доступа %1.").arg(wanted.toUpper()); return {}; }
+        if (grant.isEmpty()) { *error = RuText("В этом профиле нет серверного доступа %1.").arg(wanted.toUpper()); return {}; }
     } else {
         const auto access = jsonObject(serverAccess);
         const int apiPort = access["bp"].toInt(BindingPort);
-        if (!access["pin"].toString().startsWith("sha256/")) { *error = QStringLiteral("В ссылке нет отпечатка сертификата сервера. Попросите у владельца сервера новую ссылку на конфиг."); return {}; }
+        if (!access["pin"].toString().startsWith("sha256/")) { *error = RuText("В ссылке нет отпечатка сертификата сервера. Попросите у владельца сервера новую ссылку на конфиг."); return {}; }
         grant = {{"provider", wanted}, {"peer", peer}, {"url", QStringLiteral("https://%1/api/turn-binding").arg(endpoint(server, apiPort > 0 && apiPort <= 65535 ? apiPort : BindingPort))},
                  {"grant", BindingGrant(wanted, password)}, {"workers", MaxWorkers}, {"pin", access["pin"]}, {"dns", access["dns"]}, {"dk", access["dk"]}};
     }
     // Each check names its own cause, as on Android (Mrtt.kt): a broken pin or MDTT field is not another address.
-    if (grant["peer"].toString() != peer) { *error = QStringLiteral("У привязки другой адрес или порт подключения."); return {}; }
-    if (grant["dns"].toString().isEmpty() != grant["dk"].toString().isEmpty()) { *error = QStringLiteral("Неполные параметры MDTT. Обновите ссылку профиля."); return {}; }
-    if (grant["pin"].toString().isEmpty()) { *error = QStringLiteral("В ссылке нет отпечатка сертификата сервера. Обновите ссылку профиля."); return {}; }
-    if (!validGrant(grant, peer)) { *error = QStringLiteral("Некорректные данные серверной привязки. Обновите ссылку профиля."); return {}; }
+    if (grant["peer"].toString() != peer) { *error = RuText("У привязки другой адрес или порт подключения."); return {}; }
+    if (grant["dns"].toString().isEmpty() != grant["dk"].toString().isEmpty()) { *error = RuText("Неполные параметры MDTT. Обновите ссылку профиля."); return {}; }
+    if (grant["pin"].toString().isEmpty()) { *error = RuText("В ссылке нет отпечатка сертификата сервера. Обновите ссылку профиля."); return {}; }
+    if (!validGrant(grant, peer)) { *error = RuText("Некорректные данные серверной привязки. Обновите ссылку профиля."); return {}; }
     return grant;
 }
 QString mrtt::DisplayType() {
@@ -241,8 +242,8 @@ QString mrtt::ExportToLink() {
 }
 QString mrtt::Prepare() {
     if (server.isEmpty() || server_port < 1 || server_port > 65535) return QObject::tr("MRTT: invalid server address or port");
-    if (!ValidPassword(password)) return QStringLiteral("MRTT: пароль без «|» и управляющих символов, не длиннее 256 байт");
-    if (!QFileInfo(helperPath("mrtt-transport")).isExecutable()) return QStringLiteral("MRTT: клиент не входит в эту сборку");
+    if (!ValidPassword(password)) return RuText("MRTT: пароль без «|» и управляющих символов, не длиннее 256 байт");
+    if (!QFileInfo(helperPath("mrtt-transport")).isExecutable()) return RuText("MRTT: клиент не входит в эту сборку");
     QJsonObject config{{"backend", "mrtt"}, {"peer", endpoint(server, server_port)}, {"password", password}, {"device_id", RelayDeviceID()},
         {"turn_transport", turnTransport}, {"native_srtp", srtpMode}, {"custom_turn_ips", customTurnIps}, {"diag_key", diagKey}};
     int limit = MaxWorkers;
@@ -251,19 +252,19 @@ QString mrtt::Prepare() {
     } else if (useServer && HasServerBinding()) {
         QString error;
         const auto grant = ServerBinding(provider, &error);
-        if (!error.isEmpty() || grant.isEmpty()) return "MRTT: " + (error.isEmpty() ? QStringLiteral("серверная привязка недоступна") : error);
+        if (!error.isEmpty() || grant.isEmpty()) return "MRTT: " + (error.isEmpty() ? RuText("серверная привязка недоступна") : error);
         limit = grant["workers"].toInt(MaxWorkers);
         config["binding"] = QJsonObject{{"provider", grant["provider"]}, {"url", grant["url"]}, {"grant", grant["grant"]}, {"pin", grant["pin"]}, {"dns", grant["dns"]}, {"dk", grant["dk"]}};
     } else {
         QString error;
         const auto account = RelayTurnAccount("mrtt", server, server_port, &error, provider, password);
         if (!error.isEmpty()) return "MRTT: " + error;
-        if (account.isEmpty()) return QStringLiteral("MRTT: привяжите аккаунт %1 в лаборатории аккаунтов").arg(provider.toUpper());
+        if (account.isEmpty()) return RuText("MRTT: привяжите аккаунт %1 в лаборатории аккаунтов").arg(provider.toUpper());
         config["turn_account"] = account;
     }
     config["workers"] = qBound(1, workers, limit);
     QTcpServer tcp; QUdpSocket udp;
-    if (!tcp.listen(QHostAddress::LocalHost, 0) || !udp.bind(QHostAddress::LocalHost, 0)) return QStringLiteral("MRTT: не удалось выбрать локальные порты");
+    if (!tcp.listen(QHostAddress::LocalHost, 0) || !udp.bind(QHostAddress::LocalHost, 0)) return RuText("MRTT: не удалось выбрать локальные порты");
     socksAddress = "127.0.0.1"; socksPort = tcp.serverPort(); bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     config["listen"] = endpoint("127.0.0.1", udp.localPort());
     config["socks"] = endpoint(socksAddress, socksPort);

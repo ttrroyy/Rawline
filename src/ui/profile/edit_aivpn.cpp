@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_aivpn.h"
 #include "include/configs/outbounds/aivpn.h"
 #include <QFormLayout>
@@ -7,20 +8,20 @@ EditAivpn::EditAivpn(QWidget *parent) : QWidget(parent) {
     auto *form = new QFormLayout(this);
     key = new QLineEdit(this);
     key->setPlaceholderText("aivpn://…");
-    form->addRow(QStringLiteral("Ключ подключения"), key);
+    form->addRow(RuText("Ключ подключения"), key);
     mask = new QComboBox(this);
     // The original clients' mask list; "auto" lets the server choose.
-    for (const auto &item : Configs::aivpn::Masks()) mask->addItem(item == "auto" ? QStringLiteral("Автоматически") : item, item);
-    form->addRow(QStringLiteral("Маска трафика"), mask);
-    polymorphic = new QCheckBox(QStringLiteral("Полиморфная маска на основе выбранной"), this);
+    for (const auto &item : Configs::aivpn::Masks()) mask->addItem(item == "auto" ? RuText("Автоматически") : item, item);
+    form->addRow(RuText("Маска трафика"), mask);
+    polymorphic = new QCheckBox(RuText("Полиморфная маска на основе выбранной"), this);
     form->addRow(polymorphic);
     adaptive = new QSpinBox(this);
     adaptive->setRange(0, 3);
-    form->addRow(QStringLiteral("Уровень адаптации"), adaptive);
+    form->addRow(RuText("Уровень адаптации"), adaptive);
     dns = new QLineEdit(this);
     dns->setPlaceholderText("1.1.1.1,9.9.9.9");
-    form->addRow(QStringLiteral("DNS внутри туннеля"), dns);
-    auto *note = new QLabel(QStringLiteral("Ключ выдаёт сервер AIVPN. До четырёх DNS-серверов IPv4 через запятую; пусто — как в оригинальном клиенте."), this);
+    form->addRow(RuText("DNS внутри туннеля"), dns);
+    auto *note = new QLabel(RuText("Ключ выдаёт сервер AIVPN. До четырёх DNS-серверов IPv4 через запятую; пусто — как в оригинальном клиенте."), this);
     note->setWordWrap(true);
     form->addRow(note);
 }

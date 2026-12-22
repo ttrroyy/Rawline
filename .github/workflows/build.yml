@@ -152,8 +152,11 @@ jobs:
           GOFLAGS=$(python3 ../script/reality_overlay.py)
           export GOFLAGS
           go test -race ./internal/process ./internal/rpc ./internal/probe ./internal/relay ./internal/parentcheck ./internal/providergeo ./internal/ssr ./internal/karing ./internal/juicity
+          go test ./internal/xray
           # TrustTunnel races QUIC against its HTTP/2 fallback like the official client.
           CGO_ENABLED=0 go test -tags with_quic,with_utls,with_purego github.com/sagernet/sing-box/transport/trusttunnel
+          # WireGuard keeps its timers in Doze (core/testdata/wireguard).
+          go test -tags with_gvisor -run TestTimersRunWhileTheDeviceIdles github.com/sagernet/sing-box/transport/wireguard
           go vet ./internal/process ./internal/rpc ./internal/relay ./internal/parentcheck ./internal/providergeo
       - name: Test Firefox login browser against a local fixture
         if: runner.os == 'Linux'
@@ -694,7 +697,7 @@ jobs:
           pacman -U --noconfirm ./*.pkg.tar.zst
           namcap ./*.pkg.tar.zst > namcap.log
           desktop-file-validate /usr/share/applications/Rawline.desktop
-          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass  slipstream-client aivpn-client wdttplus-client sstp-client; do
+          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt26-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass  slipstream-client aivpn-client wdttplus-client sstp-client; do
             ldd "/usr/lib/rawline/$binary" >> dependencies.log 2>&1 || true
           done
           find /usr/lib/rawline/usr/plugins -name '*.so' -exec ldd '{}' \; >> dependencies.log 2>&1
@@ -757,7 +760,7 @@ jobs:
           sisyphus_check --no-check=packager,changelog,gpg,buildhost --files "$RPM_FILE" > alt-build/sisyphus_check.log 2>&1
           apt-get install -y "$RPM_FILE"
           desktop-file-validate /usr/share/applications/Rawline.desktop
-          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass slipstream-client aivpn-client wdttplus-client sstp-client; do
+          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt26-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass slipstream-client aivpn-client wdttplus-client sstp-client; do
             if [ -f "/usr/lib/rawline/$binary" ]; then
               ldd "/usr/lib/rawline/$binary" >> alt-build/dependencies.log 2>&1 || true
             fi

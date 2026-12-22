@@ -418,6 +418,14 @@ It stays a preference, not a lock: if that profile stops working the selector st
 </context>
 <context>
     <name>DialogBasicSettings</name>
+    <message>
+        <source>Split Xray balancers into servers</source>
+        <translation>Разбирать балансировщики Xray на серверы</translation>
+    </message>
+    <message>
+        <source>An &quot;auto&quot; config with an Xray balancer is added as separate servers instead of one profile that picks a server by itself. Takes effect at the next subscription update.</source>
+        <translation>Конфиг «авто» с балансировщиком Xray добавляется отдельными серверами, а не одним профилем, который сам выбирает сервер. Действует со следующего обновления подписки.</translation>
+    </message>
     <message><source>Update geodata automatically</source><translation>Обновлять геоданные автоматически</translation></message>
     <message><source>Download geoip.dat and geosite.dat when they are more than a day old. If a download fails, keep the previous files.</source><translation>Загружать geoip.dat и geosite.dat старше суток. При ошибке загрузки сохраняются прежние файлы.</translation></message>
     <message>
@@ -9994,6 +10002,22 @@ Improves hole-punching reliability. Requires IPv4.</source>
 <context>
     <name>MainWindow</name>
     <message>
+        <source>The link has %1 servers. Where should they go?</source>
+        <translation>В ссылке серверов: %1. Куда их добавить?</translation>
+    </message>
+    <message>
+        <source>Create a new group</source>
+        <translation>Создать новую группу</translation>
+    </message>
+    <message>
+        <source>Add to &quot;%1&quot;</source>
+        <translation>Добавить в «%1»</translation>
+    </message>
+    <message>
+        <source>Group name</source>
+        <translation>Название группы</translation>
+    </message>
+    <message>
         <source>The routing of the subscription is in use now</source>
         <translation>Сейчас действует маршрутизация подписки</translation>
     </message>
@@ -15354,6 +15378,10 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>EditQWDTT</name>
+    <message>
+        <source>Audio + video</source>
+        <translation>Аудио + видео</translation>
+    </message>
     <message><source>Tunnel mode</source><translation>Режим туннеля</translation></message>
     <message><source>Password</source><translation>Пароль</translation></message>
     <message><source>Call hash or VK call link</source><translation>Хеш звонка или ссылка на звонок VK</translation></message>
@@ -15384,6 +15412,10 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>EditCSQTT</name>
+    <message>
+        <source>Audio + video</source>
+        <translation>Аудио + видео</translation>
+    </message>
     <message><source>Password</source><translation>Пароль</translation></message>
     <message><source>Call hash or VK call link</source><translation>Хеш звонка или ссылка на звонок VK</translation></message>
     <message><source>VK hash %1</source><translation>Хеш VK %1</translation></message>

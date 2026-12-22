@@ -2,7 +2,7 @@
 
 The bridge (qwdtt/csqtt_bridge.go) serves TURN on loopback, as it does for WDTT Plus, and names it in
 RAWLINE_TURN_ACCOUNT_URL and RAWLINE_TURN_ACCOUNT_KEY. Without them the client runs exactly as before.
-The same patch applies to CSQTT Legacy 2.5.0, Compat 2.1.9 and CSQTTR: their get_credentials is the same.
+The same patch applies to CSQTT Legacy 2.5.0, Compat 2.1.9, CSQTTR and 2.6.0: their get_credentials is the same.
 """
 from pathlib import Path
 

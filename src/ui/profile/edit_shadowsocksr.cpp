@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_shadowsocksr.h"
 #include "include/configs/outbounds/shadowsocksr.h"
 #include "include/ui/utils/ValidationForm.h"
@@ -14,9 +15,9 @@ EditShadowsocksR::EditShadowsocksR(QWidget *parent) : QWidget(parent) {
     form->addRow(tr("Method"), method);
     form->addRow(tr("Password"), password);
     form->addRow(tr("Protocol"), protocol);
-    form->addRow(QStringLiteral("Параметр протокола"), protocolParam);
-    form->addRow(QStringLiteral("Маскировка"), obfs);
-    form->addRow(QStringLiteral("Параметр маскировки"), obfsParam);
+    form->addRow(RuText("Параметр протокола"), protocolParam);
+    form->addRow(RuText("Маскировка"), obfs);
+    form->addRow(RuText("Параметр маскировки"), obfsParam);
 }
 
 void EditShadowsocksR::onStart(std::shared_ptr<Configs::Profile> profile) {

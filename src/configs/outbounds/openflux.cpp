@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/openflux.h"
 #include "include/global/Utils.hpp"
 #include <QCoreApplication>
@@ -128,28 +129,28 @@ bool openflux::ParseFromJson(const QJsonObject &o) {
 
 // share.Config.Validate, with the line checks the private configuration needs.
 QString openflux::Validate() const {
-    if (transports.isEmpty() || transports.size() > 16) return QStringLiteral("OpenFlux: укажите от одного до шестнадцати каналов");
+    if (transports.isEmpty() || transports.size() > 16) return RuText("OpenFlux: укажите от одного до шестнадцати каналов");
     if (!mode.isEmpty()) {
         const auto type = transports.first().toObject()["type"].toString();
         if (mode != "stream" || transports.size() != 1 || negotiate || !secret.isEmpty() || (type != "cupsonline" && type != "mailru"))
-            return QStringLiteral("OpenFlux: неверные параметры потокового режима");
+            return RuText("OpenFlux: неверные параметры потокового режима");
     }
-    if (transports.size() > 1 && !negotiate) return QStringLiteral("OpenFlux: несколько каналов работают только в режиме сессии");
+    if (transports.size() > 1 && !negotiate) return RuText("OpenFlux: несколько каналов работают только в режиме сессии");
     // Characters as Kotlin and Java count them (UTF-16 units), like the other clients.
-    if ((negotiate || !secret.isEmpty()) && secret.size() < minSecretChars) return QStringLiteral("OpenFlux: секрет должен содержать не менее 16 символов");
-    if (!codec.isEmpty() && codec != "batched" && codec != "legacy") return QStringLiteral("OpenFlux: неизвестный кодек");
-    if (hasLineBreak(secret) || hasLineBreak(context)) return QStringLiteral("OpenFlux: неверный секрет или контекст подключения");
+    if ((negotiate || !secret.isEmpty()) && secret.size() < minSecretChars) return RuText("OpenFlux: секрет должен содержать не менее 16 символов");
+    if (!codec.isEmpty() && codec != "batched" && codec != "legacy") return RuText("OpenFlux: неизвестный кодек");
+    if (hasLineBreak(secret) || hasLineBreak(context)) return RuText("OpenFlux: неверный секрет или контекст подключения");
     for (const auto &entry : transports) {
-        if (!entry.isObject()) return QStringLiteral("OpenFlux: неверные параметры каналов");
+        if (!entry.isObject()) return RuText("OpenFlux: неверные параметры каналов");
         const auto t = entry.toObject();
         const auto type = t["type"].toString();
-        if (!CarrierTypes().contains(type)) return QStringLiteral("OpenFlux: неподдерживаемый канал %1").arg(type);
-        if (hasLineBreak(t["url"].toString()) || hasLineBreak(t["dial"].toString()) || hasLineBreak(t["name"].toString())) return QStringLiteral("OpenFlux: неверные параметры каналов");
+        if (!CarrierTypes().contains(type)) return RuText("OpenFlux: неподдерживаемый канал %1").arg(type);
+        if (hasLineBreak(t["url"].toString()) || hasLineBreak(t["dial"].toString()) || hasLineBreak(t["name"].toString())) return RuText("OpenFlux: неверные параметры каналов");
         if (type == "direct") {
-            if (!negotiate) return QStringLiteral("OpenFlux: прямое подключение работает только в режиме сессии");
-            if (!validDial(t["dial"].toString())) return QStringLiteral("OpenFlux: неверный адрес сервера");
+            if (!negotiate) return RuText("OpenFlux: прямое подключение работает только в режиме сессии");
+            if (!validDial(t["dial"].toString())) return RuText("OpenFlux: неверный адрес сервера");
         } else if (type != "telemost" && t["url"].toString().trimmed().isEmpty()) { // Telemost without a link starts a new conference
-            return QStringLiteral("OpenFlux: укажите ссылку для канала %1").arg(type);
+            return RuText("OpenFlux: укажите ссылку для канала %1").arg(type);
         }
     }
     return {};
@@ -193,7 +194,7 @@ QString openflux::Prepare() {
     executable += ".exe";
 #endif
     extraCorePath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(executable);
-    if (socksPort == 0) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return "OpenFlux: не удалось открыть локальный порт"; socksPort = ports.first(); }
+    if (socksPort == 0) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return RuText("OpenFlux: не удалось открыть локальный порт"); socksPort = ports.first(); }
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto config = ExportToJson();
     config.remove("name");

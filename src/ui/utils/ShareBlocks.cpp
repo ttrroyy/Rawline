@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/utils/ShareBlocks.h"
 #include "3rdparty/qrcodegen.hpp"
 #include <QApplication>
@@ -40,15 +41,15 @@ QGroupBox *Text(QWidget *parent, const QString &title, const QString &text, bool
     if (secret) field->setEchoMode(QLineEdit::Password);
     row->addWidget(field, 1);
     if (secret) {
-        auto *show = new QPushButton(QStringLiteral("Показать"), box);
+        auto *show = new QPushButton(RuText("Показать"), box);
         show->setCheckable(true);
         QObject::connect(show, &QPushButton::toggled, field, [field, show](bool on) {
             field->setEchoMode(on ? QLineEdit::Normal : QLineEdit::Password);
-            show->setText(on ? QStringLiteral("Скрыть") : QStringLiteral("Показать"));
+            show->setText(on ? RuText("Скрыть") : RuText("Показать"));
         });
         row->addWidget(show);
     }
-    auto *copy = new QPushButton(QStringLiteral("Копировать"), box);
+    auto *copy = new QPushButton(RuText("Копировать"), box);
     copy->setEnabled(!text.isEmpty());
     QObject::connect(copy, &QPushButton::clicked, field, [field] { QApplication::clipboard()->setText(field->text()); });
     row->addWidget(copy);
@@ -61,10 +62,10 @@ QGroupBox *Qr(QWidget *parent, const QString &title, const QString &text) {
     auto *picture = new QLabel(box);
     const auto image = QrImage(text);
     picture->setAlignment(Qt::AlignCenter);
-    if (image.isNull()) picture->setText(QStringLiteral("Ссылка слишком длинная для QR-кода"));
+    if (image.isNull()) picture->setText(RuText("Ссылка слишком длинная для QR-кода"));
     else picture->setPixmap(QPixmap::fromImage(image));
     column->addWidget(picture);
-    auto *copy = new QPushButton(QStringLiteral("Копировать QR"), box);
+    auto *copy = new QPushButton(RuText("Копировать QR"), box);
     copy->setEnabled(!image.isNull());
     QObject::connect(copy, &QPushButton::clicked, box, [image] { QApplication::clipboard()->setImage(image); });
     column->addWidget(copy, 0, Qt::AlignCenter);

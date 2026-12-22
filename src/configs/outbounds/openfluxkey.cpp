@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/openfluxkey.h"
 #include "include/configs/outbounds/dnstunnel.h"
 #include "include/global/Utils.hpp"
@@ -75,25 +76,25 @@ bool openfluxkey::ParseFromJson(const QJsonObject &o) {
 
 QString openfluxkey::Validate() const {
     const auto transport = data["transport"].toString();
-    if (!Transports().contains(transport)) return QStringLiteral("OpenFlux Key: неизвестный транспорт");
+    if (!Transports().contains(transport)) return RuText("OpenFlux Key: неизвестный транспорт");
     if (const auto field = InvalidTypedField(data, {"mtu", "max_uid"}, {"e2e_encryption"}); !field.isEmpty())
-        return field == "mtu" ? QStringLiteral("OpenFlux Key: MTU должен быть целым числом")
-                              : QStringLiteral("OpenFlux Key: неверное значение поля %1").arg(field);
+        return field == "mtu" ? RuText("OpenFlux Key: MTU должен быть целым числом")
+                              : RuText("OpenFlux Key: неверное значение поля %1").arg(field);
     // The engine wraps the carrier in E2E only with the key's token: a switch that does nothing must not look on.
     if (data["e2e_encryption"].toBool() && data["key_token"].toString().trimmed().isEmpty())
-        return QStringLiteral("OpenFlux Key: сквозному шифрованию нужен токен ключа (key_token). Выключите его или импортируйте ключ заново");
+        return RuText("OpenFlux Key: сквозному шифрованию нужен токен ключа (key_token). Выключите его или импортируйте ключ заново");
     if (transport == "max") {
         if (data["max_token"].toString().trimmed().isEmpty() || data["max_uid"].toInteger() == 0)
-            return QStringLiteral("OpenFlux Key: для MAX нужны токен и ID");
+            return RuText("OpenFlux Key: для MAX нужны токен и ID");
         return {};
     }
     const auto docs = documents();
     if (transport == "yandex_multistream" && docs.size() < 2)
-        return QStringLiteral("OpenFlux Key: для нескольких Яндекс Документов нужны минимум две ссылки");
-    if (docs.isEmpty()) return QStringLiteral("OpenFlux Key: укажите ссылку на документ или доску");
+        return RuText("OpenFlux Key: для нескольких Яндекс Документов нужны минимум две ссылки");
+    if (docs.isEmpty()) return RuText("OpenFlux Key: укажите ссылку на документ или доску");
     for (const auto &address : docs) {
         const QUrl url(address);
-        if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty()) return QStringLiteral("OpenFlux Key: ссылка на документ вида https://…");
+        if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty()) return RuText("OpenFlux Key: ссылка на документ вида https://…");
     }
     return {};
 }
@@ -146,8 +147,8 @@ QString openfluxkey::Prepare() {
     executable += ".exe";
 #endif
     extraCorePath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(executable);
-    if (!QFileInfo(extraCorePath).isExecutable()) return QStringLiteral("OpenFlux Key: клиент не входит в эту сборку");
-    if (socksPort == 0) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return QStringLiteral("OpenFlux Key: не удалось открыть локальный порт"); socksPort = ports.first(); }
+    if (!QFileInfo(extraCorePath).isExecutable()) return RuText("OpenFlux Key: клиент не входит в эту сборку");
+    if (socksPort == 0) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return RuText("OpenFlux Key: не удалось открыть локальный порт"); socksPort = ports.first(); }
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto config = data;
     config["backend"] = "openfluxkey";

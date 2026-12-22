@@ -297,6 +297,38 @@ void MainWindow::import_text(const QString &text) {
                 break;
         }
     }
+    // One link that may carry a whole set of servers: a set asks whether it goes to this group or to one of its own.
+    const bool bundle = !content.contains('\n') && (content.startsWith("rawline://add/", Qt::CaseInsensitive)
+        || content.startsWith("throne://add/", Qt::CaseInsensitive) || content.startsWith("mrttsub://", Qt::CaseInsensitive));
+    if (bundle) {
+        int servers = 0;
+        QString firstName;
+        Subscription::ParseSink sink;
+        sink.profile = [&](const std::shared_ptr<Configs::Profile> &profile) { if (servers++ == 0 && profile->outbound) firstName = profile->outbound->name; };
+        sink.report = [](const Subscription::ParseReport &) {};
+        Subscription::ParseText(content, sink);
+        if (servers > 1) {
+            const auto current = Configs::dataManager->groupsRepo->CurrentGroup();
+            QMessageBox box(QMessageBox::Question, tr("Import"), tr("The link has %1 servers. Where should they go?").arg(servers), QMessageBox::NoButton, this);
+            auto *create = box.addButton(tr("Create a new group"), QMessageBox::AcceptRole);
+            auto *add = box.addButton(tr("Add to \"%1\"").arg(current ? current->name : QString()), QMessageBox::ActionRole);
+            box.addButton(QMessageBox::Cancel);
+            box.setDefaultButton(create);
+            box.exec();
+            if (box.clickedButton() == create) {
+                bool ok = false;
+                const auto name = QInputDialog::getText(this, tr("Create a new group"), tr("Group name"), QLineEdit::Normal, firstName, &ok).trimmed();
+                if (!ok) return;
+                auto group = Configs::GroupsRepo::NewGroup();
+                group->name = name.isEmpty() ? tr("Import") : name;
+                Configs::dataManager->groupsRepo->AddGroup(group);
+                Engine::EngineEvents::GroupCreated(group->id);
+                Subscription::updater()->ImportText(content, group->id);
+                return;
+            }
+            if (box.clickedButton() != add) return;
+        }
+    }
     Subscription::updater()->ImportText(content);
 }
 

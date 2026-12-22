@@ -1,10 +1,11 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_olcrtc.h"
 #include "include/configs/outbounds/olcrtc.h"
 #include <QFormLayout>
 #include <QLabel>
 EditOLCRTC::EditOLCRTC(QWidget *parent) : QWidget(parent) {
     auto *form = new QFormLayout(this);
-    provider = new QComboBox(this); provider->addItem("Jitsi", "jitsi"); provider->addItem(QStringLiteral("Телемост"), "telemost"); provider->addItem("WB Stream", "wbstream");
+    provider = new QComboBox(this); provider->addItem("Jitsi", "jitsi"); provider->addItem(RuText("Телемост"), "telemost"); provider->addItem("WB Stream", "wbstream");
     provider->addItem("VK Calls", "vkcalls"); provider->addItem("VK Teams", "vkteams"); provider->addItem("MTS Link", "mtslink");
     provider->addItem("DION", "dion"); provider->addItem("SaluteJazz", "salutejazz"); provider->addItem("MAX", "max"); provider->addItem("Kontur Talk", "ktalk");
     transport = new QComboBox(this); for (const auto *t : {"datachannel","vp8channel","seichannel","videochannel"}) transport->addItem(t,t);
@@ -12,22 +13,22 @@ EditOLCRTC::EditOLCRTC(QWidget *parent) : QWidget(parent) {
     key = new QLineEdit(this); key->setEchoMode(QLineEdit::Normal);
     token = new QLineEdit(this); token->setEchoMode(QLineEdit::Normal);
     dns = new QLineEdit("8.8.8.8:53",this); channel = new QLineEdit(this); device = new QLineEdit(this);
-    form->addRow(QStringLiteral("Сервис"),provider); form->addRow(QStringLiteral("Транспорт"),transport);
-    form->addRow(QStringLiteral("Комната / ссылка"),room); form->addRow(QStringLiteral("Ключ (64 HEX)"),key);
-    form->addRow(QStringLiteral("Токен сервиса"),token); form->addRow(QStringLiteral("Канал комнаты"),channel);
-    form->addRow("DNS",dns); form->addRow(QStringLiteral("Идентификатор устройства"),device);
+    form->addRow(RuText("Сервис"),provider); form->addRow(RuText("Транспорт"),transport);
+    form->addRow(RuText("Комната / ссылка"),room); form->addRow(RuText("Ключ (64 HEX)"),key);
+    form->addRow(RuText("Токен сервиса"),token); form->addRow(RuText("Канал комнаты"),channel);
+    form->addRow("DNS",dns); form->addRow(RuText("Идентификатор устройства"),device);
     const auto add = [&](const QString &id, const QString &label, int min, int max, int value) {
         auto *spin = new QSpinBox(this); spin->setRange(min,max); spin->setValue(value); numbers[id]=spin;
         auto *text = new QLabel(label,this); form->addRow(text,spin); fields[id]=text;
     };
-    add("vp8-fps","VP8: кадров/с",1,120,30); add("vp8-batch",QStringLiteral("VP8: кадров в пакете"),1,64,64);
-    add("fps","SEI: кадров/с",1,120,30); add("batch",QStringLiteral("SEI: кадров в пакете"),1,64,64);
-    add("frag",QStringLiteral("SEI: размер фрагмента"),1,65535,900); add("ack-ms",QStringLiteral("SEI: ожидание ACK, мс"),1,60000,2000);
-    add("video-w",QStringLiteral("Видео: ширина"),1,4096,1080); add("video-h",QStringLiteral("Видео: высота"),1,4096,1080);
-    add("video-fps",QStringLiteral("Видео: кадров/с"),1,120,30); add("video-qr-size",QStringLiteral("QR: размер фрагмента (0 — авто)"),0,65535,0);
-    add("video-tile-module",QStringLiteral("Tile: размер модуля"),1,270,4); add("video-tile-rs",QStringLiteral("Tile: восстановление, %"),0,200,0);
+    add("vp8-fps",RuText("VP8: кадров/с"),1,120,30); add("vp8-batch",RuText("VP8: кадров в пакете"),1,64,64);
+    add("fps",RuText("SEI: кадров/с"),1,120,30); add("batch",RuText("SEI: кадров в пакете"),1,64,64);
+    add("frag",RuText("SEI: размер фрагмента"),1,65535,900); add("ack-ms",RuText("SEI: ожидание ACK, мс"),1,60000,2000);
+    add("video-w",RuText("Видео: ширина"),1,4096,1080); add("video-h",RuText("Видео: высота"),1,4096,1080);
+    add("video-fps",RuText("Видео: кадров/с"),1,120,30); add("video-qr-size",RuText("QR: размер фрагмента (0 — авто)"),0,65535,0);
+    add("video-tile-module",RuText("Tile: размер модуля"),1,270,4); add("video-tile-rs",RuText("Tile: восстановление, %"),0,200,0);
     codec = new QComboBox(this); codec->addItems({"qrcode","tile"}); recovery = new QComboBox(this); recovery->addItems({"low","medium","high","highest"});
-    form->addRow(QStringLiteral("Кодек видео"),codec); form->addRow(QStringLiteral("Восстановление QR"),recovery);
+    form->addRow(RuText("Кодек видео"),codec); form->addRow(RuText("Восстановление QR"),recovery);
     note=new QLabel(this); note->setWordWrap(true); form->addRow(note);
     connect(provider,qOverload<int>(&QComboBox::currentIndexChanged),this,[this]{
         const auto p=provider->currentData().toString(), t=transport->currentData().toString();
@@ -52,9 +53,9 @@ void EditOLCRTC::updateFields() {
     }
     codec->setEnabled(t=="videochannel"); recovery->setEnabled(t=="videochannel");
     // What the chosen service and channel carry, as the profile builds it (olcrtc::SupportsUDP).
-    note->setText((Configs::olcrtc::SupportsUDP(provider->currentData().toString(),t) ? QStringLiteral("Канал передаёт TCP и UDP.")
-                                                                                   : QStringLiteral("Через этот канал передаётся только TCP."))+
-                  QStringLiteral(" Параметры транспорта должны совпадать с сервером."));
+    note->setText((Configs::olcrtc::SupportsUDP(provider->currentData().toString(),t) ? RuText("Канал передаёт TCP и UDP.")
+                                                                                   : RuText("Через этот канал передаётся только TCP."))+
+                  RuText(" Параметры транспорта должны совпадать с сервером."));
 }
 void EditOLCRTC::onStart(std::shared_ptr<Configs::Profile> profile) {
     ent=std::move(profile); const auto *o=dynamic_cast<Configs::olcrtc*>(ent->outbound.get()); if(!o)return;

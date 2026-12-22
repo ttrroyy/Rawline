@@ -54,7 +54,7 @@ type obfsDirectConn struct {
 }
 
 func (c *obfsDirectConn) Read(b []byte) (int, error) {
-	wire := make([]byte, len(b)+80) // RTP-заголовок(12) + AEAD tag + padding
+	wire := make([]byte, len(b)+128) // RTP-заголовок с расширением + AEAD tag + padding
 	for {
 		n, _, err := c.relay.ReadFrom(wire)
 		if err != nil {
@@ -67,8 +67,14 @@ func (c *obfsDirectConn) Read(b []byte) (int, error) {
 		if unwrapErr != nil {
 			continue
 		}
-		if !c.replay.accept(wire[:n]) {
+		if !c.replay.accept(c.wrapKey, wire[:n]) {
 			continue
+		}
+		if obfsHasExtension(wire[:n]) {
+			c.writeState.EnableExtension()
+			if c.cfg.Unified && obfsPeerAcceptsDual(wire[:n]) && c.writeState.EnableDual(c.wrapKey, c.cfg.SSRC) {
+				log.Printf("[ПРЯМОЙ] RTP: голос и видео идут отдельными потоками")
+			}
 		}
 		return m, nil
 	}
@@ -267,6 +273,7 @@ func RunSession(
 		if obfsErr != nil {
 			return false, fmt.Errorf("RTP-obfs state: %w", obfsErr)
 		}
+		obfsWriteState.OfferExtension()
 		activeConn = &obfsDirectConn{
 			relay:      relay,
 			peer:       peer,
@@ -292,6 +299,7 @@ func RunSession(
 			if err != nil {
 				return false, fmt.Errorf("RTP-obfs state: %w", err)
 			}
+			obfsWriteState.OfferExtension()
 		}
 
 		relayWg.Add(2)
@@ -306,7 +314,7 @@ func RunSession(
 			defer relayWg.Done()
 			defer sessCancel()
 			// Max incoming: RTP header (12) + AEAD tag (16) + padding.
-			readBufLen := readBufSize + 80
+			readBufLen := readBufSize + 128
 			buf := make([]byte, readBufLen)
 			plain := make([]byte, readBufSize)
 			var replay replayWindow
@@ -326,8 +334,14 @@ func RunSession(
 						log.Printf("[СЕССИЯ #%d] OBFS unwrap: %v (n=%d)", sessionID, wrapErr, n)
 						continue
 					}
-					if !replay.accept(payload) {
+					if !replay.accept(tp.WrapKey, payload) {
 						continue
+					}
+					if obfsWriteState != nil && obfsHasExtension(payload) {
+						obfsWriteState.EnableExtension()
+						if dtlsObfsCfg.Unified && obfsPeerAcceptsDual(payload) && obfsWriteState.EnableDual(tp.WrapKey, dtlsObfsCfg.SSRC) {
+							log.Printf("[СЕССИЯ #%d] RTP: голос и видео идут отдельными потоками", sessionID)
+						}
 					}
 					payload = plain[:m]
 				}
@@ -758,7 +772,7 @@ func RunPing(
 	go func() {
 		defer relayWg.Done()
 		defer sessCancel()
-		buf := make([]byte, readBufSize+80)
+		buf := make([]byte, readBufSize+128)
 		plain := make([]byte, readBufSize)
 		var replay replayWindow
 		for {
@@ -775,7 +789,7 @@ func RunPing(
 				if err != nil {
 					continue
 				}
-				if !replay.accept(payload) {
+				if !replay.accept(tp.WrapKey, payload) {
 					continue
 				}
 				payload = plain[:m]

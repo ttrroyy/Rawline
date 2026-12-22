@@ -1082,6 +1082,16 @@
          </property>
         </widget>
        </item>
+       <item row="7" column="1">
+        <widget class="QCheckBox" name="sub_split_xray_balancers">
+         <property name="toolTip">
+          <string>An &quot;auto&quot; config with an Xray balancer is added as separate servers instead of one profile that picks a server by itself. Takes effect at the next subscription update.</string>
+         </property>
+         <property name="text">
+          <string>Split Xray balancers into servers</string>
+         </property>
+        </widget>
+       </item>
        <item row="8" column="0" colspan="2">
         <widget class="QCheckBox" name="sub_show_change_popup">
          <property name="uiLevel" stdset="0">

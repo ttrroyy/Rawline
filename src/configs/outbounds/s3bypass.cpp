@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/s3bypass.h"
 #include "include/global/Utils.hpp"
 #include <QCoreApplication>
@@ -57,17 +58,17 @@ bool s3bypass::ParseFromJson(const QJsonObject &o) {
 }
 
 QString s3bypass::Validate() const {
-    if (storage["type"].toString("s3") != "s3") return QStringLiteral("S3 Bypass: поддерживается только хранилище S3");
+    if (storage["type"].toString("s3") != "s3") return RuText("S3 Bypass: поддерживается только хранилище S3");
     for (const auto *key : {"bucket", "accessKey", "secretKey"})
-        if (storage[QString::fromLatin1(key)].toString().trimmed().isEmpty()) return QStringLiteral("S3 Bypass: укажите корзину и ключи доступа");
+        if (storage[QString::fromLatin1(key)].toString().trimmed().isEmpty()) return RuText("S3 Bypass: укажите корзину и ключи доступа");
     // Without an endpoint Fedarisha uses AWS S3 of the region.
     const QUrl endpoint(storage["endpoint"].toString());
     if (storage["endpoint"].toString().trimmed().isEmpty()) {
-        if (storage["region"].toString().trimmed().isEmpty()) return QStringLiteral("S3 Bypass: укажите адрес хранилища или регион AWS");
+        if (storage["region"].toString().trimmed().isEmpty()) return RuText("S3 Bypass: укажите адрес хранилища или регион AWS");
     } else if (!endpoint.isValid() || (endpoint.scheme() != "http" && endpoint.scheme() != "https") || endpoint.host().isEmpty())
-        return QStringLiteral("S3 Bypass: укажите адрес хранилища вида https://…");
+        return RuText("S3 Bypass: укажите адрес хранилища вида https://…");
     for (auto it = tuning.begin(); it != tuning.end(); ++it)
-        if (!it.value().isDouble()) return QStringLiteral("S3 Bypass: параметры опроса и записи — числа");
+        if (!it.value().isDouble()) return RuText("S3 Bypass: параметры опроса и записи — числа");
     return {};
 }
 
@@ -96,8 +97,8 @@ QString s3bypass::Prepare() {
     executable += ".exe";
 #endif
     extraCorePath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(executable);
-    if (!QFileInfo(extraCorePath).isExecutable()) return QStringLiteral("S3 Bypass: клиент не входит в эту сборку");
-    if (socksPort == 0) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return QStringLiteral("S3 Bypass: не удалось открыть локальный порт"); socksPort = ports.first(); }
+    if (!QFileInfo(extraCorePath).isExecutable()) return RuText("S3 Bypass: клиент не входит в эту сборку");
+    if (socksPort == 0) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return RuText("S3 Bypass: не удалось открыть локальный порт"); socksPort = ports.first(); }
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto config = ExportToJson();
     config.remove("name");

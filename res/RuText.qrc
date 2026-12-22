@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/rutext">
+        <file alias="ru_en.json">translations/ru_en.json</file>
+    </qresource>
+</RCC>

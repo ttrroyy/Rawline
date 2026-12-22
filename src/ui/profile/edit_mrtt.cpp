@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_mrtt.h"
 #include "include/configs/outbounds/mrtt.h"
 #include "include/global/Configs.hpp"
@@ -16,16 +17,16 @@ EditMRTT::EditMRTT(QWidget *parent) : QWidget(parent) {
     provider = new QComboBox(this);
     provider->setObjectName("mrttProvider");
     provider->addItem("VK", "vk"); provider->addItem("MAX", "max");
-    provider->addItem(QStringLiteral("VK Teams (без аккаунта)"), "teams");
-    form->addRow(QStringLiteral("Сервис"), provider);
+    provider->addItem(RuText("VK Teams (без аккаунта)"), "teams");
+    form->addRow(RuText("Сервис"), provider);
     source = new QComboBox(this);
     source->setObjectName("mrttSource");
-    source->addItem(QStringLiteral("Аккаунт сервера"), true);
-    source->addItem(QStringLiteral("Свой аккаунт"), false);
-    form->addRow(QStringLiteral("Источник TURN"), source);
+    source->addItem(RuText("Аккаунт сервера"), true);
+    source->addItem(RuText("Свой аккаунт"), false);
+    form->addRow(RuText("Источник TURN"), source);
     account = new QComboBox(this);
     account->setObjectName("mrttAccount");
-    form->addRow(QStringLiteral("Аккаунт"), account);
+    form->addRow(RuText("Аккаунт"), account);
     modeHint = new QLabel(this);
     modeHint->setWordWrap(true);
     form->addRow(modeHint);
@@ -36,10 +37,10 @@ EditMRTT::EditMRTT(QWidget *parent) : QWidget(parent) {
     transport->addItem("UDP", "udp"); transport->addItem("TCP", "tcp");
     form->addRow(tr("TURN transport"), transport);
     srtp = new QComboBox(this);
-    srtp->addItem(QStringLiteral("Авто"), "auto"); srtp->addItem("WRAP-SRTP", "wrap"); srtp->addItem("DTLS-SRTP", "dtls");
+    srtp->addItem(RuText("Авто"), "auto"); srtp->addItem("WRAP-SRTP", "wrap"); srtp->addItem("DTLS-SRTP", "dtls");
     form->addRow("SRTP", srtp);
     customTurnIps = new QLineEdit(this);
-    form->addRow(QStringLiteral("Собственные IP TURN"), customTurnIps);
+    form->addRow(RuText("Собственные IP TURN"), customTurnIps);
     connect(provider, &QComboBox::activated, this, [this] {
         if (provider->currentData() == "max" && !ConfirmMaxRisk(this)) provider->setCurrentIndex(0);
     });
@@ -62,10 +63,10 @@ void EditMRTT::fillAccounts() {
     for (const auto &entry : RelayAccounts(&ignored)) {
         const auto item = entry.toObject();
         if (item["provider"] != wanted || !item["linked"].toBool()) continue;
-        if (account->count() == 0) account->addItem(QStringLiteral("Первый аккаунт %1 (по умолчанию)").arg(wanted.toUpper()), QString());
+        if (account->count() == 0) account->addItem(RuText("Первый аккаунт %1 (по умолчанию)").arg(wanted.toUpper()), QString());
         account->addItem(item["name"].toString(), item["id"].toString());
     }
-    if (account->count() == 0) account->addItem(QStringLiteral("Нет привязанных аккаунтов %1").arg(wanted.toUpper()), QString());
+    if (account->count() == 0) account->addItem(RuText("Нет привязанных аккаунтов %1").arg(wanted.toUpper()), QString());
     account->setCurrentIndex(qMax(0, account->findData(chosen)));
 }
 
@@ -77,11 +78,11 @@ void EditMRTT::updateMode() {
     const bool server = serverAvailable && source->currentData().toBool();
     showRow(account, !server && !teams);
     const auto name = provider->currentData().toString().toUpper();
-    if (teams) modeHint->setText(QStringLiteral("Гостевой вход в VK Teams. Аккаунт VK не используется."));
-    else if (server) modeHint->setText(QStringLiteral("Звонок создаёт аккаунт %1 владельца сервера. TURN приходит через MDTT или HTTPS, свой аккаунт не нужен.").arg(name));
-    else if (account->currentData().toString().isEmpty() && account->count() == 1 && account->itemText(0).startsWith(QStringLiteral("Нет")))
-        modeHint->setText(QStringLiteral("Профиль сохранится, но для подключения привяжите аккаунт %1 в лаборатории аккаунтов.").arg(name));
-    else modeHint->setText(QStringLiteral("Звонок создаёт ваш аккаунт %1 из лаборатории аккаунтов, без анонимного входа.").arg(name));
+    if (teams) modeHint->setText(RuText("Гостевой вход в VK Teams. Аккаунт VK не используется."));
+    else if (server) modeHint->setText(RuText("Звонок создаёт аккаунт %1 владельца сервера. TURN приходит через MDTT или HTTPS, свой аккаунт не нужен.").arg(name));
+    else if (account->currentData().toString().isEmpty() && account->count() == 1 && account->itemText(0).startsWith(RuText("Нет привязанных аккаунтов %1").section(QLatin1Char('%'), 0, 0)))
+        modeHint->setText(RuText("Профиль сохранится, но для подключения привяжите аккаунт %1 в лаборатории аккаунтов.").arg(name));
+    else modeHint->setText(RuText("Звонок создаёт ваш аккаунт %1 из лаборатории аккаунтов, без анонимного входа.").arg(name));
 }
 
 void EditMRTT::onStart(std::shared_ptr<Configs::Profile> profile) {
@@ -111,7 +112,7 @@ bool EditMRTT::onEnd() {
     bool portOK;
     const int p = get_edit_text_serverPort().toInt(&portOK);
     if (!portOK || p < 1 || p > 65535) return invalid(tr("Server port must be between 1 and 65535."));
-    if (!Configs::mrtt::ValidPassword(password->text())) return invalid(QStringLiteral("Пароль: без «|» и управляющих символов, не длиннее 256 байт."));
+    if (!Configs::mrtt::ValidPassword(password->text())) return invalid(RuText("Пароль: без «|» и управляющих символов, не длиннее 256 байт."));
     o->password = password->text();
     o->provider = provider->currentData().toString();
     o->useServer = source->currentData().toBool();

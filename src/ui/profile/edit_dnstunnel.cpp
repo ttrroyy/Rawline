@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_dnstunnel.h"
 #include "include/configs/outbounds/dnstunnel.h"
 #include <QFormLayout>
@@ -16,11 +17,11 @@ EditDnsTunnel::EditDnsTunnel(QWidget *parent) : QWidget(parent) {
         return edit;
     };
     domain = new QLineEdit(this); domain->setPlaceholderText("t.example.com");
-    pubkey = new QLineEdit(this); pubkey->setPlaceholderText(QStringLiteral("64 шестнадцатеричных символа"));
-    cert = multiline(3); cert->setPlaceholderText(QStringLiteral("-----BEGIN CERTIFICATE----- … (необязательно)"));
+    pubkey = new QLineEdit(this); pubkey->setPlaceholderText(RuText("64 шестнадцатеричных символа"));
+    cert = multiline(3); cert->setPlaceholderText(RuText("-----BEGIN CERTIFICATE----- … (необязательно)"));
     mkey = new QLineEdit(this);
     encryption = new QComboBox(this);
-    const QStringList methods{QStringLiteral("Нет"), "XOR", "ChaCha20", "AES-128-GCM", "AES-192-GCM", "AES-256-GCM"};
+    const QStringList methods{RuText("Нет"), "XOR", "ChaCha20", "AES-128-GCM", "AES-192-GCM", "AES-256-GCM"};
     for (int i = 0; i < methods.size(); ++i) encryption->addItem(methods[i], i);
     cottenPreset = new QComboBox(this);
     cottenPreset->addItem("Default", "default"); cottenPreset->addItem("Speed", "speed"); cottenPreset->addItem("Survival", "survival");
@@ -30,55 +31,55 @@ EditDnsTunnel::EditDnsTunnel(QWidget *parent) : QWidget(parent) {
     masterOptions->setPlaceholderText("{\n  \"PACKET_DUPLICATION_COUNT\": 3,\n  \"MTU_TEST_TIMEOUT\": 2.0\n}");
     recordType = new QComboBox(this);
     for (const auto &type : Configs::dnstunnel::RecordTypes()) recordType->addItem(type.toUpper(), type);
-    dnsttCompat = new QCheckBox(QStringLiteral("Совместимость с DNSTT"), this);
+    dnsttCompat = new QCheckBox(RuText("Совместимость с DNSTT"), this);
     clientIdSize = new QSpinBox(this); clientIdSize->setRange(1, 64); clientIdSize->setValue(2);
-    idleTimeout = new QLineEdit(this); idleTimeout->setPlaceholderText(QStringLiteral("по умолчанию, например 60s"));
-    keepalive = new QLineEdit(this); keepalive->setPlaceholderText(QStringLiteral("по умолчанию, например 10s"));
-    authoritative = new QCheckBox(QStringLiteral("Резолвер — авторитетный сервер"), this);
+    idleTimeout = new QLineEdit(this); idleTimeout->setPlaceholderText(RuText("по умолчанию, например 60s"));
+    keepalive = new QLineEdit(this); keepalive->setPlaceholderText(RuText("по умолчанию, например 10s"));
+    authoritative = new QCheckBox(RuText("Резолвер — авторитетный сервер"), this);
     congestion = new QComboBox(this); congestion->addItem("BBR", "bbr"); congestion->addItem("DCUBIC", "dcubic");
     keepAliveInterval = new QSpinBox(this); keepAliveInterval->setRange(1, 65535); keepAliveInterval->setValue(400);
     backend = new QComboBox(this);
     backend->addItem("SOCKS5", "socks"); backend->addItem("SSH", "ssh"); backend->addItem("Shadowsocks", "shadowsocks");
     user = new QLineEdit(this);
     password = new QLineEdit(this);
-    privateKey = multiline(3); privateKey->setPlaceholderText(QStringLiteral("-----BEGIN OPENSSH PRIVATE KEY----- … (необязательно)"));
+    privateKey = multiline(3); privateKey->setPlaceholderText(RuText("-----BEGIN OPENSSH PRIVATE KEY----- … (необязательно)"));
     method = new QComboBox(this);
     for (const auto *m : {"chacha20-ietf-poly1305", "aes-256-gcm", "aes-128-gcm"}) method->addItem(m, m);
-    soarDiscovery = new QCheckBox(QStringLiteral("Искать рабочие резолверы страны"), this);
+    soarDiscovery = new QCheckBox(RuText("Искать рабочие резолверы страны"), this);
     soarCountry = new QLineEdit(this); soarCountry->setPlaceholderText("IR"); soarCountry->setMaxLength(2);
     soarTransport = new QComboBox(this);
-    soarTransport->addItem(QStringLiteral("Авто"), "auto"); soarTransport->addItem(QStringLiteral("UDP и TCP"), "on");
-    soarTransport->addItem(QStringLiteral("Только TCP"), "only"); soarTransport->addItem(QStringLiteral("Только UDP"), "off");
+    soarTransport->addItem(RuText("Авто"), "auto"); soarTransport->addItem(RuText("UDP и TCP"), "on");
+    soarTransport->addItem(RuText("Только TCP"), "only"); soarTransport->addItem(RuText("Только UDP"), "off");
     note = new QLabel(this); note->setWordWrap(true);
 
-    form->addRow(QStringLiteral("Домен туннеля"), domain);
-    form->addRow(QStringLiteral("Публичный ключ сервера"), pubkey);
-    form->addRow(QStringLiteral("Сертификат сервера (PEM)"), cert);
-    form->addRow(QStringLiteral("Ключ шифрования"), mkey);
-    form->addRow(QStringLiteral("Шифрование"), encryption);
-    form->addRow(QStringLiteral("Пресет CottenDNS"), cottenPreset);
-    form->addRow(QStringLiteral("DNS-резолверы"), resolvers);
+    form->addRow(RuText("Домен туннеля"), domain);
+    form->addRow(RuText("Публичный ключ сервера"), pubkey);
+    form->addRow(RuText("Сертификат сервера (PEM)"), cert);
+    form->addRow(RuText("Ключ шифрования"), mkey);
+    form->addRow(RuText("Шифрование"), encryption);
+    form->addRow(RuText("Пресет CottenDNS"), cottenPreset);
+    form->addRow(RuText("DNS-резолверы"), resolvers);
     using Choices = QList<QPair<QString, QString>>;
-    const Choices compression{{QStringLiteral("По умолчанию"), ""}, {QStringLiteral("Нет"), "0"}, {"ZSTD", "1"}, {"LZ4", "2"}, {"ZLIB", "3"}};
+    const Choices compression{{RuText("По умолчанию"), ""}, {RuText("Нет"), "0"}, {"ZSTD", "1"}, {"LZ4", "2"}, {"ZLIB", "3"}};
     const QList<std::tuple<QString, QString, Choices>> masterKeys{
-        {"RESOLVER_BALANCING_STRATEGY", QStringLiteral("Выбор резолверов"),
-         {{QStringLiteral("По умолчанию"), ""}, {QStringLiteral("Случайно"), "1"}, {QStringLiteral("По кругу"), "2"}, {QStringLiteral("Меньше потерь"), "3"},
-          {QStringLiteral("Меньше задержка"), "4"}, {QStringLiteral("Гибридная оценка"), "5"}, {QStringLiteral("Потери, затем задержка"), "6"},
-          {QStringLiteral("Лучшие по потерям, случайно"), "7"}, {QStringLiteral("Лучшие по потерям, по кругу"), "8"}}},
-        {"PACKET_DUPLICATION_COUNT", QStringLiteral("Дублирование пакетов (1–10)"), {}},
-        {"SETUP_PACKET_DUPLICATION_COUNT", QStringLiteral("Дублирование пакетов установки потока"), {}},
-        {"UPLOAD_COMPRESSION_TYPE", QStringLiteral("Сжатие отправки"), compression},
-        {"DOWNLOAD_COMPRESSION_TYPE", QStringLiteral("Сжатие приёма"), compression},
-        {"BASE_ENCODE_DATA", QStringLiteral("Base-кодирование данных"),
-         {{QStringLiteral("По умолчанию"), ""}, {QStringLiteral("Включено"), "true"}, {QStringLiteral("Выключено"), "false"}}},
-        {"MIN_UPLOAD_MTU", QStringLiteral("MTU отправки: минимум"), {}}, {"MAX_UPLOAD_MTU", QStringLiteral("MTU отправки: максимум"), {}},
-        {"MIN_DOWNLOAD_MTU", QStringLiteral("MTU приёма: минимум"), {}}, {"MAX_DOWNLOAD_MTU", QStringLiteral("MTU приёма: максимум"), {}}};
+        {"RESOLVER_BALANCING_STRATEGY", RuText("Выбор резолверов"),
+         {{RuText("По умолчанию"), ""}, {RuText("Случайно"), "1"}, {RuText("По кругу"), "2"}, {RuText("Меньше потерь"), "3"},
+          {RuText("Меньше задержка"), "4"}, {RuText("Гибридная оценка"), "5"}, {RuText("Потери, затем задержка"), "6"},
+          {RuText("Лучшие по потерям, случайно"), "7"}, {RuText("Лучшие по потерям, по кругу"), "8"}}},
+        {"PACKET_DUPLICATION_COUNT", RuText("Дублирование пакетов (1–10)"), {}},
+        {"SETUP_PACKET_DUPLICATION_COUNT", RuText("Дублирование пакетов установки потока"), {}},
+        {"UPLOAD_COMPRESSION_TYPE", RuText("Сжатие отправки"), compression},
+        {"DOWNLOAD_COMPRESSION_TYPE", RuText("Сжатие приёма"), compression},
+        {"BASE_ENCODE_DATA", RuText("Base-кодирование данных"),
+         {{RuText("По умолчанию"), ""}, {RuText("Включено"), "true"}, {RuText("Выключено"), "false"}}},
+        {"MIN_UPLOAD_MTU", RuText("MTU отправки: минимум"), {}}, {"MAX_UPLOAD_MTU", RuText("MTU отправки: максимум"), {}},
+        {"MIN_DOWNLOAD_MTU", RuText("MTU приёма: минимум"), {}}, {"MAX_DOWNLOAD_MTU", RuText("MTU приёма: максимум"), {}}};
     for (const auto &[key, label, choices] : masterKeys) {
         QWidget *field;
         if (choices.isEmpty()) {
             auto *edit = new QLineEdit(this);
             edit->setValidator(new QIntValidator(0, 65535, edit));
-            edit->setPlaceholderText(QStringLiteral("по умолчанию"));
+            edit->setPlaceholderText(RuText("по умолчанию"));
             field = edit;
         } else {
             auto *combo = new QComboBox(this);
@@ -88,23 +89,23 @@ EditDnsTunnel::EditDnsTunnel(QWidget *parent) : QWidget(parent) {
         masterFields[key] = field;
         form->addRow(label, field);
     }
-    form->addRow(QStringLiteral("Другие параметры MasterDNS (JSON)"), masterOptions);
-    form->addRow(QStringLiteral("Тип DNS-записи"), recordType);
+    form->addRow(RuText("Другие параметры MasterDNS (JSON)"), masterOptions);
+    form->addRow(RuText("Тип DNS-записи"), recordType);
     form->addRow(QString(), dnsttCompat);
-    form->addRow(QStringLiteral("Размер ClientID, байт"), clientIdSize);
-    form->addRow(QStringLiteral("Тайм-аут простоя"), idleTimeout);
-    form->addRow(QStringLiteral("Интервал keepalive"), keepalive);
+    form->addRow(RuText("Размер ClientID, байт"), clientIdSize);
+    form->addRow(RuText("Тайм-аут простоя"), idleTimeout);
+    form->addRow(RuText("Интервал keepalive"), keepalive);
     form->addRow(QString(), authoritative);
-    form->addRow(QStringLiteral("Управление перегрузкой"), congestion);
-    form->addRow(QStringLiteral("Keepalive QUIC, мс"), keepAliveInterval);
-    form->addRow(QStringLiteral("Сервис на сервере"), backend);
-    form->addRow(QStringLiteral("Логин"), user);
-    form->addRow(QStringLiteral("Пароль"), password);
-    form->addRow(QStringLiteral("Приватный ключ SSH"), privateKey);
-    form->addRow(QStringLiteral("Метод шифрования"), method);
+    form->addRow(RuText("Управление перегрузкой"), congestion);
+    form->addRow(RuText("Keepalive QUIC, мс"), keepAliveInterval);
+    form->addRow(RuText("Сервис на сервере"), backend);
+    form->addRow(RuText("Логин"), user);
+    form->addRow(RuText("Пароль"), password);
+    form->addRow(RuText("Приватный ключ SSH"), privateKey);
+    form->addRow(RuText("Метод шифрования"), method);
     form->addRow(QString(), soarDiscovery);
-    form->addRow(QStringLiteral("Страна сети"), soarCountry);
-    form->addRow(QStringLiteral("DNS через TCP/53"), soarTransport);
+    form->addRow(RuText("Страна сети"), soarCountry);
+    form->addRow(RuText("DNS через TCP/53"), soarTransport);
     form->addRow(note);
     connect(backend, &QComboBox::currentIndexChanged, this, [this] { updateFields(); });
 }
@@ -120,9 +121,9 @@ void EditDnsTunnel::updateFields() {
     const bool keyed = kind == "masterdns" || kind == "cottendns", master = keyed || soar;
     setRowVisible(masterOptions, kind == "masterdns");
     for (auto *field : masterFields) setRowVisible(field, kind == "masterdns");
-    masterOptions->setToolTip(QStringLiteral("Остальные ключи клиента MasterDnsVPN, например тайм-ауты. Пусто: настройки движка."));
+    masterOptions->setToolTip(RuText("Остальные ключи клиента MasterDnsVPN, например тайм-ауты. Пусто: настройки движка."));
     setRowVisible(pubkey, dnstt || vaydns || soar);
-    pubkey->setPlaceholderText(soar ? QStringLiteral("Ed25519 в base64, 44 символа") : QStringLiteral("64 шестнадцатеричных символа"));
+    pubkey->setPlaceholderText(soar ? RuText("Ed25519 в base64, 44 символа") : RuText("64 шестнадцатеричных символа"));
     for (QWidget *field : std::initializer_list<QWidget *>{soarDiscovery, soarCountry, soarTransport}) setRowVisible(field, soar);
     setRowVisible(cert, slip);
     setRowVisible(mkey, keyed);
@@ -136,10 +137,10 @@ void EditDnsTunnel::updateFields() {
     setRowVisible(password, !master);
     setRowVisible(privateKey, !master && service == "ssh");
     setRowVisible(method, !master && service == "shadowsocks");
-    resolvers->setPlaceholderText(slip || master ? QStringLiteral("По одному в строке: IP или IP:порт (UDP)")
-                                                 : QStringLiteral("По одному в строке: IP или IP:порт (UDP), https://… (DoH), tls://… (DoT)"));
-    note->setText(QStringLiteral("Без резолверов используются DNS-серверы текущей сети.") +
-                  (master ? QString() : QStringLiteral(" Через туннель передаётся только TCP, DNS-запросы идут по TCP.")));
+    resolvers->setPlaceholderText(slip || master ? RuText("По одному в строке: IP или IP:порт (UDP)")
+                                                 : RuText("По одному в строке: IP или IP:порт (UDP), https://… (DoH), tls://… (DoT)"));
+    note->setText(RuText("Без резолверов используются DNS-серверы текущей сети.") +
+                  (master ? QString() : RuText(" Через туннель передаётся только TCP, DNS-запросы идут по TCP.")));
 }
 
 void EditDnsTunnel::onStart(std::shared_ptr<Configs::Profile> profile) {
@@ -202,7 +203,7 @@ bool EditDnsTunnel::onEnd() {
         else {
             const auto options = QJsonDocument::fromJson(text.toUtf8());
             if (!options.isObject()) {
-                MessageBoxWarning(Configs::dnstunnel::Title(kind), QStringLiteral("Дополнительные параметры должны быть объектом JSON"));
+                MessageBoxWarning(Configs::dnstunnel::Title(kind), RuText("Дополнительные параметры должны быть объектом JSON"));
                 return false;
             }
             d["options"] = options.object();

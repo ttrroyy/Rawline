@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/mainwindow.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "include/configs/outbounds/wireguard.h"
@@ -150,7 +151,7 @@ void releaseDeletedQwdtt(const QList<QStringList> &deleted) {
         int freed = 0;
         for (const auto &key : deleted)
             if (!kept.contains(key.join('\n')) && Configs::qwdtt::UnbindDevice(key[0], key[1].toInt(), key[2], key[3])) ++freed;
-        if (freed > 0) runOnUiThread([] { MW_show_log(QStringLiteral("qWDTT: устройство отвязано от сервера")); });
+        if (freed > 0) runOnUiThread([] { MW_show_log(RuText("qWDTT: устройство отвязано от сервера")); });
     });
 }
 }

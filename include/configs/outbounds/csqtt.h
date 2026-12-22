@@ -4,6 +4,9 @@
 #include <QUuid>
 
 namespace Configs {
+// Seals or opens the payload of a csqtt:// link with the qwdtt helper.
+QString csqttSharePayload(const QString &value, bool encrypt);
+
 class csqtt : public extracore {
 public:
     csqtt();
@@ -23,7 +26,10 @@ public:
     QString customTurnIps;
     QString vkAnonPath = "vkcalls";
     QString captchaMode = "auto";
-    // The client the server speaks: "2.5.0" (2.5.0 and newer) or "2.1.9", the original device-bound protocol.
+    // CSQTT 2.6 over TCP/TLS: how the first bytes of the stream are written (off, light, medium, heavy).
+    QString dpiSplit = "off";
+    // The client the server speaks: "2.5.0" (2.5.x), "2.6.0" (SanityProtocol, DTLS keys bound to the password)
+    // or "2.1.9", the original device-bound protocol.
     QString version = "2.5.0";
     QString deviceID;
     // VK Teams instead of a VK account: the bridge takes TURN from a guest VK Teams call (qwdtt/turn_account.go).
@@ -36,7 +42,7 @@ public:
     QJsonObject ExportToJson() override;
     QJsonObject ExportIdentity() override;
     QString ExportToLink() override;
-    QString DisplayType() override { return (version == "2.1.9" ? "CSQTT 2.1.9 (" : version == "2.5.3" ? "CSQTTR 2.5.3 (" : "CSQTT (") + turnTransport.toUpper() + ")"; }
+    QString DisplayType() override { return (version == "2.1.9" ? "CSQTT 2.1.9 (" : version == "2.5.3" ? "CSQTTR 2.5.3 (" : version == "2.6.0" ? "CSQTT 2.6 (" : "CSQTT (") + turnTransport.toUpper() + ")"; }
     SecurityInfo GetSecurity() override { return {"CSQTT " + srtpMode.toUpper(), "TURN " + turnTransport.toUpper(), SecurityLevel::Secure}; }
     QString Prepare();
     BuildResult Build() override;

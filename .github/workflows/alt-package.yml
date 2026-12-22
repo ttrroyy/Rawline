@@ -61,7 +61,7 @@ jobs:
           sisyphus_check --no-check=packager,changelog,gpg,buildhost --files "$RPM_FILE" | tee alt-build/sisyphus_check.log
           apt-get install -y "$RPM_FILE"
           desktop-file-validate /usr/share/applications/Rawline.desktop
-          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass slipstream-client aivpn-client wdttplus-client sstp-client; do
+          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt26-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass slipstream-client aivpn-client wdttplus-client sstp-client; do
             if [ -f "/usr/lib/rawline/$binary" ]; then
               ldd "/usr/lib/rawline/$binary" >> alt-build/dependencies.log 2>&1 || true
             fi

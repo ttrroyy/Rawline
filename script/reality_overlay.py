@@ -151,6 +151,7 @@ def legacy_go(go):
 
 from patch_govpn import patch_govpn
 from patch_openconnect import patch_openconnect
+from patch_wireguard import patch_wireguard
 
 
 def main():
@@ -245,6 +246,11 @@ func (s *RemoteRuleSet) fetchUsing(ctx context.Context, client *http.Client) err
          '\tresponse, err := client.Do(request.WithContext(ctx))'),
     ])
     patch_auto_selection(copy)
+    replace_once(copy / 'transport/wireguard/endpoint.go', [
+        ('device.NewDevice(e.options.Context, ', 'device.NewDevice(timersContext(e.options.Context), '),
+    ])
+    for src in Path('testdata/wireguard').glob('*.go'):
+        shutil.copyfile(src, copy / 'transport/wireguard' / src.name)
     replace_once(copy / 'protocol/tun/inbound.go', [
         ('ForwarderBindInterface: C.IsDarwin,',
          'ForwarderBindInterface: C.IsDarwin || (C.IsAndroid && t.platformInterface != nil),'),
@@ -255,10 +261,12 @@ func (s *RemoteRuleSet) fetchUsing(ctx context.Context, client *http.Client) err
         subprocess.check_call([go, 'mod', 'edit', f'-replace={MODULE}=./.rawline/sing-box'])
         patch_govpn(work)
         patch_openconnect(work)
+        patch_wireguard(work)
         return
     subprocess.check_call([go, 'mod', 'edit', f'-replace={MODULE}={copy.as_posix()}', str(modfile)])
     patch_govpn(work, modfile)
     patch_openconnect(work, modfile)
+    patch_wireguard(work, modfile)
     print(' '.join(flags))
 
 

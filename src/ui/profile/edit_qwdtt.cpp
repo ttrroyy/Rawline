@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_qwdtt.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "include/global/Configs.hpp"
@@ -31,23 +32,23 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
     password->setEchoMode(QLineEdit::Normal);
     form->addRow(tr("Password"), password);
     hashSource = new QComboBox(this);
-    hashSource->addItem(QStringLiteral("Вручную"), "manual");
-    hashSource->addItem(QStringLiteral("Созданные в клиенте"), "auto");
+    hashSource->addItem(RuText("Вручную"), "manual");
+    hashSource->addItem(RuText("Созданные в клиенте"), "auto");
     hashSource->setObjectName("qwdttHashSource");
     qobject_cast<QStandardItemModel *>(hashSource->model())
         ->item(1)
         ->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
     auto *accountPicker = RelayAccountPicker(this);
-    accountPicker->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("teams"));
+    accountPicker->addItem(RuText("VK Teams (без аккаунта)"), QStringLiteral("teams"));
     accountPicker->setEnabled(true);
-    form->addRow(QStringLiteral("Источник TURN"), accountPicker);
-    form->addRow(QStringLiteral("Источник хешей"), hashSource);
+    form->addRow(RuText("Источник TURN"), accountPicker);
+    form->addRow(RuText("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, Configs::qwdtt::MaxHashes);
-    form->addRow(QStringLiteral("Количество хешей"), autoHashCount);
-    auto *pickHashes = new QPushButton(QStringLiteral("Выбрать хеши из созданных"), this);
+    form->addRow(RuText("Количество хешей"), autoHashCount);
+    auto *pickHashes = new QPushButton(RuText("Выбрать хеши из созданных"), this);
     pickHashes->setObjectName("relayPickHashes");
-    pickHashes->setToolTip(QStringLiteral("Какие из созданных хешей использовать для этого сервера. Если ничего не выбрано, работает количество выше."));
+    pickHashes->setToolTip(RuText("Какие из созданных хешей использовать для этого сервера. Если ничего не выбрано, работает количество выше."));
     form->addRow(pickHashes);
     connect(pickHashes, &QPushButton::clicked, this, [this] {
         RelayPickHashes(this, "qwdtt", ent && ent->outbound ? ent->outbound->server : QString(), ent && ent->outbound ? ent->outbound->server_port : 0, Configs::qwdtt::MaxHashes);
@@ -60,7 +61,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
         auto *row = new QHBoxLayout(hashRows[i]);
         row->setContentsMargins(0, 0, 0, 0);
         row->addWidget(hashes[i]);
-        auto *copy = new QPushButton(QStringLiteral("Копировать"), hashRows[i]);
+        auto *copy = new QPushButton(RuText("Копировать"), hashRows[i]);
         copy->setObjectName(QString("qwdttHashCopy%1").arg(i + 1));
         copy->setEnabled(false);
         row->addWidget(copy);
@@ -77,7 +78,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
         form->addRow(tr("VK hash %1").arg(i + 1), hashRows[i]);
     }
     hashProcess = new QProcess(this);
-    checkHashes = new QPushButton(QStringLiteral("Проверить хеши"), this);
+    checkHashes = new QPushButton(RuText("Проверить хеши"), this);
     checkHashes->setObjectName("qwdttCheckHashes");
     form->addRow(checkHashes);
     auto *timeout = new QTimer(this);
@@ -85,7 +86,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
     connect(timeout, &QTimer::timeout, this, [this] {
         stopHashCheck();
         for (int slot : checkingSlots)
-            if (hashStatus[slot]->text() == "Остановлено") hashStatus[slot]->setText("Время проверки истекло");
+            if (hashStatus[slot]->text() == RuText("Остановлено")) hashStatus[slot]->setText(RuText("Время проверки истекло"));
     });
     connect(hashProcess, &QProcess::readyReadStandardOutput, this, &EditQWDTT::consumeHashCheckOutput);
     // Diagnostic logs can contain URLs/captcha tokens; only structured results reach the UI.
@@ -93,26 +94,26 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
         const auto text = QString::fromUtf8(hashProcess->readAllStandardError()).toLower();
         if (activeCheckingSlot>=0 && !completedHashChecks.contains(activeCheckingSlot) && !hashCheckStopped &&
             (text.contains("[captcha]") || text.contains("[капча]"))) {
-            hashStatus[activeCheckingSlot]->setText("Решается капча…");
-            hashStatus[activeCheckingSlot]->setToolTip("Авторизация VK ожидает завершения автоматического или ручного решения капчи.");
+            hashStatus[activeCheckingSlot]->setText(RuText("Решается капча…"));
+            hashStatus[activeCheckingSlot]->setToolTip(RuText("Авторизация VK ожидает завершения автоматического или ручного решения капчи."));
         }
-        if (text.contains("[check] config:")) hashCheckFailure = "Неверные параметры проверки";
-        else if (text.contains("permission denied")) hashCheckFailure = "Нет доступа к файлам проверки";
-        else if (text.contains("cannot load vk captcha") || text.contains("executable file not found")) hashCheckFailure = "Не удалось запустить браузер для капчи";
+        if (text.contains("[check] config:")) hashCheckFailure = RuText("Неверные параметры проверки");
+        else if (text.contains("permission denied")) hashCheckFailure = RuText("Нет доступа к файлам проверки");
+        else if (text.contains("cannot load vk captcha") || text.contains("executable file not found")) hashCheckFailure = RuText("Не удалось запустить браузер для капчи");
     });
     const auto finishedCheck = [this, timeout] {
         consumeHashCheckOutput();
         timeout->stop();
-        checkHashes->setText("Проверить хеши");
+        checkHashes->setText(RuText("Проверить хеши"));
         checkHashes->setEnabled(true);
         for (int i : checkingSlots)
             if (!completedHashChecks.contains(i))
-                hashStatus[i]->setText(hashCheckStopped ? "Остановлено" : hashCheckFailure.isEmpty() ? "Нет ответа" : hashCheckFailure);
+                hashStatus[i]->setText(hashCheckStopped ? RuText("Остановлено") : hashCheckFailure.isEmpty() ? RuText("Нет ответа") : hashCheckFailure);
         hashCheckDirectory.reset();
     };
     connect(hashProcess, &QProcess::finished, this, finishedCheck);
     connect(hashProcess, &QProcess::errorOccurred, this, [=](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart) { hashCheckFailure = "Не удалось запустить проверку"; finishedCheck(); }
+        if (error == QProcess::FailedToStart) { hashCheckFailure = RuText("Не удалось запустить проверку"); finishedCheck(); }
     });
     connect(checkHashes, &QPushButton::clicked, this, [this, timeout] {
         if (hashProcess->state() != QProcess::NotRunning) { stopHashCheck(); return; }
@@ -125,17 +126,17 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
             hashStatus[i]->clear();
             if (!normalized.isEmpty()) { values.append(normalized.first()); checkingSlots.append(i); }
         }
-        if (values.isEmpty()) { MessageBoxWarning("qWDTT", "Укажите хеши для проверки."); return; }
+        if (values.isEmpty()) { MessageBoxWarning("qWDTT", RuText("Укажите хеши для проверки.")); return; }
         QString executable = "qwdtt";
 #ifdef Q_OS_WIN
         executable += ".exe";
 #endif
         executable = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(executable);
-        if (!QFileInfo(executable).isExecutable()) { MessageBoxWarning("qWDTT", "Клиент проверки qWDTT не найден."); return; }
+        if (!QFileInfo(executable).isExecutable()) { MessageBoxWarning("qWDTT", RuText("Клиент проверки qWDTT не найден.")); return; }
         hashCheckDirectory = std::make_unique<QTemporaryDir>(QDir::tempPath() + "/rawline-hash-check-XXXXXX");
         QFile config(hashCheckDirectory->filePath("check.json"));
         if (!hashCheckDirectory->isValid() || !config.open(QIODevice::WriteOnly)) {
-            MessageBoxWarning("qWDTT", "Не удалось создать файл проверки."); hashCheckDirectory.reset(); return;
+            MessageBoxWarning("qWDTT", RuText("Не удалось создать файл проверки.")); hashCheckDirectory.reset(); return;
         }
         config.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
         const auto data = QJsonDocument(QJsonObject{{"hashes", values}, {"captcha_mode", captcha->currentData().toString()},
@@ -146,7 +147,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
         hashCheckStopped = false;
         hashCheckFailure.clear();
         hashCheckOutput.clear();
-        checkHashes->setText("СТОП");
+        checkHashes->setText(RuText("СТОП"));
         hashProcess->setWorkingDirectory(hashCheckDirectory->path());
         hashProcess->start(executable, {"-hash-check-config", config.fileName()});
         timeout->start(qMax(90000, int(values.size()) * 100000));
@@ -201,6 +202,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
     obfs = new QComboBox(this);
     obfs->addItem(tr("Audio"), "audio");
     obfs->addItem(tr("Video"), "video");
+    obfs->addItem(tr("Audio + video"), "unified");
     form->addRow(tr("Obfuscation"), obfs);
     dns = new QComboBox(this);
     dns->addItems({"yandex", "cloudflare", "google", "doh-yandex", "doh-cloudflare", "doh-google", "operator"});
@@ -210,7 +212,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
     form->addRow(tr("Device ID"), device);
     device->setToolTip(tr("Generated automatically. Keep it unchanged for passwords bound to a device."));
     // The original qWDTT list shows the password's device slots and frees this device's one.
-    auto *deviceSlots = new QPushButton(QStringLiteral("Устройства на сервере"), this);
+    auto *deviceSlots = new QPushButton(RuText("Устройства на сервере"), this);
     form->addRow(deviceSlots);
     connect(deviceSlots, &QPushButton::clicked, this, [this, deviceSlots] {
         const auto server = get_edit_text_serverAddress().trimmed();
@@ -219,25 +221,25 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
         deviceSlots->setEnabled(false);
         const auto status = Configs::qwdtt::FetchDeviceSlots(server, port, pass, id);
         deviceSlots->setEnabled(true);
-        if (!status.ok) { MessageBoxWarning("qWDTT", QStringLiteral("Сервер не сообщает об устройствах для этого пароля.")); return; }
+        if (!status.ok) { MessageBoxWarning("qWDTT", RuText("Сервер не сообщает об устройствах для этого пароля.")); return; }
         QDialog dialog(this);
-        dialog.setWindowTitle(QStringLiteral("Устройства на сервере"));
+        dialog.setWindowTitle(RuText("Устройства на сервере"));
         auto *rows = new QVBoxLayout(&dialog);
-        rows->addWidget(new QLabel(QStringLiteral("Привязано %1 из %2, активно %3").arg(status.bound).arg(status.max).arg(status.active)));
+        rows->addWidget(new QLabel(RuText("Привязано %1 из %2, активно %3").arg(status.bound).arg(status.max).arg(status.active)));
         if (status.current) {
-            auto *unbind = addDeviceRow(rows, QStringLiteral("Это устройство"), id);
+            auto *unbind = addDeviceRow(rows, RuText("Это устройство"), id);
             connect(unbind, &QToolButton::clicked, &dialog, [&dialog] {
-                if (confirmDeviceUnlink(&dialog, QStringLiteral("Это устройство"))) dialog.accept();
+                if (confirmDeviceUnlink(&dialog, RuText("Это устройство"))) dialog.accept();
             });
         } else {
-            rows->addWidget(new QLabel(QStringLiteral("Это устройство не привязано.")));
+            rows->addWidget(new QLabel(RuText("Это устройство не привязано.")));
         }
-        auto *close = new QPushButton(QStringLiteral("Закрыть"));
+        auto *close = new QPushButton(RuText("Закрыть"));
         rows->addWidget(close);
         connect(close, &QPushButton::clicked, &dialog, &QDialog::reject);
         if (dialog.exec() != QDialog::Accepted || !status.current) return;
-        if (Configs::qwdtt::UnbindDevice(server, port, pass, id)) QMessageBox::information(this, "qWDTT", QStringLiteral("Устройство отвязано."));
-        else MessageBoxWarning("qWDTT", QStringLiteral("Не удалось отвязать устройство."));
+        if (Configs::qwdtt::UnbindDevice(server, port, pass, id)) QMessageBox::information(this, "qWDTT", RuText("Устройство отвязано."));
+        else MessageBoxWarning("qWDTT", RuText("Не удалось отвязать устройство."));
     });
     auto *accountTask = new RelayTask(this);
     accountTask->start({{"operation", "vk-info"}}, [this](const QJsonObject &event) {
@@ -265,12 +267,12 @@ void EditQWDTT::consumeHashCheckOutput() {
         auto *label = hashStatus[checkingSlots[order]];
         if (parts[0] == "HASH_CHECK_START") {
             activeCheckingSlot = checkingSlots[order];
-            label->setText("Проверяется…");
+            label->setText(RuText("Проверяется…"));
         }
         else if (parts.size() >= 5) {
-            const QString status = parts[3] == "ok" ? "Работает" : parts[3] == "dead" ? "Закрыт" :
-                parts[3] == "captcha" ? "Капча" : parts[3] == "limited" ? "Лимит VK" :
-                parts[3] == "network" ? "Сетевая ошибка" : "Ошибка";
+            const QString status = parts[3] == "ok" ? RuText("Работает") : parts[3] == "dead" ? RuText("Закрыт") :
+                parts[3] == "captcha" ? RuText("Капча") : parts[3] == "limited" ? RuText("Лимит VK") :
+                parts[3] == "network" ? RuText("Сетевая ошибка") : RuText("Ошибка");
             completedHashChecks.insert(checkingSlots[order]);
             label->setText(status);
             label->setToolTip(parts.mid(4).join('|'));
@@ -282,10 +284,10 @@ void EditQWDTT::stopHashCheck() {
     if (!hashProcess || hashProcess->state() == QProcess::NotRunning || hashCheckStopped) return;
     hashCheckStopped = true;
     hashProcess->write("STOP\n");
-    checkHashes->setText("Проверить хеши");
+    checkHashes->setText(RuText("Проверить хеши"));
     checkHashes->setEnabled(false);
     for (int i : checkingSlots) {
-        if (!completedHashChecks.contains(i)) hashStatus[i]->setText("Остановлено");
+        if (!completedHashChecks.contains(i)) hashStatus[i]->setText(RuText("Остановлено"));
     }
     QTimer::singleShot(1000, hashProcess, [this] {
         if (hashCheckStopped && hashProcess->state() != QProcess::NotRunning) hashProcess->kill();
@@ -322,7 +324,7 @@ void EditQWDTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     transport->setCurrentIndex(o->turnTCP ? 1 : 0);
     authorization->setCurrentIndex(authorization->findData(o->vkAnonPath));
     captcha->setCurrentIndex(captcha->findData(o->captchaMode));
-    obfs->setCurrentIndex(o->obfs == "video" ? 1 : 0);
+    obfs->setCurrentIndex(qMax(0, obfs->findData(o->obfs)));
     dns->setCurrentText(o->goDNS);
     device->setText(o->deviceID);
 }
@@ -349,7 +351,7 @@ bool EditQWDTT::onEnd() {
         password->text().contains('\r'))
         return invalid(tr("Enter a valid connection password."));
     if (hashSource->currentData() != "auto" && values.size() > Configs::qwdtt::MaxHashes)
-        return invalid(QStringLiteral("Укажите не больше шести хешей звонков VK."));
+        return invalid(RuText("Укажите не больше шести хешей звонков VK."));
     if (device->text().trimmed().isEmpty() || device->text().contains('|'))
         return invalid(tr("Enter a valid device ID."));
     o->mode = mode->currentData().toString();

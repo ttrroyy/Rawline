@@ -37,6 +37,7 @@ namespace Configs::RelayImportDefaults {
     QJsonValue Value(const QString &kind, const QString &key);
     QString Text(const QString &kind, const QString &key);
     bool Flag(const QString &kind, const QString &key);
+    bool IsBuiltin(const QString &kind, const QString &key);
     // Stores a protocol's whole set at once (one Save); values outside a field's options are dropped.
     void Store(const QString &kind, const QJsonObject &values);
     // A short line of the protocol's current choices, for the list of protocols.

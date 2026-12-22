@@ -1,4 +1,5 @@
 #pragma once
+#include "include/global/RuText.h"
 #include <QDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -17,7 +18,7 @@ inline QToolButton *addDeviceRow(QVBoxLayout *layout, const QString &title, cons
     button->setText(QStringLiteral("×"));
     button->setAutoRaise(true);
     button->setMinimumSize(32, 32);
-    button->setToolTip(QStringLiteral("Отвязать устройство %1").arg(title));
+    button->setToolTip(RuText("Отвязать устройство %1").arg(title));
     button->setAccessibleName(button->toolTip());
     row->addWidget(button);
     layout->addLayout(row);
@@ -25,8 +26,8 @@ inline QToolButton *addDeviceRow(QVBoxLayout *layout, const QString &title, cons
 }
 
 inline bool confirmDeviceUnlink(QWidget *parent, const QString &device) {
-    QMessageBox box(QMessageBox::Question, QStringLiteral("Отвязать устройство?"),
-                    device + QStringLiteral("\nМесто освободится. При следующем подключении устройство сможет привязаться снова, если есть свободное место."),
+    QMessageBox box(QMessageBox::Question, RuText("Отвязать устройство?"),
+                    device + RuText("\nМесто освободится. При следующем подключении устройство сможет привязаться снова, если есть свободное место."),
                     QMessageBox::Yes | QMessageBox::Cancel, parent);
     box.setTextFormat(Qt::PlainText);
     box.setDefaultButton(QMessageBox::Cancel);

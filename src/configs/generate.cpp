@@ -1,5 +1,7 @@
+#include "include/global/RuText.h"
 #include "include/configs/DnsRules.h"
 #include "include/configs/generate.h"
+#include "include/configs/common/XrayBalancers.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "include/configs/outbounds/sstp.h"
 #include "include/configs/outbounds/csqtt.h"
@@ -79,7 +81,7 @@ namespace Configs {
             constexpr auto dnsSystem = "dns-system";
             constexpr auto mixedIn = "mixed-in";
             constexpr auto tunIn = "tun-in";
-            constexpr auto xrayFullConfigIn = "rawline-bridge";
+            constexpr auto xrayFullConfigIn = XrayBalancers::kBridgeTag;
             // The full Xray config's inbound for traffic a client rule sends to proxy, and the outbound that reaches it.
             constexpr auto xrayExplicitIn = "rawline-bridge-rules";
             constexpr auto proxyExplicit = "proxy-rules";
@@ -265,6 +267,9 @@ namespace Configs {
             QJsonArray outbounds;
             QJsonArray endpoints;
             QJsonArray xrayOutbounds;
+            // The full Xray config that is a hop of the main chain, and the tag its servers dial through ("" = directly).
+            QJsonObject chainedFullConfig;
+            QString chainedFullConfigNext;
             // tag -> "openvpn" | "openconnect".
             QMap<QString, QString> vpnEndpointTags;
             QList<QString> vpnGateTags;
@@ -485,7 +490,7 @@ namespace Configs {
             name += ".exe";
 #endif
             add(QFileInfo(QCoreApplication::applicationDirPath() + "/" + name).canonicalFilePath());
-            for (const auto *helper : {"mrtt-transport", "mdtt-client", "csqttr-transport", "csqtt-compat", "dnstun", "masterdns", "cottendns", "soar", "s3bypass", "aivpn-client", "openfluxkey", "slipstream-client", "wdttplus-client", "freeturn-client", "sstp-client"}) {
+            for (const auto *helper : {"mrtt-transport", "mdtt-client", "csqttr-transport", "csqtt26-transport", "csqtt-compat", "dnstun", "masterdns", "cottendns", "soar", "s3bypass", "aivpn-client", "openfluxkey", "slipstream-client", "wdttplus-client", "freeturn-client", "sstp-client"}) {
                 name = QString::fromLatin1(helper);
 #ifdef Q_OS_WIN
                 name += ".exe";
@@ -1449,7 +1454,18 @@ namespace Configs {
                 {"94.140.14.14", "https://94.140.14.14/dns-query"},
                 {"94.140.15.15", "https://94.140.15.15/dns-query"},
             };
-            return known.value(server, "https://8.8.8.8/dns-query");
+            return known.value(server);
+        }
+
+        // Xray and Tor need a stream resolver. A known public server goes to its own DoH; any other keeps its address
+        // (udp over TCP, DoQ over DoT), so the user's server is never swapped for another provider's.
+        QJsonObject streamDnsObj(BuildContext &ctx, const QJsonObject &server) {
+            const auto type = server.value("type").toString();
+            if (type != "udp" && type != "quic") return server;
+            if (const auto doh = upgradeUdpDnsToDoH(server.value("server").toString()); !doh.isEmpty()) return buildDnsObj(ctx, doh);
+            auto res = server;
+            res["type"] = type == "udp" ? "tcp" : "tls";
+            return res;
         }
 
         // A resolver whose path carries TCP only: udp keeps its server over TCP and h3 its server over HTTPS. DoQ has no
@@ -1462,8 +1478,8 @@ namespace Configs {
             else if (type == "quic") {
                 const auto address = server.value("server").toString();
                 const auto doh = upgradeUdpDnsToDoH(address);
-                if (doh != QStringLiteral("https://%1/dns-query").arg(address)) {
-                    ctx.error = QStringLiteral("DNS quic://%1 не проходит через транспорт, который передаёт только TCP. "
+                if (doh.isEmpty()) {
+                    ctx.error = RuText("DNS quic://%1 не проходит через транспорт, который передаёт только TCP. "
                                                "Укажите адрес tls:// или https:// того же DNS-сервера.").arg(address);
                     return;
                 }
@@ -1511,9 +1527,7 @@ namespace Configs {
                     auto remoteDnsObj = ctx.sstpDnsTag.isEmpty() ? buildDnsObj(ctx, remoteAddresses[i])
                         : QJsonObject{{"type", "tcp"}, {"server", "127.0.0.53"}, {"server_port", 53}};
                     // Tor and Xray require the stream-based DNS path here.
-                    if ((ctx.proxyUsesXray || torExit()) && ( remoteDnsObj.value("type").toString() == "udp" || remoteDnsObj.value("type").toString() == "quic" )) {
-                        remoteDnsObj = buildDnsObj(ctx, upgradeUdpDnsToDoH(remoteDnsObj.value("server").toString()));
-                    }
+                    if (ctx.proxyUsesXray || torExit()) remoteDnsObj = streamDnsObj(ctx, remoteDnsObj);
                     // A TCP-only bridge, alone or as a hop of the chain, cannot carry a udp, h3 or quic resolver.
                     if (proxyStreamOnly) adaptDnsToStreamPath(ctx, remoteDnsObj);
                     remoteDnsObj["tag"] = remoteTags[i];
@@ -1697,8 +1711,7 @@ namespace Configs {
                     const bool viaProxy = !rule.direct && type != "local" && type != "dhcp";
                     // Through Xray or Tor a resolver cannot use udp or quic, as for dns-remote; a TCP-only bridge takes
                     // the same care as for dns-remote.
-                    if (viaProxy && (ctx.proxyUsesXray || torExit()) && (type == "udp" || type == "quic"))
-                        server = buildDnsObj(ctx, upgradeUdpDnsToDoH(server.value("server").toString()));
+                    if (viaProxy && (ctx.proxyUsesXray || torExit())) server = streamDnsObj(ctx, server);
                     if (viaProxy && ctx.sstpDnsTag.isEmpty() && proxyStreamOnly) adaptDnsToStreamPath(ctx, server);
                     server["tag"] = tag;
                     if (type != "local" && type != "dhcp") server["domain_resolver"] = tags::dnsLocal;
@@ -1986,22 +1999,22 @@ namespace Configs {
             int coreTransitions = 0;
         };
 
-        QString chainScanError(const chainScan &scan) {
+        QString chainScanError(const chainScan &scan, bool embed) {
             if (scan.hasCustomFullConfig)
                 return "Custom full config profiles cannot be used in a chain; only custom outbound profiles are chainable";
             if (scan.extraCoreCount > 1)
                 return "Only one extra-core profile is allowed in a chain";
             if (scan.xrayFullConfigCount > 1)
                 return "Only one custom Xray full config profile is allowed in a chain";
-            if (scan.extraCoreCount > 0 && scan.xrayFullConfigCount > 0)
+            if (!embed && scan.extraCoreCount > 0 && scan.xrayFullConfigCount > 0)
                 return "Extra-core and custom Xray full config profiles cannot be combined in a chain";
-            if (scan.xrayFullConfigCount > 0 && scan.xrayHopCount > 0)
+            if (!embed && scan.xrayFullConfigCount > 0 && scan.xrayHopCount > 0)
                 return "Custom Xray full config cannot be combined with other Xray hops in a chain (only one Xray instance is supported at a time)";
             // An extra core must be the last hop so its local socks server is dialed directly; sing-box does no hops after it.
             if (scan.extraCoreCount == 1 && scan.hopCount > 1 && scan.extraCoreIdx != scan.hopCount - 1)
                 return "Extra-core profiles can only be the final hop in a chain (top of the chain editor)";
             // Same for a custom Xray full config: traffic exits through its socks bridge into the user's Xray.
-            if (scan.xrayFullConfigCount == 1 && scan.hopCount > 1 && scan.xrayFullConfigIdx != scan.hopCount - 1)
+            if (!embed && scan.xrayFullConfigCount == 1 && scan.hopCount > 1 && scan.xrayFullConfigIdx != scan.hopCount - 1)
                 return "Custom Xray full config can only be the final hop in a chain (top of the chain editor)";
             if (scan.coreTransitions > 2)
                 return "Too many core transitions, the valid sequence is: (optional sing-box chain)->(optional xray chain)->(optional sing-box chain)";
@@ -2032,7 +2045,23 @@ namespace Configs {
             return QObject::tr("A proxy in the chain can no longer be found.").arg(idText);
         }
 
-        void entIDListtoEntList(BuildContext &ctx, const QList<int> &entIDs, QList<std::shared_ptr<Profile>> &ents, QString &error)
+        // A full Xray config (a balancer) that is not the only hop on the entry side runs inside the chain's own Xray
+        // instance, as one of its Xray hops (XrayBalancers::Chain).
+        bool embedsFullConfig(const QList<int> &entIDs)
+        {
+            bool full = false, xray = false, last = false;
+            for (const int id : entIDs)
+            {
+                const auto ent = id == warpProfileID ? nullptr : getProfile(id);
+                const bool usable = ent != nullptr && ent->outbound != nullptr;
+                last = usable && ent->outbound->IsXrayFullConfig();
+                full = full || last;
+                xray = xray || (usable && ent->outbound->IsXray());
+            }
+            return full && (xray || !last);
+        }
+
+        void entIDListtoEntList(BuildContext &ctx, const QList<int> &entIDs, QList<std::shared_ptr<Profile>> &ents, QString &error, bool embed = false)
         {
             chainScan scan;
             bool inXray = false;
@@ -2053,15 +2082,16 @@ namespace Configs {
                     error = missingHopError(ctx, id);
                     return;
                 }
-                if (!inXray && ent->outbound->IsXray()) {
+                const bool xray = ent->outbound->IsXray() || (embed && ent->outbound->IsXrayFullConfig());
+                if (!inXray && xray) {
                     ctx.singToXrayTransitioned = true;
                     scan.coreTransitions++;
                 }
-                if (inXray && !ent->outbound->IsXray()) {
+                if (inXray && !xray) {
                     ctx.xrayToSingTransitioned = true;
                     scan.coreTransitions++;
                 }
-                inXray = ent->outbound->IsXray();
+                inXray = xray;
                 if (ent->type == "chain")
                 {
                     error = "Chain in Chain is not allowed";
@@ -2088,7 +2118,7 @@ namespace Configs {
                 ents.append(ent);
             }
             scan.hopCount = static_cast<int>(ents.size());
-            if (auto scanError = chainScanError(scan); !scanError.isEmpty()) error = scanError;
+            if (auto scanError = chainScanError(scan, embed); !scanError.isEmpty()) error = scanError;
         }
 
         QList<int> unwrapChain(int entID) {
@@ -2260,6 +2290,13 @@ namespace Configs {
                 if (opts.includeProxy && idx == 0) tag = tags::proxy;
                 if (idx == 0) ctx.xrayIngressTags << tag;
                 const auto& ent = ents[idx];
+                if (ent->outbound->IsXrayFullConfig()) {
+                    ctx.chainedFullConfigNext = nextTag;
+                    auto hop = XrayBalancers::Hop();
+                    hop["tag"] = tag;
+                    ctx.xrayOutbounds.append(hop);
+                    continue;
+                }
                 auto [object, error] = ent->outbound->BuildXray();
                 if (!error.isEmpty())
                 {
@@ -2311,15 +2348,19 @@ namespace Configs {
             ctx.singToXrayTransitioned = false;
             ctx.xrayToSingTransitioned = false;
             QList<std::shared_ptr<Profile>> ents;
-            entIDListtoEntList(ctx, req.hopIDs, ents, ctx.error);
+            // Only the main chain: selector members and tests share one generated Xray config between many chains.
+            const bool embed = req.includeProxy && !ctx.forTest && req.tailDetour.isEmpty() && embedsFullConfig(req.hopIDs);
+            entIDListtoEntList(ctx, req.hopIDs, ents, ctx.error, embed);
             if (!ctx.error.isEmpty()) return ingressTag;
 
             const bool tcpOnly = std::any_of(ents.begin(), ents.end(), [](const auto &ent) { return IsTcpOnlyTransport(ent->type, ent->outbound.get()); });
             if (tcpOnly) ctx.tcpOnlyTags.insert(ingressTag);
             for (const auto &ent : ents) if (ent->id == warpProfileID && !adaptWarpToTransport(ctx, ent, tcpOnly)) return ingressTag;
 
-            if (!ents.isEmpty() && ents.last()->outbound != nullptr && ents.last()->outbound->IsXrayFullConfig()) {
-                auto custom = ents.last()->Custom();
+            const auto fullConfig = std::find_if(ents.begin(), ents.end(), [](const auto &ent) { return ent->outbound != nullptr && ent->outbound->IsXrayFullConfig(); });
+            if (fullConfig != ents.end()) {
+                const auto &fullEnt = *fullConfig;
+                auto custom = fullEnt->Custom();
                 if (custom == nullptr) {
                     ctx.error = "Failed to cast to Custom for Xray full config hop";
                     return ingressTag;
@@ -2330,7 +2371,7 @@ namespace Configs {
                     return ingressTag;
                 }
                 QJsonObject geoDocument;
-                if (const auto sourceGroup = dataManager->groupsRepo->GetGroup(ents.last()->gid); sourceGroup && !sourceGroup->sub_options.routing_provider.isEmpty()) {
+                if (const auto sourceGroup = dataManager->groupsRepo->GetGroup(fullEnt->gid); sourceGroup && !sourceGroup->sub_options.routing_provider.isEmpty()) {
                     geoDocument = Subscription::ProviderRouting::SourceDocument(sourceGroup->sub_options);
                     // Provider routing may be disabled, but full Xray JSON still
                     // needs the provider's original Geo categories. Recover the
@@ -2346,7 +2387,7 @@ namespace Configs {
                 }
                 if (!ctx.error.isEmpty()) return ingressTag;
                 // A pre-probed 0 means the caller's probe failed; re-probe rather than bake in a dead port.
-                int port = req.xrayFullConfigPort;
+                int port = embed ? 1 : req.xrayFullConfigPort;
                 if (port <= 0) port = MkManyPorts(1, custom->bridgeHost)[0];
                 if (port <= 0) {
                     ctx.error = "Could not reserve a local port for the custom Xray full config bridge";
@@ -2420,15 +2461,18 @@ namespace Configs {
                     }
                 }
 
-                ctx.result->xrayConfig = userXrayConfig;
-                ctx.result->isXrayNeeded = true;
+                if (embed) ctx.chainedFullConfig = userXrayConfig;
+                else {
+                    ctx.result->xrayConfig = userXrayConfig;
+                    ctx.result->isXrayNeeded = true;
+                }
             }
 
             QList<std::shared_ptr<Profile>> initialSingEnts;
             QList<std::shared_ptr<Profile>> xrayEnts;
             QList<std::shared_ptr<Profile>> tailingSingEnts;
             for (const auto& ent : ents) {
-                if (ent->outbound->IsXray()) xrayEnts.append(ent);
+                if (ent->outbound->IsXray() || (embed && ent->outbound->IsXrayFullConfig())) xrayEnts.append(ent);
                 else {
                     if (xrayEnts.isEmpty()) initialSingEnts.append(ent);
                     else tailingSingEnts.append(ent);
@@ -3333,9 +3377,11 @@ namespace Configs {
                 origins.append({kind, -1, name});
             };
             for (const auto& r : bridgeRules) append(r, Kind::XrayBridge);
-            if (!extraCoreDirect.isEmpty()) append(extraCoreDirect, Kind::ExtraCore);
             auto appendIfSet = [&append](const QJsonObject& r, Kind kind) { if (!r.isEmpty()) append(r, kind); };
+            // Ahead of the helpers' own direct rule: macOS sends their lookups to this inbound too, and routed direct
+            // they would go back to 127.0.0.53 unanswered. The DNS rules still resolve them through dns-direct.
             appendIfSet(injected.dnsSystem, Kind::SystemDns);
+            if (!extraCoreDirect.isEmpty()) append(extraCoreDirect, Kind::ExtraCore);
             appendIfSet(injected.sniff, Kind::Sniff);
             appendIfSet(injected.torOnion, Kind::TorOnion);
             appendIfSet(injected.resolve, Kind::Resolve);
@@ -3401,6 +3447,8 @@ namespace Configs {
             // One switch for every proxy, WireGuard and AmneziaWG included.
             if (settings.block_quic && !routeChain->isRaw && !ctx.forTest) {
                 const QJsonObject quic{{"network", "udp"}, {"port", 443}};
+                // no_drop: after 50 refusals in 30 s the core would drop QUIC silently instead, and apps that keep
+                // trying it then wait for a timeout rather than switching to TCP at once.
                 QJsonArray guarded;
                 for (qsizetype i = 0; i < routeRules.size(); ++i) {
                     const auto rule = routeRules[i].toObject();
@@ -3415,13 +3463,13 @@ namespace Configs {
                                                 "udp_connect", "udp_timeout", "tls_fragment", "tls_fragment_fallback_delay", "tls_record_fragment",
                                                 "tls_spoof", "tls_spoof_method"})
                             condition.remove(key);
-                        guarded.append(condition.isEmpty() ? QJsonObject{{"network", "udp"}, {"port", 443}, {"action", "reject"}}
-                            : QJsonObject{{"type", "logical"}, {"mode", "and"}, {"rules", QJsonArray{condition, quic}}, {"action", "reject"}});
+                        guarded.append(condition.isEmpty() ? QJsonObject{{"network", "udp"}, {"port", 443}, {"action", "reject"}, {"no_drop", true}}
+                            : QJsonObject{{"type", "logical"}, {"mode", "and"}, {"rules", QJsonArray{condition, quic}}, {"action", "reject"}, {"no_drop", true}});
                     }
                     guarded.append(rule);
                 }
                 if (finalTag != tags::direct && defOut != blockID)
-                    guarded.append(QJsonObject{{"network", "udp"}, {"port", 443}, {"action", "reject"}});
+                    guarded.append(QJsonObject{{"network", "udp"}, {"port", 443}, {"action", "reject"}, {"no_drop", true}});
                 routeRules = guarded;
             }
 
@@ -3540,6 +3588,8 @@ namespace Configs {
                 {"domainStrategy", "AsIs"},
                 {"rules", routeRules},
             };
+            if (!ctx.chainedFullConfig.isEmpty())
+                ctx.result->xrayConfig = XrayBalancers::Chain(ctx.result->xrayConfig, ctx.chainedFullConfig, ctx.chainedFullConfigNext);
         }
 
         // ------------------------------------------------------- test candidates

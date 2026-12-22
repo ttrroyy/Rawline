@@ -1,11 +1,13 @@
-"""Adapt CSQTT 2.5.0 Legacy and CSQTTR 2.5.3's I/O; leave its transport/captcha code intact."""
+"""Adapt the I/O of CSQTT 2.5.0 Legacy, CSQTTR 2.5.3 and CSQTT 2.6.0; leave its transport/captcha code intact."""
 from pathlib import Path
 import subprocess
 import sys
 
 REVISION = "2066156119a5afe7d63e104aefdc8e0849999d03"
 root = Path(sys.argv[1])
-assert subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip() in (REVISION, "84a2ce84dd4ac0716ceabd1b9a9ae455e6e86806")
+SANITY = "c0f5605868fc29165a10fc330d927903343cd9b8"  # SanityProtocol/csqtt 2.6.0
+HEAD = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+assert HEAD in (REVISION, "84a2ce84dd4ac0716ceabd1b9a9ae455e6e86806", SANITY)
 main = root / "rust-client/main.rs"
 s = main.read_text(encoding="utf-8")
 
@@ -76,11 +78,19 @@ mod mobile_arguments_tests {
 replace('let password = std::env::var("CSQTT_PASSWORD").unwrap_or_default();',
         '''let password = mobile_config().and_then(|c| c["password"].as_str().map(str::to_owned))
         .unwrap_or_else(|| std::env::var("CSQTT_PASSWORD").unwrap_or_default());''')
-replace('let bootstrap = read_vk_js_bootstrap(&mut stdin).await?;',
-        '''let bootstrap = match mobile_config().and_then(|c| c["vk_access_token"].as_str().map(str::to_owned)) {
+BOOTSTRAP = 'let bootstrap = read_vk_js_bootstrap(&mut stdin).await?;'
+LINKED_TOKEN = '''match mobile_config().and_then(|c| c["vk_access_token"].as_str().map(str::to_owned)) {
             Some(token) if !token.is_empty() => vk_js_calls::Bootstrap { token },
             _ => read_vk_js_bootstrap(&mut stdin).await?,
-        };''')
+        }'''
+if HEAD == SANITY:
+    replace('if js_hash_mode || links_way { Some(read_vk_js_bootstrap(&mut stdin).await?) } else { None };',
+            'if js_hash_mode || links_way { Some(' + LINKED_TOKEN.replace(
+                "vk_js_calls::Bootstrap { token }", "vk_account::Bootstrap { token, device_id: String::new() }") + ') } else { None };')
+    # 2.6 only: how the start of a TCP/TLS TURN stream is written.
+    replace('("salt", "salt")]', '("salt", "salt"), ("dpi_split", "dpi-split")]')
+else:
+    replace(BOOTSTRAP, 'let bootstrap = ' + LINKED_TOKEN + ';')
 s += r'''
 
 // Private per-launch file keeps tokens/passwords out of argv and process logs.

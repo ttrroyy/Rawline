@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_csqtt.h"
 #include "include/configs/outbounds/csqtt.h"
 #include "include/global/Configs.hpp"
@@ -28,36 +29,36 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     password->setEchoMode(QLineEdit::Normal);
     form->addRow(tr("Password"), password);
     version = new QComboBox(this);
-    version->addItem(QStringLiteral("CSQTT 2.5.0"), "2.5.0"); version->addItem(QStringLiteral("CSQTTR 2.5.3"), "2.5.3"); version->addItem(QStringLiteral("2.1.9"), "2.1.9");
-    version->setToolTip(QStringLiteral("Версия клиента CSQTT, с которой работает сервер. 2.1.9 привязывает сессию к устройству."));
-    form->addRow(QStringLiteral("Версия CSQTT"), version);
+    version->addItem(QStringLiteral("CSQTT 2.5.0"), "2.5.0"); version->addItem(QStringLiteral("CSQTTR 2.5.3"), "2.5.3"); version->addItem(QStringLiteral("CSQTT 2.6 (SanityProtocol)"), "2.6.0"); version->addItem(QStringLiteral("2.1.9"), "2.1.9");
+    version->setToolTip(RuText("Версия клиента CSQTT, с которой работает сервер. 2.6 нужна серверам SanityProtocol и swg-panel. 2.1.9 привязывает сессию к устройству."));
+    form->addRow(RuText("Версия CSQTT"), version);
     // Every account mode uses the shared qWDTT binding; a link may supply its own Auto JS token.
     hashSource = new QComboBox(this);
     hashSource->setObjectName("csqttHashSource");
-    hashSource->addItem(QStringLiteral("Вручную"), "manual");
-    hashSource->addItem(QStringLiteral("Созданные в клиенте"), "auto");
-    hashSource->addItem(QStringLiteral("Авто JS"), "auto_js");
+    hashSource->addItem(RuText("Вручную"), "manual");
+    hashSource->addItem(RuText("Созданные в клиенте"), "auto");
+    hashSource->addItem(RuText("Авто JS"), "auto_js");
     qobject_cast<QStandardItemModel *>(hashSource->model())->item(1)->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
-    hashSource->setToolTip(QStringLiteral("«Созданные в клиенте» берёт хеши, созданные в этом клиенте через привязку VK, и при нехватке создаёт новые. «Авто JS» использует токен этой же привязки или токен из ссылки."));
+    hashSource->setToolTip(RuText("«Созданные в клиенте» берёт хеши, созданные в этом клиенте через привязку VK, и при нехватке создаёт новые. «Авто JS» использует токен этой же привязки или токен из ссылки."));
     auto *accountPicker = RelayAccountPicker(this);
-    accountPicker->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("teams"));
+    accountPicker->addItem(RuText("VK Teams (без аккаунта)"), QStringLiteral("teams"));
     accountPicker->setEnabled(true);
-    form->addRow(QStringLiteral("Источник TURN"), accountPicker);
-    form->addRow(QStringLiteral("Источник хешей"), hashSource);
+    form->addRow(RuText("Источник TURN"), accountPicker);
+    form->addRow(RuText("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, 6);
-    form->addRow(QStringLiteral("Количество хешей"), autoHashCount);
-    auto *pickHashes = new QPushButton(QStringLiteral("Выбрать хеши из созданных"), this);
+    form->addRow(RuText("Количество хешей"), autoHashCount);
+    auto *pickHashes = new QPushButton(RuText("Выбрать хеши из созданных"), this);
     pickHashes->setObjectName("relayPickHashes");
-    pickHashes->setToolTip(QStringLiteral("Какие из созданных хешей использовать для этого сервера. Если ничего не выбрано, работает количество выше."));
+    pickHashes->setToolTip(RuText("Какие из созданных хешей использовать для этого сервера. Если ничего не выбрано, работает количество выше."));
     form->addRow(pickHashes);
     connect(pickHashes, &QPushButton::clicked, this, [this] {
         RelayPickHashes(this, "csqtt", ent && ent->outbound ? ent->outbound->server : QString(), ent && ent->outbound ? ent->outbound->server_port : 0, 6);
     });
     token = new QLineEdit(this);
     token->setEchoMode(QLineEdit::Password);
-    token->setPlaceholderText(QStringLiteral("Пусто — токен привязанного аккаунта VK"));
-    form->addRow(QStringLiteral("Токен VK для Auto JS"), token);
+    token->setPlaceholderText(RuText("Пусто — токен привязанного аккаунта VK"));
+    form->addRow(RuText("Токен VK для Auto JS"), token);
     for (int i = 0; i < 6; ++i) {
         hashes[i] = new QLineEdit(this);
         hashes[i]->setObjectName(QString("csqttHash%1").arg(i + 1));
@@ -71,7 +72,7 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
         connect(hashes[i], &QLineEdit::textChanged, this, [this, i] { hashStatus[i]->clear(); stopHashCheck(); updateWorkers(); });
         form->addRow(tr("VK hash %1").arg(i + 1), hashRows[i]);
     }
-    checkHashes = new QPushButton(QStringLiteral("Проверить хеши"), this);
+    checkHashes = new QPushButton(RuText("Проверить хеши"), this);
     checkHashes->setObjectName("csqttCheckHashes");
     form->addRow(checkHashes);
     hashProcess = new QProcess(this);
@@ -113,22 +114,31 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     captcha->addItem(tr("Automatic"), "rjs");
     form->addRow(tr("Captcha handling"), captcha);
     obfs = new QComboBox(this);
-    obfs->addItem(QStringLiteral("Унифицированная"), "unified");
+    obfs->addItem(tr("Audio + video"), "unified");
     obfs->addItem(tr("Audio"), "audio");
     obfs->addItem(tr("Video"), "video");
     form->addRow(tr("Obfuscation"), obfs);
     srtp = new QComboBox(this);
-    srtp->addItem(QStringLiteral("Авто"), "auto"); srtp->addItem("WRAP-SRTP", "wrap"); srtp->addItem("DTLS-SRTP", "dtls");
+    srtp->addItem(RuText("Авто"), "auto"); srtp->addItem("WRAP-SRTP", "wrap"); srtp->addItem("DTLS-SRTP", "dtls");
     form->addRow("SRTP", srtp);
+    dpiSplit = new QComboBox(this);
+    dpiSplit->addItem(RuText("Выключено"), "off"); dpiSplit->addItem(RuText("Лёгкое"), "light");
+    dpiSplit->addItem(RuText("Среднее"), "medium"); dpiSplit->addItem(RuText("Сильное"), "heavy");
+    dpiSplit->setToolTip(RuText("Дробит начало TURN-соединения TCP/TLS. Работает в CSQTT 2.6."));
+    form->addRow(RuText("Дробление TCP/TLS"), dpiSplit);
+    const auto updateSplit = [this] { dpiSplit->setEnabled(version->currentData() == "2.6.0" && transport->currentData() == "tcp_tls"); };
+    connect(version, &QComboBox::currentIndexChanged, this, updateSplit);
+    connect(transport, &QComboBox::currentIndexChanged, this, updateSplit);
+    updateSplit();
     fingerprint = new QComboBox(this);
     // CSQTT's own TLS profiles (rust-client/profiles.rs); any other name falls back to Chrome there.
     fingerprint->addItems({"firefox", "chrome", "safari", "edge", "opera"});
-    form->addRow(QStringLiteral("TLS-отпечаток"), fingerprint);
-    clientIds = new QLineEdit(this); form->addRow(QStringLiteral("ID клиентов VK"), clientIds);
-    customTurnIps = new QLineEdit(this); form->addRow(QStringLiteral("Собственные IP TURN"), customTurnIps);
+    form->addRow(RuText("TLS-отпечаток"), fingerprint);
+    clientIds = new QLineEdit(this); form->addRow(RuText("ID клиентов VK"), clientIds);
+    customTurnIps = new QLineEdit(this); form->addRow(RuText("Собственные IP TURN"), customTurnIps);
     device = new QLineEdit(this);
     form->addRow(tr("Device ID"), device);
-    device->setToolTip(QStringLiteral("Локальный идентификатор профиля. В CSQTT 2.5.0 Legacy серверная сессия определяется паролем."));
+    device->setToolTip(RuText("Локальный идентификатор профиля. В CSQTT 2.5.0 Legacy серверная сессия определяется паролем."));
     updateSource();
     auto *accountTask = new RelayTask(this);
     accountTask->start({{"operation", "vk-info"}}, [this](const QJsonObject &event) {
@@ -169,20 +179,20 @@ void EditCSQTT::startHashCheck() {
         const auto normalized = Configs::csqtt::NormalizeHashes({hashes[i]->text()});
         if (!normalized.isEmpty() && QRegularExpression("^[A-Za-z0-9_-]{16,512}$").match(normalized.first()).hasMatch())
             checking.append({i, normalized.first()});
-        else if (!normalized.isEmpty()) hashStatus[i]->setText(QStringLiteral("Некорректный хеш"));
+        else if (!normalized.isEmpty()) hashStatus[i]->setText(RuText("Некорректный хеш"));
     }
-    if (checking.isEmpty()) { MessageBoxWarning("CSQTT", QStringLiteral("Укажите хеши для проверки.")); return; }
+    if (checking.isEmpty()) { MessageBoxWarning("CSQTT", RuText("Укажите хеши для проверки.")); return; }
     QString executable = "csqtt-transport";
 #ifdef Q_OS_WIN
     executable += ".exe";
 #endif
     executable = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(executable);
-    if (!QFileInfo(executable).isExecutable()) { MessageBoxWarning("CSQTT", QStringLiteral("Клиент CSQTT не найден.")); return; }
+    if (!QFileInfo(executable).isExecutable()) { MessageBoxWarning("CSQTT", RuText("Клиент CSQTT не найден.")); return; }
     // The hashes travel in a private file, not on the command line other users can read.
     hashCheckDirectory = std::make_unique<QTemporaryDir>(QDir::tempPath() + "/rawline-csqtt-check-XXXXXX");
     QFile config(hashCheckDirectory->filePath("check.json"));
     if (!hashCheckDirectory->isValid() || !config.open(QIODevice::WriteOnly)) {
-        MessageBoxWarning("CSQTT", QStringLiteral("Не удалось создать файл проверки.")); hashCheckDirectory.reset(); return;
+        MessageBoxWarning("CSQTT", RuText("Не удалось создать файл проверки.")); hashCheckDirectory.reset(); return;
     }
     config.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
     QJsonArray values;
@@ -197,8 +207,8 @@ void EditCSQTT::startHashCheck() {
     hashProcess->setWorkingDirectory(hashCheckDirectory->path());
     hashCheckStopped = false;
     hashCheckOutput.clear();
-    for (const auto &[slot, hash] : checking) hashStatus[slot]->setText(QStringLiteral("Проверяется…"));
-    checkHashes->setText(QStringLiteral("СТОП"));
+    for (const auto &[slot, hash] : checking) hashStatus[slot]->setText(RuText("Проверяется…"));
+    checkHashes->setText(RuText("СТОП"));
     hashProcess->start(executable, {"--validate-vk-hashes", "--client-ids", "8202606,6287487"});
     // The original allows 75 s for the whole list.
     hashTimeout->start(75000);
@@ -214,9 +224,9 @@ void EditCSQTT::consumeHashCheckOutput() {
         if (hashCheckStopped || at < 0) continue;
         const auto result = QJsonDocument::fromJson(line.mid(at + 11).toUtf8()).object();
         const auto status = result["status"].toString();
-        const QString text = status == "valid" ? QStringLiteral("Звонок доступен")
-                           : status == "invalid" ? QStringLiteral("Звонок закрыт или хеш недействителен")
-                           : QStringLiteral("Не удалось проверить");
+        const QString text = status == "valid" ? RuText("Звонок доступен")
+                           : status == "invalid" ? RuText("Звонок закрыт или хеш недействителен")
+                           : RuText("Не удалось проверить");
         for (const auto &[slot, hash] : checking)
             if (hash == result["hash"].toString()) hashStatus[slot]->setText(text);
     }
@@ -231,10 +241,10 @@ void EditCSQTT::stopHashCheck() {
 void EditCSQTT::finishHashCheck() {
     consumeHashCheckOutput();
     hashTimeout->stop();
-    checkHashes->setText(QStringLiteral("Проверить хеши"));
+    checkHashes->setText(RuText("Проверить хеши"));
     for (const auto &[slot, hash] : checking) {
-        if (hashStatus[slot]->text() == QStringLiteral("Проверяется…"))
-            hashStatus[slot]->setText(hashCheckStopped ? QStringLiteral("Остановлено") : QStringLiteral("Нет ответа проверки"));
+        if (hashStatus[slot]->text() == RuText("Проверяется…"))
+            hashStatus[slot]->setText(hashCheckStopped ? RuText("Остановлено") : RuText("Нет ответа проверки"));
     }
     hashCheckDirectory.reset();
 }
@@ -252,8 +262,8 @@ void EditCSQTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     if (accountPicker && ownAccess && accountPicker->itemData(0).toString().isEmpty()) {
         // As the launch reads it (csqtt::Prepare): an older choice for the whole server does not override own access.
         if (!RelayProfileAccountChosen("csqtt", o->server, o->server_port, o->password, nullptr)) accountPicker->setCurrentIndex(0);
-        accountPicker->setItemText(0, accountPicker->isEnabled() ? QStringLiteral("Собственный доступ профиля (по умолчанию)")
-                                                                 : QStringLiteral("Собственный доступ профиля"));
+        accountPicker->setItemText(0, accountPicker->isEnabled() ? RuText("Собственный доступ профиля (по умолчанию)")
+                                                                 : RuText("Собственный доступ профиля"));
     }
     password->setText(o->password);
     autoHashCount->setValue(o->autoHashCount);
@@ -267,6 +277,7 @@ void EditCSQTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     captcha->setCurrentIndex(captcha->findData(o->captchaMode));
     obfs->setCurrentIndex(obfs->findData(o->obfs));
     srtp->setCurrentIndex(srtp->findData(o->srtpMode));
+    dpiSplit->setCurrentIndex(qMax(0, dpiSplit->findData(o->dpiSplit)));
     version->setCurrentIndex(qMax(0, version->findData(o->version)));
     // A profile saved with a name CSQTT does not know keeps it until changed.
     if (fingerprint->findText(o->fingerprint) < 0 && !o->fingerprint.isEmpty()) fingerprint->addItem(o->fingerprint);
@@ -288,7 +299,7 @@ bool EditCSQTT::onEnd() {
     const int p = get_edit_text_serverPort().toInt(&portOK);
     if (!portOK || p < 1 || p > 65535) return invalid(tr("Server port must be between 1 and 65535."));
     if (password->text().isEmpty() || password->text().contains('|') || password->text().contains('\n') || password->text().contains('\r')) return invalid(tr("Enter a valid connection password."));
-    if (!automatic && values.size() > 6) return invalid(QStringLiteral("Укажите не больше шести хешей звонков VK."));
+    if (!automatic && values.size() > 6) return invalid(RuText("Укажите не больше шести хешей звонков VK."));
     QSet<QString> seen;
     for (const auto &hash : values) {
         if (hash.size() < 16 || hash.contains(QRegularExpression("[,|\\s]")) || seen.contains(hash)) return invalid(tr("Enter valid, distinct VK call hashes."));
@@ -296,9 +307,9 @@ bool EditCSQTT::onEnd() {
     }
     if (device->text().trimmed().isEmpty() || device->text().contains('|')) return invalid(tr("Enter a valid device ID."));
     if (token->text().size() > 4096 || token->text().contains(QRegularExpression("[\\s\\x00-\\x1f\\x7f]")))
-        return invalid(QStringLiteral("Некорректный токен VK."));
+        return invalid(RuText("Некорректный токен VK."));
     if (!QRegularExpression("^[0-9]+(?:,[0-9]+){0,15}$").match(clientIds->text()).hasMatch())
-        return invalid(QStringLiteral("ID клиентов VK — числа через запятую."));
+        return invalid(RuText("ID клиентов VK — числа через запятую."));
     o->password = password->text();
     const auto previousHashSource = o->hashSource;
     o->hashSource = hashSource->currentData().toString();
@@ -313,6 +324,7 @@ bool EditCSQTT::onEnd() {
     o->captchaMode = captcha->currentData().toString();
     o->obfs = obfs->currentData().toString();
     o->srtpMode = srtp->currentData().toString();
+    o->dpiSplit = dpiSplit->currentData().toString();
     o->version = version->currentData().toString();
     o->fingerprint = fingerprint->currentText();
     o->clientIds = clientIds->text(); o->customTurnIps = customTurnIps->text();

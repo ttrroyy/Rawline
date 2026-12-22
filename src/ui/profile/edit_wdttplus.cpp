@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_wdttplus.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "include/configs/outbounds/wdttplus.h"
@@ -29,34 +30,34 @@ EditWdttPlus::EditWdttPlus(QWidget *parent) : QWidget(parent) {
     form->addRow(tr("Password"), password);
     engine = new QComboBox(this);
     engine->addItem(QStringLiteral("TARVIS (WDTT Plus)"), "wdttplus"); engine->addItem(QStringLiteral("qWDTT"), "qwdtt");
-    engine->setToolTip(QStringLiteral("Клиент, с которым работает сервер. По ссылке WDTT этого не узнать: если подключение не идёт, выберите другой."));
-    form->addRow(QStringLiteral("Движок"), engine);
+    engine->setToolTip(RuText("Клиент, с которым работает сервер. По ссылке WDTT этого не узнать: если подключение не идёт, выберите другой."));
+    form->addRow(RuText("Движок"), engine);
     qwdttMode = new QComboBox(this);
     qwdttMode->addItem("WG", "wg"); qwdttMode->addItem("RAW", "raw");
-    form->addRow(QStringLiteral("Режим qWDTT"), qwdttMode);
+    form->addRow(RuText("Режим qWDTT"), qwdttMode);
     rawPort = new QSpinBox(this);
     rawPort->setRange(1, 65535);
-    form->addRow(QStringLiteral("Порт RAW"), rawPort);
+    form->addRow(RuText("Порт RAW"), rawPort);
     connect(engine, &QComboBox::currentIndexChanged, this, [this] { updateEngine(); });
     connect(qwdttMode, &QComboBox::currentIndexChanged, this, [this] { updateEngine(); });
     // "Авто" takes the calls of the qWDTT VK binding; WDTT Plus never logs into VK itself.
     hashSource = new QComboBox(this);
     hashSource->setObjectName("wdttPlusHashSource");
-    hashSource->addItem(QStringLiteral("Вручную"), "manual");
-    hashSource->addItem(QStringLiteral("Созданные в клиенте"), "auto");
+    hashSource->addItem(RuText("Вручную"), "manual");
+    hashSource->addItem(RuText("Созданные в клиенте"), "auto");
     qobject_cast<QStandardItemModel *>(hashSource->model())->item(1)->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
-    hashSource->setToolTip(QStringLiteral("«Авто» берёт звонки из привязки аккаунта VK механизмом qWDTT. WDTT Plus подключается к ним и не входит в аккаунт VK."));
+    hashSource->setToolTip(RuText("«Авто» берёт звонки из привязки аккаунта VK механизмом qWDTT. WDTT Plus подключается к ним и не входит в аккаунт VK."));
     auto *accountPicker = RelayAccountPicker(this);
-    accountPicker->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("teams"));
+    accountPicker->addItem(RuText("VK Teams (без аккаунта)"), QStringLiteral("teams"));
     accountPicker->setEnabled(true);
-    form->addRow(QStringLiteral("Источник TURN"), accountPicker);
-    form->addRow(QStringLiteral("Источник хешей"), hashSource);
+    form->addRow(RuText("Источник TURN"), accountPicker);
+    form->addRow(RuText("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, 4);
-    form->addRow(QStringLiteral("Количество хешей"), autoHashCount);
-    auto *pickHashes = new QPushButton(QStringLiteral("Выбрать хеши из созданных"), this);
+    form->addRow(RuText("Количество хешей"), autoHashCount);
+    auto *pickHashes = new QPushButton(RuText("Выбрать хеши из созданных"), this);
     pickHashes->setObjectName("relayPickHashes");
-    pickHashes->setToolTip(QStringLiteral("Какие из созданных хешей использовать для этого сервера. Если ничего не выбрано, работает количество выше."));
+    pickHashes->setToolTip(RuText("Какие из созданных хешей использовать для этого сервера. Если ничего не выбрано, работает количество выше."));
     form->addRow(pickHashes);
     connect(pickHashes, &QPushButton::clicked, this, [this] {
         RelayPickHashes(this, "wdttplus", ent && ent->outbound ? ent->outbound->server : QString(), ent && ent->outbound ? ent->outbound->server_port : 0, 4);
@@ -74,7 +75,7 @@ EditWdttPlus::EditWdttPlus(QWidget *parent) : QWidget(parent) {
         connect(hashes[i], &QLineEdit::textChanged, this, [this, i] { hashStatus[i]->clear(); stopHashCheck(); });
         form->addRow(tr("VK hash %1").arg(i + 1), hashRows[i]);
     }
-    checkHashes = new QPushButton(QStringLiteral("Проверить хеши"), this);
+    checkHashes = new QPushButton(RuText("Проверить хеши"), this);
     checkHashes->setObjectName("wdttPlusCheckHashes");
     form->addRow(checkHashes);
     hashProcess = new QProcess(this);
@@ -102,20 +103,20 @@ EditWdttPlus::EditWdttPlus(QWidget *parent) : QWidget(parent) {
     captcha->addItem(tr("Browser window"), "wv");
     captcha->addItem(tr("Automatic"), "rjs");
     form->addRow(tr("Captcha handling"), captcha);
-    tcpOnly = new QCheckBox(QStringLiteral("Только TURN/TLS, TCP и MASQUE HTTP/2"), this); form->addRow(tcpOnly);
-    turnSni = new QLineEdit(this); form->addRow(QStringLiteral("Внешний SNI TURN/TLS"), turnSni);
-    rtMasque = new QCheckBox(QStringLiteral("Резерв WARP MASQUE (принимаю условия Cloudflare)"), this); form->addRow(rtMasque);
-    serverBootstrap = new QCheckBox(QStringLiteral("Первая регистрация MASQUE через сохранённый VPS"), this); form->addRow(serverBootstrap);
-    preflight = new QCheckBox(QStringLiteral("Предварительная проверка VK Calls"), this); form->addRow(preflight);
+    tcpOnly = new QCheckBox(RuText("Только TURN/TLS, TCP и MASQUE HTTP/2"), this); form->addRow(tcpOnly);
+    turnSni = new QLineEdit(this); form->addRow(RuText("Внешний SNI TURN/TLS"), turnSni);
+    rtMasque = new QCheckBox(RuText("Резерв WARP MASQUE (принимаю условия Cloudflare)"), this); form->addRow(rtMasque);
+    serverBootstrap = new QCheckBox(RuText("Первая регистрация MASQUE через сохранённый VPS"), this); form->addRow(serverBootstrap);
+    preflight = new QCheckBox(RuText("Предварительная проверка VK Calls"), this); form->addRow(preflight);
     fingerprint = new QComboBox(this); fingerprint->addItems({"firefox","chrome","safari","ios","android","random"});
-    form->addRow(QStringLiteral("TLS-отпечаток"), fingerprint);
-    clientIds = new QLineEdit(this); form->addRow(QStringLiteral("ID клиентов VK"), clientIds);
+    form->addRow(RuText("TLS-отпечаток"), fingerprint);
+    clientIds = new QLineEdit(this); form->addRow(RuText("ID клиентов VK"), clientIds);
     wgPort = new QSpinBox(this);
     wgPort->setRange(1, 65535);
-    form->addRow(QStringLiteral("Порт WG"), wgPort);
+    form->addRow(RuText("Порт WG"), wgPort);
     localPort = new QSpinBox(this);
     localPort->setRange(1, 65535);
-    form->addRow(QStringLiteral("Локальный порт сервера"), localPort);
+    form->addRow(RuText("Локальный порт сервера"), localPort);
     device = new QLineEdit(this);
     form->addRow(tr("Device ID"), device);
     device->setToolTip(tr("Generated automatically. Keep it unchanged for passwords bound to a device."));
@@ -141,11 +142,11 @@ EditWdttPlus::~EditWdttPlus() {
 QString EditWdttPlus::HashVerdict(const QString &status) {
     // Provider errors can contain credentials: only the client's verdict is shown.
     static const QHash<QString, QString> texts{
-        {"ok", QStringLiteral("TURN доступен")}, {"dead", QStringLiteral("Звонок закрыт или хеш недействителен")},
-        {"captcha", QStringLiteral("Нужна капча VK")}, {"limited", QStringLiteral("VK ограничил частоту запросов")},
-        {"network", QStringLiteral("Не достучались по сети/DNS")}, {"full", QStringLiteral("Звонок переполнен")},
-        {"blocked", QStringLiteral("VK закрыл доступ к звонку")}, {"auth_required", QStringLiteral("Нужен вход в VK")}};
-    return texts.value(status, QStringLiteral("Диагностика не удалась"));
+        {"ok", RuText("TURN доступен")}, {"dead", RuText("Звонок закрыт или хеш недействителен")},
+        {"captcha", RuText("Нужна капча VK")}, {"limited", RuText("VK ограничил частоту запросов")},
+        {"network", RuText("Не достучались по сети/DNS")}, {"full", RuText("Звонок переполнен")},
+        {"blocked", RuText("VK закрыл доступ к звонку")}, {"auth_required", RuText("Нужен вход в VK")}};
+    return texts.value(status, RuText("Диагностика не удалась"));
 }
 
 void EditWdttPlus::updateSource() {
@@ -170,22 +171,22 @@ void EditWdttPlus::startHashCheck() {
         if (!normalized.isEmpty() && valid.match(normalized.first()).hasMatch() && !values.contains(normalized.first())) {
             checking.append(i);
             values.append(normalized.first());
-        } else if (!normalized.isEmpty()) hashStatus[i]->setText(QStringLiteral("Некорректный хеш"));
+        } else if (!normalized.isEmpty()) hashStatus[i]->setText(RuText("Некорректный хеш"));
     }
-    if (checking.isEmpty()) { MessageBoxWarning("TARVIS (WDTT Plus)", QStringLiteral("Укажите хеши для проверки.")); return; }
+    if (checking.isEmpty()) { MessageBoxWarning("TARVIS (WDTT Plus)", RuText("Укажите хеши для проверки.")); return; }
     QString helper = "qwdtt", client = "wdttplus-client";
 #ifdef Q_OS_WIN
     helper += ".exe"; client += ".exe";
 #endif
     const QDir directory(QCoreApplication::applicationDirPath());
     if (!QFileInfo(directory.absoluteFilePath(helper)).isExecutable() || !QFileInfo(directory.absoluteFilePath(client)).isExecutable()) {
-        MessageBoxWarning("TARVIS (WDTT Plus)", QStringLiteral("Клиент WDTT Plus не найден.")); return;
+        MessageBoxWarning("TARVIS (WDTT Plus)", RuText("Клиент WDTT Plus не найден.")); return;
     }
     // The hashes travel in a private file, not on the command line other users can read.
     hashCheckDirectory = std::make_unique<QTemporaryDir>(QDir::tempPath() + "/rawline-wdttplus-check-XXXXXX");
     QFile config(hashCheckDirectory->filePath("check.json"));
     if (!hashCheckDirectory->isValid() || !config.open(QIODevice::WriteOnly)) {
-        MessageBoxWarning("TARVIS (WDTT Plus)", QStringLiteral("Не удалось создать файл проверки.")); hashCheckDirectory.reset(); return;
+        MessageBoxWarning("TARVIS (WDTT Plus)", RuText("Не удалось создать файл проверки.")); hashCheckDirectory.reset(); return;
     }
     config.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
     const auto data = QJsonDocument(QJsonObject{{"hashes", values}, {"captcha_mode", captcha->currentData().toString()}}).toJson(QJsonDocument::Compact);
@@ -194,8 +195,8 @@ void EditWdttPlus::startHashCheck() {
     if (!written) { hashCheckDirectory.reset(); return; }
     hashCheckStopped = false;
     hashCheckOutput.clear();
-    for (const int slot : checking) hashStatus[slot]->setText(QStringLiteral("Ожидает…"));
-    checkHashes->setText(QStringLiteral("СТОП"));
+    for (const int slot : checking) hashStatus[slot]->setText(RuText("Ожидает…"));
+    checkHashes->setText(RuText("СТОП"));
     hashProcess->start(directory.absoluteFilePath(helper), {"-wdttplus-check", config.fileName()});
     // 90 s per hash in the client, and a little for its start.
     hashTimeout->start(int(checking.size()) * 100000);
@@ -210,7 +211,7 @@ void EditWdttPlus::consumeHashCheckOutput() {
         if (hashCheckStopped || parts.size() < 2) continue;
         const int index = parts[1].toInt() - 1;
         if (index < 0 || index >= checking.size()) continue;
-        if (parts[0] == "HASH_CHECK_START") hashStatus[checking[index]]->setText(QStringLiteral("Проверяется…"));
+        if (parts[0] == "HASH_CHECK_START") hashStatus[checking[index]]->setText(RuText("Проверяется…"));
         else if (parts[0] == "HASH_CHECK" && parts.size() == 3) hashStatus[checking[index]]->setText(HashVerdict(parts[2]));
     }
 }
@@ -224,11 +225,11 @@ void EditWdttPlus::stopHashCheck() {
 void EditWdttPlus::finishHashCheck() {
     consumeHashCheckOutput();
     hashTimeout->stop();
-    checkHashes->setText(QStringLiteral("Проверить хеши"));
+    checkHashes->setText(RuText("Проверить хеши"));
     for (const int slot : checking) {
         const auto text = hashStatus[slot]->text();
-        if (text == QStringLiteral("Проверяется…") || text == QStringLiteral("Ожидает…"))
-            hashStatus[slot]->setText(hashCheckStopped ? QStringLiteral("Остановлено") : QStringLiteral("Нет ответа проверки"));
+        if (text == RuText("Проверяется…") || text == RuText("Ожидает…"))
+            hashStatus[slot]->setText(hashCheckStopped ? RuText("Остановлено") : RuText("Нет ответа проверки"));
     }
     hashCheckDirectory.reset();
 }
@@ -283,13 +284,13 @@ bool EditWdttPlus::onEnd() {
     const int p = get_edit_text_serverPort().toInt(&portOK);
     if (!portOK || p < 1 || p > 65535) return invalid(tr("Server port must be between 1 and 65535."));
     if (password->text().isEmpty() || password->text().contains('\n') || password->text().contains('\r')) return invalid(tr("Enter a valid connection password."));
-    if (!automatic && values.size() > 4) return invalid(QStringLiteral("Укажите не больше четырёх хешей звонков VK."));
+    if (!automatic && values.size() > 4) return invalid(RuText("Укажите не больше четырёх хешей звонков VK."));
     const QRegularExpression valid("^[A-Za-z0-9_-]{16,512}$");
     for (const auto &hash : values)
         if (!valid.match(hash).hasMatch()) return invalid(tr("Enter valid, distinct VK call hashes."));
     if (device->text().trimmed().isEmpty() || device->text().contains('\n')) return invalid(tr("Enter a valid device ID."));
-    if (!Configs::wdttplus::ValidTurnSni(turnSni->text().trimmed().toLower())) return invalid(QStringLiteral("Введите домен для SNI TURN/TLS."));
-    if (!QRegularExpression("^[0-9]+(?:,[0-9]+){0,15}$").match(clientIds->text()).hasMatch()) return invalid(QStringLiteral("ID клиентов VK — числа через запятую."));
+    if (!Configs::wdttplus::ValidTurnSni(turnSni->text().trimmed().toLower())) return invalid(RuText("Введите домен для SNI TURN/TLS."));
+    if (!QRegularExpression("^[0-9]+(?:,[0-9]+){0,15}$").match(clientIds->text()).hasMatch()) return invalid(RuText("ID клиентов VK — числа через запятую."));
     o->password = password->text();
     const auto previousHashSource = o->hashSource;
     o->hashSource = hashSource->currentData().toString();

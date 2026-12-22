@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/csqtt.h"
 #include "include/configs/RelayImportDefaults.h"
 #include "include/configs/outbounds/qwdtt.h"
@@ -15,7 +16,7 @@
 #include <QUrlQuery>
 #include <QProcess>
 
-namespace {
+namespace Configs {
 QString csqttSharePayload(const QString &value, bool encrypt) {
     QString helper = "qwdtt";
 #ifdef Q_OS_WIN
@@ -30,6 +31,9 @@ QString csqttSharePayload(const QString &value, bool encrypt) {
     if (!process.waitForFinished(5000) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) return {};
     return QString::fromUtf8(process.readAllStandardOutput());
 }
+}
+
+namespace {
 }
 
 namespace Configs {
@@ -79,6 +83,7 @@ bool csqtt::ParseFromJson(const QJsonObject &source) {
     } else if (vkAnonPath == "auto_js") vkAnonPath = "vkcalls";
     captchaMode = object["captcha_mode"].toString("auto");
     version = object["csqtt_version"].toString("2.5.0");
+    dpiSplit = object["dpi_split"].toString("off");
     if (!object["device_id"].toString().isEmpty()) deviceID = object["device_id"].toString();
     return !server.isEmpty() && server_port > 0 && server_port <= 65535 && hashes.size() <= 6
         && (obfs == "audio" || obfs == "video" || obfs == "unified")
@@ -87,7 +92,8 @@ bool csqtt::ParseFromJson(const QJsonObject &source) {
         && vkAccessToken.size() <= 4096 && !vkAccessToken.contains(QRegularExpression("[\\s\\x00-\\x1f\\x7f]"))
         && (vkAnonPath == "vkcalls" || vkAnonPath == "legacy" || vkAnonPath == "auto_js")
         && (captchaMode == "auto" || captchaMode == "wv" || captchaMode == "rjs")
-        && (version == "2.5.0" || version == "2.5.3" || version == "2.1.9");
+        && (version == "2.5.0" || version == "2.5.3" || version == "2.6.0" || version == "2.1.9")
+        && (dpiSplit == "off" || dpiSplit == "light" || dpiSplit == "medium" || dpiSplit == "heavy");
 }
 bool csqtt::ParseFromLink(const QString &link) {
     if (link.size() > 65536) return false;
@@ -128,6 +134,12 @@ bool csqtt::ParseFromLink(const QString &link) {
         if (decode("v") != "2") return false;
         object["server"] = decode("host");
         if (values.contains("csqtt_version")) object["csqtt_version"] = decode("csqtt_version");
+        // swg-panel: a plain link for a 2.1 server names its generation; the keys only the 2.6 app reads mean a 2.6 server.
+        else if (values.contains("mcrf_generation")) object["csqtt_version"] = "2.1.9";
+        else if (values.contains("calls") || values.contains("teams") || values.contains("dion") || values.contains("prov"))
+            object["csqtt_version"] = "2.6.0";
+        // The server gives VK Teams links and no VK call: TURN comes from VK Teams, without an account.
+        if (values.contains("teams") && values.value("hashes").trimmed().isEmpty() && !values.contains("token")) object["prefer_teams"] = true;
         bool ok; int port = decode("peer").toInt(&ok); if (!ok) return false;
         object["server_port"] = port;
         object["password"] = decode("password");
@@ -172,7 +184,7 @@ QJsonObject csqtt::ExportToJson() {
         {"turn_tcp",turnTCP},{"obfs",obfs},{"vk_anon_path",vkAnonPath},{"captcha_mode",captchaMode},{"device_id",deviceID},
         {"manual_hashes_override",manualRelayHashes},{"hash_source",hashSource},{"auto_hash_count",autoHashCount},{"vk_access_token",vkAccessToken},
         {"turn_transport",turnTransport},{"srtp_mode",srtpMode},{"fingerprint",fingerprint},
-        {"client_ids",clientIds},{"custom_turn_ips",customTurnIps},{"csqtt_version",version},{"prefer_teams",preferTeams}};
+        {"client_ids",clientIds},{"custom_turn_ips",customTurnIps},{"csqtt_version",version},{"dpi_split",dpiSplit},{"prefer_teams",preferTeams}};
 }
 QJsonObject csqtt::ExportIdentity() { auto object = ExportToJson(); object.remove("prefer_teams"); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
 QString csqtt::ExportToLink() {
@@ -209,13 +221,13 @@ QString csqtt::Prepare() {
         const auto turnAccount = RelayTurnAccount("csqtt", server, server_port, &accountError, QStringLiteral("vk"), password);
         if (!accountError.isEmpty()) return accountError;
         effectiveToken = turnAccount["token"].toString();
-        if (effectiveToken.isEmpty()) return QStringLiteral("CSQTT: привяжите аккаунт VK в лаборатории аккаунтов");
+        if (effectiveToken.isEmpty()) return RuText("CSQTT: привяжите аккаунт VK в лаборатории аккаунтов");
     }
     workers = NormalizeWorkers(workers, 0);
     if (server.isEmpty() || server_port < 1 || server_port > 65535) return QObject::tr("CSQTT: invalid server address or port");
     if (password.isEmpty() || (password+deviceID).contains(QRegularExpression("[|\\r\\n]"))) return QObject::tr("CSQTT: invalid connection credentials");
     if (deviceID.isEmpty()) deviceID = RelayDeviceID();
-    QString helper = "qwdtt", transport = version == "2.5.3" ? "csqttr-transport" : version == "2.1.9" ? "csqtt-compat" : "csqtt-transport";
+    QString helper = "qwdtt", transport = version == "2.5.3" ? "csqttr-transport" : version == "2.6.0" ? "csqtt26-transport" : version == "2.1.9" ? "csqtt-compat" : "csqtt-transport";
 #ifdef Q_OS_WIN
     helper += ".exe"; transport += ".exe";
 #endif
@@ -249,7 +261,7 @@ QString csqtt::Prepare() {
     }
     config.remove("auto_hash_count");
     config["backend"] = "csqtt"; config["peer"] = endpoint(server,server_port);
-    config["protocol_variant"] = version == "2.1.9" ? "compat" : version == "2.5.3" ? "csqttr" : "legacy";
+    config["protocol_variant"] = version == "2.1.9" ? "compat" : version == "2.5.3" ? "csqttr" : version == "2.6.0" ? "csqtt26" : "legacy";
     config["listen"] = endpoint("127.0.0.1",udp.localPort()); config["socks"] = endpoint(socksAddress,socksPort);
     config["socks_user"] = bridgeAuth; config["socks_pass"] = bridgeAuth;
     extraCoreConf = QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact)); extraCoreArgs = "-csqtt-config %s";

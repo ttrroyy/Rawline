@@ -2,6 +2,7 @@
 
 #include "include/configs/common/OutboundFactory.h"
 #include "include/configs/common/utils.h"
+#include "include/configs/common/XrayBalancers.h"
 #include "include/configs/outbounds/xrayVless.h"
 #include "include/global/Utils.hpp"
 
@@ -47,6 +48,7 @@ namespace Configs
         for (int i = 0; i < outbounds.size(); ++i)
             if (outbounds.at(i).isObject()) outbounds[i] = flatten(outbounds.at(i).toObject());
         result["outbounds"] = outbounds;
+        XrayBalancers::Prepare(result);
         return result;
     }
 

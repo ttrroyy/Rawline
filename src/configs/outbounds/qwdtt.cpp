@@ -238,7 +238,7 @@ QString qwdtt::PrepareWithAccount(const QString &accountType) {
 
     if (workers < 1 || workers > MaxWorkers(MaxHashes)) return QObject::tr("qWDTT: workers must be between 1 and 162");
     if (mode != "raw" && mode != "wg") return QObject::tr("qWDTT: invalid tunnel mode");
-    if (obfs != "audio" && obfs != "video") return QObject::tr("qWDTT: invalid obfuscation mode");
+    if (obfs != "audio" && obfs != "video" && obfs != "unified") return QObject::tr("qWDTT: invalid obfuscation mode");
     if (vkAnonPath != "vkcalls" && vkAnonPath != "legacy") return QObject::tr("qWDTT: invalid VK authorization mode");
     if (captchaMode != "auto" && captchaMode != "wv" && captchaMode != "rjs") return QObject::tr("qWDTT: invalid captcha mode");
     if (deviceID.isEmpty()) deviceID = RelayDeviceID();

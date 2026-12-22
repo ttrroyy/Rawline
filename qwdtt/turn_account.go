@@ -210,7 +210,9 @@ func (l *accountLeaser) fetch(ctx context.Context, call *accountCall) (turnLease
 		}
 		lease := turnLease{User: creds.Username, Pass: creds.Password, expires: creds.ExpiresAt.Add(-time.Minute)}
 		for _, address := range creds.ServerAddrs {
-			lease.URLs = append(lease.URLs, "turn:"+address+"?transport=udp")
+			// No transport here: VK Teams relays take UDP and TCP on one port, and the client's own setting picks one.
+			// A "?transport=udp" makes CSQTT refuse every relay in its TCP/TLS mode (RawlineMobile#46).
+			lease.URLs = append(lease.URLs, "turn:"+address)
 		}
 		return lease, nil
 	}

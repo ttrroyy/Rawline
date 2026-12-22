@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include <QCryptographicHash>
 #include "include/ui/setting/dialog_vk_relay.h"
 #include "include/configs/outbounds/qwdtt.h"
@@ -96,8 +97,8 @@ RelayTask::RelayTask(QObject *parent) : QObject(parent) {
             pending.remove(0, end + 1);
             const auto event = QJsonDocument::fromJson(line).object();
             if (event["type"] == "vk-confirm") {
-                approve(QMessageBox::question(qobject_cast<QWidget *>(this->parent()), "Подтверждение VK",
-                                               event["text"].toString(), QMessageBox::Yes | QMessageBox::No,
+                approve(QMessageBox::question(qobject_cast<QWidget *>(this->parent()), RuText("Подтверждение VK"),
+                                               RuText(event["text"].toString()), QMessageBox::Yes | QMessageBox::No,
                                                QMessageBox::No) == QMessageBox::Yes);
                 continue;
             }
@@ -110,7 +111,7 @@ RelayTask::RelayTask(QObject *parent) : QObject(parent) {
     connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         failed = true;
         if (handler)
-            handler({{"type", "error"}, {"text", QStringLiteral("Не удалось запустить помощник VK-релея")}});
+            handler({{"type", "error"}, {"text", RuText("Не удалось запустить помощник VK-релея")}});
         if (error == QProcess::FailedToStart) {
             queue.clear();
             if (handler)
@@ -120,7 +121,7 @@ RelayTask::RelayTask(QObject *parent) : QObject(parent) {
     connect(&process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         finishing = true;
         if (!failed && (code != 0 || status != QProcess::NormalExit) && handler)
-            handler({{"type", "error"}, {"text", QStringLiteral("Операция прервана")}});
+            handler({{"type", "error"}, {"text", RuText("Операция прервана")}});
         if (handler)
             handler({{"type", "finished"}});
         finishing = false;
@@ -171,7 +172,7 @@ static QJsonValue relayAccountValue(const QString &operation, int count, QString
     QProcess process;
     process.start(Configs::FindCoreRealPath(), {"--relay"});
     if (!process.waitForStarted(5000)) {
-        *error = QStringLiteral("Не удалось запустить помощник VK-релея");
+        *error = RuText("Не удалось запустить помощник VK-релея");
         return {};
     }
     process.write(
@@ -190,8 +191,8 @@ static QJsonValue relayAccountValue(const QString &operation, int count, QString
             if (event["type"] == "vk-confirm") {
                 bool accepted = false;
                 const auto confirm = [&] {
-                    accepted = QMessageBox::question(GetMessageBoxParent(), "Подтверждение VK",
-                                                      event["text"].toString(), QMessageBox::Yes | QMessageBox::No,
+                    accepted = QMessageBox::question(GetMessageBoxParent(), RuText("Подтверждение VK"),
+                                                      RuText(event["text"].toString()), QMessageBox::Yes | QMessageBox::No,
                                                       QMessageBox::No) == QMessageBox::Yes;
                 };
                 auto *app = QCoreApplication::instance();
@@ -207,19 +208,19 @@ static QJsonValue relayAccountValue(const QString &operation, int count, QString
                 result = event["value"];
             }
             if (event["type"] == "error")
-                *error = event["text"].toString();
+                *error = RuText(event["text"].toString());
         }
         if (process.state() == QProcess::NotRunning)
             break;
         if (elapsed.elapsed() > 360000) {
             process.kill();
             process.waitForFinished(5000);
-            *error = QStringLiteral("VK: превышено время ожидания");
+            *error = RuText("VK: превышено время ожидания");
             return {};
         }
     }
     if ((result.isNull() || result.isUndefined()) && error->isEmpty())
-        *error = QStringLiteral("VK не вернул хеши");
+        *error = RuText("VK не вернул хеши");
     return result;
 }
 // MaxTransportRiskDialog of the original app.
@@ -227,19 +228,19 @@ bool ConfirmMaxRisk(QWidget *parent) {
     auto *settings = Configs::dataManager->settingsRepo.get();
     if (settings->mrtt_max_risk_acknowledged) return true;
     QDialog dialog(parent);
-    dialog.setWindowTitle(QStringLiteral("Внимание!"));
+    dialog.setWindowTitle(RuText("Внимание!"));
     dialog.setMinimumWidth(460);
     auto *layout = new QVBoxLayout(&dialog);
-    auto *never = new QCheckBox(QStringLiteral("Больше не предупреждать"), &dialog);
+    auto *never = new QCheckBox(RuText("Больше не предупреждать"), &dialog);
     layout->addWidget(never);
-    for (const auto &paragraph : {QStringLiteral("Транспорт MAX работает через ваш личный аккаунт MAX: туннель создаёт звонок в группе и держит его открытым, используя неофициальные методы веб-клиента."),
-                                  QStringLiteral("Такое использование нарушает правила сервиса и заметно повышает риск ограничения или блокировки аккаунта MAX, вплоть до потери привязанного номера. Оценить вероятность бана заранее невозможно."),
-                                  QStringLiteral("Используйте отдельный, второстепенный аккаунт и не привязывайте основной. Продолжая, вы принимаете эти риски на себя.")}) {
+    for (const auto &paragraph : {RuText("Транспорт MAX работает через ваш личный аккаунт MAX: туннель создаёт звонок в группе и держит его открытым, используя неофициальные методы веб-клиента."),
+                                  RuText("Такое использование нарушает правила сервиса и заметно повышает риск ограничения или блокировки аккаунта MAX, вплоть до потери привязанного номера. Оценить вероятность бана заранее невозможно."),
+                                  RuText("Используйте отдельный, второстепенный аккаунт и не привязывайте основной. Продолжая, вы принимаете эти риски на себя.")}) {
         auto *text = new QLabel(paragraph, &dialog);
         text->setWordWrap(true);
         layout->addWidget(text);
     }
-    auto *cancel = new QPushButton(QStringLiteral("Отмена"), &dialog);
+    auto *cancel = new QPushButton(RuText("Отмена"), &dialog);
     auto *accept = new QPushButton(&dialog);
     layout->addWidget(cancel);
     layout->addWidget(accept);
@@ -248,7 +249,7 @@ bool ConfirmMaxRisk(QWidget *parent) {
     auto left = std::make_shared<int>(5);
     const auto show = [accept, left] {
         accept->setEnabled(*left <= 0);
-        accept->setText(*left > 0 ? QStringLiteral("Всё равно продолжить (%1)").arg(*left) : QStringLiteral("Всё равно продолжить"));
+        accept->setText(*left > 0 ? RuText("Всё равно продолжить (%1)").arg(*left) : RuText("Всё равно продолжить"));
     };
     show();
     auto *timer = new QTimer(&dialog);
@@ -267,7 +268,7 @@ QStringList RelayAccountHashes(int count, QString *error) {
     QStringList result;
     for (const auto &hash : hashes) result << hash.toString();
     if (error->isEmpty() && (result.size() != count || QSet<QString>(result.begin(), result.end()).size() != count))
-        *error = QStringLiteral("VK не вернул необходимые хеши звонков");
+        *error = RuText("VK не вернул необходимые хеши звонков");
     return result;
 }
 // Which created hashes a server's profiles use, kept outside the profiles so they stay out of exports and share links.
@@ -290,22 +291,22 @@ QStringList RelayAutoHashes(const QString &type, const QString &server, int port
 }
 void RelayPickHashes(QWidget *parent, const QString &type, const QString &server, int port, int limit) {
     if (server.trimmed().isEmpty()) {
-        QMessageBox::information(parent, QStringLiteral("Хеши профиля"), QStringLiteral("Сначала сохраните профиль с адресом сервера: выбор хешей привязан к серверу."));
+        QMessageBox::information(parent, RuText("Хеши профиля"), RuText("Сначала сохраните профиль с адресом сервера: выбор хешей привязан к серверу."));
         return;
     }
     QString error;
     const auto created = relayCreatedHashes(&error);
-    if (!error.isEmpty()) { QMessageBox::warning(parent, QStringLiteral("Хеши профиля"), error); return; }
+    if (!error.isEmpty()) { QMessageBox::warning(parent, RuText("Хеши профиля"), error); return; }
     if (created.isEmpty()) {
-        QMessageBox::information(parent, QStringLiteral("Хеши профиля"), QStringLiteral("Созданных хешей пока нет. Создайте их в окне «Деплой протоколов», «Лаборатория аккаунтов», кнопка #."));
+        QMessageBox::information(parent, RuText("Хеши профиля"), RuText("Созданных хешей пока нет. Создайте их в окне «Деплой протоколов», «Лаборатория аккаунтов», кнопка #."));
         return;
     }
     const auto key = relayHashKey(type, server, port);
     const auto current = relaySelected(key, created);
     QDialog dialog(parent);
-    dialog.setWindowTitle(QStringLiteral("Хеши профиля"));
+    dialog.setWindowTitle(RuText("Хеши профиля"));
     auto *layout = new QVBoxLayout(&dialog);
-    auto *hint = new QLabel(QStringLiteral("Отметьте до %1 хешей для этого сервера. Если ничего не отмечено, берутся первые созданные, а недостающие создаются при подключении.").arg(limit));
+    auto *hint = new QLabel(RuText("Отметьте до %1 хешей для этого сервера. Если ничего не отмечено, берутся первые созданные, а недостающие создаются при подключении.").arg(limit));
     hint->setWordWrap(true);
     layout->addWidget(hint);
     auto *list = new QListWidget(&dialog);
@@ -323,7 +324,7 @@ void RelayPickHashes(QWidget *parent, const QString &type, const QString &server
         for (int i = 0; i < list->count(); ++i) if (list->item(i)->checkState() == Qt::Checked) hashes << list->item(i)->text();
         return hashes;
     };
-    const auto refreshCount = [=] { count->setText(QStringLiteral("Выбрано: %1 из %2").arg(checkedHashes().size()).arg(limit)); };
+    const auto refreshCount = [=] { count->setText(RuText("Выбрано: %1 из %2").arg(checkedHashes().size()).arg(limit)); };
     refreshCount();
     QObject::connect(list, &QListWidget::itemChanged, &dialog, [=](QListWidgetItem *item) {
         if (item->checkState() == Qt::Checked && checkedHashes().size() > limit) item->setCheckState(Qt::Unchecked);
@@ -388,9 +389,9 @@ QJsonObject RelayTurnAccount(const QString &type, const QString &server, int por
     }
     if (!found) {
         if (!slot.isEmpty() && error->isEmpty())
-            *error = QStringLiteral("Аккаунт %1 профиля отвязан. Выберите другой аккаунт в профиле").arg(provider.toUpper());
+            *error = RuText("Аккаунт %1 профиля отвязан. Выберите другой аккаунт в профиле").arg(provider.toUpper());
         else if (error->isEmpty())
-            *error = QStringLiteral("Привяжите аккаунт %1 в лаборатории аккаунтов").arg(provider.toUpper());
+            *error = RuText("Привяжите аккаунт %1 в лаборатории аккаунтов").arg(provider.toUpper());
         return {};
     }
     if (relayImportFixture == 2 && slot == "fixture")
@@ -401,7 +402,7 @@ QJsonObject RelayTurnAccount(const QString &type, const QString &server, int por
         const auto values = relayAccountValue("vk-hashes", 1, error, slot).toObject()["hashes"].toArray();
         if (!error->isEmpty()) return {};
         if (values.isEmpty() || values.first().toString().trimmed().isEmpty()) {
-            *error = QStringLiteral("Не удалось получить ссылку на звонок VK");
+            *error = RuText("Не удалось получить ссылку на звонок VK");
             return {};
         }
         *call = values.first().toString();
@@ -420,10 +421,10 @@ static bool RelayImportDefaultsDialog(QWidget *parent, const QString &kind) {
     if (!protocol) return false;
     QDialog dialog(parent);
     dialog.setObjectName("relayImportDefaults");
-    dialog.setWindowTitle(QStringLiteral("Параметры импорта — ") + protocol->title);
+    dialog.setWindowTitle(RuText("Параметры импорта — ") + protocol->title);
     auto *layout = new QVBoxLayout(&dialog);
-    auto *note = new QLabel(QStringLiteral("Новые и импортированные профили %1 получают эти параметры, если ссылка их не задаёт. "
-                                           "Уже добавленные профили и выбор в самом профиле не меняются.").arg(protocol->title), &dialog);
+    auto *note = new QLabel(RuText("Новые и импортированные профили %1 получают эти параметры, если ссылка их не задаёт. "
+                                           RuText("Уже добавленные профили и выбор в самом профиле не меняются.")).arg(protocol->title), &dialog);
     note->setWordWrap(true);
     layout->addWidget(note);
     auto *form = new QFormLayout;
@@ -434,7 +435,7 @@ static bool RelayImportDefaultsDialog(QWidget *parent, const QString &kind) {
         box->setObjectName("relayDefault_" + kind + "_" + field.key);
         for (int i = 0; i < field.options.size(); ++i) {
             const auto &option = field.options[i];
-            box->addItem(option.value == field.builtin ? option.label + QStringLiteral(" (по умолчанию)") : option.label, i);
+            box->addItem(option.value == field.builtin ? option.label + RuText(" (по умолчанию)") : option.label, i);
         }
         const auto current = Configs::RelayImportDefaults::Value(kind, field.key);
         for (int i = 0; i < field.options.size(); ++i)
@@ -450,10 +451,22 @@ static bool RelayImportDefaultsDialog(QWidget *parent, const QString &kind) {
         boxes.append({field.key, box});
     }
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::RestoreDefaults, &dialog);
+    // Plain text rather than a plate, and only while something differs from the built-in values.
+    auto *reset = buttons->button(QDialogButtonBox::RestoreDefaults);
+    reset->setObjectName("relayDefaultsReset");
+    reset->setProperty("textButton", true);
+    const auto updateReset = [protocol, &boxes, reset] {
+        bool changed = false;
+        for (int f = 0; f < protocol->fields.size(); ++f)
+            changed = changed || protocol->fields[f].options[boxes[f].second->currentData().toInt()].value != protocol->fields[f].builtin;
+        reset->setEnabled(changed);
+    };
+    for (const auto &entry : boxes) QObject::connect(entry.second, &QComboBox::currentIndexChanged, &dialog, updateReset);
+    updateReset();
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    buttons->button(QDialogButtonBox::RestoreDefaults)->setText(QStringLiteral("Сбросить"));
-    QObject::connect(buttons->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked, &dialog, [protocol, &boxes] {
+    reset->setText(RuText("Сбросить"));
+    QObject::connect(reset, &QPushButton::clicked, &dialog, [protocol, &boxes] {
         for (int f = 0; f < protocol->fields.size(); ++f)
             for (int i = 0; i < protocol->fields[f].options.size(); ++i)
                 if (protocol->fields[f].options[i].value == protocol->fields[f].builtin) boxes[f].second->setCurrentIndex(i);
@@ -473,17 +486,17 @@ static bool RelayImportDefaultsDialog(QWidget *parent, const QString &kind) {
 QComboBox *RelayAccountPicker(QWidget *parent) {
     auto *picker = new QComboBox(parent);
     picker->setObjectName("relayAccountPicker");
-    picker->setToolTip(QStringLiteral("Выбор сохраняется для сервера при обновлении подписки."));
+    picker->setToolTip(RuText("Выбор сохраняется для сервера при обновлении подписки."));
     QString ignored;
     bool any = false;
     for (const auto &entry : RelayAccounts(&ignored)) {
         const auto account = entry.toObject();
         if (account["provider"] != "vk" || !account["linked"].toBool()) continue;
-        if (!any) picker->addItem(QStringLiteral("Первый аккаунт VK (по умолчанию)"), QString());
+        if (!any) picker->addItem(RuText("Первый аккаунт VK (по умолчанию)"), QString());
         any = true;
         picker->addItem("VK: " + account["name"].toString(), account["id"].toString());
     }
-    if (!any) picker->addItem(QStringLiteral("Привяжите аккаунт VK"), QString());
+    if (!any) picker->addItem(RuText("Привяжите аккаунт VK"), QString());
     picker->setEnabled(any);
     return picker;
 }
@@ -531,7 +544,7 @@ void autoEnabled(QComboBox *combo, bool enabled) {
 QJsonObject freshServer(const QString &kind) {
     return {{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
             {"kind", kind},
-            {"name", "Новый сервер"},
+            {"name", RuText("Новый сервер")},
             {"user", "root"},
             {"auth", "password"},
             {"sshPort", "22"},
@@ -664,14 +677,14 @@ static void remove(const QString &id) {
 static void show(QWidget *parent) {
     auto *dialog = new QDialog(parent);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(QStringLiteral("Установка серверов"));
+    dialog->setWindowTitle(RuText("Установка серверов"));
     dialog->setMinimumWidth(460);
     auto *layout = new QVBoxLayout(dialog);
     auto *list = new QWidget(dialog);
     auto *rows = new QVBoxLayout(list);
     rows->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(list);
-    auto *all = new QPushButton(QStringLiteral("Отменить все"), dialog);
+    auto *all = new QPushButton(RuText("Отменить все"), dialog);
     layout->addWidget(all);
     QObject::connect(all, &QPushButton::clicked, dialog, [] { for (const auto &job : QList<Job>(jobs)) if (job.task) job.task->cancel(); });
     const auto refresh = [=] {
@@ -690,7 +703,7 @@ static void show(QWidget *parent) {
             text->addWidget(bar);
             line->addLayout(text, 1);
             auto *cross = new QPushButton(QStringLiteral("✕"), row);
-            cross->setToolTip(QStringLiteral("Отменить установку"));
+            cross->setToolTip(RuText("Отменить установку"));
             auto *task = job.task;
             QObject::connect(cross, &QPushButton::clicked, row, [task] { if (task) task->cancel(); });
             line->addWidget(cross);
@@ -733,9 +746,9 @@ class ServerEditor : public QDialog {
         const auto link = configuration->toPlainText();
         if (link.isEmpty())
             return;
-        shareArea->layout()->addWidget(ShareBlocks::Qr(shareArea, "QR-код ссылки", link));
+        shareArea->layout()->addWidget(ShareBlocks::Qr(shareArea, RuText("QR-код ссылки"), link));
         if (server["kind"] == "qwdtt")
-            shareArea->layout()->addWidget(ShareBlocks::Text(shareArea, "Ссылка WDTT (легаси)",
+            shareArea->layout()->addWidget(ShareBlocks::Text(shareArea, RuText("Ссылка WDTT (легаси)"),
                 ServerLinks::LegacyWdtt(server, server["password"].toString(), {})));
     }
     void setBusy(bool active) {
@@ -817,7 +830,7 @@ class ServerEditor : public QDialog {
     }
     void secrets() {
         QDialog dialog(this);
-        dialog.setWindowTitle(server["kind"] == "mrtt" ? "Пароль владельца" : server["kind"] == "qwdtt" ? "Секреты (бот, пароли)" : server["kind"] == "wdttplus" ? "Главный пароль" : "Авторизация");
+        dialog.setWindowTitle(server["kind"] == "mrtt" ? RuText("Пароль владельца") : server["kind"] == "qwdtt" ? RuText("Секреты (бот, пароли)") : server["kind"] == "wdttplus" ? RuText("Главный пароль") : RuText("Авторизация"));
         dialog.resize(640, 240);
         dialog.setMinimumSize(560, 210);
         auto *layout = new QVBoxLayout(&dialog);
@@ -825,16 +838,16 @@ class ServerEditor : public QDialog {
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         layout->addLayout(form);
         QMap<QString, QLineEdit *> edits;
-        QList<QPair<QString, QString>> keys{{"password", server["kind"] == "wdttplus" ? "Главный пароль (8–256 символов)" : "Пароль туннеля"}};
+        QList<QPair<QString, QString>> keys{{"password", server["kind"] == "wdttplus" ? RuText("Главный пароль (8–256 символов)") : RuText("Пароль туннеля")}};
         if (server["kind"] == "wdttplus")
-            keys += {{"dns", "DNS сервера (необязательно, через запятую)"}};
+            keys += {{"dns", RuText("DNS сервера (необязательно, через запятую)")}};
         else if (server["kind"] == "qwdtt")
-            keys += {{"botToken", "Токен Telegram-бота (необязательно)"},
-                     {"adminId", "Telegram ID администратора (необязательно)"}};
+            keys += {{"botToken", RuText("Токен Telegram-бота (необязательно)")},
+                     {"adminId", RuText("Telegram ID администратора (необязательно)")}};
         else if (server["kind"] == "mrtt")
-            keys[0].second = "Пароль владельца";
+            keys[0].second = RuText("Пароль владельца");
         else
-            keys += {{"webUser", "Логин веб-панели"}, {"webPassword", "Пароль веб-панели"}};
+            keys += {{"webUser", RuText("Логин веб-панели")}, {"webPassword", RuText("Пароль веб-панели")}};
         for (const auto &[key, label] : keys) {
             auto *edit = new QLineEdit(server[key].toString(), &dialog);
             edit->setObjectName("relaySecret_" + key);
@@ -861,13 +874,13 @@ class ServerEditor : public QDialog {
             return;
         // One operation per server: the same server may be open in another window.
         if (server["kind"] == "mrtt" && MrttJobs::running(server["id"].toString())) {
-            step->setText(QStringLiteral("На этом сервере уже идёт операция"));
+            step->setText(RuText("На этом сервере уже идёт операция"));
             return;
         }
         capture();
         if (uninstall &&
-            QMessageBox::question(this, "Удалить сервис с VPS",
-                                  "Удалить установленный сервис и его серверную конфигурацию с этого VPS?") !=
+            QMessageBox::question(this, RuText("Удалить сервис с VPS"),
+                                  RuText("Удалить установленный сервис и его серверную конфигурацию с этого VPS?")) !=
                 QMessageBox::Yes)
             return;
         // Removal works on the ports the service was installed with.
@@ -905,20 +918,20 @@ class ServerEditor : public QDialog {
         setBusy(true);
         const bool mrttJob = server["kind"] == "mrtt";
         const auto jobId = server["id"].toString();
-        if (mrttJob) MrttJobs::add({jobId, server["name"].toString().isEmpty() ? server["host"].toString() : server["name"].toString(), QStringLiteral("Подключение"), 0, task});
+        if (mrttJob) MrttJobs::add({jobId, server["name"].toString().isEmpty() ? server["host"].toString() : server["name"].toString(), RuText("Подключение"), 0, task});
         auto requestServer = server;
         for (const auto &key : {"console", "status", "progress"})
             requestServer.remove(key);
         task->start({{"operation", uninstall ? "uninstall" : "deploy"}, {"server", requestServer}},
                     [this, mrttJob, jobId, uninstall](const QJsonObject &event) {
                         const auto type = event["type"].toString();
-                        const auto text = event["text"].toString();
+                        const auto text = RuText(event["text"].toString());
                         if (mrttJob && type == "progress") MrttJobs::update(jobId, text, event["value"].isDouble() ? event["value"].toInt() : -1);
                         if (mrttJob && type == "finished") MrttJobs::remove(jobId);
                         if (type == "trust")
-                            task->approve(QMessageBox::question(this, "SSH-ключ VPS",
-                                                                "Первое подключение к " + server["host"].toString() +
-                                                                    ".\n\n" + text + "\n\nДоверять этому ключу?") ==
+                            task->approve(QMessageBox::question(this, RuText("SSH-ключ VPS"),
+                                                                RuText("Первое подключение к ") + server["host"].toString() +
+                                                                    ".\n\n" + text + RuText("\n\nДоверять этому ключу?")) ==
                                           QMessageBox::Yes);
                         if (type == "host-key") {
                             server["hostKey"] = text;
@@ -945,7 +958,7 @@ class ServerEditor : public QDialog {
                         }
                         if (type == "error") {
                             step->setText(text);
-                            console->appendPlainText("Ошибка: " + text);
+                            console->appendPlainText(RuText("Ошибка: ") + text);
                         }
                         if (type == "finished") {
                             setBusy(false);
@@ -958,8 +971,8 @@ class ServerEditor : public QDialog {
   protected:
     void closeEvent(QCloseEvent *event) override {
         if (task->running()) {
-            if (QMessageBox::question(this, "Установка выполняется",
-                                      "Остановить SSH-операцию? Уже выполненные изменения на VPS сохранятся.") !=
+            if (QMessageBox::question(this, RuText("Установка выполняется"),
+                                      RuText("Остановить SSH-операцию? Уже выполненные изменения на VPS сохранятся.")) !=
                 QMessageBox::Yes) {
                 event->ignore();
                 return;
@@ -974,7 +987,7 @@ class ServerEditor : public QDialog {
     ServerEditor(QJsonObject value, std::function<void(QJsonObject)> callback, QWidget *parent,
                  std::function<void(QJsonObject)> consoleCallback = {})
         : QDialog(parent), server(std::move(value)), save(std::move(callback)), checkpoint(std::move(consoleCallback)) {
-        setWindowTitle("Управление сервером — " + kindTitle(server["kind"].toString()));
+        setWindowTitle(RuText("Управление сервером — ") + kindTitle(server["kind"].toString()));
         resize(760, 760);
         task = new RelayTask(this);
         auto *outer = new QVBoxLayout(this);
@@ -985,7 +998,7 @@ class ServerEditor : public QDialog {
         scroll->setWidget(body);
         auto *layout = new QVBoxLayout(body);
         auto *secretsButton =
-            new QPushButton(server["kind"] == "mrtt" ? "Пароль владельца" : server["kind"] == "qwdtt" ? "Секреты (бот, пароли)" : server["kind"] == "wdttplus" ? "Главный пароль" : "Авторизация", body);
+            new QPushButton(server["kind"] == "mrtt" ? RuText("Пароль владельца") : server["kind"] == "qwdtt" ? RuText("Секреты (бот, пароли)") : server["kind"] == "wdttplus" ? RuText("Главный пароль") : RuText("Авторизация"), body);
         secretsButton->setObjectName("relaySecrets");
         // FreeTurn's installer generates its own keys: there is nothing to enter.
         // MRTT 2.1+ has no owner password: configs are made on the server.
@@ -995,14 +1008,14 @@ class ServerEditor : public QDialog {
         connect(secretsButton, &QPushButton::clicked, this, [this] { secrets(); });
         auto *actions = new QHBoxLayout;
         layout->addLayout(actions);
-        auto *install = new QPushButton("Установить", body);
-        auto *remove = new QPushButton("Удалить сервис с VPS", body);
+        auto *install = new QPushButton(RuText("Установить"), body);
+        auto *remove = new QPushButton(RuText("Удалить сервис с VPS"), body);
         actions->addWidget(install);
         actions->addWidget(remove);
         controls += {install, remove};
         connect(install, &QPushButton::clicked, this, [this] { run(false); });
         connect(remove, &QPushButton::clicked, this, [this] { run(true); });
-        auto *group = new QGroupBox("Подключение к VPS", body);
+        auto *group = new QGroupBox(RuText("Подключение к VPS"), body);
         layout->addWidget(group);
         controls.append(group);
         auto *form = new QFormLayout(group);
@@ -1015,55 +1028,55 @@ class ServerEditor : public QDialog {
             form->addRow(label, edit);
             return edit;
         };
-        add("name", "Название сервера");
-        add("host", "IP / домен");
-        add("user", "Логин SSH");
-        add("sshPort", "Порт SSH");
+        add("name", RuText("Название сервера"));
+        add("host", RuText("IP / домен"));
+        add("user", RuText("Логин SSH"));
+        add("sshPort", RuText("Порт SSH"));
         if (server["kind"] == "olcrtc") {
             // Jitsi: a room the user gives. VK Teams: the server makes its own guest call, or joins a given invite.
             auto *service = new QComboBox(group);
             service->setObjectName("relayOlcService");
             service->addItem(QStringLiteral("Jitsi"), QStringLiteral("jitsi"));
-            service->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("vkteams"));
+            service->addItem(RuText("VK Teams (без аккаунта)"), QStringLiteral("vkteams"));
             service->setCurrentIndex(server["olcService"].toString() == "vkteams" ? 1 : 0);
             choices["olcService"] = service;
-            form->addRow(QStringLiteral("Сервис звонков"), service);
+            form->addRow(RuText("Сервис звонков"), service);
             controls.append(service);
-            auto *room = add("olcRoom", "Ссылка на комнату Jitsi");
+            auto *room = add("olcRoom", RuText("Ссылка на комнату Jitsi"));
             const auto serviceLabels = [=] {
                 const bool teams = service->currentData() == "vkteams";
-                if (auto *label = qobject_cast<QLabel *>(form->labelForField(room))) label->setText(teams ? QStringLiteral("Приглашение VK Teams (необязательно)") : QStringLiteral("Ссылка на комнату Jitsi"));
-                room->setPlaceholderText(teams ? QStringLiteral("Пусто: сервер создаст звонок сам") : QStringLiteral("https://meet.example.org/room"));
+                if (auto *label = qobject_cast<QLabel *>(form->labelForField(room))) label->setText(teams ? RuText("Приглашение VK Teams (необязательно)") : RuText("Ссылка на комнату Jitsi"));
+                room->setPlaceholderText(teams ? RuText("Пусто: сервер создаст звонок сам") : QStringLiteral("https://meet.example.org/room"));
             };
             connect(service, &QComboBox::currentIndexChanged, this, serviceLabels);
             serviceLabels();
         }
         auth = new QComboBox(group);
         auth->setObjectName("relayAuth");
-        auth->addItem("Пароль", "password");
-        auth->addItem("SSH-ключ", "key");
+        auth->addItem(RuText("Пароль"), "password");
+        auth->addItem(RuText("SSH-ключ"), "key");
         auth->setCurrentIndex(server["auth"] == "key" ? 1 : 0);
-        form->addRow("Вход на сервер", auth);
-        auto *password = add("sshPassword", "Пароль SSH", true);
-        auto *key = add("key", "SSH-ключ");
+        form->addRow(RuText("Вход на сервер"), auth);
+        auto *password = add("sshPassword", RuText("Пароль SSH"), true);
+        auto *key = add("key", RuText("SSH-ключ"));
         key->setReadOnly(true);
-        key->setText(server["key"].toString().isEmpty() ? "Не привязан" : "Привязан");
+        key->setText(server["key"].toString().isEmpty() ? RuText("Не привязан") : RuText("Привязан"));
         key->setToolTip(server["keyName"].toString());
-        auto *loadKey = new QPushButton("Загрузить SSH-ключ…", group);
+        auto *loadKey = new QPushButton(RuText("Загрузить SSH-ключ…"), group);
         form->addRow("", loadKey);
-        auto *keyPassword = add("keyPassword", "Пароль SSH-ключа", true);
-        auto *sudoPassword = add("sudoPassword", "Пароль sudo (если требуется)", true);
+        auto *keyPassword = add("keyPassword", RuText("Пароль SSH-ключа"), true);
+        auto *sudoPassword = add("sudoPassword", RuText("Пароль sudo (если требуется)"), true);
         connect(loadKey, &QPushButton::clicked, this, [this, key] {
-            const auto path = QFileDialog::getOpenFileName(this, "SSH-ключ");
+            const auto path = QFileDialog::getOpenFileName(this, RuText("SSH-ключ"));
             if (!path.isEmpty()) {
                 const auto bytes = ReadFileText(path);
                 if (bytes.isEmpty()) {
-                    QMessageBox::warning(this, "SSH-ключ", "Не удалось прочитать файл");
+                    QMessageBox::warning(this, RuText("SSH-ключ"), RuText("Не удалось прочитать файл"));
                     return;
                 }
                 server["key"] = bytes;
                 server["keyName"] = QFileInfo(path).fileName();
-                key->setText("Привязан");
+                key->setText(RuText("Привязан"));
                 key->setToolTip(server["keyName"].toString());
             }
         });
@@ -1084,7 +1097,7 @@ class ServerEditor : public QDialog {
             add("dns2", "DNS 2");
         }
         // MRTT 1.5 gives TURN through MDTT when the direct address is blocked; empty: no MDTT.
-        if (server["kind"] == "mrtt") add("mdttDomain", "Домен MDTT (необязательно)")->setPlaceholderText("t.example.com, NS-запись на этот VPS");
+        if (server["kind"] == "mrtt") add("mdttDomain", RuText("Домен MDTT (необязательно)"))->setPlaceholderText(RuText("t.example.com, NS-запись на этот VPS"));
         if (server["kind"] == "freeturn") {
             const auto choice = [&](const QString &key, const QString &label, const QList<QPair<QString, QString>> &items) {
                 auto *box = new QComboBox(group);
@@ -1095,9 +1108,9 @@ class ServerEditor : public QDialog {
                 controls.append(box);
                 return box;
             };
-            auto *backend = choice("ftBackend", "VPN на сервере", {{"new", "Новый WireGuard"}, {"external", "Уже установлен"}});
-            auto *connectAddress = add("ftConnect", "Адрес VPN на сервере (хост:порт)");
-            auto *mode = choice("ftMode", "Протокол VPN", {{"udp", "UDP: WireGuard"}, {"tcp", "TCP: Xray"}});
+            auto *backend = choice("ftBackend", RuText("VPN на сервере"), {{"new", RuText("Новый WireGuard")}, {"external", RuText("Уже установлен")}});
+            auto *connectAddress = add("ftConnect", RuText("Адрес VPN на сервере (хост:порт)"));
+            auto *mode = choice("ftMode", RuText("Протокол VPN"), {{"udp", "UDP: WireGuard"}, {"tcp", "TCP: Xray"}});
             const auto externalVisibility = [=] {
                 const bool external = backend->currentData() == "external";
                 for (QWidget *widget : {static_cast<QWidget *>(connectAddress), static_cast<QWidget *>(mode)}) {
@@ -1107,50 +1120,50 @@ class ServerEditor : public QDialog {
             };
             connect(backend, &QComboBox::currentIndexChanged, this, externalVisibility);
             externalVisibility();
-            choice("ftMethod", "Запуск", {{"docker", "Docker"}, {"systemd", "systemd"}});
-            choice("ftObf", "Обфускация", {{"rtpopus3", "rtpopus3"}, {"rtpopus2", "rtpopus2"}, {"none", "Нет"}});
+            choice("ftMethod", RuText("Запуск"), {{"docker", "Docker"}, {"systemd", "systemd"}});
+            choice("ftObf", RuText("Обфускация"), {{"rtpopus3", "rtpopus3"}, {"rtpopus2", "rtpopus2"}, {"none", RuText("Нет")}});
         }
         // How the profiles of this server get TURN: a VK account from the lab or VK Teams, which needs none.
         if (const auto kind = server["kind"].toString(); kind == "qwdtt" || kind == "csqtt" || kind == "wdttplus" || kind == "freeturn") {
             auto *login = new QComboBox(group);
             login->setObjectName("relayProfileLogin");
-            login->addItem(QStringLiteral("Аккаунт VK"), QStringLiteral("vk"));
-            login->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("teams"));
+            login->addItem(RuText("Аккаунт VK"), QStringLiteral("vk"));
+            login->addItem(RuText("VK Teams (без аккаунта)"), QStringLiteral("teams"));
             const bool teams = server["profileLogin"].toString() == "teams" ||
                 (server["profileLogin"].toString().isEmpty() && RelayProfileAccount(kind, server["host"].toString(), server["peerPort"].toString().toInt()) == "teams");
             login->setCurrentIndex(teams ? 1 : 0);
-            login->setToolTip(QStringLiteral("Источник TURN для профилей этого сервера. Его можно сменить в профиле."));
+            login->setToolTip(RuText("Источник TURN для профилей этого сервера. Его можно сменить в профиле."));
             choices["profileLogin"] = login;
-            form->addRow(QStringLiteral("Вход в профилях"), login);
+            form->addRow(RuText("Вход в профилях"), login);
             controls.append(login);
         }
-        manual = new QCheckBox("Ручное управление портами", group);
+        manual = new QCheckBox(RuText("Ручное управление портами"), group);
         manual->setObjectName("relayManualPorts");
         manual->setChecked(server["manualPorts"] == "true");
         form->addRow(manual);
         if (server["kind"] == "olcrtc") manual->hide();
         QStringList ports{"peerPort"};
-        QStringList labels{server["kind"] == "csqtt" || server["kind"] == "mrtt" || server["kind"] == "freeturn" ? "Порт туннеля" : "Порт DTLS"};
+        QStringList labels{server["kind"] == "csqtt" || server["kind"] == "mrtt" || server["kind"] == "freeturn" ? RuText("Порт туннеля") : RuText("Порт DTLS")};
         if (server["kind"] == "olcrtc") {
             ports.clear();
             labels.clear();
         } else if (server["kind"] == "qwdtt") {
             ports += {"wgPort", "directPort", "rawPort"};
-            labels += {"Порт WireGuard", "Прямой порт", "Порт RAW"};
+            labels += {RuText("Порт WireGuard"), RuText("Прямой порт"), RuText("Порт RAW")};
         } else if (server["kind"] == "freeturn") {
             ports.append("wgPort");
-            labels.append("Порт WireGuard");
+            labels.append(RuText("Порт WireGuard"));
         } else if (server["kind"] == "wdttplus") {
             ports += {"wgPort", "localPort"};
-            labels += {"Порт WG", "Локальный порт"};
+            labels += {RuText("Порт WG"), RuText("Локальный порт")};
         } else if (server["kind"] == "mrtt") {
             ports.append("adminPort");
-            labels.append("Порт API (TCP)");
+            labels.append(RuText("Порт API (TCP)"));
             ports.append("mrttRawPort");
-            labels.append("UDP-порт RAW (необязательно)");
+            labels.append(RuText("UDP-порт RAW (необязательно)"));
         } else {
             ports.append("webPort");
-            labels.append("Порт веб-панели");
+            labels.append(RuText("Порт веб-панели"));
         }
         for (int i = 0; i < ports.size(); ++i) {
             auto *edit = add(ports[i], labels[i]);
@@ -1162,14 +1175,14 @@ class ServerEditor : public QDialog {
             connect(manual, &QCheckBox::toggled, edit, visible);
         }
         if (server["kind"] == "csqtt" || server["kind"] == "mrtt") {
-            docker = new QCheckBox("Установить в Docker", group);
+            docker = new QCheckBox(RuText("Установить в Docker"), group);
             docker->setChecked(server["docker"] == "true");
             form->addRow(docker);
         }
-        auto *consoleGroup = new QGroupBox("Консоль", body);
+        auto *consoleGroup = new QGroupBox(RuText("Консоль"), body);
         layout->addWidget(consoleGroup);
         auto *consoleLayout = new QVBoxLayout(consoleGroup);
-        step = new QLabel(server["status"].toString("Готово к подключению"), consoleGroup);
+        step = new QLabel(server["status"].toString(RuText("Готово к подключению")), consoleGroup);
         consoleLayout->addWidget(step);
         progress = new QProgressBar(consoleGroup);
         progress->setValue(qBound(0, server["progress"].toString().toInt(), 100));
@@ -1181,22 +1194,22 @@ class ServerEditor : public QDialog {
         console->setMinimumHeight(180);
         console->setPlainText(server["console"].toString());
         consoleLayout->addWidget(console);
-        stopButton = new QPushButton("Остановить", consoleGroup);
+        stopButton = new QPushButton(RuText("Остановить"), consoleGroup);
         stopButton->setObjectName("relayStop");
         stopButton->setEnabled(false);
         consoleLayout->addWidget(stopButton);
         connect(stopButton, &QPushButton::clicked, task, &RelayTask::cancel);
-        configGroup = new QGroupBox("Ссылка " + kindTitle(server["kind"].toString()), body);
+        configGroup = new QGroupBox(RuText("Ссылка ") + kindTitle(server["kind"].toString()), body);
         layout->addWidget(configGroup);
         // MRTT 2.1+ gives no link on deploy (configs are made on the server); a link kept from an older install stays shown.
         configGroup->setVisible(server["kind"] != "mrtt" || !server["config"].toString().isEmpty());
         auto *configLayout = new QVBoxLayout(configGroup);
         configuration = new QPlainTextEdit(normalizedRelayLink(server["config"].toString(), server), configGroup);
         configuration->setReadOnly(true);
-        configuration->setPlaceholderText("Ссылка появится после успешной установки");
+        configuration->setPlaceholderText(RuText("Ссылка появится после успешной установки"));
         configuration->setMaximumHeight(90);
         configLayout->addWidget(configuration);
-        copyButton = new QPushButton("Копировать", configGroup);
+        copyButton = new QPushButton(RuText("Копировать"), configGroup);
         copyButton->setEnabled(!configuration->toPlainText().isEmpty());
         configLayout->addWidget(copyButton);
         connect(configuration, &QPlainTextEdit::textChanged, this,
@@ -1210,7 +1223,7 @@ class ServerEditor : public QDialog {
         refreshShare();
         auto *buttons = new QHBoxLayout;
         buttons->addStretch();
-        saveButton = new QPushButton("Сохранить", this);
+        saveButton = new QPushButton(RuText("Сохранить"), this);
         saveButton->setObjectName("relaySave");
         buttons->addWidget(saveButton);
         outer->addLayout(buttons);
@@ -1220,7 +1233,7 @@ class ServerEditor : public QDialog {
             rememberConsole(false);
             if (!QRegularExpression("^[A-Za-z0-9.:_-]+$").match(server["host"].toString()).hasMatch() ||
                 !QRegularExpression("^[A-Za-z0-9_.-]+$").match(server["user"].toString()).hasMatch()) {
-                QMessageBox::warning(this, "VPS", "Укажите IP или домен без схемы и порта, а также логин SSH");
+                QMessageBox::warning(this, "VPS", RuText("Укажите IP или домен без схемы и порта, а также логин SSH"));
                 return;
             }
             save(server);
@@ -1269,9 +1282,9 @@ void ApplyHashesToProfiles(QWidget *parent, const QStringList &hashes, QLabel *s
     QList<std::shared_ptr<Configs::Profile>> profiles;
     for (const auto *type : {"qwdtt", "csqtt", "mrtt", "wdttplus", "freeturn"}) for (int id : Configs::dataManager->profilesRepo->GetProfileIdsByType(type))
         if (auto profile = Configs::dataManager->profilesRepo->GetProfile(id)) profiles << profile;
-    if (profiles.isEmpty()) { status->setText("Нет профилей qWDTT, CSQTT, MRTT, WDTT Plus или FreeTurn"); return; }
+    if (profiles.isEmpty()) { status->setText(RuText("Нет профилей qWDTT, CSQTT, MRTT, WDTT Plus или FreeTurn")); return; }
     QDialog dialog(parent);
-    dialog.setWindowTitle("Применить к профилям");
+    dialog.setWindowTitle(RuText("Применить к профилям"));
     auto *layout = new QVBoxLayout(&dialog);
     auto *list = new QListWidget(&dialog);
     for (const auto &profile : profiles) {
@@ -1281,7 +1294,7 @@ void ApplyHashesToProfiles(QWidget *parent, const QStringList &hashes, QLabel *s
     }
     layout->addWidget(list, 1);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText("Применить");
+    buttons->button(QDialogButtonBox::Ok)->setText(RuText("Применить"));
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);
@@ -1298,13 +1311,13 @@ void ApplyHashesToProfiles(QWidget *parent, const QStringList &hashes, QLabel *s
         if (auto *relay = dynamic_cast<Configs::freeturn *>(profile->outbound.get())) { relay->links = hashes.join('\n'); relay->hashSource = "manual"; }
         if (Configs::dataManager->profilesRepo->Save(profile)) applied++;
     }
-    if (applied) status->setText(QString("Хеши применены к профилям: %1").arg(applied));
+    if (applied) status->setText(RuText("Хеши применены к профилям: %1").arg(applied));
 }
 
 void ShowHashGenerator(QWidget *parent) {
     constexpr int maxHashes = 30;
     QDialog dialog(parent);
-    dialog.setWindowTitle("Генерация хешей");
+    dialog.setWindowTitle(RuText("Генерация хешей"));
     dialog.resize(560, 440);
     auto *layout = new QVBoxLayout(&dialog);
     // Which bound VK account makes the calls; each account keeps its own hashes.
@@ -1318,7 +1331,7 @@ void ShowHashGenerator(QWidget *parent) {
         }
     }
     auto *accountRow = new QFormLayout;
-    accountRow->addRow("Аккаунт VK", accountPicker);
+    accountRow->addRow(RuText("Аккаунт VK"), accountPicker);
     layout->addLayout(accountRow);
     const auto slot = [accountPicker] { return accountPicker->currentData().toString(); };
     auto *top = new QHBoxLayout;
@@ -1327,11 +1340,11 @@ void ShowHashGenerator(QWidget *parent) {
     hint->setWordWrap(true);
     top->addWidget(hint, 1);
     auto *add = new QPushButton("+", &dialog);
-    add->setToolTip("Создать хеши");
+    add->setToolTip(RuText("Создать хеши"));
     add->setFixedWidth(40);
-    auto *selectAll = new QPushButton("Выбрать все", &dialog);
-    auto *removeSelected = new QPushButton("Удалить", &dialog);
-    auto *applySelected = new QPushButton("Применить к профилям", &dialog);
+    auto *selectAll = new QPushButton(RuText("Выбрать все"), &dialog);
+    auto *removeSelected = new QPushButton(RuText("Удалить"), &dialog);
+    auto *applySelected = new QPushButton(RuText("Применить к профилям"), &dialog);
     top->addWidget(add);
     top->addWidget(applySelected);
     top->addWidget(selectAll);
@@ -1364,24 +1377,24 @@ void ShowHashGenerator(QWidget *parent) {
                 for (const auto &hash : QSet<QString>(state->checked)) if (!state->hashes.contains(hash)) state->checked.remove(hash);
                 if (state->checked.isEmpty()) state->selecting = false;
             }
-            if (event["type"] == "error") status->setText(event["text"].toString());
+            if (event["type"] == "error") status->setText(RuText(event["text"].toString()));
             if (event["type"] == "finished") { state->busy = false; (*rebuild)(); }
         });
     };
     const auto remove = [=, &dialog](const QStringList &hashes) {
-        const auto text = hashes.size() == 1 ? QStringLiteral("Удалить хеш и завершить его звонок в VK?")
-                                             : QString("Удалить выбранные хеши (%1) и завершить их звонки в VK?").arg(hashes.size());
-        if (QMessageBox::question(&dialog, "Удаление хешей", text) != QMessageBox::Yes) return;
+        const auto text = hashes.size() == 1 ? RuText("Удалить хеш и завершить его звонок в VK?")
+                                             : RuText("Удалить выбранные хеши (%1) и завершить их звонки в VK?").arg(hashes.size());
+        if (QMessageBox::question(&dialog, RuText("Удаление хешей"), text) != QMessageBox::Yes) return;
         state->busy = true;
         (*rebuild)();
-        status->setText("Удаление…");
+        status->setText(RuText("Удаление…"));
         task->start({{"operation", "vk-hashes-delete"}, {"account", slot()}, {"hashes", QJsonArray::fromStringList(hashes)}}, [=](const QJsonObject &event) {
             if (event["type"] == "result") {
                 state->checked.clear();
                 const int unfinished = event["value"].toObject()["unfinished"].toInt();
-                status->setText(unfinished ? QString("Хеши удалены. Звонков, которые не удалось завершить в VK: %1").arg(unfinished) : QString("Хеши удалены"));
+                status->setText(unfinished ? RuText("Хеши удалены. Звонков, которые не удалось завершить в VK: %1").arg(unfinished) : RuText("Хеши удалены"));
             }
-            if (event["type"] == "error") status->setText(event["text"].toString());
+            if (event["type"] == "error") status->setText(RuText(event["text"].toString()));
             if (event["type"] == "finished") reload();
         });
     };
@@ -1400,14 +1413,14 @@ void ShowHashGenerator(QWidget *parent) {
             auto *label = new QLabel(hash, row);
             label->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
             rowLayout->addWidget(label, 1);
-            auto *copy = new QPushButton("Копировать", row);
+            auto *copy = new QPushButton(RuText("Копировать"), row);
             QObject::connect(copy, &QPushButton::clicked, row, [hash, status] {
                 QApplication::clipboard()->setText(hash);
-                status->setText("Хеш скопирован");
+                status->setText(RuText("Хеш скопирован"));
             });
             rowLayout->addWidget(copy);
             auto *drop = new QPushButton("✕", row);
-            drop->setToolTip("Удалить хеш и завершить звонок в VK");
+            drop->setToolTip(RuText("Удалить хеш и завершить звонок в VK"));
             drop->setFixedWidth(32);
             drop->setVisible(!state->selecting);
             drop->setEnabled(!state->busy);
@@ -1427,9 +1440,9 @@ void ShowHashGenerator(QWidget *parent) {
             item->setSizeHint(row->sizeHint());
             list->setItemWidget(item, row);
         }
-        hint->setText(state->hashes.isEmpty() ? QStringLiteral("Хешей пока нет. Нажмите +, чтобы создать.")
-                      : state->selecting ? QString("Выбрано: %1").arg(state->checked.size())
-                                         : QString("Хешей: %1. Удерживайте хеш, чтобы выделить несколько.").arg(state->hashes.size()));
+        hint->setText(state->hashes.isEmpty() ? RuText("Хешей пока нет. Нажмите +, чтобы создать.")
+                      : state->selecting ? RuText("Выбрано: %1").arg(state->checked.size())
+                                         : RuText("Хешей: %1. Удерживайте хеш, чтобы выделить несколько.").arg(state->hashes.size()));
         add->setVisible(!state->selecting);
         add->setEnabled(!state->busy && state->hashes.size() < maxHashes);
         selectAll->setVisible(state->selecting);
@@ -1454,20 +1467,20 @@ void ShowHashGenerator(QWidget *parent) {
     });
     QObject::connect(add, &QPushButton::clicked, &dialog, [=, &dialog] {
         bool ok = false;
-        const int count = QInputDialog::getInt(&dialog, "Создать хеши", "Сколько хешей создать:", 1, 1,
+        const int count = QInputDialog::getInt(&dialog, RuText("Создать хеши"), RuText("Сколько хешей создать:"), 1, 1,
                                                qMin(6, maxHashes - static_cast<int>(state->hashes.size())), 1, &ok);
         if (!ok) return;
         state->busy = true;
         (*rebuild)();
-        status->setText("Создание хешей…");
+        status->setText(RuText("Создание хешей…"));
         task->start({{"operation", "vk-hashes"}, {"account", slot()}, {"count", static_cast<int>(state->hashes.size()) + count}}, [=](const QJsonObject &event) {
-            if (event["type"] == "progress" || event["type"] == "error") status->setText(event["text"].toString());
+            if (event["type"] == "progress" || event["type"] == "error") status->setText(RuText(event["text"].toString()));
             if (event["type"] == "progress" && event["value"].toObject().contains("hashes")) {
                 state->hashes.clear();
                 for (const auto &hash : event["value"].toObject()["hashes"].toArray()) state->hashes << hash.toString();
                 (*rebuild)();
             }
-            if (event["type"] == "result") status->setText("Хеши созданы");
+            if (event["type"] == "result") status->setText(RuText("Хеши созданы"));
             if (event["type"] == "finished") reload();
         });
     });
@@ -1511,19 +1524,19 @@ bool SaveVKRelayPreviews(const QString &directory) {
 }
 
 DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
-    setWindowTitle("Деплой протоколов");
+    setWindowTitle(RuText("Деплой протоколов"));
     resize(860, 600);
     auto *layout = new QVBoxLayout(this);
     auto *tabs = new QTabWidget(this);
     layout->addWidget(tabs);
     auto *accountPage = new QWidget(tabs);
-    tabs->addTab(accountPage, "Лаборатория аккаунтов");
+    tabs->addTab(accountPage, RuText("Лаборатория аккаунтов"));
     accountPage->setObjectName("accountLabPage");
     auto *accountLayout = new QVBoxLayout(accountPage);
     auto *labTop = new QHBoxLayout;
     accountLayout->addLayout(labTop);
-    auto *labHint = new QLabel("Профили берут TURN у первого аккаунта VK, в профиле можно выбрать другой или VK Teams без аккаунта. "
-                               "MAX нужен профилям MRTT.", accountPage);
+    auto *labHint = new QLabel(RuText("Профили берут TURN у первого аккаунта VK, в профиле можно выбрать другой или VK Teams без аккаунта. ")
+                               RuText("MAX нужен профилям MRTT."), accountPage);
     labHint->setWordWrap(true);
     labTop->addWidget(labHint, 1);
     // As MRTT shows them: one tab per service, each with its own list and its own "add" button.
@@ -1541,7 +1554,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         providerLists[i] = new QListWidget(page);
         providerLists[i]->setObjectName(i == 0 ? "accountLabList" : "accountLabMaxList");
         pageLayout->addWidget(providerLists[i], 1);
-        addButtons[i] = new QPushButton(i == 0 ? "Добавить аккаунт VK" : "Добавить аккаунт MAX", page);
+        addButtons[i] = new QPushButton(i == 0 ? RuText("Добавить аккаунт VK") : RuText("Добавить аккаунт MAX"), page);
         auto *row = new QHBoxLayout;
         row->addWidget(addButtons[i]);
         row->addStretch();
@@ -1554,8 +1567,8 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     auto *addMax = addButtons[1];
     auto *accountButtons = new QHBoxLayout;
     accountLayout->addLayout(accountButtons);
-    auto *relink = new QPushButton("Войти заново", accountPage);
-    auto *unlink = new QPushButton("Отвязать", accountPage);
+    auto *relink = new QPushButton(RuText("Войти заново"), accountPage);
+    auto *unlink = new QPushButton(RuText("Отвязать"), accountPage);
     for (auto *button : {relink, unlink}) accountButtons->addWidget(button);
     accountButtons->addStretch();
     relink->setEnabled(false);
@@ -1579,14 +1592,14 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     connect(maxList, &QListWidget::currentItemChanged, this, selectionChanged);
     connect(providerTabs, &QTabWidget::currentChanged, this, selectionChanged);
     const auto loginHandler = [=](const QJsonObject &event) {
-        if (event["type"] == "progress" || event["type"] == "error") status->setText(event["text"].toString());
+        if (event["type"] == "progress" || event["type"] == "error") status->setText(RuText(event["text"].toString()));
         if (event["type"] == "cancelled") status->clear();
-        if (event["type"] == "result") status->setText("Аккаунт привязан");
+        if (event["type"] == "result") status->setText(RuText("Аккаунт привязан"));
         if (event["type"] == "finished") (*reloadAccounts)();
     };
     *reloadAccounts = [=] {
         accountTask->start({{"operation", "accounts-list"}}, [=](const QJsonObject &event) {
-            if (event["type"] == "error") status->setText(event["text"].toString());
+            if (event["type"] == "error") status->setText(RuText(event["text"].toString()));
             if (event["type"] != "result") return;
             const auto value = event["value"].toObject();
             *freeSlots = value;
@@ -1599,12 +1612,12 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
                 const auto account = entry.toObject();
                 const bool vk = account["provider"] == "vk";
                 (vk ? vkCount : maxCount)++;
-                QString text = vk ? account["name"].toString() : "Группа " + account["group"].toString();
+                QString text = vk ? account["name"].toString() : RuText("Группа ") + account["group"].toString();
                 if (vk && !account["user"].toString().isEmpty() && !account["name"].toString().contains(account["user"].toString()))
                     text += "  ·  ID " + account["user"].toString();
-                if (!account["linked"].toBool()) text += "  ·  войдите заново";
-                else if (!account["ready"].toBool()) text += "  ·  привяжите заново для TURN";
-                else if (vk && firstVK) text += "  ·  по умолчанию";
+                if (!account["linked"].toBool()) text += RuText("  ·  войдите заново");
+                else if (!account["ready"].toBool()) text += RuText("  ·  привяжите заново для TURN");
+                else if (vk && firstVK) text += RuText("  ·  по умолчанию");
                 if (vk && account["linked"].toBool()) { vkLinked = true; firstVK = false; }
                 auto *list = vk ? accountList : maxList;
                 auto *item = new QListWidgetItem(text, list);
@@ -1612,9 +1625,9 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
                 if (account["id"] == previous) list->setCurrentItem(item);
             }
             if (accountList->count() == 0)
-                (new QListWidgetItem("Аккаунтов VK пока нет. Без аккаунта работает VK Teams: выберите его в профиле.", accountList))->setFlags(Qt::NoItemFlags);
+                (new QListWidgetItem(RuText("Аккаунтов VK пока нет. Без аккаунта работает VK Teams: выберите его в профиле."), accountList))->setFlags(Qt::NoItemFlags);
             if (maxList->count() == 0)
-                (new QListWidgetItem("Аккаунтов MAX пока нет.", maxList))->setFlags(Qt::NoItemFlags);
+                (new QListWidgetItem(RuText("Аккаунтов MAX пока нет."), maxList))->setFlags(Qt::NoItemFlags);
             providerTabs->setTabText(0, vkCount ? QStringLiteral("VK · %1").arg(vkCount) : QStringLiteral("VK"));
             providerTabs->setTabText(1, maxCount ? QStringLiteral("MAX · %1").arg(maxCount) : QStringLiteral("MAX"));
             settings->vk_relay_linked = vkLinked;
@@ -1650,15 +1663,15 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         if (account.isEmpty()) return;
         const auto id = account["id"].toString();
         const auto text = account["provider"] == "vk"
-                              ? (id == "account" ? QStringLiteral("Профили, которые работают через этот аккаунт, потребуют повторной привязки. "
-                                                                  "Профили с хешами «Созданные в клиенте» перейдут в ручной режим. Отвязать аккаунт?")
-                                                 : QStringLiteral("Профили, которые работают через этот аккаунт, потребуют повторной привязки. Отвязать аккаунт?"))
-                              : QStringLiteral("Токен и группа MAX будут удалены из этого приложения. Профили MRTT с этим аккаунтом перестанут подключаться. Отвязать?");
-        if (QMessageBox::question(this, "Отвязать аккаунт", text) != QMessageBox::Yes) return;
+                              ? (id == "account" ? RuText("Профили, которые работают через этот аккаунт, потребуют повторной привязки. "
+                                                                  RuText("Профили с хешами «Созданные в клиенте» перейдут в ручной режим. Отвязать аккаунт?"))
+                                                 : RuText("Профили, которые работают через этот аккаунт, потребуют повторной привязки. Отвязать аккаунт?"))
+                              : RuText("Токен и группа MAX будут удалены из этого приложения. Профили MRTT с этим аккаунтом перестанут подключаться. Отвязать?");
+        if (QMessageBox::question(this, RuText("Отвязать аккаунт"), text) != QMessageBox::Yes) return;
         accountTask->start({{"operation", "secret-delete"}, {"id", id}}, [=](const QJsonObject &event) {
             if (event["type"] == "done" && id == "account" && !ResetQWDTTHashSources())
-                status->setText("Аккаунт отвязан, но не удалось сохранить часть профилей. Проверьте доступ к базе.");
-            if (event["type"] == "error") status->setText(event["text"].toString());
+                status->setText(RuText("Аккаунт отвязан, но не удалось сохранить часть профилей. Проверьте доступ к базе."));
+            if (event["type"] == "error") status->setText(RuText(event["text"].toString()));
             if (event["type"] == "finished") (*reloadAccounts)();
         });
     });
@@ -1697,7 +1710,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
                           {"value", QString::fromUtf8(QJsonDocument(*servers).toJson(QJsonDocument::Compact))}},
                          [=](const QJsonObject &event) {
                              if (event["type"] == "error")
-                                 status->setText(event["text"].toString());
+                                 status->setText(RuText(event["text"].toString()));
                          });
     };
     const auto checkpoint = [=](const QJsonObject &state) {
@@ -1726,10 +1739,10 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         // What each relay protocol's new and imported profiles take where their link names nothing: one window per protocol.
         auto *page = new QWidget(tabs);
         page->setObjectName("relayModesPage");
-        tabs->addTab(page, "Режимы по умолчанию");
+        tabs->addTab(page, RuText("Режимы по умолчанию"));
         auto *pageLayout = new QVBoxLayout(page);
-        auto *note = new QLabel("Параметры, с которыми импортируются профили, если ссылка или подписка их не задаёт. "
-                                "Выбор, сделанный в самом профиле, остаётся и после обновления подписки.", page);
+        auto *note = new QLabel(RuText("Параметры, с которыми импортируются профили, если ссылка или подписка их не задаёт. ")
+                                RuText("Выбор, сделанный в самом профиле, остаётся и после обновления подписки."), page);
         note->setWordWrap(true);
         pageLayout->addWidget(note);
         for (const auto &protocol : Configs::RelayImportDefaults::Protocols()) {
@@ -1739,7 +1752,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
             auto *summary = new QLabel(Configs::RelayImportDefaults::Summary(protocol.kind), group);
             summary->setWordWrap(true);
             row->addWidget(summary, 1);
-            auto *configure = new QPushButton("Настроить", group);
+            auto *configure = new QPushButton(RuText("Настроить"), group);
             configure->setObjectName("relayDefaultsOpen_" + protocol.kind);
             row->addWidget(configure);
             const auto kind = protocol.kind;
@@ -1754,7 +1767,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         auto *page = new QWidget(tabs);
         page->setEnabled(false);
         pages->append(page);
-        tabs->addTab(page, "Деплой " + kindTitle(kind));
+        tabs->addTab(page, RuText("Деплой ") + kindTitle(kind));
         auto *pageLayout = new QVBoxLayout(page);
         if (kind == "mrtt") {
             // A turning circle at the top right, only while installs run; a click opens their window.
@@ -1767,13 +1780,13 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
             connect(jobsButton, &MrttJobs::Spinner::clicked, this, [this] { MrttJobs::show(this); });
             const int token = MrttJobs::nextWatcher++;
             MrttJobs::watchers[token] = [jobsButton] {
-                jobsButton->setToolTip(QStringLiteral("Установка серверов: %1").arg(MrttJobs::jobs.size()));
+                jobsButton->setToolTip(RuText("Установка серверов: %1").arg(MrttJobs::jobs.size()));
                 jobsButton->setVisible(!MrttJobs::jobs.isEmpty());
             };
             MrttJobs::watchers[token]();
             connect(this, &QObject::destroyed, [token] { MrttJobs::watchers.remove(token); });
         }
-        auto *group = new QGroupBox("VPS для деплоя", page);
+        auto *group = new QGroupBox(RuText("VPS для деплоя"), page);
         pageLayout->addWidget(group);
         auto *groupLayout = new QVBoxLayout(group);
         auto *list = new QListWidget(group);
@@ -1799,8 +1812,8 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         });
         auto *buttons = new QHBoxLayout;
         pageLayout->addLayout(buttons);
-        auto *add = new QPushButton("Добавить VPS для деплоя", page);
-        auto *remove = new QPushButton("Удалить из списка", page);
+        auto *add = new QPushButton(RuText("Добавить VPS для деплоя"), page);
+        auto *remove = new QPushButton(RuText("Удалить из списка"), page);
         buttons->addWidget(add);
         buttons->addWidget(remove);
         connect(add, &QPushButton::clicked, this, [=] {
@@ -1811,8 +1824,8 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
             auto *item = list->currentItem();
             if (!item)
                 return;
-            if (QMessageBox::question(this, "Удалить из списка",
-                                      "Удалить запись VPS? Установленный сервис на сервере останется.") !=
+            if (QMessageBox::question(this, RuText("Удалить из списка"),
+                                      RuText("Удалить запись VPS? Установленный сервис на сервере останется.")) !=
                 QMessageBox::Yes)
                 return;
             const auto id = item->data(Qt::UserRole).toJsonValue();
@@ -1827,7 +1840,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
                               {"value", QString::fromUtf8(QJsonDocument(*servers).toJson(QJsonDocument::Compact))}},
                              [=](const QJsonObject &event) {
                                  if (event["type"] == "error")
-                                     status->setText(event["text"].toString());
+                                     status->setText(RuText(event["text"].toString()));
                              });
         });
     }
@@ -1836,7 +1849,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
             const auto raw = event["value"].toString().toUtf8();
             const auto doc = QJsonDocument::fromJson(raw);
             if (!raw.isEmpty() && !doc.isArray()) {
-                status->setText("Не удалось прочитать список серверов");
+                status->setText(RuText("Не удалось прочитать список серверов"));
                 return;
             }
             *servers = doc.array();
@@ -1845,7 +1858,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
                 page->setEnabled(true);
         }
         if (event["type"] == "error")
-            status->setText(event["text"].toString());
+            status->setText(RuText(event["text"].toString()));
     });
     layout->addWidget(status);
     // The deploy first, then the modes of new profiles, then the VK / MAX bindings and the call hashes.

@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/common/utils.h"
 
 #include <algorithm>
@@ -33,9 +34,9 @@ namespace Configs
     {
         // Labels that case and space folding alone cannot map back.
         static const QHash<QString, QString> translated = {
-            {QStringLiteral("нативный"), QStringLiteral("native")},
+            {RuText("нативный"), QStringLiteral("native")},
             {QStringLiteral("bbr v2"), QStringLiteral("bbr2")},
-            {QStringLiteral("вариант bbr"), QStringLiteral("bbr_variant")},
+            {RuText("вариант bbr"), QStringLiteral("bbr_variant")},
             {QStringLiteral("bbr变体"), QStringLiteral("bbr_variant")},
             {QStringLiteral("标准bbr"), QStringLiteral("bbr_standard")},
         };

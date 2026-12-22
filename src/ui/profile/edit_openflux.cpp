@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_openflux.h"
 #include "include/configs/outbounds/openflux.h"
 #include <QFormLayout>
@@ -6,13 +7,13 @@
 namespace {
 // Carriers in the order the original apps list them; the first three always get a field.
 const QList<QPair<QString, QString>> kCarrierFields{
-    {"yandex", QStringLiteral("Документ Яндекса")},
-    {"vyandex", QStringLiteral("Документ Яндекса (Volga)")},
-    {"boards", QStringLiteral("Доска Яндекса")},
-    {"mailru", QStringLiteral("Документ Mail.ru")},
-    {"cupsonline", QStringLiteral("Документ Cups.online")},
-    {"avito", QStringLiteral("Комната Авито")},
-    {"telemost", QStringLiteral("Конференция Телемост")},
+    {"yandex", RuText("Документ Яндекса")},
+    {"vyandex", RuText("Документ Яндекса (Volga)")},
+    {"boards", RuText("Доска Яндекса")},
+    {"mailru", RuText("Документ Mail.ru")},
+    {"cupsonline", RuText("Документ Cups.online")},
+    {"avito", RuText("Комната Авито")},
+    {"telemost", RuText("Конференция Телемост")},
 };
 const QStringList kAlwaysShown{"yandex", "mailru", "cupsonline"};
 // Priorities the earlier editor gave new carriers; context derivation prefers the highest.
@@ -22,8 +23,8 @@ int defaultPriority(const QString &type) { return type == "yandex" ? 50 : type =
 EditOpenFlux::EditOpenFlux(QWidget *parent) : QWidget(parent) {
     auto *form = new QFormLayout(this);
     secret = new QLineEdit(this); secret->setEchoMode(QLineEdit::Normal);
-    context = new QLineEdit(this); context->setPlaceholderText(QStringLiteral("Автоматически, как в OpenFlux"));
-    form->addRow(QStringLiteral("Секрет"), secret);
+    context = new QLineEdit(this); context->setPlaceholderText(RuText("Автоматически, как в OpenFlux"));
+    form->addRow(RuText("Секрет"), secret);
     for (const auto &[type, label] : kCarrierFields) {
         auto *edit = new QLineEdit(this);
         auto *text = new QLabel(label, this);
@@ -31,7 +32,7 @@ EditOpenFlux::EditOpenFlux(QWidget *parent) : QWidget(parent) {
         carriers[type] = edit;
         carrierLabels[type] = text;
     }
-    form->addRow(QStringLiteral("Контекст подключения"), context);
+    form->addRow(RuText("Контекст подключения"), context);
 }
 
 void EditOpenFlux::onStart(std::shared_ptr<Configs::Profile> profile) {

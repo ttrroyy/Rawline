@@ -94,6 +94,8 @@ set(PROJECT_SOURCES
 
         src/main.cpp
         src/global/Configs.cpp
+        include/global/RuText.h
+        src/global/RuText.cpp
         src/global/Utils.cpp
         include/global/LogBuffer.hpp
         src/global/LogBuffer.cpp
@@ -612,6 +614,7 @@ set(PROJECT_SOURCES
         include/ui/setting/dialog_rule_tester.h
 
         res/Rawline.qrc
+        res/RuText.qrc
         res/Seasonal.qrc
         res/NewStyle.qrc
         ${QV2RAY_RC}
@@ -701,6 +704,8 @@ set(PROJECT_SOURCES
         include/configs/outbounds/tor.h
         src/configs/outbounds/tor.cpp
         src/configs/outbounds/custom.cpp
+        include/configs/common/XrayBalancers.h
+        src/configs/common/XrayBalancers.cpp
         include/configs/generate.h
         src/configs/generate.cpp
         include/configs/common/utils.h

@@ -595,6 +595,15 @@ func TestVKLoginStartsOutsideOAuthWindow(t *testing.T) {
 	}
 }
 
+func TestVKCarryLoginEscapesTheNumber(t *testing.T) {
+	if got := vkCarryLoginScript("+7 000 111 22 33"); !strings.HasSuffix(got, "('+7 000 111 22 33')") {
+		t.Fatal(got)
+	}
+	if got := vkCarryLoginScript("+7');alert(1);('"); !strings.HasSuffix(got, "('+71')") {
+		t.Fatal(got)
+	}
+}
+
 func TestDeployValidationRefusesWhatTheInstallersRefuse(t *testing.T) {
 	base := func(kind string, extra map[string]string) map[string]string {
 		s := map[string]string{"kind": kind, "host": "203.0.113.5", "user": "root", "sshPort": "22", "sshPassword": "x",

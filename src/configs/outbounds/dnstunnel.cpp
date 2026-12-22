@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/dnstunnel.h"
 #include "include/global/Utils.hpp"
 #include <QCoreApplication>
@@ -284,47 +285,47 @@ QString dnstunnel::Validate() const {
     static const QRegularExpression hex64("^[0-9a-fA-F]{64}$");
     const auto domains = kind == "masterdns" || kind == "cottendns" ? domain.split(',') : QStringList{domain};
     for (const auto &item : domains)
-        if (item.isEmpty() || item.size() > 253 || item.contains(QRegularExpression("[\\s/]"))) return QStringLiteral("%1: укажите домен туннеля").arg(Title(kind));
-    if (data.contains("options") && !data["options"].isObject()) return QStringLiteral("Дополнительные параметры должны быть объектом JSON");
+        if (item.isEmpty() || item.size() > 253 || item.contains(QRegularExpression("[\\s/]"))) return RuText("%1: укажите домен туннеля").arg(Title(kind));
+    if (data.contains("options") && !data["options"].isObject()) return RuText("Дополнительные параметры должны быть объектом JSON");
     if (const auto field = InvalidTypedField(data, bridgeInts, bridgeBools); !field.isEmpty())
-        return QStringLiteral("%1: неверное значение поля %2").arg(Title(kind), field);
+        return RuText("%1: неверное значение поля %2").arg(Title(kind), field);
     if ((kind == "dnstt" || kind == "vaydns") && !hex64.match(data["pubkey"].toString()).hasMatch())
-        return QStringLiteral("%1: публичный ключ сервера — 64 шестнадцатеричных символа").arg(Title(kind));
+        return RuText("%1: публичный ключ сервера — 64 шестнадцатеричных символа").arg(Title(kind));
     if (kind == "masterdns" || kind == "cottendns") {
         const int encryption = data["encryption"].toInt(-1);
-        if (data["mkey"].toString().trimmed().isEmpty() || encryption < 0 || encryption > 5) return QStringLiteral("%1: укажите ключ и метод шифрования").arg(Title(kind));
+        if (data["mkey"].toString().trimmed().isEmpty() || encryption < 0 || encryption > 5) return RuText("%1: укажите ключ и метод шифрования").arg(Title(kind));
     }
     if (kind == "soar") {
         static const QRegularExpression label("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$");
         for (const auto &part : domain.toLower().split('.')) {
             if (domain.size() > 45 || !domain.contains('.') || part.size() > 63 || !label.match(part).hasMatch())
-                return QStringLiteral("Soar: домен туннеля один, не длиннее 45 символов");
+                return RuText("Soar: домен туннеля один, не длиннее 45 символов");
         }
         if (QByteArray::fromBase64(data["pubkey"].toString().trimmed().toLatin1(), QByteArray::AbortOnBase64DecodingErrors).size() != 32)
-            return QStringLiteral("Soar: публичный ключ сервера Ed25519 в base64 (32 байта)");
+            return RuText("Soar: публичный ключ сервера Ed25519 в base64 (32 байта)");
     }
     if (kind == "vaydns" && !data["record_type"].toString().isEmpty() && !RecordTypes().contains(data["record_type"].toString()))
-        return QStringLiteral("VayDNS: неизвестный тип DNS-записи");
+        return RuText("VayDNS: неизвестный тип DNS-записи");
     if (!Keyed(kind)) {
         const auto backend = data["backend"].toObject();
         const auto type = backend["type"].toString();
         if (type == "ssh") {
             if (backend["user"].toString().isEmpty() || (backend["password"].toString().isEmpty() && backend["pk"].toString().isEmpty()))
-                return QStringLiteral("%1: для SSH нужны логин и пароль или ключ").arg(Title(kind));
+                return RuText("%1: для SSH нужны логин и пароль или ключ").arg(Title(kind));
         } else if (type == "shadowsocks") {
             if (backend["password"].toString().isEmpty() || backend["method"].toString().isEmpty())
-                return QStringLiteral("%1: для Shadowsocks нужны пароль и метод").arg(Title(kind));
+                return RuText("%1: для Shadowsocks нужны пароль и метод").arg(Title(kind));
         } else if (type != "socks") {
-            return QStringLiteral("%1: неизвестный сервис на сервере").arg(Title(kind));
+            return RuText("%1: неизвестный сервис на сервере").arg(Title(kind));
         }
     }
     for (const auto &resolver : data["resolvers"].toArray()) {
-        if (dnsHasLineBreak(resolver.toString())) return QStringLiteral("%1: неверный резолвер").arg(Title(kind));
+        if (dnsHasLineBreak(resolver.toString())) return RuText("%1: неверный резолвер").arg(Title(kind));
     }
     if (kind == "slipstream" || Keyed(kind)) {
         for (const auto &resolver : data["resolvers"].toArray()) {
             const auto value = resolver.toString().trimmed();
-            if (value.contains("://") && !value.startsWith("udp://")) return QStringLiteral("%1: резолверы — только UDP-адреса").arg(Title(kind));
+            if (value.contains("://") && !value.startsWith("udp://")) return RuText("%1: резолверы — только UDP-адреса").arg(Title(kind));
         }
     }
     return {};
@@ -555,15 +556,15 @@ QString dnstunnel::Prepare() {
 #endif
     const QDir directory(QCoreApplication::applicationDirPath());
     extraCorePath = directory.absoluteFilePath(executable);
-    if (!QFileInfo(extraCorePath).isExecutable()) return QStringLiteral("%1: встроенный клиент не найден").arg(Title(kind));
+    if (!QFileInfo(extraCorePath).isExecutable()) return RuText("%1: встроенный клиент не найден").arg(Title(kind));
     if (kind == "slipstream") {
         QString client = "slipstream-client";
 #ifdef Q_OS_WIN
         client += ".exe";
 #endif
-        if (!QFileInfo(directory.absoluteFilePath(client)).isExecutable()) return QStringLiteral("SlipStream: клиент не входит в эту сборку");
+        if (!QFileInfo(directory.absoluteFilePath(client)).isExecutable()) return RuText("SlipStream: клиент не входит в эту сборку");
     }
-    if (socksPort == 0) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return QStringLiteral("%1: не удалось открыть локальный порт").arg(Title(kind)); socksPort = ports.first(); }
+    if (socksPort == 0) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return RuText("%1: не удалось открыть локальный порт").arg(Title(kind)); socksPort = ports.first(); }
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto config = data;
     config["type"] = kind;

@@ -15,6 +15,7 @@
 #include "include/global/Configs.hpp"
 #include "include/global/Logger.hpp"
 #include "include/global/Notice.hpp"
+#include "include/global/RuText.h"
 #include "include/sys/HostPresence.hpp"
 
 #ifdef Q_OS_WIN
@@ -205,6 +206,7 @@ namespace GuiStartup {
         }
         QGuiApplication::tr("QT_LAYOUT_DIRECTION");
         guiStartupLoadTranslate(locale);
+        InstallRuText(locale);
     }
 
     void InstallSessionEndHooks([[maybe_unused]] QApplication &app, [[maybe_unused]] void (*onSessionEnd)(int)) {

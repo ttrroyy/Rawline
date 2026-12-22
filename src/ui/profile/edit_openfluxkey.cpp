@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_openfluxkey.h"
 #include "include/configs/outbounds/openfluxkey.h"
 #include <QJsonArray>
@@ -5,40 +6,44 @@
 
 namespace {
 // openflux-app's transport names, in the bridge's order.
-const QStringList kCaptions{QStringLiteral("Яндекс Документы"), QStringLiteral("Яндекс Волга"), "MAX", QStringLiteral("Яндекс Доски"), "Mail.ru",
-                            QStringLiteral("МТС Линк"), QStringLiteral("Телемост"), "Cups.online", QStringLiteral("Авито"),
-                            QStringLiteral("Яндекс Документы, несколько")};
+// Built on first use: the interface language is not known at static initialisation.
+const QStringList &captions() {
+    static const QStringList list{RuText("Яндекс Документы"), RuText("Яндекс Волга"), "MAX", RuText("Яндекс Доски"), "Mail.ru",
+                            RuText("МТС Линк"), RuText("Телемост"), "Cups.online", RuText("Авито"),
+                            RuText("Яндекс Документы, несколько")};
+    return list;
+}
 }
 
 EditOpenFluxKey::EditOpenFluxKey(QWidget *parent) : QWidget(parent) {
     form = new QFormLayout(this);
     transport = new QComboBox(this);
     const auto &names = Configs::openfluxkey::Transports();
-    for (int i = 0; i < names.size(); ++i) transport->addItem(kCaptions.value(i, names[i]), names[i]);
-    form->addRow(QStringLiteral("Транспорт"), transport);
+    for (int i = 0; i < names.size(); ++i) transport->addItem(captions().value(i, names[i]), names[i]);
+    form->addRow(RuText("Транспорт"), transport);
     document = new QLineEdit(this);
     document->setPlaceholderText("https://boards.yandex.ru/whiteboard/?hash=…");
-    form->addRow(QStringLiteral("Ссылка на документ или доску"), document);
+    form->addRow(RuText("Ссылка на документ или доску"), document);
     // Multistream reads its own list: each line one document, in the order the key was issued.
     documents = new QPlainTextEdit(this);
     documents->setPlaceholderText(QStringLiteral("https://disk.yandex.ru/…\nhttps://disk.yandex.ru/…"));
     documents->setTabChangesFocus(true);
     documents->setMaximumHeight(96);
-    form->addRow(QStringLiteral("Ссылки на документы (по одной в строке, минимум две)"), documents);
+    form->addRow(RuText("Ссылки на документы (по одной в строке, минимум две)"), documents);
     maxUid = new QLineEdit(this);
     maxUid->setValidator(new QRegularExpressionValidator(QRegularExpression("^[0-9]{1,19}$"), maxUid));
-    form->addRow(QStringLiteral("ID собеседника MAX"), maxUid);
+    form->addRow(RuText("ID собеседника MAX"), maxUid);
     maxToken = new QLineEdit(this);
     maxToken->setEchoMode(QLineEdit::Password);
-    form->addRow(QStringLiteral("Токен аккаунта MAX"), maxToken);
+    form->addRow(RuText("Токен аккаунта MAX"), maxToken);
     key = new QLineEdit(this);
-    form->addRow(QStringLiteral("Ключ доступа"), key);
-    e2e = new QCheckBox(QStringLiteral("Сквозное шифрование ключом"), this);
+    form->addRow(RuText("Ключ доступа"), key);
+    e2e = new QCheckBox(RuText("Сквозное шифрование ключом"), this);
     form->addRow(e2e);
     e2eNote = new QLabel(this);
     e2eNote->setWordWrap(true);
     form->addRow(e2eNote);
-    auto *note = new QLabel(QStringLiteral("Профили форка OpenFlux с панелью ключей (ссылки openflux://import). Если Яндекс попросит проверку, она откроется в отдельном окне браузера."), this);
+    auto *note = new QLabel(RuText("Профили форка OpenFlux с панелью ключей (ссылки openflux://import). Если Яндекс попросит проверку, она откроется в отдельном окне браузера."), this);
     note->setWordWrap(true);
     form->addRow(note);
     connect(transport, &QComboBox::currentIndexChanged, this, [this] { updateFields(); });
@@ -64,8 +69,8 @@ void EditOpenFluxKey::updateFields() {
     // lowered silently, and the form is not left with a locked switch that the check refuses.
     if (!supported) e2e->setChecked(false);
     e2e->setEnabled(supported && (hasKey || e2e->isChecked()));
-    e2eNote->setText(!supported ? QStringLiteral("Этот транспорт не поддерживает сквозное шифрование.")
-                     : !hasKey ? QStringLiteral("Сквозное шифрование работает только с ключом доступа.") : QString());
+    e2eNote->setText(!supported ? RuText("Этот транспорт не поддерживает сквозное шифрование.")
+                     : !hasKey ? RuText("Сквозное шифрование работает только с ключом доступа.") : QString());
     e2eNote->setVisible(!e2eNote->text().isEmpty());
 }
 
@@ -108,7 +113,7 @@ bool EditOpenFluxKey::onEnd() {
     if (e2e->isChecked()) updated["e2e_encryption"] = true; else updated.remove("e2e_encryption");
     Configs::openfluxkey check;
     if (!check.ParseFromJson(updated)) {
-        MessageBoxWarning("OpenFlux Key", check.Validate().isEmpty() ? QStringLiteral("Проверьте параметры профиля") : check.Validate());
+        MessageBoxWarning("OpenFlux Key", check.Validate().isEmpty() ? RuText("Проверьте параметры профиля") : check.Validate());
         return false;
     }
     return o->ParseFromJson(updated);

@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/wdttplus.h"
 #include "include/configs/RelayImportDefaults.h"
 #include "include/configs/outbounds/qwdtt.h"
@@ -195,7 +196,7 @@ QString wdttplus::Prepare() {
         auto object = ExportToJson();
         object["type"] = "qwdtt"; object["legacy"] = true;
         auto engineProfile = std::make_shared<qwdtt>();
-        if (!engineProfile->ParseFromJson(object)) return QStringLiteral("WDTT: неверные настройки движка qWDTT");
+        if (!engineProfile->ParseFromJson(object)) return RuText("WDTT: неверные настройки движка qWDTT");
         if (const auto error = engineProfile->PrepareWithAccount("wdttplus"); !error.isEmpty()) return error;
         extraCorePath = engineProfile->extraCorePath; extraCoreArgs = engineProfile->extraCoreArgs; extraCoreConf = engineProfile->extraCoreConf;
         socksAddress = engineProfile->socksAddress; socksPort = engineProfile->socksPort;
@@ -208,8 +209,8 @@ QString wdttplus::Prepare() {
     const auto turnAccount = teams ? QJsonObject{} : RelayTurnAccount("wdttplus", server, server_port, &accountError, "vk", password);
     if (!accountError.isEmpty()) return accountError;
     workers = NormalizeWorkers(workers, maxWorkers);
-    if (server.isEmpty() || !wdttValidPort(server_port)) return QStringLiteral("TARVIS (WDTT Plus): неверный адрес или порт сервера");
-    if (password.isEmpty() || (password + deviceID).contains(QRegularExpression("[\\r\\n]"))) return QStringLiteral("TARVIS (WDTT Plus): неверный пароль подключения");
+    if (server.isEmpty() || !wdttValidPort(server_port)) return RuText("TARVIS (WDTT Plus): неверный адрес или порт сервера");
+    if (password.isEmpty() || (password + deviceID).contains(QRegularExpression("[\\r\\n]"))) return RuText("TARVIS (WDTT Plus): неверный пароль подключения");
     if (deviceID.isEmpty()) deviceID = RelayDeviceID();
     QString helper = "qwdtt", client = "wdttplus-client";
 #ifdef Q_OS_WIN
@@ -217,9 +218,9 @@ QString wdttplus::Prepare() {
 #endif
     const QDir directory(QCoreApplication::applicationDirPath());
     extraCorePath = directory.absoluteFilePath(helper);
-    if (!QFileInfo(extraCorePath).isExecutable() || !QFileInfo(directory.absoluteFilePath(client)).isExecutable()) return QStringLiteral("TARVIS (WDTT Plus): клиент не найден рядом с программой");
+    if (!QFileInfo(extraCorePath).isExecutable() || !QFileInfo(directory.absoluteFilePath(client)).isExecutable()) return RuText("TARVIS (WDTT Plus): клиент не найден рядом с программой");
     QTcpServer tcp; QUdpSocket udp;
-    if (!tcp.listen(QHostAddress::LocalHost, 0) || !udp.bind(QHostAddress::LocalHost, 0)) return QStringLiteral("TARVIS (WDTT Plus): не удалось выделить локальные порты");
+    if (!tcp.listen(QHostAddress::LocalHost, 0) || !udp.bind(QHostAddress::LocalHost, 0)) return RuText("TARVIS (WDTT Plus): не удалось выделить локальные порты");
     // A new login and password for every launch; the client takes them on stdin.
     socksAddress = "127.0.0.1"; socksPort = tcp.serverPort();
     bridgeUser = QUuid::createUuid().toString(QUuid::Id128); bridgePass = QUuid::createUuid().toString(QUuid::Id128);

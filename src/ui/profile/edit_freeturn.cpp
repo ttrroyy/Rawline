@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_freeturn.h"
 #include "include/configs/outbounds/freeturn.h"
 #include <QFormLayout>
@@ -14,42 +15,42 @@ void pick(QComboBox *box, const QString &value) { if (const int index = box->fin
 }
 EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     form = new QFormLayout(this);
-    provider = combo(this, {{"vk", QStringLiteral("Через TURN звонка VK")}, {"direct", QStringLiteral("Напрямую к серверу")}});
-    tunnelMode = combo(this, {{"udp", QStringLiteral("UDP: встроенный WireGuard")}, {"tcp", QStringLiteral("TCP: первое звено цепочки")}});
-    tunnelMode->setToolTip(QStringLiteral("В режиме TCP сервер пересылает потоки своему Xray: поставьте этот профиль первым звеном цепочки перед профилем VLESS и т.п."));
+    provider = combo(this, {{"vk", RuText("Через TURN звонка VK")}, {"direct", RuText("Напрямую к серверу")}});
+    tunnelMode = combo(this, {{"udp", RuText("UDP: встроенный WireGuard")}, {"tcp", RuText("TCP: первое звено цепочки")}});
+    tunnelMode->setToolTip(RuText("В режиме TCP сервер пересылает потоки своему Xray: поставьте этот профиль первым звеном цепочки перед профилем VLESS и т.п."));
     relayTransport = combo(this, {{"tcp", "TCP/TLS"}, {"udp", "UDP"}});
-    obfProfile = combo(this, {{"none", QStringLiteral("Нет")}, {"rtpopus3", "rtpopus3"}, {"rtpopus2", "rtpopus2"}, {"rtpopus", "rtpopus"}});
-    dnsMode = combo(this, {{"auto", QStringLiteral("Автоматически")}, {"plain", "UDP/53"}, {"doh", "DNS-over-HTTPS"}});
+    obfProfile = combo(this, {{"none", RuText("Нет")}, {"rtpopus3", "rtpopus3"}, {"rtpopus2", "rtpopus2"}, {"rtpopus", "rtpopus"}});
+    dnsMode = combo(this, {{"auto", RuText("Автоматически")}, {"plain", "UDP/53"}, {"doh", "DNS-over-HTTPS"}});
     wgConfig = new QPlainTextEdit(this); wgConfig->setMinimumHeight(110); wgConfig->setPlaceholderText("[Interface]\nPrivateKey = ...\n\n[Peer]\nPublicKey = ...");
     obfKey = new QLineEdit(this); clientId = new QLineEdit(this); dnsServers = new QLineEdit(this); turnHost = new QLineEdit(this);
-    clientId->setPlaceholderText(QStringLiteral("Создаётся автоматически"));
+    clientId->setPlaceholderText(RuText("Создаётся автоматически"));
     threads = new QSpinBox(this); threads->setRange(0, 256);
     streamsPerCred = new QSpinBox(this); streamsPerCred->setRange(0, 256);
     obfTiming = new QSpinBox(this); obfTiming->setRange(0, 1000);
-    bond = new QCheckBox(QStringLiteral("Объединять сессии (bond)"), this);
-    manualCaptcha = new QCheckBox(QStringLiteral("Ручная капча"), this);
-    form->addRow(QStringLiteral("Источник потоков"), provider);
+    bond = new QCheckBox(RuText("Объединять сессии (bond)"), this);
+    manualCaptcha = new QCheckBox(RuText("Ручная капча"), this);
+    form->addRow(RuText("Источник потоков"), provider);
     // FreeTurn 5 joins calls from a signed-in account only: there is no hash mode and no captcha.
     auto *account = RelayAccountPicker(this);
     if (const int hashes = account->findData(QStringLiteral("hashes")); hashes >= 0) account->removeItem(hashes);
-    if (account->count() == 0) account->addItem(QStringLiteral("Привяжите аккаунт VK в лаборатории аккаунтов"), QString());
-    account->addItem(QStringLiteral("VK Teams (без аккаунта)"), QStringLiteral("teams"));
+    if (account->count() == 0) account->addItem(RuText("Привяжите аккаунт VK в лаборатории аккаунтов"), QString());
+    account->addItem(RuText("VK Teams (без аккаунта)"), QStringLiteral("teams"));
     account->setEnabled(true);
-    form->addRow(QStringLiteral("Источник TURN"), account);
+    form->addRow(RuText("Источник TURN"), account);
     setHashCount(6);
-    form->addRow(QStringLiteral("Конфигурация WireGuard или AmneziaWG (пусто: свой VPN-профиль в цепочке)"), wgConfig);
-    form->addRow(QStringLiteral("Режим"), tunnelMode);
+    form->addRow(RuText("Конфигурация WireGuard или AmneziaWG (пусто: свой VPN-профиль в цепочке)"), wgConfig);
+    form->addRow(RuText("Режим"), tunnelMode);
     form->addRow(bond);
-    form->addRow(QStringLiteral("Транспорт до TURN"), relayTransport);
-    form->addRow(QStringLiteral("Потоки"), threads);
-    form->addRow(QStringLiteral("Потоков на учётку"), streamsPerCred);
-    form->addRow(QStringLiteral("Обфускация"), obfProfile);
-    form->addRow(QStringLiteral("Ключ обфускации (64 HEX)"), obfKey);
-    form->addRow(QStringLiteral("Задержка обфускации, мс"), obfTiming);
+    form->addRow(RuText("Транспорт до TURN"), relayTransport);
+    form->addRow(RuText("Потоки"), threads);
+    form->addRow(RuText("Потоков на учётку"), streamsPerCred);
+    form->addRow(RuText("Обфускация"), obfProfile);
+    form->addRow(RuText("Ключ обфускации (64 HEX)"), obfKey);
+    form->addRow(RuText("Задержка обфускации, мс"), obfTiming);
     form->addRow("Client ID", clientId);
-    form->addRow(QStringLiteral("DNS клиента"), dnsMode);
-    form->addRow(QStringLiteral("DNS-серверы клиента"), dnsServers);
-    form->addRow(QStringLiteral("TURN-сервер (необязательно)"), turnHost);
+    form->addRow(RuText("DNS клиента"), dnsMode);
+    form->addRow(RuText("DNS-серверы клиента"), dnsServers);
+    form->addRow(RuText("TURN-сервер (необязательно)"), turnHost);
     manualCaptcha->hide();
     connect(provider, &QComboBox::currentIndexChanged, this, [this] { updateSource(); });
     updateSource();
@@ -61,7 +62,7 @@ void EditFreeTurn::setHashCount(int count) {
         // After the last field already there, so a longer list keeps its order.
         int row = 2;
         if (!hashes.isEmpty()) { QFormLayout::ItemRole role; form->getWidgetPosition(hashes.last(), &row, &role); ++row; }
-        form->insertRow(row, QStringLiteral("Ссылка на звонок VK %1").arg(hashes.size() + 1), field);
+        form->insertRow(row, RuText("Ссылка на звонок VK %1").arg(hashes.size() + 1), field);
         hashes << field;
     }
 }

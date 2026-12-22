@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include <algorithm>
 #include "include/ui/setting/dialog_servers.h"
 #include "include/configs/outbounds/mrtt.h"
@@ -100,10 +101,10 @@ QString bytesText(double bytes) {
     const char *units[] = {"Б", "КБ", "МБ", "ГБ", "ТБ"};
     int unit = 0;
     while (bytes >= 1024 && unit < 4) { bytes /= 1024; ++unit; }
-    return QString::number(bytes, 'f', unit == 0 ? 0 : 1) + " " + QString::fromUtf8(units[unit]);
+    return QString::number(bytes, 'f', unit == 0 ? 0 : 1) + " " + RuText(units[unit]);
 }
 
-QString dateText(qint64 seconds, const QString &none = QStringLiteral("бессрочно")) {
+QString dateText(qint64 seconds, const QString &none = RuText("бессрочно")) {
     return seconds > 0 ? QDateTime::fromSecsSinceEpoch(seconds).toString("dd.MM.yyyy") : none;
 }
 
@@ -195,7 +196,7 @@ protected:
                     [this, result, done](const QJsonObject &event) {
                         const auto type = event["type"].toString();
                         if (type == "result") *result = event["value"];
-                        if (type == "error") status->setText(event["text"].toString());
+                        if (type == "error") status->setText(RuText(event["text"].toString()));
                         if (type != "finished") return;
                         if (--running == 0) {
                             busy->hide();
@@ -294,14 +295,14 @@ class QwdttAccess : public ServerScreen {
     }
     void bind(const QString &password, const QStringList &accounts, int days) {
         mrttCall({{"action", "binding-issue"}, {"password", password}, {"accounts", QJsonArray::fromStringList(accounts)}, {"days", days}},
-                 [this, accounts](const QJsonValue &) { refresh(); status->setText(accounts.isEmpty() ? QStringLiteral("Конфиг отвязан от аккаунтов сервера") : QStringLiteral("Аккаунты сервера привязаны")); });
+                 [this, accounts](const QJsonValue &) { refresh(); status->setText(accounts.isEmpty() ? RuText("Конфиг отвязан от аккаунтов сервера") : RuText("Аккаунты сервера привязаны")); });
     }
     void accountsDialog() {
         QDialog dialog(this);
-        dialog.setWindowTitle(QStringLiteral("Аккаунты сервера"));
+        dialog.setWindowTitle(RuText("Аккаунты сервера"));
         dialog.resize(480, 380);
         auto *layout = new QVBoxLayout(&dialog);
-        auto *hint = new QLabel(QStringLiteral("Аккаунты VK и MAX, через которые сервер выдаёт TURN конфигам с серверной привязкой. Загружаются из лаборатории аккаунтов этого компьютера."), &dialog);
+        auto *hint = new QLabel(RuText("Аккаунты VK и MAX, через которые сервер выдаёт TURN конфигам с серверной привязкой. Загружаются из лаборатории аккаунтов этого компьютера."), &dialog);
         hint->setWordWrap(true);
         layout->addWidget(hint);
         auto *list = new QListWidget(&dialog);
@@ -312,14 +313,14 @@ class QwdttAccess : public ServerScreen {
                 auto *item = new QListWidgetItem(it.value().toString().toUpper() + " · " + it.key(), list);
                 item->setData(Qt::UserRole, it.key());
             }
-            if (serverAccounts.isEmpty()) list->addItem(QStringLiteral("На сервере нет аккаунтов"));
+            if (serverAccounts.isEmpty()) list->addItem(RuText("На сервере нет аккаунтов"));
         };
         fill();
         auto *row = new QHBoxLayout;
         layout->addLayout(row);
-        auto *upload = new QPushButton(QStringLiteral("Загрузить из лаборатории"), &dialog);
-        auto *remove = new QPushButton(QStringLiteral("Удалить"), &dialog);
-        auto *close = new QPushButton(QStringLiteral("Закрыть"), &dialog);
+        auto *upload = new QPushButton(RuText("Загрузить из лаборатории"), &dialog);
+        auto *remove = new QPushButton(RuText("Удалить"), &dialog);
+        auto *close = new QPushButton(RuText("Закрыть"), &dialog);
         row->addWidget(upload);
         row->addWidget(remove);
         row->addStretch();
@@ -334,19 +335,19 @@ class QwdttAccess : public ServerScreen {
                     titles << account["provider"].toString().toUpper() + " · " + textOr(account["name"], account["id"].toString());
                     slotIds << account["id"].toString();
                 }
-                if (slotIds.isEmpty()) { QMessageBox::information(&dialog, dialog.windowTitle(), QStringLiteral("В лаборатории аккаунтов нет привязанных VK или MAX.")); return; }
+                if (slotIds.isEmpty()) { QMessageBox::information(&dialog, dialog.windowTitle(), RuText("В лаборатории аккаунтов нет привязанных VK или MAX.")); return; }
                 bool ok = false;
-                const auto chosen = QInputDialog::getItem(&dialog, dialog.windowTitle(), QStringLiteral("Аккаунт лаборатории"), titles, 0, false, &ok);
+                const auto chosen = QInputDialog::getItem(&dialog, dialog.windowTitle(), RuText("Аккаунт лаборатории"), titles, 0, false, &ok);
                 if (!ok) return;
                 mrttCall({{"action", "account-import"}, {"slot", slotIds[titles.indexOf(chosen)]}}, [this, fill](const QJsonValue &id) {
-                    status->setText(QStringLiteral("Аккаунт %1 сохранён на сервере").arg(id.toString()));
+                    status->setText(RuText("Аккаунт %1 сохранён на сервере").arg(id.toString()));
                     loadAccounts(fill);
                 });
             });
         });
         connect(remove, &QPushButton::clicked, &dialog, [this, list, fill] {
             const auto id = list->currentItem() ? list->currentItem()->data(Qt::UserRole).toString() : QString();
-            if (id.isEmpty() || !confirm(QStringLiteral("Удалить аккаунт?"), QStringLiteral("%1 будет удалён с сервера. Выданные для него привязки перестанут работать.").arg(id))) return;
+            if (id.isEmpty() || !confirm(RuText("Удалить аккаунт?"), RuText("%1 будет удалён с сервера. Выданные для него привязки перестанут работать.").arg(id))) return;
             mrttCall({{"action", "account-remove"}, {"id", id}}, [this, fill](const QJsonValue &) { loadAccounts(fill); });
         });
         dialog.exec();
@@ -359,7 +360,7 @@ class QwdttAccess : public ServerScreen {
             for (const auto &entry : value["passwords"].toArray())
                 if (!ServerLinks::IsOwnerAccess(server, entry.toObject()["password"].toString())) items.append(entry);
             render();
-            if (items.isEmpty()) status->setText(mrtt ? QStringLiteral("Конфигов пока нет. Создайте первый кнопкой «Новый конфиг».") : QStringLiteral("Доступов пока нет. Создайте первый кнопкой «Новый доступ»."));
+            if (items.isEmpty()) status->setText(mrtt ? RuText("Конфигов пока нет. Создайте первый кнопкой «Новый конфиг».") : RuText("Доступов пока нет. Создайте первый кнопкой «Новый доступ»."));
         });
     }
 
@@ -375,7 +376,7 @@ class QwdttAccess : public ServerScreen {
             const int row = view->rowCount();
             view->insertRow(row);
             const auto devices = o["device_ids"].toArray().size();
-            const QString state = o["is_deactivated"].toBool() ? QStringLiteral("выключен") : o["active_devices"].toInt() > 0 ? QStringLiteral("активен") : QString();
+            const QString state = o["is_deactivated"].toBool() ? RuText("выключен") : o["active_devices"].toInt() > 0 ? RuText("активен") : QString();
             view->setItem(row, 0, cell(label.isEmpty() ? password : label, password));
             view->setItem(row, 1, cell(password));
             view->setItem(row, 2, cell(dateText(qint64(o["expires_at"].toDouble()))));
@@ -393,36 +394,36 @@ class QwdttAccess : public ServerScreen {
     void form(const QJsonObject &existing, const QJsonObject &bound) {
         const bool fresh = existing.isEmpty();
         const int dayLimit = mrtt ? 365 : 3650;
-        FormDialog dialog(this, fresh ? (mrtt ? QStringLiteral("Новый конфиг") : QStringLiteral("Новый пароль доступа")) : (mrtt ? QStringLiteral("Изменить конфиг") : QStringLiteral("Изменить доступ")));
+        FormDialog dialog(this, fresh ? (mrtt ? RuText("Новый конфиг") : RuText("Новый пароль доступа")) : (mrtt ? RuText("Изменить конфиг") : RuText("Изменить доступ")));
         auto *label = new QLineEdit(existing["label"].toString(), &dialog.dialog);
-        dialog.form->addRow(QStringLiteral("Имя (кому выдан)"), label);
+        dialog.form->addRow(RuText("Имя (кому выдан)"), label);
         QMap<QString, QComboBox *> accounts;
         if (mrtt) {
             for (const auto &provider : {QStringLiteral("vk"), QStringLiteral("max")}) {
                 auto *box = new QComboBox(&dialog.dialog);
-                box->addItem(QStringLiteral("Нет"), QString());
+                box->addItem(RuText("Нет"), QString());
                 for (auto it = serverAccounts.begin(); it != serverAccounts.end(); ++it)
                     if (it.value().toString() == provider) box->addItem(it.key(), it.key());
                 box->setCurrentIndex(qMax(0, box->findData(bound[provider].toString())));
                 accounts[provider] = box;
-                dialog.form->addRow(QStringLiteral("Аккаунт сервера %1").arg(provider.toUpper()), box);
+                dialog.form->addRow(RuText("Аккаунт сервера %1").arg(provider.toUpper()), box);
             }
-            auto *hint = new QLabel(serverAccounts.isEmpty() ? QStringLiteral("На сервере нет аккаунтов: конфиг работает через аккаунт VK или MAX того, кто его импортирует. Аккаунты сервера добавляются кнопкой «Аккаунты сервера».")
-                                                             : QStringLiteral("С аккаунтом сервера клиент получает TURN через MDTT или HTTPS. Для личного режима выберите свой аккаунт VK или MAX."), &dialog.dialog);
+            auto *hint = new QLabel(serverAccounts.isEmpty() ? RuText("На сервере нет аккаунтов: конфиг работает через аккаунт VK или MAX того, кто его импортирует. Аккаунты сервера добавляются кнопкой «Аккаунты сервера».")
+                                                             : RuText("С аккаунтом сервера клиент получает TURN через MDTT или HTTPS. Для личного режима выберите свой аккаунт VK или MAX."), &dialog.dialog);
             hint->setWordWrap(true);
             dialog.form->addRow(hint);
         }
         auto *days = new QLineEdit(fresh ? QStringLiteral("30") : QString(), &dialog.dialog);
-        days->setPlaceholderText(fresh ? QString() : QStringLiteral("пусто — без изменений"));
-        dialog.form->addRow(mrtt ? QStringLiteral("Дней (0 — бессрочно)") : (fresh ? QStringLiteral("Дней") : QStringLiteral("Продлить на дней")), days);
+        days->setPlaceholderText(fresh ? QString() : RuText("пусто — без изменений"));
+        dialog.form->addRow(mrtt ? RuText("Дней (0 — бессрочно)") : (fresh ? RuText("Дней") : RuText("Продлить на дней")), days);
         auto *devices = spin(&dialog.dialog, 1, 100, existing["max_devices"].toInt(1));
-        dialog.form->addRow(QStringLiteral("Устройств"), devices);
+        dialog.form->addRow(RuText("Устройств"), devices);
         bool daysOK = false;
         int dayCount = 0;
         if (!dialog.exec([&] {
                 dayCount = days->text().trimmed().toInt(&daysOK);
                 if ((fresh || !days->text().trimmed().isEmpty()) && (!daysOK || dayCount < (mrtt ? 0 : 1) || dayCount > dayLimit)) {
-                    QMessageBox::warning(&dialog.dialog, windowTitle(), QStringLiteral("Дней: от %1 до %2").arg(mrtt ? 0 : 1).arg(dayLimit));
+                    QMessageBox::warning(&dialog.dialog, windowTitle(), RuText("Дней: от %1 до %2").arg(mrtt ? 0 : 1).arg(dayLimit));
                     return false;
                 }
                 return true;
@@ -451,7 +452,7 @@ class QwdttAccess : public ServerScreen {
     // The access with its QR code, both share links, password and bound devices.
     void newSubscription() {
         mrttCall({{"action", "subscription-nodes"}}, [this](const QJsonValue &value) {
-            FormDialog form(this, QStringLiteral("Серверы подписки"));
+            FormDialog form(this, RuText("Серверы подписки"));
             auto *list = new QListWidget(&form.dialog);
             form.layout->addWidget(list);
             for (const auto &node : value.toArray()) {
@@ -460,23 +461,23 @@ class QwdttAccess : public ServerScreen {
                 item->setCheckState(primary ? Qt::Checked : Qt::Unchecked);
                 if (primary) item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
             }
-            form.form->addRow(new QLabel(QStringLiteral("Устройства и срок действия учитываются на первом сервере."), &form.dialog));
+            form.form->addRow(new QLabel(RuText("Устройства и срок действия учитываются на первом сервере."), &form.dialog));
             if (!form.exec()) return;
             QJsonArray nodes;
             for (int i = 0; i < list->count(); ++i)
                 if (list->item(i)->checkState() == Qt::Checked) nodes.append(list->item(i)->text());
             mrttCall({{"action", "subscription-sources"}, {"nodes", nodes}}, [this, nodes](const QJsonValue &reply) {
-                FormDialog editor(this, QStringLiteral("Новая подписка MRTT"));
+                FormDialog editor(this, RuText("Новая подписка MRTT"));
                 auto *title = new QLineEdit(&editor.dialog);
                 auto *days = spin(&editor.dialog, 0, 365, 30);
                 auto *limit = spin(&editor.dialog, 0, 10000, 1);
                 auto *provider = new QComboBox(&editor.dialog);
                 provider->addItem("VK", "vk");
                 provider->addItem("MAX", "max");
-                editor.form->addRow(QStringLiteral("Название"), title);
-                editor.form->addRow(QStringLiteral("Дней (0 — бессрочно)"), days);
-                editor.form->addRow(QStringLiteral("Устройств (0 — без ограничения)"), limit);
-                editor.form->addRow(QStringLiteral("Аккаунт"), provider);
+                editor.form->addRow(RuText("Название"), title);
+                editor.form->addRow(RuText("Дней (0 — бессрочно)"), days);
+                editor.form->addRow(RuText("Устройств (0 — без ограничения)"), limit);
+                editor.form->addRow(RuText("Аккаунт"), provider);
                 auto *configs = new QListWidget(&editor.dialog);
                 editor.layout->addWidget(configs);
                 for (const auto &node : nodes) {
@@ -484,7 +485,7 @@ class QwdttAccess : public ServerScreen {
                     int index = 0;
                     for (const auto &item : reply.toObject()[address].toArray()) {
                         const auto source = item.toObject();
-                        const auto name = textOr(source["label"], QStringLiteral("Конфиг #%1").arg(++index));
+                        const auto name = textOr(source["label"], RuText("Конфиг #%1").arg(++index));
                         auto *row = new QListWidgetItem(address + " · " + name, configs);
                         row->setCheckState(Qt::Unchecked);
                         row->setData(Qt::UserRole, address);
@@ -492,7 +493,7 @@ class QwdttAccess : public ServerScreen {
                     }
                 }
                 QJsonObject sources;
-                auto *hint = new QLabel(QStringLiteral("Выберите хотя бы один конфиг каждого сервера."), &editor.dialog);
+                auto *hint = new QLabel(RuText("Выберите хотя бы один конфиг каждого сервера."), &editor.dialog);
                 editor.layout->addWidget(hint);
                 if (!editor.exec([&] {
                     if (title->text().trimmed().isEmpty()) { title->setFocus(); return false; }
@@ -506,7 +507,7 @@ class QwdttAccess : public ServerScreen {
                         sources[address] = passwords;
                     }
                     if (sources.size() == nodes.size()) return true;
-                    hint->setText(QStringLiteral("У одного или нескольких серверов нет выбранного конфига."));
+                    hint->setText(RuText("У одного или нескольких серверов нет выбранного конфига."));
                     return false;
                 })) return;
                 mrttCall({{"action", "subscription-new"}, {"name", title->text().trimmed()}, {"days", days->value()},
@@ -522,10 +523,10 @@ class QwdttAccess : public ServerScreen {
         call("qwdtt-admin", request, [this](const QJsonValue &value) {
             const auto state = value.toObject();
             QDialog dialog(this);
-            dialog.setWindowTitle(QStringLiteral("Управление трафиком MRTT"));
+            dialog.setWindowTitle(RuText("Управление трафиком MRTT"));
             dialog.setMinimumWidth(520);
             auto *layout = new QVBoxLayout(&dialog);
-            auto *info = new QLabel(QStringLiteral("Локальный SOCKS5 на сервере для всех клиентов. Частные адреса идут напрямую."), &dialog);
+            auto *info = new QLabel(RuText("Локальный SOCKS5 на сервере для всех клиентов. Частные адреса идут напрямую."), &dialog);
             info->setWordWrap(true);
             layout->addWidget(info);
             auto *list = new QComboBox(&dialog);
@@ -535,26 +536,26 @@ class QwdttAccess : public ServerScreen {
                 list->addItem(item["name"].toString() + QStringLiteral(" · 127.0.0.1:") + QString::number(item["port"].toInt()), item);
                 if (item["id"].toString() == active) list->setCurrentIndex(list->count()-1);
             }
-            layout->addWidget(new QLabel(active.isEmpty() ? QStringLiteral("Прокси выключен") :
-                QStringLiteral("Активен · ") + list->currentText() + (state["port_listening"].toBool(true) ? QString() : QStringLiteral(" · порт недоступен")), &dialog));
+            layout->addWidget(new QLabel(active.isEmpty() ? RuText("Прокси выключен") :
+                RuText("Активен · ") + list->currentText() + (state["port_listening"].toBool(true) ? QString() : RuText(" · порт недоступен")), &dialog));
             layout->addWidget(list);
             auto *actions = new QHBoxLayout;
             layout->addLayout(actions);
             auto selectedProxy = [list] { return list->currentData().toJsonObject(); };
             auto edit = [&](QJsonObject item) {
-                FormDialog form(&dialog, QStringLiteral("Локальный SOCKS5"));
+                FormDialog form(&dialog, RuText("Локальный SOCKS5"));
                 auto *name = new QLineEdit(item["name"].toString(), &form.dialog);
                 auto *port = spin(&form.dialog, 1, 65535, item["port"].toInt(1080));
                 auto *user = new QLineEdit(item["username"].toString(), &form.dialog);
                 auto *pass = new QLineEdit(item["password"].toString(), &form.dialog);
                 pass->setEchoMode(QLineEdit::Password);
-                form.form->addRow(QStringLiteral("Название"), name);
-                form.form->addRow(QStringLiteral("Порт"), port);
-                form.form->addRow(QStringLiteral("Логин"), user);
-                form.form->addRow(QStringLiteral("Пароль"), pass);
+                form.form->addRow(RuText("Название"), name);
+                form.form->addRow(RuText("Порт"), port);
+                form.form->addRow(RuText("Логин"), user);
+                form.form->addRow(RuText("Пароль"), pass);
                 if (!form.exec([&] {
                     if (!name->text().trimmed().isEmpty() && user->text().isEmpty() == pass->text().isEmpty()) return true;
-                    QMessageBox::warning(&form.dialog, QStringLiteral("SOCKS5"), QStringLiteral("Укажите название. Логин и пароль задаются вместе."));
+                    QMessageBox::warning(&form.dialog, QStringLiteral("SOCKS5"), RuText("Укажите название. Логин и пароль задаются вместе."));
                     return false;
                 })) return;
                 dialog.accept();
@@ -566,23 +567,23 @@ class QwdttAccess : public ServerScreen {
                 actions->addWidget(b);
                 connect(b, &QPushButton::clicked, &dialog, handler);
             };
-            add(QStringLiteral("Добавить"), [&] { edit({}); });
+            add(RuText("Добавить"), [&] { edit({}); });
             if (list->count()) {
-                add(QStringLiteral("Изменить"), [&] { edit(selectedProxy()); });
-                add(QStringLiteral("Направить в прокси"), [&] {
+                add(RuText("Изменить"), [&] { edit(selectedProxy()); });
+                add(RuText("Направить в прокси"), [&] {
                     dialog.accept();
                     localProxy("/activate", {{"id", selectedProxy()["id"].toString()}});
                 });
-                add(QStringLiteral("Удалить"), [&] {
+                add(RuText("Удалить"), [&] {
                     const auto id = selectedProxy()["id"].toString();
-                    if (id == active) { QMessageBox::information(&dialog, "SOCKS5", QStringLiteral("Сначала выключите прокси.")); return; }
-                    if (QMessageBox::question(&dialog, "SOCKS5", QStringLiteral("Удалить выбранный профиль?")) == QMessageBox::Yes) {
+                    if (id == active) { QMessageBox::information(&dialog, "SOCKS5", RuText("Сначала выключите прокси.")); return; }
+                    if (QMessageBox::question(&dialog, "SOCKS5", RuText("Удалить выбранный профиль?")) == QMessageBox::Yes) {
                         dialog.accept();
                         localProxy("/delete", {{"id", id}});
                     }
                 });
             }
-            if (!active.isEmpty()) add(QStringLiteral("Выключить"), [&] { dialog.accept(); localProxy("/activate", {{"id", ""}}); });
+            if (!active.isEmpty()) add(RuText("Выключить"), [&] { dialog.accept(); localProxy("/activate", {{"id", ""}}); });
             dialog.exec();
         });
     }
@@ -592,12 +593,12 @@ class QwdttAccess : public ServerScreen {
             const auto rows = value.toObject()["subscriptions"].toArray();
 
             QDialog dialog(this);
-            dialog.setWindowTitle(QStringLiteral("Подписки MRTT"));
+            dialog.setWindowTitle(RuText("Подписки MRTT"));
             auto *outer = new QVBoxLayout(&dialog);
-            auto *create = new QPushButton(QStringLiteral("Создать подписку"), &dialog);
+            auto *create = new QPushButton(RuText("Создать подписку"), &dialog);
             connect(create, &QPushButton::clicked, &dialog, [this, &dialog] { dialog.reject(); newSubscription(); });
             outer->addWidget(create);
-            if (rows.isEmpty()) outer->addWidget(new QLabel(QStringLiteral("На сервере нет подписок"), &dialog));
+            if (rows.isEmpty()) outer->addWidget(new QLabel(RuText("На сервере нет подписок"), &dialog));
             auto *scroll = new QScrollArea(&dialog);
             auto *body = new QWidget;
             auto *list = new QVBoxLayout(body);
@@ -616,22 +617,22 @@ class QwdttAccess : public ServerScreen {
                     list->addWidget(peers);
                 }
                 const auto limit = sub["max_devices"].toInt();
-                list->addWidget(new QLabel(QStringLiteral("%1 · Устройств %2 / %3 · %4")
-                    .arg(sub["enabled"].toBool() ? QStringLiteral("Включена") : QStringLiteral("Отключена"))
+                list->addWidget(new QLabel(RuText("%1 · Устройств %2 / %3 · %4")
+                    .arg(sub["enabled"].toBool() ? RuText("Включена") : RuText("Отключена"))
                     .arg(sub["devices"].toArray().size()).arg(limit > 0 ? QString::number(limit) : QStringLiteral("∞"))
                     .arg(dateText(qint64(sub["expires_at"].toDouble()))), body));
                 for (const auto &entry : sub["members"].toArray()) {
                     const auto member = entry.toObject();
                     const auto password = member["password"].toString();
                     if (password.isEmpty()) continue;
-                    auto *add = new QPushButton(QStringLiteral("Добавить в профили · ") + textOr(member["label"], server["host"].toString()), body);
+                    auto *add = new QPushButton(RuText("Добавить в профили · ") + textOr(member["label"], server["host"].toString()), body);
                     connect(add, &QPushButton::clicked, &dialog, [this, &dialog, password, member] {
                         dialog.accept();
                         mrttCall({{"action", "link"}, {"password", password}, {"name", textOr(member["label"], server["host"].toString())}},
                                  [this](const QJsonValue &url) {
                             if (MW_handle_deeplink && !url.toString().isEmpty()) {
                                 MW_handle_deeplink(url.toString());
-                                status->setText(QStringLiteral("Ссылка передана на импорт"));
+                                status->setText(RuText("Ссылка передана на импорт"));
                             }
                         });
                     });
@@ -649,22 +650,22 @@ class QwdttAccess : public ServerScreen {
     }
 
     void createExit(const QString &password) {
-        FormDialog editor(this, QStringLiteral("Новое исходящее MRTT"));
+        FormDialog editor(this, RuText("Новое исходящее MRTT"));
         auto *name = new QLineEdit(&editor.dialog);
         auto *host = new QLineEdit(&editor.dialog);
         auto *port = spin(&editor.dialog, 1, 65535, 46000);
         auto *kind = new QComboBox(&editor.dialog);
-        kind->addItem(QStringLiteral("Каскад MRTT"), "mrtt");
+        kind->addItem(RuText("Каскад MRTT"), "mrtt");
         kind->addItem(QStringLiteral("Xray · VLESS, Hysteria 2, WARP MASQUE"), "xray");
         auto *secret = new QLineEdit(&editor.dialog);
         secret->setEchoMode(QLineEdit::Password);
         auto *outbound = new QPlainTextEdit(&editor.dialog);
-        editor.form->addRow(QStringLiteral("Тип"), kind);
-        editor.form->addRow(QStringLiteral("Название"), name);
-        editor.form->addRow(QStringLiteral("Адрес выхода"), host);
-        editor.form->addRow(QStringLiteral("Порт"), port);
-        editor.form->addRow(QStringLiteral("Пароль конфига"), secret);
-        editor.form->addRow(QStringLiteral("Исходящее Xray (JSON)"), outbound);
+        editor.form->addRow(RuText("Тип"), kind);
+        editor.form->addRow(RuText("Название"), name);
+        editor.form->addRow(RuText("Адрес выхода"), host);
+        editor.form->addRow(RuText("Порт"), port);
+        editor.form->addRow(RuText("Пароль конфига"), secret);
+        editor.form->addRow(RuText("Исходящее Xray (JSON)"), outbound);
         auto show = [=, layout = editor.form](int index) {
             for (QWidget *field : QList<QWidget *>{port, secret, outbound}) {
                 const bool visible = (field == outbound) == (index == 1);
@@ -685,10 +686,10 @@ class QwdttAccess : public ServerScreen {
     }
 
     void createRouting(const QString &password, const QJsonArray &exits) {
-        FormDialog editor(this, QStringLiteral("Новый профиль правил"));
+        FormDialog editor(this, RuText("Новый профиль правил"));
         auto *name = new QLineEdit(&editor.dialog);
-        editor.form->addRow(QStringLiteral("Название"), name);
-        editor.form->addRow(new QLabel(QStringLiteral("Правила проверяются сверху вниз. Разделяйте адреса запятой."), &editor.dialog));
+        editor.form->addRow(RuText("Название"), name);
+        editor.form->addRow(new QLabel(RuText("Правила проверяются сверху вниз. Разделяйте адреса запятой."), &editor.dialog));
         auto *scroll = new QScrollArea(&editor.dialog);
         scroll->setWidgetResizable(true);
         scroll->setMinimumHeight(200);
@@ -697,19 +698,19 @@ class QwdttAccess : public ServerScreen {
         rows->setAlignment(Qt::AlignTop);
         scroll->setWidget(body);
         editor.layout->addWidget(scroll);
-        auto *add = new QPushButton(QStringLiteral("Добавить правило"), &editor.dialog);
+        auto *add = new QPushButton(RuText("Добавить правило"), &editor.dialog);
         editor.layout->addWidget(add);
         connect(add, &QPushButton::clicked, &editor.dialog, [rows, body, exits] {
             if (rows->count() >= 64) return;
             auto *row = new QWidget(body);
             auto *line = new QHBoxLayout(row);
             auto *input = new QLineEdit(row);
-            input->setPlaceholderText(QStringLiteral("Домены, IPv4 или CIDR"));
+            input->setPlaceholderText(RuText("Домены, IPv4 или CIDR"));
             line->addWidget(input, 1);
             auto *target = new QComboBox(row);
-            target->addItem(QStringLiteral("Входная нода"), "entry");
-            target->addItem(QStringLiteral("Выход подключения"), "direct");
-            target->addItem(QStringLiteral("Блокировать"), "block");
+            target->addItem(RuText("Входная нода"), "entry");
+            target->addItem(RuText("Выход подключения"), "direct");
+            target->addItem(RuText("Блокировать"), "block");
             for (const auto &value : exits) {
                 const auto item = value.toObject();
                 const auto id = item["id"].toString();
@@ -717,7 +718,7 @@ class QwdttAccess : public ServerScreen {
             }
             line->addWidget(target);
             auto *remove = new QPushButton(QStringLiteral("×"), row);
-            remove->setToolTip(QStringLiteral("Удалить правило"));
+            remove->setToolTip(RuText("Удалить правило"));
             remove->setAutoDefault(false);
             line->addWidget(remove);
             connect(remove, &QPushButton::clicked, row, [rows, row] {
@@ -751,13 +752,13 @@ class QwdttAccess : public ServerScreen {
         mrttCall({{"action", "routes"}, {"password", password}}, [this, password, routing](const QJsonValue &value) {
             const auto response = value.toObject();
             if (response["outbound_version"].toInt() < 1) {
-                status->setText(QStringLiteral("Обновите сервер MRTT до версии 2.4"));
+                status->setText(RuText("Обновите сервер MRTT до версии 2.4"));
                 return;
             }
-            FormDialog form(this, routing ? QStringLiteral("Серверная маршрутизация") : QStringLiteral("Выход подключения"));
+            FormDialog form(this, routing ? RuText("Серверная маршрутизация") : RuText("Выход подключения"));
             auto *choices = new QComboBox(&form.dialog);
-            choices->addItem(routing ? QStringLiteral("Без правил") : QStringLiteral("По умолчанию на сервере"), QString());
-            if (!routing) choices->addItem(QStringLiteral("Входная нода"), QStringLiteral("direct"));
+            choices->addItem(routing ? RuText("Без правил") : RuText("По умолчанию на сервере"), QString());
+            if (!routing) choices->addItem(RuText("Входная нода"), QStringLiteral("direct"));
             for (const auto &item : response[routing ? "routing_profiles" : "exits"].toArray()) {
                 const auto row = item.toObject();
                 const auto id = row["id"].toString();
@@ -767,9 +768,9 @@ class QwdttAccess : public ServerScreen {
             }
             const auto selected = response[routing ? "routing_configs" : "configs"].toArray().at(0).toString();
             choices->setCurrentIndex(choices->findData(selected));
-            form.form->addRow(routing ? QStringLiteral("Профиль правил") : QStringLiteral("Нода или исходящее"), choices);
+            form.form->addRow(routing ? RuText("Профиль правил") : RuText("Нода или исходящее"), choices);
             if (routing) {
-                auto *add = new QPushButton(QStringLiteral("Создать профиль правил"), &form.dialog);
+                auto *add = new QPushButton(RuText("Создать профиль правил"), &form.dialog);
                 connect(add, &QPushButton::clicked, &form.dialog, [this, &form, password, response] {
                     form.dialog.reject();
                     createRouting(password, response["exits"].toArray());
@@ -777,7 +778,7 @@ class QwdttAccess : public ServerScreen {
                 form.form->addRow(add);
             }
             if (!routing) {
-                auto *create = new QPushButton(QStringLiteral("Добавить исходящее"), &form.dialog);
+                auto *create = new QPushButton(RuText("Добавить исходящее"), &form.dialog);
                 connect(create, &QPushButton::clicked, &form.dialog, [this, &form, password] {
                     form.dialog.reject();
                     createExit(password);
@@ -786,8 +787,8 @@ class QwdttAccess : public ServerScreen {
             }
             if (!routing && choices->count() > 2) {
                 auto *target = new QLineEdit(QStringLiteral("https://www.google.com/generate_204"), &form.dialog);
-                form.form->addRow(QStringLiteral("Адрес проверки"), target);
-                auto *ping = new QPushButton(QStringLiteral("Проверить выбранный выход"), &form.dialog);
+                form.form->addRow(RuText("Адрес проверки"), target);
+                auto *ping = new QPushButton(RuText("Проверить выбранный выход"), &form.dialog);
                 ping->setEnabled(choices->currentIndex() >= 2);
                 connect(choices, &QComboBox::currentIndexChanged, ping, [ping](int index) { ping->setEnabled(index >= 2); });
                 connect(ping, &QPushButton::clicked, &form.dialog, [this, &form, choices, target] {
@@ -795,7 +796,7 @@ class QwdttAccess : public ServerScreen {
                     const auto url = target->text().trimmed();
                     form.dialog.reject();
                     mrttCall({{"action", "ping-exit"}, {"id", id}, {"name", url}}, [this](const QJsonValue &ms) {
-                        status->setText(QStringLiteral("Задержка выхода · %1 мс").arg(ms.toInt()));
+                        status->setText(RuText("Задержка выхода · %1 мс").arg(ms.toInt()));
                     });
                 });
                 form.form->addRow(ping);
@@ -804,7 +805,7 @@ class QwdttAccess : public ServerScreen {
             const auto id = choices->currentData().toString();
             if (id == selected) return;
             mrttCall({{"action", routing ? "routing-config" : "config"}, {"password", password}, {"id", id}},
-                     [this](const QJsonValue &) { status->setText(QStringLiteral("Маршрут сохранён на сервере")); });
+                     [this](const QJsonValue &) { status->setText(RuText("Маршрут сохранён на сервере")); });
         });
     }
 
@@ -831,7 +832,7 @@ class QwdttAccess : public ServerScreen {
         const auto link = mrtt ? mrttLink : ServerLinks::Qwdtt(server, title, password, hashes, access);
         if (mrtt) {
             for (bool routing : {false, true}) {
-                auto *button = new QPushButton(routing ? QStringLiteral("Серверная маршрутизация") : QStringLiteral("Выход подключения"), body);
+                auto *button = new QPushButton(routing ? RuText("Серверная маршрутизация") : RuText("Выход подключения"), body);
                 connect(button, &QPushButton::clicked, &dialog, [this, &dialog, password, routing] {
                     dialog.accept();
                     chooseRoute(password, routing);
@@ -839,17 +840,17 @@ class QwdttAccess : public ServerScreen {
                 layout->addWidget(button);
             }
         }
-        layout->addWidget(ShareBlocks::Text(body, mrtt ? QStringLiteral("Ссылка MRTT") : QStringLiteral("Ссылка qWDTT"), link));
-        layout->addWidget(ShareBlocks::Qr(body, QStringLiteral("QR-код"), link));
-        if (!mrtt) layout->addWidget(ShareBlocks::Text(body, QStringLiteral("Ссылка WDTT (легаси)"), ServerLinks::LegacyWdtt(server, password, hashes)));
-        layout->addWidget(ShareBlocks::Text(body, QStringLiteral("Пароль"), password, true));
-        auto *stats = new QLabel(QStringLiteral("Истекает: %1    Устройства: %2/%3    Трафик: %4")
+        layout->addWidget(ShareBlocks::Text(body, mrtt ? RuText("Ссылка MRTT") : RuText("Ссылка qWDTT"), link));
+        layout->addWidget(ShareBlocks::Qr(body, RuText("QR-код"), link));
+        if (!mrtt) layout->addWidget(ShareBlocks::Text(body, RuText("Ссылка WDTT (легаси)"), ServerLinks::LegacyWdtt(server, password, hashes)));
+        layout->addWidget(ShareBlocks::Text(body, RuText("Пароль"), password, true));
+        auto *stats = new QLabel(RuText("Истекает: %1    Устройства: %2/%3    Трафик: %4")
                                      .arg(dateText(qint64(access["expires_at"].toDouble())))
                                      .arg(access["device_ids"].toArray().size()).arg(access["max_devices"].toInt(1))
                                      .arg(bytesText(access["up_bytes"].toDouble() + access["down_bytes"].toDouble())), body);
         layout->addWidget(stats);
         if (!access["device_ids"].toArray().isEmpty()) {
-            auto *group = new QGroupBox(QStringLiteral("Привязанные устройства"), body);
+            auto *group = new QGroupBox(RuText("Привязанные устройства"), body);
             auto *rows = new QVBoxLayout(group);
             for (const auto &device : access["device_ids"].toArray()) {
                 auto *unbind = addDeviceRow(rows, device.toString());
@@ -865,11 +866,11 @@ class QwdttAccess : public ServerScreen {
         }
         layout->addStretch();
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-        auto *edit = buttons->addButton(QStringLiteral("Изменить"), QDialogButtonBox::ActionRole);
+        auto *edit = buttons->addButton(RuText("Изменить"), QDialogButtonBox::ActionRole);
         connect(edit, &QPushButton::clicked, &dialog, [this, &dialog, access] { dialog.accept(); form(access); });
         if (mrtt) {
-            auto *add = buttons->addButton(QStringLiteral("В мои профили"), QDialogButtonBox::ActionRole);
-            connect(add, &QPushButton::clicked, &dialog, [this, link] { if (MW_handle_deeplink) MW_handle_deeplink(link); status->setText(QStringLiteral("Добавлено в профили")); });
+            auto *add = buttons->addButton(RuText("В мои профили"), QDialogButtonBox::ActionRole);
+            connect(add, &QPushButton::clicked, &dialog, [this, link] { if (MW_handle_deeplink) MW_handle_deeplink(link); status->setText(RuText("Добавлено в профили")); });
         }
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         outer->addWidget(buttons);
@@ -878,34 +879,34 @@ class QwdttAccess : public ServerScreen {
 
 public:
     QwdttAccess(QWidget *parent, const QJsonObject &value, bool isMrtt = false)
-        : ServerScreen(parent, value, isMrtt ? QStringLiteral("Конфиги MRTT") : QStringLiteral("Пользователи и подписки")), mrtt(isMrtt) {
+        : ServerScreen(parent, value, isMrtt ? RuText("Конфиги MRTT") : RuText("Пользователи и подписки")), mrtt(isMrtt) {
         resize(860, 560);
         auto *layout = new QVBoxLayout(this);
         auto *top = new QHBoxLayout;
         search = new QLineEdit(this);
-        search->setPlaceholderText(mrtt ? QStringLiteral("Поиск по имени или паролю") : QStringLiteral("Поиск по имени, паролю или хешу"));
+        search->setPlaceholderText(mrtt ? RuText("Поиск по имени или паролю") : RuText("Поиск по имени, паролю или хешу"));
         top->addWidget(search, 1);
-        button(QStringLiteral("Обновить"), top, [this] { refresh(); });
-        if (mrtt) button(QStringLiteral("Трафик"), top, [this] { localProxy(); });
-        if (mrtt) button(QStringLiteral("Подписки"), top, [this] { subscriptions(); });
-        if (mrtt) button(QStringLiteral("Аккаунты сервера"), top, [this] { accountsDialog(); });
-        button(mrtt ? QStringLiteral("Новый конфиг") : QStringLiteral("Новый доступ"), top, [this] { form(QJsonObject{}); });
+        button(RuText("Обновить"), top, [this] { refresh(); });
+        if (mrtt) button(RuText("Трафик"), top, [this] { localProxy(); });
+        if (mrtt) button(RuText("Подписки"), top, [this] { subscriptions(); });
+        if (mrtt) button(RuText("Аккаунты сервера"), top, [this] { accountsDialog(); });
+        button(mrtt ? RuText("Новый конфиг") : RuText("Новый доступ"), top, [this] { form(QJsonObject{}); });
         layout->addLayout(top);
         layout->addWidget(busy);
-        view = table(this, {QStringLiteral("Имя"), QStringLiteral("Пароль"), QStringLiteral("Истекает"), QStringLiteral("Устройства"), QStringLiteral("Трафик"), QStringLiteral("Состояние")});
+        view = table(this, {RuText("Имя"), RuText("Пароль"), RuText("Истекает"), RuText("Устройства"), RuText("Трафик"), RuText("Состояние")});
         layout->addWidget(view, 1);
         auto *bottom = new QHBoxLayout;
-        button(QStringLiteral("Подробнее"), bottom, [this] { details(selected()); });
-        button(QStringLiteral("Изменить"), bottom, [this] { if (const auto o = selected(); !o.isEmpty()) form(o); });
-        button(QStringLiteral("Включить / выключить"), bottom, [this] {
+        button(RuText("Подробнее"), bottom, [this] { details(selected()); });
+        button(RuText("Изменить"), bottom, [this] { if (const auto o = selected(); !o.isEmpty()) form(o); });
+        button(RuText("Включить / выключить"), bottom, [this] {
             const auto o = selected();
             if (o.isEmpty()) return;
             admin(o["is_deactivated"].toBool() ? "/admin/passwords/activate" : "/admin/passwords/deactivate", {{"password", o["password"]}}, [this](const QJsonObject &) { refresh(); });
         });
         bottom->addStretch();
-        button(QStringLiteral("Удалить"), bottom, [this] {
+        button(RuText("Удалить"), bottom, [this] {
             const auto o = selected();
-            if (o.isEmpty() || !confirm(QStringLiteral("Удалить пароль?"), QStringLiteral("Пароль «%1» и все привязанные устройства будут удалены безвозвратно.")
+            if (o.isEmpty() || !confirm(RuText("Удалить пароль?"), RuText("Пароль «%1» и все привязанные устройства будут удалены безвозвратно.")
                                                                              .arg(textOr(o["label"], o["password"].toString()))))
                 return;
             admin("/admin/passwords/delete", {{"password", o["password"]}}, [this](const QJsonObject &) { refresh(); });
@@ -953,7 +954,7 @@ class WdttPlusClients : public ServerScreen {
     void render() {
         version->setText("WDTT Plus " + textOr(info["wdtt_plus_version"], "—"));
         address->setText(info["effective_public_ip"].toString().isEmpty() ? info["public_ip"].toString() : info["effective_public_ip"].toString());
-        summary->setText(QStringLiteral("Клиенты: %1/%2    Устройства: %3    Подключения: %4\nCPU: %5%    Память: %6%    Сеть: ↓%7 ↑%8 Мбит/с")
+        summary->setText(RuText("Клиенты: %1/%2    Устройства: %3    Подключения: %4\nCPU: %5%    Память: %6%    Сеть: ↓%7 ↑%8 Мбит/с")
                              .arg(info["active_password_count"].toInt()).arg(info["max_passwords"].toInt())
                              .arg(info["device_count"].toInt()).arg(info["active_connections"].toInt())
                              .arg(info["cpu_percent"].toDouble(), 0, 'f', 0).arg(info["memory_percent"].toDouble(), 0, 'f', 0)
@@ -972,12 +973,12 @@ class WdttPlusClients : public ServerScreen {
             view->setItem(row, 0, cell(label.isEmpty() ? password : label, password));
             view->setItem(row, 1, cell(password));
             view->setItem(row, 2, cell(dateText(qint64(o["expires_at"].toDouble()))));
-            view->setItem(row, 3, cell(!device.isEmpty() ? device : o["device_id"].toString().isEmpty() ? QStringLiteral("нет") : QStringLiteral("привязано")));
+            view->setItem(row, 3, cell(!device.isEmpty() ? device : o["device_id"].toString().isEmpty() ? RuText("нет") : RuText("привязано")));
             view->setItem(row, 4, cell(bytesText(double(traffic(o, "all")))));
-            view->setItem(row, 5, cell(state == "deactivated" ? QStringLiteral("выключен") : state.startsWith("expired") ? QStringLiteral("истёк")
-                                       : !o["device_id"].toString().isEmpty() ? QStringLiteral("привязан") : QString()));
+            view->setItem(row, 5, cell(state == "deactivated" ? RuText("выключен") : state.startsWith("expired") ? RuText("истёк")
+                                       : !o["device_id"].toString().isEmpty() ? RuText("привязан") : QString()));
         }
-        if (items.isEmpty()) status->setText(QStringLiteral("Клиентов пока нет. Создайте первого кнопкой «Новый клиент»."));
+        if (items.isEmpty()) status->setText(RuText("Клиентов пока нет. Создайте первого кнопкой «Новый клиент»."));
     }
 
     // The client's wdtt://connect link, as its app's buildServerConnectionLink; none without valid ports.
@@ -1006,19 +1007,19 @@ class WdttPlusClients : public ServerScreen {
     }
 
     void createForm() {
-        FormDialog dialog(this, QStringLiteral("Новый клиент"));
+        FormDialog dialog(this, RuText("Новый клиент"));
         auto *label = new QLineEdit(&dialog.dialog);
-        dialog.form->addRow(QStringLiteral("Имя (кому выдан)"), label);
+        dialog.form->addRow(RuText("Имя (кому выдан)"), label);
         auto *days = spin(&dialog.dialog, 0, 365, 30);
-        days->setSpecialValueText(QStringLiteral("бессрочно"));
-        dialog.form->addRow(QStringLiteral("Дней"), days);
+        days->setSpecialValueText(RuText("бессрочно"));
+        dialog.form->addRow(RuText("Дней"), days);
         auto *password = new QLineEdit(&dialog.dialog);
-        password->setPlaceholderText(QStringLiteral("пусто — сгенерировать"));
-        dialog.form->addRow(QStringLiteral("Пароль"), password);
+        password->setPlaceholderText(RuText("пусто — сгенерировать"));
+        dialog.form->addRow(RuText("Пароль"), password);
         if (!dialog.exec([&] {
                 const auto own = password->text().trimmed();
                 if (!own.isEmpty() && (own.size() < 8 || own.size() > 64)) {
-                    QMessageBox::warning(&dialog.dialog, windowTitle(), QStringLiteral("Пароль: от 8 до 64 символов"));
+                    QMessageBox::warning(&dialog.dialog, windowTitle(), RuText("Пароль: от 8 до 64 символов"));
                     return false;
                 }
                 return true;
@@ -1045,17 +1046,17 @@ class WdttPlusClients : public ServerScreen {
         scroll->setWidget(body);
         auto *layout = new QVBoxLayout(body);
         const auto share = link(access);
-        if (share.isEmpty()) layout->addWidget(new QLabel(QStringLiteral("У клиента некорректные порты: ссылку не собрать"), body));
+        if (share.isEmpty()) layout->addWidget(new QLabel(RuText("У клиента некорректные порты: ссылку не собрать"), body));
         else {
-            layout->addWidget(ShareBlocks::Text(body, QStringLiteral("Ссылка WDTT Plus"), share));
-            layout->addWidget(ShareBlocks::Qr(body, QStringLiteral("QR-код"), share));
+            layout->addWidget(ShareBlocks::Text(body, RuText("Ссылка WDTT Plus"), share));
+            layout->addWidget(ShareBlocks::Qr(body, RuText("QR-код"), share));
         }
-        layout->addWidget(ShareBlocks::Text(body, QStringLiteral("Пароль"), password, true));
-        layout->addWidget(new QLabel(QStringLiteral("Истекает: %1    Сегодня: %2    Месяц: %3")
+        layout->addWidget(ShareBlocks::Text(body, RuText("Пароль"), password, true));
+        layout->addWidget(new QLabel(RuText("Истекает: %1    Сегодня: %2    Месяц: %3")
                                          .arg(dateText(qint64(access["expires_at"].toDouble())))
                                          .arg(bytesText(double(traffic(access, "today")))).arg(bytesText(double(traffic(access, "month")))), body));
         if (!access["device_id"].toString().isEmpty()) {
-            auto *group = new QGroupBox(QStringLiteral("Устройство"), body);
+            auto *group = new QGroupBox(RuText("Устройство"), body);
             auto *rows = new QVBoxLayout(group);
             QStringList parts;
             for (const auto &key : {"device_name", "device_ip"})
@@ -1069,26 +1070,26 @@ class WdttPlusClients : public ServerScreen {
             });
             layout->addWidget(group);
         }
-        auto *editGroup = new QGroupBox(QStringLiteral("Изменить"), body);
+        auto *editGroup = new QGroupBox(RuText("Изменить"), body);
         auto *form = new QFormLayout(editGroup);
         auto *label = new QLineEdit(access["label"].toString(), editGroup);
-        form->addRow(QStringLiteral("Имя"), label);
+        form->addRow(RuText("Имя"), label);
         auto *days = new QLineEdit(editGroup);
-        days->setPlaceholderText(QStringLiteral("пусто — без изменений, 0 — бессрочно"));
-        form->addRow(QStringLiteral("Новый срок, дней"), days);
+        days->setPlaceholderText(RuText("пусто — без изменений, 0 — бессрочно"));
+        form->addRow(RuText("Новый срок, дней"), days);
         auto *newPassword = new QLineEdit(editGroup);
-        newPassword->setPlaceholderText(QStringLiteral("пусто — без изменений"));
-        form->addRow(QStringLiteral("Новый пароль"), newPassword);
-        auto *save = new QPushButton(QStringLiteral("Сохранить"), editGroup);
+        newPassword->setPlaceholderText(RuText("пусто — без изменений"));
+        form->addRow(RuText("Новый пароль"), newPassword);
+        auto *save = new QPushButton(RuText("Сохранить"), editGroup);
         form->addRow(save);
         layout->addWidget(editGroup);
         layout->addStretch();
         connect(save, &QPushButton::clicked, &dialog, [&, this] {
             bool daysOK = true;
             const int dayCount = days->text().trimmed().isEmpty() ? -1 : days->text().trimmed().toInt(&daysOK);
-            if (!daysOK || dayCount > 365) { QMessageBox::warning(&dialog, windowTitle(), QStringLiteral("Дней: от 0 до 365")); return; }
+            if (!daysOK || dayCount > 365) { QMessageBox::warning(&dialog, windowTitle(), RuText("Дней: от 0 до 365")); return; }
             const auto own = newPassword->text().trimmed();
-            if (!own.isEmpty() && (own.size() < 8 || own.size() > 64)) { QMessageBox::warning(&dialog, windowTitle(), QStringLiteral("Пароль: от 8 до 64 символов")); return; }
+            if (!own.isEmpty() && (own.size() < 8 || own.size() > 64)) { QMessageBox::warning(&dialog, windowTitle(), RuText("Пароль: от 8 до 64 символов")); return; }
             // Each change is its own admin command, applied one after another; the new password last.
             if (label->text().trimmed() != access["label"].toString()) wdttPlus({"set-label", "--password", password, "--label", label->text().trimmed()}, [](const QJsonObject &) {});
             if (dayCount >= 0) wdttPlus({"set-expiry", "--password", password, "--days", QString::number(dayCount)}, [](const QJsonObject &) {});
@@ -1103,16 +1104,16 @@ class WdttPlusClients : public ServerScreen {
     }
 
     void settingsForm() {
-        FormDialog dialog(this, QStringLiteral("Настройки сервера"));
+        FormDialog dialog(this, RuText("Настройки сервера"));
         auto *dns = new QLineEdit(info["dns"].toString(), &dialog.dialog);
-        dialog.form->addRow(QStringLiteral("DNS для клиентов"), dns);
+        dialog.form->addRow(RuText("DNS для клиентов"), dns);
         auto *limit = spin(&dialog.dialog, 1, 500, info["max_passwords"].toInt(50));
-        dialog.form->addRow(QStringLiteral("Лимит доступов"), limit);
+        dialog.form->addRow(RuText("Лимит доступов"), limit);
         auto *ports = new QLineEdit(info["default_ports"].toString(), &dialog.dialog);
-        dialog.form->addRow(QStringLiteral("Порты по умолчанию (DTLS,WG,локальный)"), ports);
+        dialog.form->addRow(RuText("Порты по умолчанию (DTLS,WG,локальный)"), ports);
         auto *host = new QLineEdit(info["public_ip"].toString(), &dialog.dialog);
-        host->setPlaceholderText(QStringLiteral("пусто — авто"));
-        dialog.form->addRow(QStringLiteral("Публичный адрес"), host);
+        host->setPlaceholderText(RuText("пусто — авто"));
+        dialog.form->addRow(RuText("Публичный адрес"), host);
         if (!dialog.exec()) return;
         wdttPlus({"update-settings", "--dns", dns->text().trimmed(), "--limit", QString::number(limit->value()), "--ports", ports->text().trimmed(),
                   "--public-ip", host->text().trimmed().isEmpty() ? QStringLiteral("auto") : host->text().trimmed()},
@@ -1122,20 +1123,20 @@ class WdttPlusClients : public ServerScreen {
     void maintenance(QPushButton *anchor) {
         QMenu menu(this);
         for (const auto &[command, label] : QList<QPair<QString, QString>>{
-                 {"refresh-public-ip", "Определить публичный адрес заново"}, {"cleanup-expired", "Удалить истёкших клиентов"},
-                 {"cleanup-orphans", "Отвязать сиротские устройства"}, {"reset-traffic", "Сбросить статистику трафика"}, {"restart", "Перезапустить сервер"}}) {
+                 {"refresh-public-ip", RuText("Определить публичный адрес заново")}, {"cleanup-expired", RuText("Удалить истёкших клиентов")},
+                 {"cleanup-orphans", RuText("Отвязать сиротские устройства")}, {"reset-traffic", RuText("Сбросить статистику трафика")}, {"restart", RuText("Перезапустить сервер")}}) {
             menu.addAction(label, this, [this, command, label] {
-                if (confirm(QStringLiteral("Обслуживание"), label + "?")) wdttPlus({command}, [this](const QJsonObject &) { refresh(); });
+                if (confirm(RuText("Обслуживание"), label + "?")) wdttPlus({command}, [this](const QJsonObject &) { refresh(); });
             });
         }
         menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
     }
 
 public:
-    WdttPlusClients(QWidget *parent, const QJsonObject &value) : ServerScreen(parent, value, QStringLiteral("Клиенты и сервер")) {
+    WdttPlusClients(QWidget *parent, const QJsonObject &value) : ServerScreen(parent, value, RuText("Клиенты и сервер")) {
         resize(900, 660);
         auto *layout = new QVBoxLayout(this);
-        card = new QGroupBox(QStringLiteral("Сервер"), this);
+        card = new QGroupBox(RuText("Сервер"), this);
         auto *cardLayout = new QGridLayout(card);
         version = new QLabel(card);
         version->setStyleSheet("font-weight: bold");
@@ -1146,33 +1147,33 @@ public:
         cardLayout->addWidget(address, 0, 1);
         cardLayout->addWidget(summary, 1, 0, 1, 2);
         auto *cardButtons = new QHBoxLayout;
-        button(QStringLiteral("Настройки"), cardButtons, [this] { settingsForm(); });
-        auto *service = button(QStringLiteral("Обслуживание"), cardButtons, {});
+        button(RuText("Настройки"), cardButtons, [this] { settingsForm(); });
+        auto *service = button(RuText("Обслуживание"), cardButtons, {});
         connect(service, &QPushButton::clicked, this, [this, service] { maintenance(service); });
         cardButtons->addStretch();
         cardLayout->addLayout(cardButtons, 2, 0, 1, 2);
         layout->addWidget(card);
         auto *top = new QHBoxLayout;
         search = new QLineEdit(this);
-        search->setPlaceholderText(QStringLiteral("Поиск по имени, паролю или хешу"));
+        search->setPlaceholderText(RuText("Поиск по имени, паролю или хешу"));
         top->addWidget(search, 1);
-        button(QStringLiteral("Обновить"), top, [this] { refresh(); });
-        button(QStringLiteral("Новый клиент"), top, [this] { createForm(); });
+        button(RuText("Обновить"), top, [this] { refresh(); });
+        button(RuText("Новый клиент"), top, [this] { createForm(); });
         layout->addLayout(top);
         layout->addWidget(busy);
-        view = table(this, {QStringLiteral("Имя"), QStringLiteral("Пароль"), QStringLiteral("Истекает"), QStringLiteral("Устройство"), QStringLiteral("Трафик"), QStringLiteral("Состояние")});
+        view = table(this, {RuText("Имя"), RuText("Пароль"), RuText("Истекает"), RuText("Устройство"), RuText("Трафик"), RuText("Состояние")});
         layout->addWidget(view, 1);
         auto *bottom = new QHBoxLayout;
-        button(QStringLiteral("Подробнее и изменение"), bottom, [this] { details(selected()); });
-        button(QStringLiteral("Включить / выключить"), bottom, [this] {
+        button(RuText("Подробнее и изменение"), bottom, [this] { details(selected()); });
+        button(RuText("Включить / выключить"), bottom, [this] {
             const auto o = selected();
             if (o.isEmpty()) return;
             wdttPlus({o["status"].toString() == "deactivated" ? "activate" : "deactivate", "--password", o["password"].toString()}, [this](const QJsonObject &) { refresh(); });
         });
         bottom->addStretch();
-        button(QStringLiteral("Удалить"), bottom, [this] {
+        button(RuText("Удалить"), bottom, [this] {
             const auto o = selected();
-            if (o.isEmpty() || !confirm(QStringLiteral("Удалить клиента?"), QStringLiteral("Доступ «%1» и привязка устройства будут удалены.").arg(textOr(o["label"], o["password"].toString()))))
+            if (o.isEmpty() || !confirm(RuText("Удалить клиента?"), RuText("Доступ «%1» и привязка устройства будут удалены.").arg(textOr(o["label"], o["password"].toString()))))
                 return;
             wdttPlus({"delete", "--password", o["password"].toString()}, [this](const QJsonObject &) { refresh(); });
         });
@@ -1193,12 +1194,12 @@ class WdttPlusBackups : public ServerScreen {
     void apply(const QJsonObject &value) {
         info = value;
         const auto p = info["policy"].toObject(), runtime = info["state"].toObject();
-        policy->setText(p["enabled"].toBool() ? QStringLiteral("Автоматически каждые %1 ч, хранится %2").arg(p["interval_hours"].toInt(24)).arg(p["retention_count"].toInt(14))
-                                              : QStringLiteral("Создаются только вручную и перед опасными операциями"));
-        stats->setText(QStringLiteral("Последняя: %1    Следующая: %2    Объём: %3")
+        policy->setText(p["enabled"].toBool() ? RuText("Автоматически каждые %1 ч, хранится %2").arg(p["interval_hours"].toInt(24)).arg(p["retention_count"].toInt(14))
+                                              : RuText("Создаются только вручную и перед опасными операциями"));
+        stats->setText(RuText("Последняя: %1    Следующая: %2    Объём: %3")
                            .arg(timeText(qint64(runtime["last_success_at"].toDouble()))).arg(timeText(qint64(info["next_run_at"].toDouble())))
                            .arg(bytesText(info["total_bytes"].toDouble())));
-        lastError->setText(runtime["last_error"].toString().isEmpty() ? QString() : QStringLiteral("Ошибка: ") + runtime["last_error"].toString());
+        lastError->setText(runtime["last_error"].toString().isEmpty() ? QString() : RuText("Ошибка: ") + runtime["last_error"].toString());
         view->setRowCount(0);
         for (const auto &entry : info["backups"].toArray()) {
             const auto b = entry.toObject();
@@ -1208,9 +1209,9 @@ class WdttPlusBackups : public ServerScreen {
             view->setItem(row, 1, cell(b["reason"].toString()));
             view->setItem(row, 2, cell(b["server_version"].toString()));
             view->setItem(row, 3, cell(bytesText(b["size_bytes"].toDouble())));
-            view->setItem(row, 4, cell(b["valid"].toBool() ? QStringLiteral("в порядке") : QStringLiteral("повреждена: ") + b["error"].toString()));
+            view->setItem(row, 4, cell(b["valid"].toBool() ? RuText("в порядке") : RuText("повреждена: ") + b["error"].toString()));
         }
-        if (info["backups"].toArray().isEmpty()) status->setText(QStringLiteral("Копий пока нет"));
+        if (info["backups"].toArray().isEmpty()) status->setText(RuText("Копий пока нет"));
     }
 
     QString selectedID() const {
@@ -1222,14 +1223,14 @@ class WdttPlusBackups : public ServerScreen {
 
     void schedule() {
         const auto p = info["policy"].toObject();
-        FormDialog dialog(this, QStringLiteral("Автоматические копии"));
-        auto *enabled = new QCheckBox(QStringLiteral("Включены"), &dialog.dialog);
+        FormDialog dialog(this, RuText("Автоматические копии"));
+        auto *enabled = new QCheckBox(RuText("Включены"), &dialog.dialog);
         enabled->setChecked(p["enabled"].toBool());
         dialog.form->addRow(enabled);
         auto *interval = spin(&dialog.dialog, 6, 168, p["interval_hours"].toInt(24));
-        dialog.form->addRow(QStringLiteral("Интервал, ч"), interval);
+        dialog.form->addRow(RuText("Интервал, ч"), interval);
         auto *retention = spin(&dialog.dialog, 2, 90, p["retention_count"].toInt(14));
-        dialog.form->addRow(QStringLiteral("Количество копий"), retention);
+        dialog.form->addRow(RuText("Количество копий"), retention);
         if (!dialog.exec()) return;
         wdttPlus({"backup-configure", "--enabled", enabled->isChecked() ? "true" : "false", "--interval-hours", QString::number(interval->value()),
                   "--retention", QString::number(retention->value())},
@@ -1240,26 +1241,26 @@ class WdttPlusBackups : public ServerScreen {
     void exportBackup(const QString &id) {
         if (id.isEmpty()) return;
         bool ok = false;
-        const auto password = QInputDialog::getText(this, QStringLiteral("Скачать копию"), QStringLiteral("Пароль файла (не меньше 8 символов)"), QLineEdit::Password, {}, &ok);
+        const auto password = QInputDialog::getText(this, RuText("Скачать копию"), RuText("Пароль файла (не меньше 8 символов)"), QLineEdit::Password, {}, &ok);
         if (!ok) return;
-        if (password.size() < 8) { QMessageBox::warning(this, windowTitle(), QStringLiteral("Пароль должен содержать не меньше 8 символов")); return; }
+        if (password.size() < 8) { QMessageBox::warning(this, windowTitle(), RuText("Пароль должен содержать не меньше 8 символов")); return; }
         call("wdttplus-backup-export", {{"id", id}, {"password", password}}, [this, id](const QJsonValue &value) {
-            const auto path = QFileDialog::getSaveFileName(this, QStringLiteral("Сохранить копию"),
+            const auto path = QFileDialog::getSaveFileName(this, RuText("Сохранить копию"),
                                                            QString("wdtt-plus-backup-%1-%2.json").arg(server["host"].toString(), id), "JSON (*.json)");
             if (path.isEmpty()) return;
             QFile file(path);
             const auto data = value.toString().toUtf8();
-            if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size()) status->setText(QStringLiteral("Не удалось сохранить файл"));
-            else status->setText(QStringLiteral("Копия сохранена: ") + path);
+            if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size()) status->setText(RuText("Не удалось сохранить файл"));
+            else status->setText(RuText("Копия сохранена: ") + path);
         });
     }
 
 public:
-    WdttPlusBackups(QWidget *parent, const QJsonObject &value) : ServerScreen(parent, value, QStringLiteral("Резервные копии и перенос")) {
+    WdttPlusBackups(QWidget *parent, const QJsonObject &value) : ServerScreen(parent, value, RuText("Резервные копии и перенос")) {
         resize(820, 560);
         auto *layout = new QVBoxLayout(this);
-        layout->addWidget(new QLabel(QStringLiteral("Копии хранятся на VPS, расписание работает независимо от программы."), this));
-        auto *group = new QGroupBox(QStringLiteral("Автоматические копии"), this);
+        layout->addWidget(new QLabel(RuText("Копии хранятся на VPS, расписание работает независимо от программы."), this));
+        auto *group = new QGroupBox(RuText("Автоматические копии"), this);
         auto *groupLayout = new QVBoxLayout(group);
         policy = new QLabel(group);
         stats = new QLabel(group);
@@ -1269,24 +1270,24 @@ public:
         groupLayout->addWidget(stats);
         groupLayout->addWidget(lastError);
         auto *row = new QHBoxLayout;
-        button(QStringLiteral("Расписание"), row, [this] { schedule(); });
-        button(QStringLiteral("Создать копию"), row, [this] { wdttPlus({"backup-create", "--reason", "manual"}, [this](const QJsonObject &v) { apply(v["backup_status"].toObject()); }, 180); });
-        button(QStringLiteral("Обновить"), row, [this] { refresh(); });
+        button(RuText("Расписание"), row, [this] { schedule(); });
+        button(RuText("Создать копию"), row, [this] { wdttPlus({"backup-create", "--reason", "manual"}, [this](const QJsonObject &v) { apply(v["backup_status"].toObject()); }, 180); });
+        button(RuText("Обновить"), row, [this] { refresh(); });
         row->addStretch();
         groupLayout->addLayout(row);
         layout->addWidget(group);
         layout->addWidget(busy);
-        view = table(this, {QStringLiteral("Создана"), QStringLiteral("Причина"), QStringLiteral("Версия сервера"), QStringLiteral("Размер"), QStringLiteral("Проверка")});
+        view = table(this, {RuText("Создана"), RuText("Причина"), RuText("Версия сервера"), RuText("Размер"), RuText("Проверка")});
         layout->addWidget(view, 1);
         auto *bottom = new QHBoxLayout;
-        button(QStringLiteral("Проверить"), bottom, [this] {
+        button(RuText("Проверить"), bottom, [this] {
             if (const auto id = selectedID(); !id.isEmpty()) wdttPlus({"backup-verify", "--id", id}, [this](const QJsonObject &) { refresh(); }, 120);
         });
-        button(QStringLiteral("Скачать…"), bottom, [this] { exportBackup(selectedID()); });
+        button(RuText("Скачать…"), bottom, [this] { exportBackup(selectedID()); });
         bottom->addStretch();
-        button(QStringLiteral("Удалить"), bottom, [this] {
+        button(RuText("Удалить"), bottom, [this] {
             const auto id = selectedID();
-            if (id.isEmpty() || !confirm(QStringLiteral("Удалить копию"), QStringLiteral("Удалить копию %1?").arg(view->item(view->currentRow(), 0)->text()))) return;
+            if (id.isEmpty() || !confirm(RuText("Удалить копию"), RuText("Удалить копию %1?").arg(view->item(view->currentRow(), 0)->text()))) return;
             wdttPlus({"backup-delete", "--id", id, "--confirm", QStringLiteral("УДАЛИТЬ")}, [this](const QJsonObject &v) { apply(v["backup_status"].toObject()); }, 120);
         });
         layout->addLayout(bottom);
@@ -1323,8 +1324,8 @@ class FreeturnClients : public ServerScreen {
             box.setWindowTitle(name);
             box.setText(value["link"].toString());
             box.setTextInteractionFlags(Qt::TextSelectableByMouse);
-            auto *copy = box.addButton(QStringLiteral("Копировать ссылку"), QMessageBox::ActionRole);
-            auto *remove = owner ? nullptr : box.addButton(QStringLiteral("Удалить"), QMessageBox::DestructiveRole);
+            auto *copy = box.addButton(RuText("Копировать ссылку"), QMessageBox::ActionRole);
+            auto *remove = owner ? nullptr : box.addButton(RuText("Удалить"), QMessageBox::DestructiveRole);
             box.addButton(QMessageBox::Close);
             box.exec();
             if (box.clickedButton() == copy) QApplication::clipboard()->setText(value["link"].toString());
@@ -1332,11 +1333,11 @@ class FreeturnClients : public ServerScreen {
         });
     }
 public:
-    FreeturnClients(QWidget *parent, const QJsonObject &value) : ServerScreen(parent, value, QStringLiteral("Клиенты FreeTurn")) {
+    FreeturnClients(QWidget *parent, const QJsonObject &value) : ServerScreen(parent, value, RuText("Клиенты FreeTurn")) {
         resize(460, 420);
         auto *body = new QVBoxLayout(this);
         list = new QListWidget(this);
-        auto *add = new QPushButton(QStringLiteral("Добавить клиента"), this);
+        auto *add = new QPushButton(RuText("Добавить клиента"), this);
         actions.append(add);
         body->addWidget(add);
         body->addWidget(busy);
@@ -1344,7 +1345,7 @@ public:
         body->addWidget(list);
         connect(list, &QListWidget::itemActivated, this, [this](QListWidgetItem *item) { open(item->data(Qt::UserRole).toString(), item->data(Qt::UserRole + 1).toBool()); });
         connect(add, &QPushButton::clicked, this, [this] {
-            const auto name = QInputDialog::getText(this, windowTitle(), QStringLiteral("Имя клиента")).trimmed();
+            const auto name = QInputDialog::getText(this, windowTitle(), RuText("Имя клиента")).trimmed();
             if (!name.isEmpty()) request("add", name, [this](const QJsonObject &) { reload(); });
         });
         reload();
@@ -1361,7 +1362,7 @@ void OpenServerMenu(QWidget *parent, const std::function<QJsonObject()> &current
     auto *layout = new QVBoxLayout(menu);
     auto *header = new QLabel(QStringLiteral("<b>%1</b><br>%2 · SSH %3 · %4")
                                   .arg(server["name"].toString().toHtmlEscaped(), server["host"].toString().toHtmlEscaped(), server["sshPort"].toString(),
-                                       installed(server) ? QStringLiteral("установлен") : QStringLiteral("не установлен")),
+                                       installed(server) ? RuText("установлен") : RuText("не установлен")),
                               menu);
     layout->addWidget(header);
     const auto entry = [&](const QString &title, const QString &description, const std::function<void()> &open) {
@@ -1371,16 +1372,16 @@ void OpenServerMenu(QWidget *parent, const std::function<QJsonObject()> &current
     };
     const auto needsInstall = [menu](bool available, const std::function<void()> &open) {
         if (available) open();
-        else QMessageBox::information(menu, menu->windowTitle(), QStringLiteral("Доступно после установки сервера из программы."));
+        else QMessageBox::information(menu, menu->windowTitle(), RuText("Доступно после установки сервера из программы."));
     };
     if (kind == "qwdtt") {
-        entry(QStringLiteral("Пользователи и подписки"), QStringLiteral("Доступы, лимиты устройств и сроки действия"), [=] {
+        entry(RuText("Пользователи и подписки"), RuText("Доступы, лимиты устройств и сроки действия"), [=] {
             const auto s = current();
             needsInstall(installed(s) && s["adminPin"].toString().startsWith("sha256/") && !s["adminToken"].toString().isEmpty(),
                          [=] { (new QwdttAccess(parent, s))->show(); });
         });
     } else if (kind == "csqtt") {
-        entry(QStringLiteral("Панель сервера"), QStringLiteral("Пароли, устройства и звонки в веб-панели CSQTT"), [=] {
+        entry(RuText("Панель сервера"), RuText("Пароли, устройства и звонки в веб-панели CSQTT"), [=] {
             const auto s = current();
             QUrl url;
             url.setScheme("https");
@@ -1389,32 +1390,32 @@ void OpenServerMenu(QWidget *parent, const std::function<QJsonObject()> &current
             QDesktopServices::openUrl(url);
         });
     } else if (kind == "mrtt") {
-        entry(QStringLiteral("Конфиги и аккаунты"), QStringLiteral("Конфиги, устройства, сроки и аккаунты VK и MAX на сервере"), [=] {
+        entry(RuText("Конфиги и аккаунты"), RuText("Конфиги, устройства, сроки и аккаунты VK и MAX на сервере"), [=] {
             const auto s = current();
             needsInstall(installed(s) && !s["hostKey"].toString().isEmpty() && s["adminPin"].toString().startsWith("sha256/") && !s["adminToken"].toString().isEmpty(),
                          [=] { (new QwdttAccess(parent, s, true))->show(); });
         });
     } else if (kind == "freeturn") {
-        entry(QStringLiteral("Клиенты"), QStringLiteral("Ссылки и WireGuard для каждого устройства"), [=] {
+        entry(RuText("Клиенты"), RuText("Ссылки и WireGuard для каждого устройства"), [=] {
             const auto s = current();
             needsInstall(installed(s) && !s["hostKey"].toString().isEmpty(), [=] { (new FreeturnClients(parent, s))->show(); });
         });
     } else if (kind == "wdttplus") {
         const auto available = [](const QJsonObject &s) { return installed(s) && !s["hostKey"].toString().isEmpty() && !s["password"].toString().isEmpty(); };
-        entry(QStringLiteral("Клиенты и сервер"), QStringLiteral("Пароли, хеши, устройства, сроки и настройки сервера"), [=] {
+        entry(RuText("Клиенты и сервер"), RuText("Пароли, хеши, устройства, сроки и настройки сервера"), [=] {
             const auto s = current();
             needsInstall(available(s), [=] { (new WdttPlusClients(parent, s))->show(); });
         });
-        entry(QStringLiteral("Выходной IP и прокси"), QStringLiteral("Прокси, WARP, WireGuard или второй сервер для выхода"), [=] {
+        entry(RuText("Выходной IP и прокси"), RuText("Прокси, WARP, WireGuard или второй сервер для выхода"), [=] {
             const auto s = current();
             needsInstall(available(s), [=] { OpenWdttPlusExit(parent, s); });
         });
-        entry(QStringLiteral("Резервные копии и перенос"), QStringLiteral("Расписание, проверка и выгрузка копий"), [=] {
+        entry(RuText("Резервные копии и перенос"), RuText("Расписание, проверка и выгрузка копий"), [=] {
             const auto s = current();
             needsInstall(available(s), [=] { (new WdttPlusBackups(parent, s))->show(); });
         });
     }
-    entry(QStringLiteral("Управление сервером"), QStringLiteral("SSH, порты, обновление, переустановка, удаление и консоль деплоя"), [menu, editor] {
+    entry(RuText("Управление сервером"), RuText("SSH, порты, обновление, переустановка, удаление и консоль деплоя"), [menu, editor] {
         menu->accept();
         editor();
     });

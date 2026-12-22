@@ -383,7 +383,7 @@ type TurnParams struct {
 	Port     string
 	Hashes   []string
 	WrapKey  []byte // Password-derived WRAP key (32 bytes), nil = disabled
-	ObfsMode string // "audio" or "video" — RTP masking mode
+	ObfsMode string // "audio", "video" or "unified" (voice and video streams) — RTP masking mode
 	// NoDTLS: пропустить DTLS и идти RTP-obfs AEAD напрямую поверх TURN relay.
 	// Требует сервер, который умеет принимать прямые (без DTLS) сессии на
 	// отдельном порту/слушателе — см. server/main.go -listen-direct.

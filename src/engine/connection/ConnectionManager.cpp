@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include <QJsonDocument>
 #include "include/engine/connection/ConnectionManager.h"
 #include <QTimer>
@@ -231,7 +232,7 @@ namespace Engine {
                 QString nativeName;
                 if (extraCore.args.startsWith("-csqtt-config")) {
                     const auto variant = config.value("protocol_variant").toString();
-                    nativeName = variant == "compat" ? "csqtt-compat" : variant == "csqttr" ? "csqttr-transport" : "csqtt-transport";
+                    nativeName = variant == "compat" ? "csqtt-compat" : variant == "csqttr" ? "csqttr-transport" : variant == "csqtt26" ? "csqtt26-transport" : "csqtt-transport";
                 } else if (extraCore.args.startsWith("-wdttplus-config")) {
                     nativeName = "wdttplus-client";
                 } else if (config.value("backend") == "mrtt" && config.value("binding").isObject()) {
@@ -248,7 +249,7 @@ namespace Engine {
                     // A client missing from the build is not a kill switch problem: say which file is missing.
                     if (!client.isExecutable()) {
                         runOnUiThread([slowStart] { slowStart.dismiss(); });
-                        const auto error = QStringLiteral("Клиент транспорта %1 не найден рядом с программой. Переустановите Rawline.").arg(nativeName);
+                        const auto error = RuText("Клиент транспорта %1 не найден рядом с программой. Переустановите Rawline.").arg(nativeName);
                         MW_show_log(error);
                         finish(StartOutcome::StartFailed, error);
                         if (resolved.interactive)

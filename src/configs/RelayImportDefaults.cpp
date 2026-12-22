@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/RelayImportDefaults.h"
 #include "include/global/Configs.hpp"
 
@@ -8,20 +9,25 @@ namespace {
 thread_local int importDepth = 0;
 
 QList<Option> captchaOptions() {
-    return {{"auto", QStringLiteral("Автоматически, с окном браузера при неудаче")}, {"wv", QStringLiteral("Окно браузера")}, {"rjs", QStringLiteral("Автоматически")}};
+    return {{"auto", RuText("Автоматически, с окном браузера при неудаче")}, {"wv", RuText("Окно браузера")}, {"rjs", RuText("Автоматически")}};
 }
 QList<Option> fingerprintOptions() {
-    return {{"firefox", "Firefox"}, {"chrome", "Chrome"}, {"safari", "Safari"}, {"ios", "iOS"}, {"android", "Android"}, {"random", QStringLiteral("Случайный")}};
+    return {{"firefox", "Firefox"}, {"chrome", "Chrome"}, {"safari", "Safari"}, {"ios", "iOS"}, {"android", "Android"}, {"random", RuText("Случайный")}};
 }
 // CSQTT's own TLS profiles (rust-client/profiles.rs, as its Android app lists them); others fall back to Chrome.
 QList<Option> csqttFingerprintOptions() {
     return {{"firefox", "Firefox"}, {"chrome", "Chrome"}, {"safari", "Safari"}, {"edge", "Edge"}, {"opera", "Opera"}};
 }
 QList<Option> srtpOptions() {
-    return {{"auto", QStringLiteral("Автоматически")}, {"wrap", "WRAP-SRTP"}, {"dtls", "DTLS-SRTP"}};
+    return {{"auto", RuText("Автоматически")}, {"wrap", "WRAP-SRTP"}, {"dtls", "DTLS-SRTP"}};
+}
+QList<Option> numberOptions(std::initializer_list<int> values) {
+    QList<Option> options;
+    for (const int value : values) options.append({value, QString::number(value)});
+    return options;
 }
 QList<Option> teamsOptions() {
-    return {{false, QStringLiteral("Аккаунт VK")}, {true, QStringLiteral("VK Teams (без аккаунта)")}};
+    return {{false, RuText("Аккаунт VK")}, {true, RuText("VK Teams (без аккаунта)")}};
 }
 
 QJsonObject stored() {
@@ -74,41 +80,64 @@ const Field *field(const QString &kind, const QString &key) {
 const QList<Protocol> &Protocols() {
     static const QList<Protocol> protocols{
         {"qwdtt", "qWDTT", {
-            {"prefer_teams", QStringLiteral("Вход"), teamsOptions(), false, {}, {}},
-            {"mode", QStringLiteral("Режим туннеля"), {{"wg", "WG"}, {"raw", "RAW"}}, "wg", {}, {}},
-            {"turn_tcp", QStringLiteral("Транспорт TURN"), {{false, "UDP"}, {true, "TCP"}}, true, {"turn_transport"}, {}},
-            {"captcha_mode", QStringLiteral("Обработка капчи"), captchaOptions(), "auto", {}, {}},
-            {"obfs", QStringLiteral("Обфускация"), {{"audio", QStringLiteral("Аудио")}, {"video", QStringLiteral("Видео")}}, "audio", {}, {}},
-            {"go_dns", QStringLiteral("DNS для VK"), {{"yandex", QStringLiteral("Яндекс")}, {"cloudflare", "Cloudflare"}, {"google", "Google"},
-                {"doh-yandex", QStringLiteral("DoH Яндекс")}, {"doh-cloudflare", "DoH Cloudflare"}, {"doh-google", "DoH Google"}, {"operator", QStringLiteral("DNS оператора")}}, "yandex", {}, {}},
+            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {}, {}},
+            {"mode", RuText("Режим туннеля"), {{"wg", "WG"}, {"raw", "RAW"}}, "wg", {}, {}},
+            {"turn_tcp", RuText("Транспорт TURN"), {{false, "UDP"}, {true, "TCP"}}, true, {"turn_transport"}, {}},
+            {"captcha_mode", RuText("Обработка капчи"), captchaOptions(), "auto", {}, {}},
+            {"obfs", RuText("Обфускация"), {{"audio", RuText("Аудио")}, {"video", RuText("Видео")}, {"unified", RuText("Аудио + видео")}}, "audio", {}, {}},
+            {"workers", RuText("Потоки"), numberOptions({9, 18, 27, 36, 45, 54}), 9, {"workersPerHash"}, RuText("С одним хешем или VK Teams — не больше 27")},
+            {"go_dns", RuText("DNS для VK"), {{"yandex", RuText("Яндекс")}, {"cloudflare", "Cloudflare"}, {"google", "Google"},
+                {"doh-yandex", RuText("DoH Яндекс")}, {"doh-cloudflare", "DoH Cloudflare"}, {"doh-google", "DoH Google"}, {"operator", RuText("DNS оператора")}}, "yandex", {}, {}},
         }},
         {"wdttplus", QStringLiteral("TARVIS (WDTT Plus)"), {
-            {"prefer_teams", QStringLiteral("Вход"), teamsOptions(), false, {}, {}},
-            {"engine", QStringLiteral("Движок"), {{"qwdtt", "qWDTT"}, {"wdttplus", QStringLiteral("TARVIS (WDTT Plus)")}}, "qwdtt", {},
-                QStringLiteral("Для ссылок wdtt:// старого формата")},
-            {"mode", QStringLiteral("Режим qWDTT"), {{"wg", "WG"}, {"raw", "RAW"}}, "wg", {}, QStringLiteral("Когда профиль работает на движке qWDTT")},
-            {"captcha_mode", QStringLiteral("Обработка капчи"), captchaOptions(), "auto", {}, {}},
-            {"tcp_only", QStringLiteral("Транспорт"), {{false, QStringLiteral("UDP и TCP")}, {true, QStringLiteral("Только TURN/TLS, TCP и MASQUE HTTP/2")}}, false, {}, {}},
-            {"vkcalls_preflight", QStringLiteral("Проверка VK Calls"), {{true, QStringLiteral("Перед подключением")}, {false, QStringLiteral("Не проверять")}}, true, {}, {}},
-            {"fingerprint", QStringLiteral("Отпечаток TLS"), fingerprintOptions(), "firefox", {}, {}},
-            {"rt_masque", QStringLiteral("Резерв WARP MASQUE"), {{false, QStringLiteral("Выключен")}, {true, QStringLiteral("Включён (принимаю условия Cloudflare)")}}, false, {}, {}},
+            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {}, {}},
+            {"engine", RuText("Движок"), {{"qwdtt", "qWDTT"}, {"wdttplus", QStringLiteral("TARVIS (WDTT Plus)")}}, "qwdtt", {},
+                RuText("Для ссылок wdtt:// старого формата")},
+            {"mode", RuText("Режим qWDTT"), {{"wg", "WG"}, {"raw", "RAW"}}, "wg", {}, RuText("Когда профиль работает на движке qWDTT")},
+            {"captcha_mode", RuText("Обработка капчи"), captchaOptions(), "auto", {}, {}},
+            {"tcp_only", RuText("Транспорт"), {{false, RuText("UDP и TCP")}, {true, RuText("Только TURN/TLS, TCP и MASQUE HTTP/2")}}, false, {}, {}},
+            {"vkcalls_preflight", RuText("Проверка VK Calls"), {{true, RuText("Перед подключением")}, {false, RuText("Не проверять")}}, true, {}, {}},
+            {"fingerprint", RuText("Отпечаток TLS"), fingerprintOptions(), "firefox", {}, {}},
+            {"rt_masque", RuText("Резерв WARP MASQUE"), {{false, RuText("Выключен")}, {true, RuText("Включён (принимаю условия Cloudflare)")}}, false, {}, {}},
+            {"workers", RuText("Потоки"), numberOptions({9, 18, 27, 36, 54, 72, 108}), 18, {}, RuText("Предел сервера действует всегда")},
         }},
         {"mrtt", "MRTT", {
-            {"provider", QStringLiteral("Вход"), {{"vk", QStringLiteral("Аккаунт VK")}, {"max", QStringLiteral("Аккаунт MAX")}, {"teams", QStringLiteral("VK Teams (без аккаунта)")}}, "vk",
-                {"transport", "binding"}, QStringLiteral("Если ссылка не называет сервис и не несёт привязку")},
-            {"turn_transport", QStringLiteral("Транспорт TURN"), {{"udp", "UDP"}, {"tcp", "TCP"}}, "udp", {}, {}},
-            {"srtp_mode", QStringLiteral("Режим SRTP"), srtpOptions(), "auto", {}, {}},
+            {"provider", RuText("Вход"), {{"vk", RuText("Аккаунт VK")}, {"max", RuText("Аккаунт MAX")}, {"teams", RuText("VK Teams (без аккаунта)")}}, "vk",
+                {"transport", "binding"}, RuText("Если ссылка не называет сервис и не несёт привязку")},
+            {"turn_transport", RuText("Транспорт TURN"), {{"udp", "UDP"}, {"tcp", "TCP"}}, "udp", {}, {}},
+            {"srtp_mode", RuText("Режим SRTP"), srtpOptions(), "auto", {}, {}},
+            {"workers", RuText("Потоки"), numberOptions({3, 6, 9, 12, 18, 24, 36, 50, 100}), 9, {}, {}},
         }},
         {"csqtt", "CSQTT", {
-            {"prefer_teams", QStringLiteral("Вход"), teamsOptions(), false, {}, {}},
+            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {}, {}},
             // CSQTT reads "tcp" as TCP/TLS (rust-client/turn_endpoint.rs): one choice, as in its app.
-            {"turn_transport", QStringLiteral("Транспорт TURN"), {{"udp", "UDP"}, {"tcp_tls", "TCP/TLS"}}, "udp", {"turn_tcp"}, {}},
-            {"srtp_mode", QStringLiteral("Режим SRTP"), srtpOptions(), "auto", {}, {}},
-            {"obfs", QStringLiteral("Обфускация"), {{"unified", QStringLiteral("Унифицированная")}, {"audio", QStringLiteral("Аудио")}, {"video", QStringLiteral("Видео")}}, "unified", {}, {}},
-            {"captcha_mode", QStringLiteral("Обработка капчи"), captchaOptions(), "auto", {}, {}},
-            {"fingerprint", QStringLiteral("Отпечаток TLS"), csqttFingerprintOptions(), "firefox", {}, {}},
-            {"csqtt_version", QStringLiteral("Версия"), {{"2.5.0", "CSQTT 2.5.0"}, {"2.5.3", "CSQTTR 2.5.3"}, {"2.1.9", "2.1.9"}}, "2.5.0", {},
-                QStringLiteral("Если ссылка не называет версию")},
+            {"turn_transport", RuText("Транспорт TURN"), {{"udp", "UDP"}, {"tcp_tls", "TCP/TLS"}}, "udp", {"turn_tcp"}, {}},
+            {"srtp_mode", RuText("Режим SRTP"), srtpOptions(), "auto", {}, {}},
+            {"obfs", RuText("Обфускация"), {{"unified", RuText("Аудио + видео")}, {"audio", RuText("Аудио")}, {"video", RuText("Видео")}}, "unified", {}, {}},
+            {"captcha_mode", RuText("Обработка капчи"), captchaOptions(), "auto", {}, {}},
+            {"fingerprint", RuText("Отпечаток TLS"), csqttFingerprintOptions(), "firefox", {}, {}},
+            {"csqtt_version", RuText("Версия"), {{"2.5.0", "CSQTT 2.5.0"}, {"2.5.3", "CSQTTR 2.5.3"}, {"2.6.0", "CSQTT 2.6 (SanityProtocol)"}, {"2.1.9", "CSQTT 2.1.9"}}, "2.5.0", {},
+                RuText("Если ссылка не называет версию")},
+            {"workers", RuText("Потоки"), numberOptions({5, 10, 20, 30, 40, 50, 100}), 10, {}, {}},
+            {"dpi_split", RuText("Дробление TCP/TLS"), {{"off", RuText("Выключено")}, {"light", RuText("Лёгкое")},
+                {"medium", RuText("Среднее")}, {"heavy", RuText("Сильное")}}, "off", {}, RuText("Для CSQTT 2.6 с транспортом TCP/TLS")},
+        }},
+        // The mode, the bond and the obfuscation must match the server: its link names them, so they are not offered here.
+        {"freeturn", "FreeTurn", {
+            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {}, {}},
+            {"relay_transport", RuText("Транспорт TURN"), {{"tcp", "TCP/TLS"}, {"udp", "UDP"}}, "tcp", {}, {}},
+            {"threads", RuText("Потоки"), numberOptions({4, 8, 12, 16, 24, 32, 48, 64}), 12, {}, {}},
+            {"streams_per_cred", RuText("Потоков на учётку"), numberOptions({4, 6, 8, 10, 12, 16, 24}), 12, {}, {}},
+            {"dns_mode", RuText("DNS клиента"), {{"auto", RuText("Автоматически")}, {"plain", "UDP/53"}, {"doh", "DNS-over-HTTPS"}}, "auto", {}, {}},
+        }},
+        // The service and the channel come from the room itself; these are what a link may leave out.
+        {"olcrtc", "olcRTC", {
+            {"dns", QStringLiteral("DNS"), {{"8.8.8.8:53", "Google (8.8.8.8)"}, {"1.1.1.1:53", "Cloudflare (1.1.1.1)"}, {"77.88.8.8:53", RuText("Яндекс (77.88.8.8)")},
+                {"9.9.9.9:53", "Quad9 (9.9.9.9)"}}, "8.8.8.8:53", {}, {}},
+            {"vp8-fps", RuText("VP8: кадров/с"), numberOptions({15, 24, 30, 45, 60, 90, 120}), 30, {}, RuText("Комнаты VK Teams, VK Calls, MTS Link и DION")},
+            {"vp8-batch", RuText("VP8: кадров в пакете"), numberOptions({8, 16, 32, 48, 64}), 64, {}, {}},
+            {"fps", RuText("SEI: кадров/с"), numberOptions({15, 24, 30, 45, 60, 90, 120}), 30, {}, {}},
+            {"batch", RuText("SEI: кадров в пакете"), numberOptions({8, 16, 32, 48, 64}), 64, {}, {}},
         }},
     };
     return protocols;
@@ -131,6 +160,10 @@ QJsonValue Value(const QString &kind, const QString &key) {
 
 QString Text(const QString &kind, const QString &key) { return Value(kind, key).toString(); }
 bool Flag(const QString &kind, const QString &key) { return Value(kind, key).toBool(); }
+bool IsBuiltin(const QString &kind, const QString &key) {
+    const auto *f = field(kind, key);
+    return !f || Value(kind, key) == f->builtin;
+}
 
 void Store(const QString &kind, const QJsonObject &values) {
     const auto *protocol = Find(kind);
@@ -158,7 +191,7 @@ QString Summary(const QString &kind) {
         for (const auto &option : f.options)
             if (option.value == value) parts.append(f.title + ": " + option.label);
     }
-    return parts.isEmpty() ? QStringLiteral("Стандартные параметры") : parts.join(QStringLiteral(" · "));
+    return parts.isEmpty() ? RuText("Стандартные параметры") : parts.join(QStringLiteral(" · "));
 }
 
 QJsonObject Apply(const QString &kind, QJsonObject object) {

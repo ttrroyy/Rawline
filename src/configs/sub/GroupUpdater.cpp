@@ -643,6 +643,32 @@ namespace Subscription {
     }
 
     QJsonObject PreserveRelaySettings(const QString &type, QJsonObject incoming, const QList<QJsonObject> &previous) {
+        if (type == "freeturn" || type == "olcrtc") {
+            // How this device reaches the service is the user's choice; the server, the room and the keys are the subscription's.
+            const QStringList address = type == "freeturn" ? QStringList{"server", "server_port"} : QStringList{"provider", "room"};
+            QList<QJsonObject> named, matching;
+            for (const auto &old : previous) {
+                if (old["_type"].toString() != type) continue;
+                if (!incoming.value("name").toString().isEmpty() && old.value("name") == incoming.value("name")) named.append(old);
+                if (old.value(address[0]) == incoming.value(address[0]) && old.value(address[1]) == incoming.value(address[1])) matching.append(old);
+            }
+            const auto candidates = named.size() == 1 ? named : matching;
+            if (candidates.size() != 1) return incoming;
+            const auto &old = candidates.first();
+            for (const auto *key : {"prefer_teams", "relay_transport", "threads", "streams_per_cred", "dns_mode"})
+                if (type == "freeturn" && old.contains(key)) incoming[key] = old.value(key);
+            if (type == "olcrtc") {
+                if (old.contains("dns")) incoming["dns"] = old.value("dns");
+                if (old.value("transport") == incoming.value("transport")) {
+                    auto options = incoming.value("options").toObject();
+                    const auto previousOptions = old.value("options").toObject();
+                    for (const auto *key : {"vp8-fps", "vp8-batch", "fps", "batch"})
+                        if (previousOptions.contains(key)) options[key] = previousOptions.value(key);
+                    incoming["options"] = options;
+                }
+            }
+            return incoming;
+        }
         if (type != "qwdtt" && type != "csqtt" && type != "mrtt" && type != "wdttplus") return incoming;
         QList<QJsonObject> named, matching;
         QSet<QString> relatedIDs;
@@ -699,7 +725,7 @@ namespace Subscription {
                     if (old.contains(key)) incoming[key] = old.value(key);
             }
             if (type == "csqtt") {
-                for (const auto *key : {"turn_transport", "srtp_mode", "obfs", "vk_anon_path", "captcha_mode", "fingerprint", "client_ids", "custom_turn_ips", "csqtt_version"})
+                for (const auto *key : {"turn_transport", "srtp_mode", "obfs", "vk_anon_path", "captcha_mode", "fingerprint", "client_ids", "custom_turn_ips", "csqtt_version", "dpi_split"})
                     if (old.contains(key)) incoming[key] = old.value(key);
                 // An updated token in the subscription wins; a locally entered token survives an absent one.
                 if (incoming.value("vk_access_token").toString().isEmpty() && old.contains("vk_access_token"))
@@ -1263,7 +1289,7 @@ namespace Subscription {
 
         QList<QJsonObject> previousHashes;
         forEachProfile(group->Profiles(), [&](const std::shared_ptr<Configs::Profile> &ent) {
-            if (ent->type == "qwdtt" || ent->type == "csqtt" || ent->type == "mrtt" || ent->type == "wdttplus") {
+            if (ent->type == "qwdtt" || ent->type == "csqtt" || ent->type == "mrtt" || ent->type == "wdttplus" || ent->type == "freeturn" || ent->type == "olcrtc") {
                 Configs::dataManager->profilesRepo->RestoreTransportIdentity(ent.get());
                 auto previous = ent->outbound->ExportToJson();
                 previous["_type"] = ent->type;
@@ -1442,7 +1468,7 @@ namespace Subscription {
         const bool filtering = filter.active();
         const bool keyed = countryRules || !cleared;
         parseSink.profile = [&](std::shared_ptr<Configs::Profile> ent) {
-            if (ent->type == "qwdtt" || ent->type == "csqtt" || ent->type == "mrtt" || ent->type == "wdttplus") {
+            if (ent->type == "qwdtt" || ent->type == "csqtt" || ent->type == "mrtt" || ent->type == "wdttplus" || ent->type == "freeturn" || ent->type == "olcrtc") {
                 auto incoming = ent->outbound->ExportToJson();
                 if (ent->type == "qwdtt") {
                     const auto *qwdtt = static_cast<const Configs::qwdtt *>(ent->outbound.get());

@@ -186,6 +186,8 @@ namespace Configs {
         int sub_auto_update = -30;
         // Follow a server's profile-update-interval instead of sub_auto_update's minutes.
         bool sub_respect_server_interval = false;
+        // Xray configs with balancers import as separate servers instead of one self-balancing profile.
+        bool sub_split_xray_balancers = false;
         bool sub_clear = false;
         bool sub_show_change_popup = true;
         bool sub_send_hwid = true;

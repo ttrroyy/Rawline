@@ -78,7 +78,7 @@ func readCSQTTConfig(path string) (*bridgeConfig, error) {
 	if c.SRTPMode != "" && c.SRTPMode != "auto" && c.SRTPMode != "wrap" && c.SRTPMode != "dtls" {
 		return nil, errors.New("invalid CSQTT SRTP mode")
 	}
-	if c.ProtocolVariant != "" && c.ProtocolVariant != "legacy" && c.ProtocolVariant != "compat" && c.ProtocolVariant != "csqttr" {
+	if c.ProtocolVariant != "" && c.ProtocolVariant != "legacy" && c.ProtocolVariant != "compat" && c.ProtocolVariant != "csqttr" && c.ProtocolVariant != "csqtt26" {
 		return nil, errors.New("invalid CSQTT version")
 	}
 	// VK Teams: the transport takes TURN from this bridge (serveAccountTURN), its hash is only a placeholder.
@@ -86,6 +86,13 @@ func readCSQTTConfig(path string) (*bridgeConfig, error) {
 		return nil, errors.New("invalid CSQTT VK Teams mode")
 	}
 	return &c, nil
+}
+
+// csqttDeviceKey gives CSQTT 2.6 its install key, 16 bytes as hex. Its server counts devices by it; a client without one
+// is the password's single "old" device, so two installs on one password would displace each other.
+func csqttDeviceKey(deviceID string) string {
+	sum := sha256.Sum256([]byte("rawline-csqtt-device|" + deviceID))
+	return fmt.Sprintf("%x", sum[:16])
 }
 
 func runCSQTTBridge(path string) error {
@@ -118,6 +125,8 @@ func runCSQTTBridge(path string) error {
 		name = "csqtt-compat"
 	} else if c.ProtocolVariant == "csqttr" {
 		name = "csqttr-transport"
+	} else if c.ProtocolVariant == "csqtt26" {
+		name = "csqtt26-transport"
 	}
 	if runtime.GOOS == "windows" {
 		name += ".exe"
@@ -143,6 +152,9 @@ func runCSQTTBridge(path string) error {
 	// Deferred before the shutdown below, so it runs once the transport has stopped.
 	defer os.Remove(launch)
 	command.Env = append(os.Environ(), "CSQTT_EVENTS=1", "CSQTT_CONFIG_FILE="+launch)
+	if c.ProtocolVariant == "csqtt26" {
+		command.Env = append(command.Env, "CSQTT_DEVICE_KEY="+csqttDeviceKey(c.DeviceID))
+	}
 	if c.TurnAccount != nil {
 		address, key, err := serveAccountTURN(ctx, newAccountLeaser(*c.TurnAccount))
 		if err != nil {

@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/aivpn.h"
 #include "include/global/Utils.hpp"
 #include <QCoreApplication>
@@ -69,15 +70,15 @@ QJsonObject aivpn::ExportIdentity() { auto o = ExportToJson(); o.remove("name");
 QString aivpn::DisplayAddress() { return ::DisplayAddress(server, server_port); }
 
 QString aivpn::Validate() const {
-    if (keyPayload(key).isEmpty()) return QStringLiteral("AIVPN: вставьте ключ подключения aivpn://…");
-    if (!Masks().contains(mask)) return QStringLiteral("AIVPN: неизвестная маска %1").arg(mask);
-    if (adaptiveLevel < 0 || adaptiveLevel > 3) return QStringLiteral("AIVPN: уровень адаптации от 0 до 3");
+    if (keyPayload(key).isEmpty()) return RuText("AIVPN: вставьте ключ подключения aivpn://…");
+    if (!Masks().contains(mask)) return RuText("AIVPN: неизвестная маска %1").arg(mask);
+    if (adaptiveLevel < 0 || adaptiveLevel > 3) return RuText("AIVPN: уровень адаптации от 0 до 3");
     // --proxy-dns: up to four IPv4 addresses.
     const auto servers = dns.split(',', Qt::SkipEmptyParts);
-    if (servers.size() > 4) return QStringLiteral("AIVPN: не больше четырёх DNS-серверов");
+    if (servers.size() > 4) return RuText("AIVPN: не больше четырёх DNS-серверов");
     for (const auto &item : servers)
         if (QHostAddress(item.trimmed()).protocol() != QAbstractSocket::IPv4Protocol)
-            return QStringLiteral("AIVPN: DNS-серверы задаются адресами IPv4");
+            return RuText("AIVPN: DNS-серверы задаются адресами IPv4");
     return {};
 }
 
@@ -88,10 +89,10 @@ QString aivpn::Prepare() {
     executable += ".exe";
 #endif
     extraCorePath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(executable);
-    if (!QFileInfo(extraCorePath).isExecutable()) return QStringLiteral("AIVPN: клиент не входит в эту сборку");
+    if (!QFileInfo(extraCorePath).isExecutable()) return RuText("AIVPN: клиент не входит в эту сборку");
     // The SOCKS listener and the client's own admin port: each instance needs ports of its own.
     const auto ports = MkManyPorts(2);
-    if (ports.size() < 2) return QStringLiteral("AIVPN: не удалось открыть локальный порт");
+    if (ports.size() < 2) return RuText("AIVPN: не удалось открыть локальный порт");
     socksPort = ports[0];
     adminPort = ports[1];
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);

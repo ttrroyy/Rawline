@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/ui/profile/edit_s3bypass.h"
 #include "include/configs/outbounds/s3bypass.h"
 #include <QFormLayout>
@@ -17,9 +18,9 @@ constexpr Tuning kTuning[] = {
 EditS3Bypass::EditS3Bypass(QWidget *parent) : QWidget(parent) {
     auto *form = new QFormLayout(this);
     const QList<QPair<QString, QString>> fields{
-        {"endpoint", QStringLiteral("Адрес хранилища (endpoint)")}, {"region", QStringLiteral("Регион")},
-        {"bucket", QStringLiteral("Корзина (bucket)")}, {"prefix", QStringLiteral("Префикс")},
-        {"sessionsDir", QStringLiteral("Каталог сессий")}, {"accessKey", "Access Key"}, {"secretKey", "Secret Key"}};
+        {"endpoint", RuText("Адрес хранилища (endpoint)")}, {"region", RuText("Регион")},
+        {"bucket", RuText("Корзина (bucket)")}, {"prefix", RuText("Префикс")},
+        {"sessionsDir", RuText("Каталог сессий")}, {"accessKey", "Access Key"}, {"secretKey", "Secret Key"}};
     for (const auto &[key, label] : fields) {
         auto *edit = new QLineEdit(this);
         storage[key] = edit;
@@ -32,9 +33,9 @@ EditS3Bypass::EditS3Bypass(QWidget *parent) : QWidget(parent) {
         spin->setRange(t.minimum, t.maximum);
         spin->setValue(t.value);
         tuning[QString::fromLatin1(t.key)] = spin;
-        form->addRow(QString::fromUtf8(t.label), spin);
+        form->addRow(RuText(t.label), spin);
     }
-    auto *note = new QLabel(QStringLiteral("Доступ к корзине S3 и префикс выдаёт сервер S3 Bypass. Параметры опроса и записи совпадают с оригинальным клиентом."), this);
+    auto *note = new QLabel(RuText("Доступ к корзине S3 и префикс выдаёт сервер S3 Bypass. Параметры опроса и записи совпадают с оригинальным клиентом."), this);
     note->setWordWrap(true);
     form->addRow(note);
 }

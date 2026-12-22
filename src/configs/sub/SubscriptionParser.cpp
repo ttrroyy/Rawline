@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/sub/SubscriptionParser.hpp"
 #include "include/configs/RelayImportDefaults.h"
 
@@ -5,6 +6,7 @@
 #include "include/configs/common/DnsTunnel.h"
 #include "include/configs/common/OutboundFactory.h"
 #include "include/configs/common/utils.h"
+#include "include/configs/common/XrayBalancers.h"
 #include "include/configs/sub/SubscriptionScan.hpp"
 #include "include/configs/sub/clash.hpp"
 #include "include/configs/sub/vpnFileImport.hpp"
@@ -931,6 +933,7 @@ namespace Subscription {
             void json(const QJsonDocument &doc, std::string_view text);
             void singBox(const QJsonDocument &doc, SingBoxSubType type);
             void xray(const QJsonDocument &doc, XraySubType type);
+            bool balancerServers(const QJsonObject &cfg);
             void xrayOutbound(const QJsonObject &out, int index);
             void sip008(const QJsonDocument &doc);
             void clash(std::string_view text);
@@ -1170,6 +1173,23 @@ namespace Subscription {
             for (const auto &endpoint : endpoints) handle(endpoint, true, ++index);
         }
 
+        // The "split Xray balancers" setting: a config with balancers becomes its servers, one profile each.
+        bool Parser::balancerServers(const QJsonObject &cfg) {
+            if (!Configs::dataManager->settingsRepo->sub_split_xray_balancers) return false;
+            const auto servers = Configs::XrayBalancers::Split(cfg);
+            int index = 0;
+            for (const auto &server : servers) {
+                ++index;
+                if (!server.whole) { xrayOutbound(server.config, index); continue; }
+                auto ent = Configs::ProfilesRepo::NewProfile("custom");
+                ent->Custom()->type = Configs::Custom::CustomXrayFullConfig;
+                ent->Custom()->config = QJsonObject2QString(server.config, false);
+                ent->Custom()->name = server.name;
+                produce(ent);
+            }
+            return !servers.isEmpty();
+        }
+
         void Parser::xray(const QJsonDocument &doc, XraySubType type) {
             // Each element is a self-contained config (balancers, dialerProxy chains) that must run verbatim.
             if (type == XraySubType::configJsonArray) {
@@ -1178,7 +1198,7 @@ namespace Subscription {
                     ++index;
                     if (!c.isObject()) continue;
                     auto cfg = c.toObject();
-                    if (!cfg.contains("outbounds")) continue;
+                    if (!cfg.contains("outbounds") || balancerServers(cfg)) continue;
                     // Rawline injects its own bridge inbound; the bundled ones only risk port-bind conflicts.
                     cfg.remove("inbounds");
                     auto ent = Configs::ProfilesRepo::NewProfile("custom");
@@ -1194,6 +1214,7 @@ namespace Subscription {
             QJsonArray outbounds;
             if (type == XraySubType::outboundInJson) {
                 const auto cfg = doc.object();
+                if (balancerServers(cfg)) return;
                 if (cfg.contains("routing") || cfg.contains("dns") || cfg.contains("observatory") || cfg.contains("burstObservatory") || cfg.contains("policy") || cfg.contains("reverse") || cfg.contains("fakedns")) {
                     auto stored = cfg; stored.remove("inbounds");
                     auto ent = Configs::ProfilesRepo::NewProfile("custom");
@@ -1429,7 +1450,7 @@ namespace Subscription {
             // An MRTT subscription: one link with several configs; only valid mrtt links enter, this is a trust boundary.
             if (scan::startsWithNoCase(line, "mrttsub://")) {
                 const auto payload = QJsonDocument::fromJson(Configs::mrtt::SharePayload(toQString(line), false).toUtf8()).object();
-                if (payload["v"].toInt() != 1) { log(QStringLiteral("Некорректная подписка MRTT")); return; }
+                if (payload["v"].toInt() != 1) { log(RuText("Некорректная подписка MRTT")); return; }
                 for (const auto &entry : payload["links"].toArray()) {
                     const auto item = entry.toObject();
                     auto ent = Configs::ProfilesRepo::NewProfile("mrtt");

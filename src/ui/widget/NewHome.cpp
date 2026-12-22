@@ -306,6 +306,8 @@ namespace {
         return windows11 && qobject_cast<const MainWindow *>(window);
     }
 
+    constexpr UINT kNcUahDrawCaption = 0x00AE, kNcUahDrawFrame = 0x00AF;
+
     bool handleWindowsFrame(QWidget *window, const MSG *msg, qintptr *result) {
         if (msg->message == WM_STYLECHANGING && static_cast<int>(msg->wParam) == GWL_STYLE &&
             window->property("rawlineSavedCaptionWindow").toULongLong() == quint64(reinterpret_cast<quintptr>(msg->hwnd))) {
@@ -322,6 +324,12 @@ namespace {
                 if (GetMonitorInfoW(MonitorFromRect(&client, MONITOR_DEFAULTTONEAREST), &monitor))
                     IntersectRect(&client, &client, &monitor.rcWork);
             }
+            *result = 0;
+            return true;
+        }
+        // A new title, icon or system menu state makes DefWindowProc send these undocumented messages, and the theme
+        // engine paints the whole native caption over our own title bar.
+        if (msg->message == kNcUahDrawCaption || msg->message == kNcUahDrawFrame) {
             *result = 0;
             return true;
         }
@@ -515,7 +523,8 @@ namespace {
             if (!NewStyle::active() || eventType != "windows_generic_MSG") return false;
             const auto *msg = static_cast<const MSG *>(message);
             if (msg->message != WM_NCCALCSIZE && msg->message != WM_NCPAINT &&
-                msg->message != WM_NCACTIVATE && msg->message != WM_NCHITTEST && msg->message != WM_STYLECHANGING) return false;
+                msg->message != WM_NCACTIVATE && msg->message != WM_NCHITTEST && msg->message != WM_STYLECHANGING &&
+                msg->message != kNcUahDrawCaption && msg->message != kNcUahDrawFrame) return false;
             auto *window = QWidget::find(reinterpret_cast<WId>(msg->hwnd));
             return window && window->property("newFrame").toBool() && handleWindowsFrame(window, msg, result);
         }
@@ -981,6 +990,8 @@ QString NewStyle::styleSheet() {
         "QPushButton:hover { background: %6; }\n"
         "QPushButton:pressed { background: %9; }\n"
         "QPushButton:disabled { color: %7; }\n"
+        "QPushButton[textButton=\"true\"], QPushButton[textButton=\"true\"]:disabled { background: transparent; }\n"
+        "QPushButton[textButton=\"true\"]:hover { background: %6; }\n"
         "QToolButton { background: transparent; border: none; border-radius: 10px; padding: 4px; }\n"
         "QToolButton:hover { background: %6; }\n"
         "QToolButton:checked, QToolButton:pressed { background: %9; }\n"

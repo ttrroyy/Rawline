@@ -1,3 +1,4 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/sstp.h"
 #include "include/global/Utils.hpp"
 #include <QCoreApplication>
@@ -13,13 +14,13 @@ QString sstp::Validate() const {
     const QUrl endpoint("https://" + (server.contains(':') ? "[" + server + "]" : server));
     if (server.isEmpty() || !endpoint.isValid() || endpoint.host().isEmpty() || !endpoint.path().isEmpty() ||
         !endpoint.userInfo().isEmpty() || endpoint.hasQuery() || endpoint.hasFragment() || server_port < 1 || server_port > 65535)
-        return QStringLiteral("SSTP: укажите корректный адрес и порт сервера");
-    if (username.trimmed().isEmpty() || password.isEmpty()) return QStringLiteral("SSTP: укажите логин и пароль");
-    for (const auto ch : username) if (ch.category() == QChar::Other_Control) return QStringLiteral("SSTP: некорректный логин");
+        return RuText("SSTP: укажите корректный адрес и порт сервера");
+    if (username.trimmed().isEmpty() || password.isEmpty()) return RuText("SSTP: укажите логин и пароль");
+    for (const auto ch : username) if (ch.category() == QChar::Other_Control) return RuText("SSTP: некорректный логин");
     if (!sni.isEmpty()) {
         const QUrl host("https://" + (sni.contains(':') ? "[" + sni + "]" : sni));
         if (!host.isValid() || host.host().isEmpty() || host.path().size() || !host.userInfo().isEmpty() || host.hasQuery() || host.hasFragment())
-            return QStringLiteral("SSTP: SNI должен содержать только имя сервера");
+            return RuText("SSTP: SNI должен содержать только имя сервера");
     }
     return {};
 }
@@ -71,8 +72,8 @@ QString sstp::Prepare() {
     executable += ".exe";
 #endif
     extraCorePath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(executable);
-    if (!QFileInfo(extraCorePath).isExecutable()) return QStringLiteral("SSTP: клиент не входит в эту сборку");
-    if (socksPort == 0) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return QStringLiteral("SSTP: не удалось открыть локальный порт"); socksPort = ports.first(); }
+    if (!QFileInfo(extraCorePath).isExecutable()) return RuText("SSTP: клиент не входит в эту сборку");
+    if (socksPort == 0) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return RuText("SSTP: не удалось открыть локальный порт"); socksPort = ports.first(); }
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto config = ExportToJson(); config.remove("name"); config["backend"] = "sstp";
     config["socks"] = "127.0.0.1:" + QString::number(socksPort); config["socks_user"] = bridgeAuth; config["socks_pass"] = bridgeAuth;

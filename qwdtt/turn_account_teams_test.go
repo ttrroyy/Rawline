@@ -20,3 +20,11 @@ func TestCSQTTTeamsNeedsTheTeamsProvider(t *testing.T) {
 		t.Fatal("only VK Teams goes through the CSQTT bridge's TURN helper")
 	}
 }
+
+// An address VK Teams returns without a transport serves UDP, TCP and TLS alike: the lease must not name one (#46).
+func TestTeamsLeaseWithoutTransportKeepsTheAddress(t *testing.T) {
+	addresses := turnURLsToAddresses([]string{"turn:192.0.2.10:3478"})
+	if len(addresses) != 1 || addresses[0] != "192.0.2.10:3478" {
+		t.Fatalf("got %v", addresses)
+	}
+}

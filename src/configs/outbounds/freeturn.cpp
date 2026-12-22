@@ -1,4 +1,6 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/freeturn.h"
+#include "include/configs/RelayImportDefaults.h"
 #include "include/global/Utils.hpp"
 #include "include/ui/setting/dialog_vk_relay.h"
 #include <QCoreApplication>
@@ -29,19 +31,20 @@ QStringList freeturn::linkList() const {
 QString freeturn::Validate() const {
     const QUrl endpoint("udp://" + hostPort(server, server_port));
     if (server.isEmpty() || !endpoint.isValid() || endpoint.host().isEmpty() || server_port < 1 || server_port > 65535)
-        return QStringLiteral("FreeTurn: укажите корректный адрес и порт сервера");
-    if (provider != "vk" && provider != "direct") return QStringLiteral("FreeTurn: неизвестный источник потоков");
-    if (relayTransport != "tcp" && relayTransport != "udp") return QStringLiteral("FreeTurn: неизвестный транспорт");
-    if (tunnelMode != "udp" && tunnelMode != "tcp") return QStringLiteral("FreeTurn: неизвестный режим");
-    if (!QStringList{"none", "rtpopus", "rtpopus2", "rtpopus3"}.contains(obfProfile)) return QStringLiteral("FreeTurn: неизвестный профиль обфускации");
-    if (obfProfile != "none" && !QRegularExpression("^[0-9a-fA-F]{64}$").match(obfKey).hasMatch()) return QStringLiteral("FreeTurn: ключ обфускации — 64 HEX-символа");
-    if (!QStringList{"auto", "plain", "doh"}.contains(dnsMode)) return QStringLiteral("FreeTurn: неизвестный режим DNS");
-    if (threads < 0 || threads > 256 || streamsPerCred < 0 || streamsPerCred > 256 || obfTiming < 0) return QStringLiteral("FreeTurn: проверьте число потоков");
+        return RuText("FreeTurn: укажите корректный адрес и порт сервера");
+    if (provider != "vk" && provider != "direct") return RuText("FreeTurn: неизвестный источник потоков");
+    if (relayTransport != "tcp" && relayTransport != "udp") return RuText("FreeTurn: неизвестный транспорт");
+    if (tunnelMode != "udp" && tunnelMode != "tcp") return RuText("FreeTurn: неизвестный режим");
+    if (!QStringList{"none", "rtpopus", "rtpopus2", "rtpopus3"}.contains(obfProfile)) return RuText("FreeTurn: неизвестный профиль обфускации");
+    if (obfProfile != "none" && !QRegularExpression("^[0-9a-fA-F]{64}$").match(obfKey).hasMatch()) return RuText("FreeTurn: ключ обфускации — 64 HEX-символа");
+    if (!QStringList{"auto", "plain", "doh"}.contains(dnsMode)) return RuText("FreeTurn: неизвестный режим DNS");
+    if (threads < 0 || threads > 256 || streamsPerCred < 0 || streamsPerCred > 256 || obfTiming < 0) return RuText("FreeTurn: проверьте число потоков");
     return {};
 }
 
-bool freeturn::ParseFromJson(const QJsonObject &o) {
-    if (o["type"] != "freeturn") return false;
+bool freeturn::ParseFromJson(const QJsonObject &source) {
+    if (source["type"] != "freeturn") return false;
+    const auto o = RelayImportDefaults::Apply("freeturn", source);
     outbound::ParseFromJson(o);
     name = o["name"].toString(o["tag"].toString());
     server = o["server"].toString().trimmed();
@@ -80,10 +83,13 @@ bool freeturn::ParseFromLink(const QString &link) {
     const QUrl peer("udp://" + payload["peer"].toString());
     if (!peer.isValid() || peer.host().isEmpty()) return false;
     QJsonObject o{{"type", "freeturn"}, {"name", payload["name"]}, {"server", peer.host()}, {"server_port", peer.port(56000)},
-        {"provider", payload["provider"].toString("vk")}, {"relay_transport", payload["transport"].toString("tcp")}, {"tunnel_mode", payload["mode"].toString("udp")},
+        {"provider", payload["provider"].toString("vk")}, {"tunnel_mode", payload["mode"].toString("udp")},
         {"bond", payload["bond"]}, {"obf_profile", payload["obf"].toString("none")}, {"obf_key", payload["key"]}, {"obf_timing", payload["timing"]},
-        {"client_id", payload["cid"]}, {"dns_mode", payload["dns"].toString("auto")}, {"dns_servers", payload["dnss"]},
+        {"client_id", payload["cid"]}, {"dns_servers", payload["dnss"]},
         {"manual_captcha", payload["mcap"]}, {"links", payload["vk"]}, {"wg_config", payload["wg"]}};
+    // Left out rather than filled in: a default chosen in «Режимы по умолчанию» then applies.
+    if (!payload["transport"].toString().isEmpty()) o["relay_transport"] = payload["transport"];
+    if (!payload["dns"].toString().isEmpty()) o["dns_mode"] = payload["dns"];
     if (payload["n"].toInt()) o["threads"] = payload["n"];
     if (payload["spc"].toInt()) o["streams_per_cred"] = payload["spc"];
     if (payload.contains("kcp")) o["kcp"] = payload["kcp"];
@@ -129,25 +135,25 @@ QString freeturn::Prepare() {
         QString accountCall;
         vkToken = RelayTurnAccount("freeturn", server, server_port, &error, "vk", {}, calls.isEmpty() ? &accountCall : nullptr)["token"].toString();
         if (!accountCall.isEmpty()) calls << CallLink(accountCall);
-        if (vkToken.isEmpty()) return error.isEmpty() ? QStringLiteral("FreeTurn: привяжите аккаунт VK в лаборатории аккаунтов") : "FreeTurn: " + error;
+        if (vkToken.isEmpty()) return error.isEmpty() ? RuText("FreeTurn: привяжите аккаунт VK в лаборатории аккаунтов") : "FreeTurn: " + error;
     }
     const bool tcp = tunnelMode == "tcp";
     // Without a built-in tunnel the relay is a plain forward for a VPN profile in the chain, as for the original's external client.
     const bool tunnel = !tcp && !wgConfig.isEmpty();
-    if (tunnel && !wgConfig.contains("[Interface]", Qt::CaseInsensitive)) return QStringLiteral("FreeTurn: проверьте конфигурацию WireGuard или AmneziaWG");
+    if (tunnel && !wgConfig.contains("[Interface]", Qt::CaseInsensitive)) return RuText("FreeTurn: проверьте конфигурацию WireGuard или AmneziaWG");
     QString executable = "freeturn-client";
 #ifdef Q_OS_WIN
     executable += ".exe";
 #endif
     extraCorePath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(executable);
-    if (!QFileInfo(extraCorePath).isExecutable()) return QStringLiteral("FreeTurn: клиент не входит в эту сборку");
+    if (!QFileInfo(extraCorePath).isExecutable()) return RuText("FreeTurn: клиент не входит в эту сборку");
     if (socksPort == 0) {
         const auto ports = MkManyPorts(1);
-        if (ports.isEmpty()) return QStringLiteral("FreeTurn: не удалось выбрать локальный порт");
+        if (ports.isEmpty()) return RuText("FreeTurn: не удалось выбрать локальный порт");
         socksPort = ports.first();
     }
     const auto forward = MkManyPorts(1);
-    if (forward.isEmpty()) return QStringLiteral("FreeTurn: не удалось выбрать локальный порт");
+    if (forward.isEmpty()) return RuText("FreeTurn: не удалось выбрать локальный порт");
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     QJsonArray linksArray, dnsArray;
     for (const auto &item : calls) linksArray.append(item);

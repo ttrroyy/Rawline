@@ -1,4 +1,6 @@
+#include "include/global/RuText.h"
 #include "include/configs/outbounds/olcrtc.h"
+#include "include/configs/RelayImportDefaults.h"
 #include "include/global/Utils.hpp"
 #include <algorithm>
 #include <limits>
@@ -57,11 +59,18 @@ QJsonObject vp8Options(QJsonObject options) {
     return options;
 }
 }
-bool olcrtc::ParseFromJson(const QJsonObject &o) {
+bool olcrtc::ParseFromJson(const QJsonObject &source) {
+    const auto o = RelayImportDefaults::Apply("olcrtc", source);
     name = o["name"].toString(); provider = o["provider"].toString("jitsi"); transport = o["transport"].toString("datachannel");
     room = o["room"].toString(); key = o["key"].toString(); token = o["token"].toString(); channel = o["channel"].toString();
     dns = o["dns"].toString(kDefaultDns); options = o["options"].toObject();
     if (transport == "vp8channel") options = vp8Options(options);
+    // The channel's own options live in "options": the chosen defaults fill what the link leaves out there.
+    if (RelayImportDefaults::Importing())
+        for (const auto *key : {"vp8-fps", "vp8-batch", "fps", "batch"})
+            // The bridge's own value stays unwritten: a link imported before keeps its identity.
+            if (transport == (QString(key).startsWith("vp8") ? "vp8channel" : "seichannel") && !options.contains(key) && !RelayImportDefaults::IsBuiltin("olcrtc", key))
+                options[key] = QString::number(RelayImportDefaults::Value("olcrtc", key).toInt());
     if (!o["device_id"].toString().isEmpty()) deviceID = o["device_id"].toString();
     const QUrl url(isUrl(room) ? room : "https://" + room);
     server = url.host().isEmpty() ? provider : url.host(); server_port = 443;
@@ -100,25 +109,25 @@ bool olcrtc::ParseFromLink(const QString &link) {
     o["transport"] = aliases.value(spec, spec); return ParseFromJson(o);
 }
 QString olcrtc::Validate() const {
-    if (!QStringList{"jitsi", "telemost", "wbstream", "vkcalls", "vkteams", "mtslink", "dion", "salutejazz", "max", "ktalk"}.contains(provider)) return QStringLiteral("olcRTC: неизвестный сервис");
-    if ((provider == "vkcalls" || provider == "vkteams" || provider == "mtslink" || provider == "dion") && transport != "vp8channel") return QStringLiteral("VK Calls / VK Teams / MTS Link / DION: требуется VP8");
-    if ((provider == "salutejazz" || provider == "max" || provider == "ktalk") && transport != "datachannel") return QStringLiteral("SaluteJazz / MAX / Kontur Talk: требуется DataChannel");
-    if (provider == "max" && token.trimmed().isEmpty()) return QStringLiteral("MAX: требуется токен звонков");
-    if (!QStringList{"datachannel", "vp8channel", "seichannel", "videochannel"}.contains(transport)) return QStringLiteral("olcRTC: неизвестный транспорт");
-    if (provider == "telemost" && (transport == "datachannel" || transport == "seichannel")) return QStringLiteral("Телемост не поддерживает этот транспорт");
-    if (provider == "wbstream" && transport == "datachannel" && token.isEmpty()) return QStringLiteral("WB Stream DataChannel требует токен с правами публикации");
-    if (room.trimmed().isEmpty() || room.contains('\n') || room.contains('\r')) return QStringLiteral("Укажите комнату olcRTC");
-    if (provider == "jitsi") { const QUrl u(isUrl(room) ? room : "https://" + room); if (!u.isValid() || u.scheme() != "https" || u.host().isEmpty() || u.path().size() < 2 || !u.userInfo().isEmpty()) return QStringLiteral("Укажите ссылку Jitsi вида https://сервер/комната"); }
-    if (!QRegularExpression("^[0-9a-fA-F]{64}$").match(key).hasMatch()) return QStringLiteral("Ключ olcRTC должен содержать 64 шестнадцатеричных символа");
-    const QUrl resolver("tcp://" + dns); if (resolver.host().isEmpty() || resolver.port() < 1 || resolver.port() > 65535 || !resolver.userInfo().isEmpty() || !resolver.path().isEmpty()) return QStringLiteral("DNS: укажите адрес и порт");
+    if (!QStringList{"jitsi", "telemost", "wbstream", "vkcalls", "vkteams", "mtslink", "dion", "salutejazz", "max", "ktalk"}.contains(provider)) return RuText("olcRTC: неизвестный сервис");
+    if ((provider == "vkcalls" || provider == "vkteams" || provider == "mtslink" || provider == "dion") && transport != "vp8channel") return RuText("VK Calls / VK Teams / MTS Link / DION: требуется VP8");
+    if ((provider == "salutejazz" || provider == "max" || provider == "ktalk") && transport != "datachannel") return RuText("SaluteJazz / MAX / Kontur Talk: требуется DataChannel");
+    if (provider == "max" && token.trimmed().isEmpty()) return RuText("MAX: требуется токен звонков");
+    if (!QStringList{"datachannel", "vp8channel", "seichannel", "videochannel"}.contains(transport)) return RuText("olcRTC: неизвестный транспорт");
+    if (provider == "telemost" && (transport == "datachannel" || transport == "seichannel")) return RuText("Телемост не поддерживает этот транспорт");
+    if (provider == "wbstream" && transport == "datachannel" && token.isEmpty()) return RuText("WB Stream DataChannel требует токен с правами публикации");
+    if (room.trimmed().isEmpty() || room.contains('\n') || room.contains('\r')) return RuText("Укажите комнату olcRTC");
+    if (provider == "jitsi") { const QUrl u(isUrl(room) ? room : "https://" + room); if (!u.isValid() || u.scheme() != "https" || u.host().isEmpty() || u.path().size() < 2 || !u.userInfo().isEmpty()) return RuText("Укажите ссылку Jitsi вида https://сервер/комната"); }
+    if (!QRegularExpression("^[0-9a-fA-F]{64}$").match(key).hasMatch()) return RuText("Ключ olcRTC должен содержать 64 шестнадцатеричных символа");
+    const QUrl resolver("tcp://" + dns); if (resolver.host().isEmpty() || resolver.port() < 1 || resolver.port() > 65535 || !resolver.userInfo().isEmpty() || !resolver.path().isEmpty()) return RuText("DNS: укажите адрес и порт");
     const QMap<QString, QPair<int,int>> limits{{"vp8-fps", {1,120}}, {"vp8-batch", {1,64}}, {"fps", {1,120}}, {"batch", {1,64}}, {"frag", {1,65535}}, {"ack-ms", {1,60000}}, {"video-w", {1,4096}}, {"video-h", {1,4096}}, {"video-fps", {1,120}}, {"video-qr-size", {0,65535}}, {"video-tile-module", {1,270}}, {"video-tile-rs", {0,200}}};
     for (auto it = options.begin(); it != options.end(); ++it) {
-        if (it.key() == "video-codec") { if (!QStringList{"qrcode", "tile"}.contains(it.value().toString())) return QStringLiteral("Неверный видеокодек"); }
-        else if (it.key() == "video-qr-recovery") { if (!QStringList{"low", "medium", "high", "highest"}.contains(it.value().toString())) return QStringLiteral("Неверное восстановление QR"); }
-        else { bool ok; const int n = it.value().toVariant().toString().toInt(&ok); if (!ok || !limits.contains(it.key()) || n < limits[it.key()].first || n > limits[it.key()].second) return QStringLiteral("Неверный параметр olcRTC: ") + it.key(); }
+        if (it.key() == "video-codec") { if (!QStringList{"qrcode", "tile"}.contains(it.value().toString())) return RuText("Неверный видеокодек"); }
+        else if (it.key() == "video-qr-recovery") { if (!QStringList{"low", "medium", "high", "highest"}.contains(it.value().toString())) return RuText("Неверное восстановление QR"); }
+        else { bool ok; const int n = it.value().toVariant().toString().toInt(&ok); if (!ok || !limits.contains(it.key()) || n < limits[it.key()].first || n > limits[it.key()].second) return RuText("Неверный параметр olcRTC: ") + it.key(); }
     }
     // The bridge sizes a tile stream 1080 x 1080 when the profile leaves the size out.
-    if (options["video-codec"].toString() == "tile" && ((options.contains("video-w") && options["video-w"].toVariant().toInt() != 1080) || (options.contains("video-h") && options["video-h"].toVariant().toInt() != 1080))) return QStringLiteral("Для Tile нужны размеры 1080 × 1080");
+    if (options["video-codec"].toString() == "tile" && ((options.contains("video-w") && options["video-w"].toVariant().toInt() != 1080) || (options.contains("video-h") && options["video-h"].toVariant().toInt() != 1080))) return RuText("Для Tile нужны размеры 1080 × 1080");
     return {};
 }
 QJsonObject olcrtc::ExportToJson() { return {{"type","olcrtc"},{"name",name},{"provider",provider},{"transport",transport},{"room",room},{"key",key},{"token",token},{"channel",channel},{"dns",dns},{"options",options},{"device_id",deviceID}}; }
@@ -140,8 +149,8 @@ QString olcrtc::Prepare() {
 #endif
     extraCorePath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(executable);
     // Like the other bridges: a missing client is named here, not left to a failed process start.
-    if (!QFileInfo(extraCorePath).isExecutable()) return QStringLiteral("olcRTC: клиент не найден рядом с программой. Переустановите Rawline.");
-    if (!socksPort) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return QStringLiteral("Не удалось открыть локальный порт olcRTC"); socksPort = ports.first(); }
+    if (!QFileInfo(extraCorePath).isExecutable()) return RuText("olcRTC: клиент не найден рядом с программой. Переустановите Rawline.");
+    if (!socksPort) { const auto ports = MkManyPorts(1); if (ports.isEmpty()) return RuText("Не удалось открыть локальный порт olcRTC"); socksPort = ports.first(); }
     if (deviceID.isEmpty()) deviceID = QUuid::createUuid().toString(QUuid::WithoutBraces);
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto config = ExportToJson(); config["backend"] = "olcrtc"; config["peer"] = provider + ":" + room; config["socks"] = "127.0.0.1:" + QString::number(socksPort);

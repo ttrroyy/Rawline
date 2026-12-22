@@ -92,6 +92,7 @@ namespace Configs {
             {"vpn_auto_redirect",             &vpn_auto_redirect},
             {"vpn_l3_bridge",                 &vpn_l3_bridge},
             {"core_dns_in_lan",               &core_dns_in_lan},
+            {"sub_split_xray_balancers",      &sub_split_xray_balancers},
             {"sub_clear",                     &sub_clear},
             {"sub_respect_server_interval",   &sub_respect_server_interval},
             {"sub_show_change_popup",         &sub_show_change_popup},

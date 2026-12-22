@@ -1,5 +1,7 @@
 #include "include/configs/ParseDiagnostics.h"
 #include "include/configs/RelayImportDefaults.h"
+#include "include/configs/common/XrayBalancers.h"
+#include <tuple>
 #include "include/configs/outbounds/autoselector.h"
 #include "include/configs/common/xrayStreamSetting.h"
 #include "include/configs/sub/SubscriptionParser.hpp"
@@ -1766,7 +1768,7 @@ proxies:
         const auto guard = dnsRules.isEmpty() ? QJsonObject{} : dnsRules.first().toObject();
         check(guard["query_type"].toArray() == QJsonArray{"AAAA"} && guard["action"] == "predefined",
               "qWDTT IPv4 bridge suppresses unusable IPv6 DNS answers");
-        const QJsonObject quicReject{{"network", "udp"}, {"port", 443}, {"action", "reject"}};
+        const QJsonObject quicReject{{"network", "udp"}, {"port", 443}, {"action", "reject"}, {"no_drop", true}};
         const auto rules = live->coreConfig["route"].toObject()["rules"].toArray();
         check(!rules.isEmpty() && rules.last().toObject() == quicReject, "QUIC reaching the proxy final is refused so browsers fall back to TCP");
         for (qsizetype i = 0; i + 1 < rules.size(); ++i) {
@@ -1913,6 +1915,46 @@ proxies:
             incomingProfile["obfs"] = "video";
             const auto kept = Subscription::PreserveRelaySettings("csqtt", incomingProfile, {previousProfile});
             check(kept["turn_transport"] == "tcp_tls" && kept["obfs"] == "audio", "the profile's own choice survives a subscription update over import defaults");
+            // FreeTurn and olcRTC: offered too, a link's own values win, and the bridge's own values are not written.
+            RID::Store("freeturn", {{"prefer_teams", true}, {"relay_transport", "udp"}, {"threads", 24}, {"streams_per_cred", 12}, {"dns_mode", "doh"}});
+            RID::Store("olcrtc", {{"dns", "1.1.1.1:53"}, {"vp8-fps", 60}, {"vp8-batch", 64}, {"fps", 30}, {"batch", 64}});
+            {
+                RID::ImportScope importing;
+                Configs::freeturn turn;
+                const auto payload = QJsonDocument(QJsonObject{{"v", 1}, {"peer", "192.0.2.1:56000"}, {"provider", "vk"}, {"dns", "plain"}}).toJson(QJsonDocument::Compact);
+                check(turn.ParseFromLink("freeturn://" + QString::fromLatin1(payload.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)))
+                      && turn.preferTeams && turn.relayTransport == "udp" && turn.threads == 24 && turn.streamsPerCred == 12 && turn.dnsMode == "plain",
+                      "FreeTurn import takes the chosen defaults where its link names nothing");
+                Configs::olcrtc room;
+                check(room.ParseFromLink("olcrtc://vkteams?vp8channel@room#" + QString("ab").repeated(32)) && room.dns == "1.1.1.1:53"
+                      && room.options["vp8-fps"].toString() == "60" && !room.options.contains("vp8-batch"), "olcRTC import takes the chosen DNS and VP8 rate");
+                Configs::olcrtc named;
+                check(named.ParseFromLink("olcrtc://vkteams?vp8channel<vp8-fps=25>@room#" + QString("ab").repeated(32)) && named.options["vp8-fps"].toString() == "25",
+                      "an olcRTC link's own VP8 rate wins");
+            }
+            const QJsonObject oldTurn{{"_type", "freeturn"}, {"name", "N"}, {"server", "192.0.2.1"}, {"server_port", 56000}, {"threads", 24}, {"relay_transport", "udp"}};
+            const auto keptTurn = Subscription::PreserveRelaySettings("freeturn", {{"name", "N"}, {"server", "192.0.2.9"}, {"server_port", 57000}, {"threads", 12}, {"relay_transport", "tcp"}}, {oldTurn});
+            check(keptTurn["threads"] == 24 && keptTurn["relay_transport"] == "udp" && keptTurn["server"] == "192.0.2.9", "a FreeTurn update keeps the user's threads and transport, not the old server");
+            // The links swg-panel writes: a 2.1 server names its generation, the newer keys mean CSQTT 2.6.
+            for (const auto &[rest, version, teams] : {std::tuple{QString(), "2.5.0", false}, std::tuple{QString("&mcrf_generation=1"), "2.1.9", false},
+                                                       std::tuple{QString("&calls=server&teams=https%3A%2F%2Fteams.example%2Fa"), "2.6.0", true},
+                                                       std::tuple{QString("&hashes=0123456789abcdef-hash1&calls=hashes&teams=x&prov=dion"), "2.6.0", false}}) {
+                const auto text = "csqtt://connect?v=2&host=192.0.2.1&peer=46000&password=secret" + rest;
+                for (const auto &form : {text, Configs::csqttSharePayload(text.mid(8), true)}) {
+                    Configs::csqtt panel;
+                    check(panel.ParseFromLink(form) && panel.version == version && panel.preferTeams == teams, "a swg-panel link chooses the client its server speaks");
+                }
+            }
+            {
+                // "Auto" servers: a fallback instead of the direct outbound, and one server per outbound when split.
+                auto automatic = QJsonDocument::fromJson(R"({"remarks":"Auto","outbounds":[{"tag":"direct","protocol":"freedom"},{"tag":"proxy-1","protocol":"vless"},{"tag":"proxy-2","protocol":"trojan"}],
+                    "routing":{"balancers":[{"tag":"best","selector":["proxy"],"strategy":{"type":"leastPing"}}],"rules":[{"type":"field","network":"tcp,udp","balancerTag":"best"}]}})").object();
+                const auto servers = Configs::XrayBalancers::Split(automatic);
+                check(servers.size() == 2 && servers[0].name.contains("proxy-1") && !servers[0].whole && servers[1].config["protocol"] == "trojan", "an Xray balancer splits into its servers");
+                Configs::XrayBalancers::Prepare(automatic);
+                check(automatic.contains("observatory") && automatic["routing"].toObject()["balancers"].toArray().first().toObject()["fallbackTag"] == "proxy-1",
+                      "a balancer without checks gets them and falls back to a server, not to the direct outbound");
+            }
             settings->relay_import_defaults = savedDefaults;
             settings->relay_default_mrtt_auth = savedMrttAuth; settings->relay_default_mrtt_transport = savedMrttTransport;
             settings->relay_default_csqtt_transport = savedCsqttTransport; settings->relay_default_csqtt_srtp = savedCsqttSrtp;

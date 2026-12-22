@@ -11,6 +11,10 @@ python3 script/prepare_csqtt_compat.py csqtt-compat-source
 community_revision=84a2ce84dd4ac0716ceabd1b9a9ae455e6e86806
 python3 script/fetch_pinned_source.py https://github.com/Afteroid/csqttr.git "$community_revision" csqttr-source
 python3 script/prepare_csqtt.py csqttr-source
+# CSQTT 2.6 by SanityProtocol (swg-panel): its server answers only DTLS sessions whose keys are bound to the password.
+sanity_revision=c0f5605868fc29165a10fc330d927903343cd9b8
+python3 script/fetch_pinned_source.py https://github.com/SanityProtocol/csqtt.git "$sanity_revision" csqtt26-source
+python3 script/prepare_csqtt.py csqtt26-source
 rustup toolchain install 1.97.1 --profile minimal
 
 case "$RUNNER_OS:$ARCH" in
@@ -34,6 +38,7 @@ if [ "$RUNNER_OS" = macOS ]; then export MACOSX_DEPLOYMENT_TARGET=10.15; fi
 cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqtt-source/rust-client/Cargo.toml
 cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqtt-compat-source/rust-client/Cargo.toml
 cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqttr-source/rust-client/Cargo.toml
+cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqtt26-source/rust-client/Cargo.toml
 mkdir -p csqtt-artifact
 extension=''
 if [ "$RUNNER_OS" = Windows ]; then extension=.exe; fi
@@ -51,3 +56,8 @@ cp "csqttr-source/rust-client/target/$target/release/client$extension" "csqtt-ar
 cp csqttr-source/LICENSE csqtt-artifact/CSQTTR-LICENSE
 printf '%s\n' 'Original source: https://github.com/Afteroid/csqttr' "Revision: $community_revision" 'Desktop changes: script/prepare_csqtt.py' > csqtt-artifact/CSQTTR-SOURCE
 tar -czf csqtt-artifact/csqttr-source.tar.gz --exclude=target --exclude=.git -C csqttr-source rust-client shared LICENSE
+
+cp "csqtt26-source/rust-client/target/$target/release/client$extension" "csqtt-artifact/csqtt26-transport$extension"
+cat csqtt26-source/LICENSE csqtt26-source/NOTICE > csqtt-artifact/CSQTT26-LICENSE
+printf '%s\n' 'Original source: https://github.com/SanityProtocol/csqtt (2.6.0)' "Revision: $sanity_revision" 'Desktop changes: script/prepare_csqtt.py' > csqtt-artifact/CSQTT26-SOURCE
+tar -czf csqtt-artifact/csqtt26-source.tar.gz --exclude=target --exclude=.git -C csqtt26-source rust-client shared LICENSE NOTICE
