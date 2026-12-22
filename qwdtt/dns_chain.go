@@ -36,7 +36,7 @@ const (
 )
 
 type dnsUpstream struct {
-	kind    string // "udp" или "doh"
+	kind    string // "udp", "doh" или "system"
 	addr    string // host:port для udp, URL для doh
 	network bool   // DNS текущей сети (оператор / роутер Wi-Fi)
 	backup  bool   // запасной: используется, только если основные не ответили
@@ -108,6 +108,10 @@ func (c *dnsChain) markOK(i int) {
 	c.announced[i] = true
 	c.mu.Unlock()
 	if announce {
+		if u.kind == "system" {
+			log.Printf("[DNS] Выбранный DNS не отвечает — запросы идут через системный DNS")
+			return
+		}
 		via := "Яндекс"
 		if u.network {
 			via = "DNS сети"
@@ -164,6 +168,9 @@ func validateDNSReply(query, resp []byte) error {
 }
 
 func (c *dnsChain) exchange(ctx context.Context, u dnsUpstream, query []byte) ([]byte, error) {
+	if u.kind == "system" {
+		return systemDNSExchange(ctx, query)
+	}
 	if u.kind == "doh" {
 		c.mu.Lock()
 		if c.client == nil {

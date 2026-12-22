@@ -410,6 +410,7 @@ func runWdttPlusBridge(path string) error {
 	}
 	var env []string
 	if c.TurnAccount != nil {
+		useAccountDNS()
 		address, key, err := serveAccountTURN(ctx, newAccountLeaser(*c.TurnAccount))
 		if err != nil {
 			return err

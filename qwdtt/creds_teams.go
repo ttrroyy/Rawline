@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -56,6 +57,9 @@ const (
 // заголовка Date (для поправки на часы устройства).
 type teamsPost func(ctx context.Context, url, contentType, body string, headers map[string]string) (map[string]interface{}, string, error)
 
+// errTeamsUnreachable: на запрос гостя не пришло никакого ответа.
+var errTeamsUnreachable = errors.New("сервер не ответил")
+
 var (
 	teamsMu          sync.Mutex
 	teamsLastFetch   time.Time
@@ -92,7 +96,11 @@ func fetchTeamsCredentials(ctx context.Context, _ string, streamID int) (TurnCre
 		log.Printf("[STREAM %d] [VK Teams] Регистрирую гостя и создаю звонок (попытка %d/%d)...", streamID, attempt, teamsAttempts)
 		creds, err := mintTeamsCredentials(ctx, post, time.Now)
 		teamsLastFetch = time.Now()
-		teamsRecent = append(teamsRecent, teamsLastFetch)
+		// Запрос гостя, не дошедший до сервера (сон, DNS, смена сети), гостя не создал:
+		// иначе несколько таймаутов съедали бы лимит, и потоки ждали бы до 10 минут.
+		if !errors.Is(err, errTeamsUnreachable) {
+			teamsRecent = append(teamsRecent, teamsLastFetch)
+		}
 		if err == nil {
 			log.Printf("[STREAM %d] [VK Teams] Креды получены: TURN %s, живут ещё %v",
 				streamID, strings.Join(creds.ServerAddrs, ", "), time.Until(creds.ExpiresAt).Truncate(time.Minute))
@@ -148,6 +156,7 @@ func teamsWait(ctx context.Context, attempt int) error {
 func newTeamsPost() (teamsPost, error) {
 	client, err := tlsclient.NewHttpClient(tlsclient.NewNoopLogger(),
 		tlsclient.WithTimeoutSeconds(20),
+		tlsclient.WithDialer(*accountDialer(20*time.Second)),
 		tlsclient.WithClientProfile(profiles.Chrome_146),
 		tlsclient.WithCookieJar(tlsclient.NewCookieJar()),
 	)
@@ -171,7 +180,7 @@ func newTeamsPost() (teamsPost, error) {
 
 		resp, err := client.Do(req)
 		if err != nil {
-			return nil, "", err
+			return nil, "", fmt.Errorf("%w: %w", errTeamsUnreachable, err)
 		}
 		defer resp.Body.Close()
 
@@ -196,6 +205,10 @@ func mintTeamsCredentials(ctx context.Context, post teamsPost, now func() time.T
 	call := func(step, url, contentType, body string, headers map[string]string) (map[string]interface{}, error) {
 		resp, date, err := post(ctx, url, contentType, body, headers)
 		if err != nil {
+			if step != "guest" {
+				// Гость уже создан, такая попытка в лимит идёт.
+				return nil, fmt.Errorf("VK Teams %s: %v", step, err)
+			}
 			return nil, fmt.Errorf("VK Teams %s: %w", step, err)
 		}
 		serverDate = date

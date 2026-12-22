@@ -24,6 +24,7 @@ func runTurnAccountServer(path string) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	useAccountDNS()
 	address, key, err := serveAccountTURN(ctx, newAccountLeaser(*config.TurnAccount))
 	if err != nil {
 		return err

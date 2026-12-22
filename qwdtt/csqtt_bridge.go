@@ -156,6 +156,7 @@ func runCSQTTBridge(path string) error {
 		command.Env = append(command.Env, "CSQTT_DEVICE_KEY="+csqttDeviceKey(c.DeviceID))
 	}
 	if c.TurnAccount != nil {
+		useAccountDNS()
 		address, key, err := serveAccountTURN(ctx, newAccountLeaser(*c.TurnAccount))
 		if err != nil {
 			return err

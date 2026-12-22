@@ -110,6 +110,7 @@ func newAccountLeaser(account turnAccount) *accountLeaser {
 		account: account,
 		groups:  map[string]*accountCall{},
 		http: &http.Client{Timeout: 10 * time.Second,
+			Transport: accountTransport(),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		vkAPI:  "https://api.vk.ru/method/messages.getCallToken?v=5.285&client_id=6287487",
 		calls:  "https://calls.okcdn.ru/fb.do",
