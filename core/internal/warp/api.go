@@ -18,6 +18,7 @@ import (
 
 	tf "github.com/sagernet/sing-box/common/tlsfragment"
 	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/option"
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/json/badoption"
 )
@@ -109,6 +110,11 @@ func newClient(proxy string, fragment TLSFragmentOptions) (*client, error) {
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
 	} else if fragment.Fragment || fragment.RecordFragment {
+		// The core has one method at a time; segment wins when both switches are on.
+		method := option.TLSFragment(C.TLSFragmentRecord)
+		if fragment.Fragment {
+			method = C.TLSFragmentSegment
+		}
 		fallbackDelay := C.TLSFragmentFallbackDelay
 		if fragment.FallbackDelay != "" {
 			// The sing-box option parser, so the GUI's duration syntax (e.g. "1d") means the same here.
@@ -128,7 +134,12 @@ func newClient(proxy string, fragment TLSFragmentOptions) (*client, error) {
 				return nil, err
 			}
 			// ctx only bounds the ClientHello's ACK wait, and the transport's TLS handshake runs under this same dial ctx.
-			return tf.NewConn(conn, ctx, fragment.Fragment, fragment.RecordFragment, fallbackDelay), nil
+			fragmentConn, err := tf.NewConn(conn, ctx, method, fallbackDelay)
+			if err != nil {
+				conn.Close()
+				return nil, err
+			}
+			return fragmentConn, nil
 		}
 	}
 	return &client{httpClient: &http.Client{Transport: transport}}, nil

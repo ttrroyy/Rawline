@@ -1505,7 +1505,6 @@ namespace Configs {
 
             const auto &dns = ctx.prerequisites.dns;
             bool isTailscale = ctx.ent->type == "tailscale";
-            bool independentCache = false;
             QJsonArray servers;
             QJsonArray rules;
             // Merged in front of `rules` at the end.
@@ -1693,7 +1692,6 @@ namespace Configs {
                 // Not fc00::/18: the Tun's fc00::/7 private-range bypass would route fake addresses outside it.
                 if (!ctx.dns.fakeip_disable_ipv6) fakeServer["inet6_range"] = "2001:db8::/32";
                 servers += fakeServer;
-                independentCache = true;
             }
             if (ctx.dns.fake_dns) {
                 rules += QJsonObject{
@@ -1872,7 +1870,6 @@ namespace Configs {
             if (settings.dns_disable_cache) dnsObj["disable_cache"] = true;
             if (settings.dns_disable_expire) dnsObj["disable_expire"] = true;
             if (settings.dns_reverse_mapping) dnsObj["reverse_mapping"] = true;
-            if (independentCache) dnsObj["independent_cache"] = true;
             if (!settings.dns_query_timeout.isEmpty()) dnsObj["timeout"] = settings.dns_query_timeout;
             // The core refuses the config outright when optimistic meets either cache switch.
             if (settings.dns_optimistic && ctx.wireguardDns.isEmpty() && !settings.dns_disable_cache && !settings.dns_disable_expire) {
@@ -3160,6 +3157,23 @@ namespace Configs {
             return ruleSetArray;
         }
 
+        // Since sing-box 1.15 a rule names one TLS fragment method and the core refuses both old switches together, which
+        // stored and raw rules can carry: segment wins.
+        QJsonArray withFragmentMethods(QJsonArray rules) {
+            for (qsizetype i = 0; i < rules.size(); ++i) {
+                auto rule = rules[i].toObject();
+                if (!rule.contains("tls_fragment") && !rule.contains("tls_record_fragment")) continue;
+                const bool record = rule.take("tls_record_fragment").toBool();
+                if (const auto fragment = rule.value("tls_fragment"); fragment.isBool()) {
+                    if (fragment.toBool()) rule["tls_fragment"] = "segment";
+                    else rule.remove("tls_fragment");
+                }
+                if (record && rule.value("tls_fragment").toString().isEmpty()) rule["tls_fragment"] = "record";
+                rules[i] = rule;
+            }
+            return rules;
+        }
+
         void buildRouteSection(BuildContext &ctx) {
             const auto &settings = *dataManager->settingsRepo;
             const auto resolveStrategy = ctx.providerRouting.isEmpty() ? settings.resolve_domain_strategy : (ctx.providerRouting.value("DomainStrategy").toString() == "IPOnDemand" ? QStringLiteral("prefer_ipv4") : QString());
@@ -3196,6 +3210,7 @@ namespace Configs {
                         rawRouteObj["rules"] = rawRules;
                     }
                     ctx.result->routeRuleOrigins = origins;
+                    if (rawRouteObj.contains("rules")) rawRouteObj["rules"] = withFragmentMethods(rawRouteObj.value("rules").toArray());
                     ctx.result->coreConfig["route"] = rawRouteObj;
                     return;
                 }
@@ -3479,7 +3494,7 @@ namespace Configs {
             }
 
             QJsonObject route = routeChain->isRaw ? rawRouteObj : QJsonObject{};
-            route["rules"] = routeRules;
+            route["rules"] = withFragmentMethods(routeRules);
             route["rule_set"] = ruleSetArray;
             if (routeChain->isRaw) {
                 if (!route.contains("final")) route["final"] = tags::proxy;

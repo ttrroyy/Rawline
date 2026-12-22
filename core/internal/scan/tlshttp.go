@@ -13,6 +13,7 @@ import (
 	"time"
 
 	boxtls "github.com/sagernet/sing-box/common/tls"
+	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/json/badoption"
 	"github.com/sagernet/sing/common/logger"
@@ -125,9 +126,13 @@ func newTLSConfig(ctx context.Context, options HTTPOptions, version int, timeout
 	if version == httpVersion3 {
 		tlsOptions.ALPN = []string{"h3"}
 	} else {
-		tlsOptions.Fragment = options.Fragment
+		// The core has one method at a time; segment wins when both switches are on.
+		if options.Fragment {
+			tlsOptions.Fragment = C.TLSFragmentSegment
+		} else if options.RecordFragment {
+			tlsOptions.Fragment = C.TLSFragmentRecord
+		}
 		tlsOptions.FragmentFallbackDelay = badoption.Duration(options.FragmentFallbackDelay)
-		tlsOptions.RecordFragment = options.RecordFragment
 		if options.Fingerprint != "" {
 			tlsOptions.UTLS = &option.OutboundUTLSOptions{Enabled: true, Fingerprint: options.Fingerprint}
 		}

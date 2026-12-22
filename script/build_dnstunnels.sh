@@ -52,7 +52,7 @@ printf '%s\n' 'https://github.com/TaJirax/cottenDNS' "Revision: $cottendns_revis
 tar -czf "$DEST/cottendns-source.tar.gz" --exclude=.git --exclude=.github .
 popd
 
-soar_revision=2a113bf20907a305c6bfb4b0f49141a88a10b5ce
+soar_revision=8e947a7733796954418fbc0027d6f81ea8ec71fb
 if [ ! -d soar-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/getlantern/soar.git "$soar_revision" soar-source
 fi
@@ -93,7 +93,7 @@ fi
 if [[ "${IS_LEGACY:-false}" == true ]]; then
     echo "S3 Bypass is not built for legacy systems"
 else
-    fedarisha_revision=a04f4c09972b2aa7d6255197732c1c20e3fdc8a1
+    fedarisha_revision=5a3184e175b4126f585060f6a991d749844bdd56
     if [ ! -d fedarisha-source/.git ]; then
         python3 script/fetch_pinned_source.py https://github.com/Fedarisha/Xray-core-fedarisha.git "$fedarisha_revision" fedarisha-source
     fi

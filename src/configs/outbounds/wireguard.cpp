@@ -516,11 +516,12 @@ namespace Configs {
         if (query.hasQueryItem("h2")) h2 = QueryValue(query, "h2").trimmed(), enable_amnezia = true;
         if (query.hasQueryItem("h3")) h3 = QueryValue(query, "h3").trimmed(), enable_amnezia = true;
         if (query.hasQueryItem("h4")) h4 = QueryValue(query, "h4").trimmed(), enable_amnezia = true;
-        if (query.hasQueryItem("i1")) i1 = QueryValue(query, "i1"), enable_amnezia = true;
-        if (query.hasQueryItem("i2")) i2 = QueryValue(query, "i2"), enable_amnezia = true;
-        if (query.hasQueryItem("i3")) i3 = QueryValue(query, "i3"), enable_amnezia = true;
-        if (query.hasQueryItem("i4")) i4 = QueryValue(query, "i4"), enable_amnezia = true;
-        if (query.hasQueryItem("i5")) i5 = QueryValue(query, "i5"), enable_amnezia = true;
+        // Form encoders write the space inside <b 0x...> as '+', which no tag uses itself.
+        if (query.hasQueryItem("i1")) i1 = QueryValue(query, "i1").replace(u'+', u' '), enable_amnezia = true;
+        if (query.hasQueryItem("i2")) i2 = QueryValue(query, "i2").replace(u'+', u' '), enable_amnezia = true;
+        if (query.hasQueryItem("i3")) i3 = QueryValue(query, "i3").replace(u'+', u' '), enable_amnezia = true;
+        if (query.hasQueryItem("i4")) i4 = QueryValue(query, "i4").replace(u'+', u' '), enable_amnezia = true;
+        if (query.hasQueryItem("i5")) i5 = QueryValue(query, "i5").replace(u'+', u' '), enable_amnezia = true;
         if (query.hasQueryItem("header_protection_key")) header_protection_key = QueryValue(query, "header_protection_key"), enable_amnezia = true;
         else if (query.hasQueryItem("headerprotectionkey")) header_protection_key = QueryValue(query, "headerprotectionkey"), enable_amnezia = true;
         if (query.hasQueryItem("content_padding_addition")) content_padding_addition = QueryValue(query, "content_padding_addition"), enable_amnezia = true;

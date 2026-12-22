@@ -17459,8 +17459,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>Неизвестный набор правил. Используйте встроенное имя, например geosite-google, или http(s) URL бинарного файла .srs.</translation>
     </message>
     <message>
-        <source>A route-options rule cannot turn on both tls_fragment and tls_record_fragment; keep one, or use a route rule, which accepts both.</source>
-        <translation>Правило route-options не может одновременно включать tls_fragment и tls_record_fragment; оставьте один из них или используйте правило route, которое принимает оба.</translation>
+        <source>A route-options rule cannot turn on both tls_fragment and tls_record_fragment; keep one.</source>
+        <translation>Правило route-options не может одновременно включать tls_fragment и tls_record_fragment; оставьте один из них.</translation>
     </message>
     <message>
         <source>A route-options rule must set at least one option: override_address, override_port, tls_fragment, tls_record_fragment or tls_spoof.</source>

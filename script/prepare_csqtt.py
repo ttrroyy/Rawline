@@ -7,7 +7,7 @@ REVISION = "2066156119a5afe7d63e104aefdc8e0849999d03"
 root = Path(sys.argv[1])
 SANITY = "c0f5605868fc29165a10fc330d927903343cd9b8"  # SanityProtocol/csqtt 2.6.0
 HEAD = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-assert HEAD in (REVISION, "84a2ce84dd4ac0716ceabd1b9a9ae455e6e86806", SANITY)
+assert HEAD in (REVISION, "cdea5ccda317a5c2398b89b135cd47719ecca81d", SANITY)
 main = root / "rust-client/main.rs"
 s = main.read_text(encoding="utf-8")
 

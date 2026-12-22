@@ -8,7 +8,7 @@ python3 script/prepare_csqtt.py csqtt-source
 compat_revision=446293aa2e873ac5323ef6fd2316d9b81d966c11
 python3 script/fetch_pinned_source.py https://github.com/ttrroyy/MRTT.git "$compat_revision" csqtt-compat-source
 python3 script/prepare_csqtt_compat.py csqtt-compat-source
-community_revision=84a2ce84dd4ac0716ceabd1b9a9ae455e6e86806
+community_revision=cdea5ccda317a5c2398b89b135cd47719ecca81d
 python3 script/fetch_pinned_source.py https://github.com/Afteroid/csqttr.git "$community_revision" csqttr-source
 python3 script/prepare_csqtt.py csqttr-source
 # CSQTT 2.6 by SanityProtocol (swg-panel): its server answers only DTLS sessions whose keys are bound to the password.

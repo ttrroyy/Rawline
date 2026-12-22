@@ -616,13 +616,16 @@ namespace Configs {
         if (query.hasQueryItem("tls_client_certificate_path")) client_certificate_path = query.queryItemValue("tls_client_certificate_path");
         if (query.hasQueryItem("tls_client_key")) client_key = query.queryItemValue("tls_client_key").split(",");
         if (query.hasQueryItem("tls_client_key_path")) client_key_path = query.queryItemValue("tls_client_key_path");
-        if (query.hasQueryItem("tls_fragment")) { fragment = query.queryItemValue("tls_fragment") == "true"; fragment_unspecified = false; }
+        // sing-box 1.15 names the method instead: segment, disorder (its variant) or record.
+        const auto fragmentText = query.queryItemValue("tls_fragment");
+        if (query.hasQueryItem("tls_fragment")) { fragment = fragmentText == "true" || fragmentText == "segment" || fragmentText == "disorder"; fragment_unspecified = false; }
         else fragment_unspecified = true;
         if (query.hasQueryItem("tls_fragment_fallback_delay")) {
             const auto delay = query.queryItemValue("tls_fragment_fallback_delay").trimmed();
             if (AcceptOptional("tls_fragment_fallback_delay", Validation::Duration(delay), delay)) fragment_fallback_delay = delay;
         }
         if (query.hasQueryItem("tls_record_fragment")) record_fragment = query.queryItemValue("tls_record_fragment") == "true";
+        else if (fragmentText == "record") record_fragment = true;
         if (query.hasQueryItem("tls_spoof")) spoof = query.queryItemValue("tls_spoof").trimmed();
         if (query.hasQueryItem("tls_spoof_method")) {
             const auto method = query.queryItemValue("tls_spoof_method").trimmed();
@@ -682,13 +685,16 @@ namespace Configs {
         if (object.contains("client_certificate_path")) client_certificate_path = object["client_certificate_path"].toString();
         if (object.contains("client_key")) client_key = tlsPemLines(object["client_key"], "tls.client_key");
         if (object.contains("client_key_path")) client_key_path = object["client_key_path"].toString();
-        if (object.contains("fragment")) { fragment = object["fragment"].toBool(); fragment_unspecified = false; }
+        // sing-box 1.15 names the method instead: segment, disorder (its variant) or record.
+        const auto fragmentMethod = object["fragment"].toString();
+        if (object.contains("fragment")) { fragment = object["fragment"].toBool() || fragmentMethod == "segment" || fragmentMethod == "disorder"; fragment_unspecified = false; }
         else fragment_unspecified = true;
         if (object.contains("fragment_fallback_delay")) {
             const auto delay = object["fragment_fallback_delay"].toString().trimmed();
             if (!importing || AcceptOptional("tls.fragment_fallback_delay", Validation::Duration(delay), delay)) fragment_fallback_delay = delay;
         }
         if (object.contains("record_fragment")) record_fragment = object["record_fragment"].toBool();
+        else if (fragmentMethod == "record") record_fragment = true;
         if (object.contains("spoof")) spoof = object["spoof"].toString();
         if (object.contains("spoof_method")) {
             const auto method = object["spoof_method"].toString().trimmed();
@@ -863,11 +869,13 @@ namespace Configs {
         }
         if (!client_key_path.isEmpty()) object["client_key_path"] = client_key_path;
         // The "custom" fragment implementation is emitted at the dialer level in outbound::Build() instead.
+        // Since sing-box 1.15 the core takes one method and refuses a profile that turns both on: segment wins.
         if (FragmentEffectivelyOn() && Configs::dataManager->settingsRepo->fragment_implementation != "custom") {
-            object["fragment"] = true;
+            object["fragment"] = "segment";
             if (!fragment_fallback_delay.isEmpty()) object["fragment_fallback_delay"] = fragment_fallback_delay;
+        } else if (record_fragment) {
+            object["fragment"] = "record";
         }
-        if (record_fragment) object["record_fragment"] = record_fragment;
         const auto spoofPreset = Configs::dataManager->settingsRepo->tls_spoof.trimmed();
         // The global preset stays off where the core would refuse it; an empty server_name means the address, unknown here.
         const bool presetRefused = reality->enabled || !reality->public_key.isEmpty() || disable_sni ||

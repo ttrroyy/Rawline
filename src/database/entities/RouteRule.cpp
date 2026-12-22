@@ -626,7 +626,9 @@ namespace Configs {
         }
         if (fieldName == "tls_fragment")
         {
-            tls_fragment = scalar=="true";
+            // sing-box 1.15 names the method instead: segment, disorder (its variant) or record.
+            tls_fragment = scalar == "true" || scalar == "segment" || scalar == "disorder";
+            if (scalar == "record") tls_record_fragment = true;
         }
         if (fieldName == "tls_fragment_fallback_delay")
         {
@@ -958,7 +960,7 @@ namespace Configs {
         if (act == "route-options") {
             if (tls_fragment && tls_record_fragment) {
                 add(Severity::Error, "tls_record_fragment",
-                    QCoreApplication::translate("Validation", "A route-options rule cannot turn on both tls_fragment and tls_record_fragment; keep one, or use a route rule, which accepts both."),
+                    QCoreApplication::translate("Validation", "A route-options rule cannot turn on both tls_fragment and tls_record_fragment; keep one."),
                     "tls_fragment");
             }
             const bool anyOption = !override_address.trimmed().isEmpty() || override_port.trimmed().toInt() > 0 || tls_fragment ||
