@@ -138,7 +138,7 @@ class InterfaceRegressions(unittest.TestCase):
         # The WDTT Panel deploy was removed from the client; the protocol deploys stay.
         relay = read("src/ui/setting/dialog_vk_relay.cpp")
         self.assertNotIn("WDTT Panel", relay)
-        self.assertIn('"Деплой " + kindTitle(kind)', relay)
+        self.assertIn('RuText("Деплой ") + kindTitle(kind)', relay)
         protocol = read("core/internal/relay/protocol.go")
         self.assertIn('case "deploy", "uninstall":', protocol)
         self.assertNotIn('case "panel":', protocol)
