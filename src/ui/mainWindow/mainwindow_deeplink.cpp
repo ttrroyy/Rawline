@@ -9,6 +9,7 @@
 #include <QImageReader>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QStringConverter>
 #include <QUrl>
 #include <QRegularExpression>

@@ -472,7 +472,7 @@ jobs:
           cd build
           curl -fLso srslist.h "https://raw.githubusercontent.com/throneproj/routeprofiles/rule-set/srslist.h"
           cmake -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo $LAUNCHER_ARGS ..
-          ninja
+          ninja -k 0
           cd ..
           ./script/deploy_windows.sh
       - name: Linux - Generate MakeFile and Build
@@ -484,7 +484,7 @@ jobs:
           cd build
           curl -fLso srslist.h "https://raw.githubusercontent.com/throneproj/routeprofiles/rule-set/srslist.h"
           cmake -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++" $LAUNCHER_ARGS ..
-          ninja
+          ninja -k 0
           cd ..
           ./script/deploy_linux64.sh
       - name: Linux Using System Qt - Generate MakeFile and Build
@@ -497,7 +497,7 @@ jobs:
           cd build
           curl -fLso srslist.h "https://raw.githubusercontent.com/throneproj/routeprofiles/rule-set/srslist.h"
           cmake -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc" $LAUNCHER_ARGS ..
-          ninja
+          ninja -k 0
           cd ..
           ./script/deploy_linux64_system_qt.sh
       - name: Test qWDTT clipboard and subscription import
@@ -525,7 +525,7 @@ jobs:
           cd build
           curl -fLso srslist.h "https://raw.githubusercontent.com/throneproj/routeprofiles/rule-set/srslist.h"
           cmake -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNKR_PACKAGE_MACOS=1 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 -DCMAKE_OSX_ARCHITECTURES=${{ matrix.target }} $LAUNCHER_ARGS ..
-          ninja
+          ninja -k 0
           cd ..
           ./script/deploy_macos.sh
       - name: Test packaged Windows core startup
