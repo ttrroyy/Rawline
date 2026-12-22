@@ -424,7 +424,7 @@ static bool RelayImportDefaultsDialog(QWidget *parent, const QString &kind) {
     dialog.setWindowTitle(RuText("Параметры импорта — ") + protocol->title);
     auto *layout = new QVBoxLayout(&dialog);
     auto *note = new QLabel(RuText("Новые и импортированные профили %1 получают эти параметры, если ссылка их не задаёт. "
-                                           RuText("Уже добавленные профили и выбор в самом профиле не меняются.")).arg(protocol->title), &dialog);
+                                           "Уже добавленные профили и выбор в самом профиле не меняются.").arg(protocol->title), &dialog);
     note->setWordWrap(true);
     layout->addWidget(note);
     auto *form = new QFormLayout;
@@ -1535,8 +1535,8 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     auto *accountLayout = new QVBoxLayout(accountPage);
     auto *labTop = new QHBoxLayout;
     accountLayout->addLayout(labTop);
-    auto *labHint = new QLabel(RuText("Профили берут TURN у первого аккаунта VK, в профиле можно выбрать другой или VK Teams без аккаунта. ")
-                               RuText("MAX нужен профилям MRTT."), accountPage);
+    auto *labHint = new QLabel(RuText("Профили берут TURN у первого аккаунта VK, в профиле можно выбрать другой или VK Teams без аккаунта. "
+                               "MAX нужен профилям MRTT."), accountPage);
     labHint->setWordWrap(true);
     labTop->addWidget(labHint, 1);
     // As MRTT shows them: one tab per service, each with its own list and its own "add" button.
@@ -1664,7 +1664,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         const auto id = account["id"].toString();
         const auto text = account["provider"] == "vk"
                               ? (id == "account" ? RuText("Профили, которые работают через этот аккаунт, потребуют повторной привязки. "
-                                                                  RuText("Профили с хешами «Созданные в клиенте» перейдут в ручной режим. Отвязать аккаунт?"))
+                                                                  "Профили с хешами «Созданные в клиенте» перейдут в ручной режим. Отвязать аккаунт?")
                                                  : RuText("Профили, которые работают через этот аккаунт, потребуют повторной привязки. Отвязать аккаунт?"))
                               : RuText("Токен и группа MAX будут удалены из этого приложения. Профили MRTT с этим аккаунтом перестанут подключаться. Отвязать?");
         if (QMessageBox::question(this, RuText("Отвязать аккаунт"), text) != QMessageBox::Yes) return;
@@ -1741,8 +1741,8 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         page->setObjectName("relayModesPage");
         tabs->addTab(page, RuText("Режимы по умолчанию"));
         auto *pageLayout = new QVBoxLayout(page);
-        auto *note = new QLabel(RuText("Параметры, с которыми импортируются профили, если ссылка или подписка их не задаёт. ")
-                                RuText("Выбор, сделанный в самом профиле, остаётся и после обновления подписки."), page);
+        auto *note = new QLabel(RuText("Параметры, с которыми импортируются профили, если ссылка или подписка их не задаёт. "
+                                "Выбор, сделанный в самом профиле, остаётся и после обновления подписки."), page);
         note->setWordWrap(true);
         pageLayout->addWidget(note);
         for (const auto &protocol : Configs::RelayImportDefaults::Protocols()) {

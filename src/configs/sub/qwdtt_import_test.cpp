@@ -18,6 +18,7 @@
 #include <QUrlQuery>
 #include <algorithm>
 #include "include/configs/outbounds/qwdtt.h"
+#include "include/configs/outbounds/freeturn.h"
 #include "include/ui/setting/dialog_servers.h"
 #include "include/configs/outbounds/csqtt.h"
 #include "include/configs/outbounds/wdttplus.h"
