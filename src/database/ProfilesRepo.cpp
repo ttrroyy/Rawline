@@ -299,6 +299,7 @@ namespace Configs {
     }
 
     std::shared_ptr<Profile> ProfilesRepo::loadFromDatabase(int id) const {
+        if (IsEmbeddedHop(id)) return loadEmbeddedHop(id);
         auto query = db.query(R"(
             SELECT id, type, name, gid, latency, latency_at, dl_speed, ul_speed, test_country,
                    ip_out, outbound_json, traffic_dl, traffic_up, endpoint_json, service_checks
@@ -308,6 +309,15 @@ namespace Configs {
             return nullptr;
         }
         return profileFromRow(*query);
+    }
+
+    std::shared_ptr<Profile> ProfilesRepo::loadEmbeddedHop(int id) const {
+        auto json = EmbeddedHop(id);
+        if (json.isEmpty()) return nullptr;
+        json["id"] = id;
+        json["gid"] = -1;
+        json["name"] = json["outbound"].toObject()["name"];
+        return profileFromJson(json);
     }
 
     std::shared_ptr<Profile> ProfilesRepo::NewProfile(const QString &type) {
@@ -396,6 +406,10 @@ namespace Configs {
     std::map<int, std::shared_ptr<Profile>> ProfilesRepo::loadProfilesByIdsChunk(const QList<int>& chunkIds) const {
         std::map<int, std::shared_ptr<Profile>> result;
         if (chunkIds.isEmpty()) return result;
+        for (const int id : chunkIds) {
+            if (!IsEmbeddedHop(id)) continue;
+            if (auto hop = loadEmbeddedHop(id)) result[id] = std::move(hop);
+        }
         QString idList;
         for (int i = 0; i < chunkIds.size(); ++i) {
             if (i > 0) idList += ",";

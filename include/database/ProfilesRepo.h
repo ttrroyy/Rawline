@@ -31,6 +31,8 @@ namespace Configs {
         ProfileInsertRow profileToInsertRow(const Profile* profile, int id, int gid) const;
 
         std::shared_ptr<Profile> loadFromDatabase(int id) const;
+        // A hop a chain carries inside itself (chain.h EmbedHop), as a profile no group holds.
+        std::shared_ptr<Profile> loadEmbeddedHop(int id) const;
         
         // Must stay column-compatible with loadFromDatabase.
         std::shared_ptr<Profile> profileFromRow(SQLite::Statement& stmt) const;

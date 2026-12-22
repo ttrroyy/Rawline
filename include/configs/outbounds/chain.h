@@ -5,6 +5,13 @@
 
 namespace Configs
 {
+    // A chain an import builds carries its hops inside ({"type", "outbound"} objects in "list"), so no other profile
+    // has to exist. In memory each is an id below every stored one, which ProfilesRepo resolves like the rest.
+    int EmbedHop(const QString &type, const QJsonObject &outbound);
+    bool IsEmbeddedHop(int id);
+    // {"type", "outbound"}, or empty when this process never saw the id.
+    QJsonObject EmbeddedHop(int id);
+
     class chain : public outbound
     {
         public:
@@ -35,7 +42,7 @@ namespace Configs
         bool ParseFromJson(const QJsonObject &object) override {
             if (object.isEmpty()) return false;
             if (object.contains("name")) name = object["name"].toString();
-            if (object.contains("list")) list = QJsonArray2QListInt(object["list"].toArray());
+            if (object.contains("list")) list = ParseHops(object["list"].toArray());
             return true;
         }
 
@@ -43,13 +50,23 @@ namespace Configs
             QJsonObject object;
             object["name"] = name;
             object["type"] = "chain";
-            object["list"] = QListInt2QJsonArray(list);
+            object["list"] = ExportHops();
             return object;
         }
+
+        // A changed way to the same server is still that server.
+        QJsonObject ExportIdentity() override;
+
+        // Refuses or cleans the embedded hops as an import of each would.
+        void StripForeignState(Validation::Issues &issues) override;
 
         BuildResult Build() override
         {
             return {{}, "Cannot call Build on chain config"};
         }
+
+        private:
+        static QList<int> ParseHops(const QJsonArray &array);
+        QJsonArray ExportHops() const;
     };
 }

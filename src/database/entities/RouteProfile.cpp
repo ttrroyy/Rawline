@@ -506,15 +506,20 @@ namespace Configs {
 
         QJsonObject entry;
         entry["id"] = id;
-        entry["config"] = routeProfileStrippedConfig(ent);
+        auto config = routeProfileStrippedConfig(ent);
         if (!hops.isEmpty()) {
-            QJsonArray hopArr;
+            QJsonArray hopArr, ids;
             for (const auto& hop: hops) {
-                hopArr.append(QJsonObject{{"id", hop->id}, {"config", routeProfileStrippedConfig(hop)}});
+                // Embedded hops travel like the others, without their secrets, under a number that only links the two lists.
+                const int shared = IsEmbeddedHop(hop->id) ? -2 - static_cast<int>(ids.size()) : hop->id;
+                ids.append(shared);
+                hopArr.append(QJsonObject{{"id", shared}, {"config", routeProfileStrippedConfig(hop)}});
             }
+            config["list"] = ids;
             entry["hops"] = hopArr;
             if (innerHops) entry["inner_hops"] = true;
         }
+        entry["config"] = config;
         return entry;
     }
 

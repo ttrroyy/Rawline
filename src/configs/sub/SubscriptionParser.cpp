@@ -12,6 +12,7 @@
 #include "include/configs/sub/vpnFileImport.hpp"
 #include "include/database/ProfilesRepo.h"
 #include "include/configs/outbounds/dnstunnel.h"
+#include "include/configs/outbounds/chain.h"
 #include "include/configs/outbounds/mrtt.h"
 #include "include/configs/outbounds/s3bypass.h"
 #include "include/global/Utils.hpp"
@@ -22,6 +23,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QProcess>
 #include <QTemporaryFile>
 #include <QRegularExpression>
@@ -32,7 +34,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <functional>
 #include <initializer_list>
+#include <optional>
 #include <string_view>
 #include <stdexcept>
 
@@ -468,10 +472,36 @@ namespace Subscription {
             return out;
         }
 
-        // The server is reached directly instead of through the one its config names: never without a word.
-        Validation::Issue lostHopIssue(const QString &key) {
-            return parserWarning(QCoreApplication::translate("Validation", "These dial options are not supported and were ignored: %1.").arg(key) + ' ' +
-                                 QCoreApplication::translate("Validation", "To reach this server through another one, build a chain profile instead of a detour."));
+        // Dialed without the hop its config names, the server would see the user's own address.
+        Validation::Issue lostHopIssue(const QString &tag) {
+            return parserError(QCoreApplication::translate("Validation", "This server is reached through \"%1\", which could not be imported. It was not added: a direct connection would show it your own address.").arg(parserElide(tag)));
+        }
+
+        // What an entry names as the way to it: a server, or something that only passes traffic on, whose own way then counts.
+        struct FrontHop {
+            ProfilePtr ent;
+            QString next;
+        };
+        using FindHop = std::function<std::optional<FrontHop>(const QString &tag)>;
+
+        // sing-box matches option names in any case.
+        QString singBoxDetour(const QJsonObject &out) {
+            for (auto it = out.constBegin(); it != out.constEnd(); ++it)
+                if (it.key().compare(QLatin1String("detour"), Qt::CaseInsensitive) == 0 && !it.value().toString().isEmpty()) return it.value().toString();
+            return {};
+        }
+
+        QJsonObject withoutDetour(QJsonObject out) {
+            for (const auto &key : out.keys())
+                if (key.compare(QLatin1String("detour"), Qt::CaseInsensitive) == 0) out.remove(key);
+            return out;
+        }
+
+        bool cleanHop(const ProfilePtr &ent) {
+            Validation::Issues issues;
+            ent->outbound->StripForeignState(issues);
+            ent->outbound->Validate(issues);
+            return !Validation::HasError(issues);
         }
 
         // Tags an outbound dials through; panels still write proxySettings, which Xray replaced with sockopt.dialerProxy.
@@ -943,6 +973,32 @@ namespace Subscription {
                 if (imported) produce(ent);
             }
 
+            // accept() for an entry reached through [first]: the servers on the way go in front of it, as one chain profile.
+            template <typename Source>
+            void acceptThrough(const ProfilePtr &ent, bool parsed, Validation::Issues issues, const QString &first, const FindHop &find, Source &&source) {
+                if (!parsed || first.isEmpty()) return accept(ent, parsed, std::move(issues), source);
+                QList<ProfilePtr> hops{ent};
+                QSet<QString> seen;
+                for (auto tag = first; !tag.isEmpty();) {
+                    const auto hop = seen.contains(tag) ? std::nullopt : find(tag);
+                    if (!hop) {
+                        issues << lostHopIssue(tag);
+                        return report(source, false, std::move(issues));
+                    }
+                    seen.insert(tag);
+                    if (hop->ent) hops.prepend(hop->ent);
+                    tag = hop->next;
+                }
+                if (hops.size() == 1) return accept(ent, parsed, std::move(issues), source);
+                ent->outbound->StripForeignState(issues);
+                ent->outbound->Validate(issues);
+                if (Validation::HasError(issues)) return report(source, false, std::move(issues));
+                auto chain = Configs::ProfilesRepo::NewProfile("chain");
+                chain->outbound->name = ent->outbound->name;
+                for (const auto &hop : std::as_const(hops)) chain->Chain()->list << Configs::EmbedHop(hop->type, hop->outbound->ExportToJson());
+                accept(chain, true, std::move(issues), source);
+            }
+
             void documentBody(std::string_view text, bool needParse, int depth, const QString &overrideName);
             void reportJsonSyntax(std::string_view text, const QJsonParseError &error);
             void json(const QJsonDocument &doc, std::string_view text);
@@ -952,7 +1008,7 @@ namespace Subscription {
             void xrayOutbound(const QJsonObject &out, int index);
             void sip008(const QJsonDocument &doc);
             void clash(std::string_view text);
-            void clashProxy(const fkyaml::node &node, int index);
+            void clashProxy(const fkyaml::node &node, int index, const FindHop &find);
             void wireguardFile(std::string_view text, const QString &overrideName);
             void openVpnFile(std::string_view text);
             void openConnectProfile(std::string_view text);
@@ -1160,6 +1216,40 @@ namespace Subscription {
                 return;
             }
 
+            QHash<QString, QJsonObject> byTag;
+            for (const auto &list : {outbounds, endpoints}) {
+                for (const auto &value : list) {
+                    const auto out = value.toObject();
+                    if (const auto tag = out["tag"].toString(); !tag.isEmpty() && !byTag.contains(tag)) byTag.insert(tag, out);
+                }
+            }
+            // ShadowTLS carries the connection to its own server, so the entry behind it names none.
+            const auto prepared = [&](const QJsonObject &out) {
+                auto result = withoutDetour(out);
+                const auto front = byTag.value(singBoxDetour(out));
+                if (front["type"].toString() == "shadowtls" && result["server"].toString().isEmpty()) {
+                    result["server"] = front["server"];
+                    result["server_port"] = front["server_port"];
+                }
+                return result;
+            };
+            QHash<QString, std::optional<FrontHop>> found;
+            const FindHop find = [&](const QString &tag) -> std::optional<FrontHop> {
+                if (const auto it = found.constFind(tag); it != found.constEnd()) return it.value();
+                std::optional<FrontHop> hop;
+                const auto out = byTag.value(tag);
+                if (out["type"].toString() == "direct") {
+                    hop = FrontHop{nullptr, singBoxDetour(out)};
+                } else if (const char *profileType = typeForSingBox(out["type"].toString()); profileType != nullptr) {
+                    auto ent = Configs::ProfilesRepo::NewProfile(profileType);
+                    Validation::Issues issues;
+                    if (scoped([&] { return ent->outbound->ParseFromJson(prepared(out)); }, issues) && !Validation::HasError(issues) && cleanHop(ent))
+                        hop = FrontHop{ent, singBoxDetour(out)};
+                }
+                found.insert(tag, hop);
+                return hop;
+            };
+
             const auto handle = [&](const QJsonValue &value, bool endpoint, int index) {
                 if (!value.isObject()) return;
                 const auto out = value.toObject();
@@ -1179,8 +1269,8 @@ namespace Subscription {
                 }
                 auto ent = Configs::ProfilesRepo::NewProfile(profileType);
                 Validation::Issues issues;
-                const bool parsed = scoped([&] { return ent->outbound->ParseFromJson(out); }, issues);
-                accept(ent, parsed, std::move(issues), source);
+                const bool parsed = scoped([&] { return ent->outbound->ParseFromJson(prepared(out)); }, issues);
+                acceptThrough(ent, parsed, std::move(issues), singBoxDetour(out), find, source);
             };
             int index = 0;
             for (const auto &outbound : outbounds) handle(outbound, false, ++index);
@@ -1304,7 +1394,7 @@ namespace Subscription {
                         if (unmodelled.isEmpty() || Validation::HasError(checked) || !issues.isEmpty()
                             || xrayTypedRepaired(out, *ent->XrayVLESS())) {
                             for (const auto &key : unmodelled) issues << xrayUnmodelledIssue(key);
-                            if (const auto hops = xrayHopTags(out); !hops.isEmpty()) issues << lostHopIssue(QStringLiteral("dialerProxy"));
+                            if (const auto hops = xrayHopTags(out); !hops.isEmpty()) issues << lostHopIssue(hops.first());
                             accept(ent, true, std::move(issues), source);
                             return;
                         }
@@ -1355,13 +1445,44 @@ namespace Subscription {
                     return;
                 }
 
+                QHash<QString, const fkyaml::node *> byName;
+                for (const auto &node : *proxies) {
+                    if (!node.is_mapping() || !node.contains("name") || !node["name"].is_string()) continue;
+                    const auto name = QString::fromStdString(node["name"].get_value<std::string>());
+                    if (!byName.contains(name)) byName.insert(name, &node);
+                }
+                QHash<QString, std::optional<FrontHop>> found;
+                const FindHop find = [&](const QString &name) -> std::optional<FrontHop> {
+                    if (const auto it = found.constFind(name); it != found.constEnd()) return it.value();
+                    std::optional<FrontHop> hop;
+                    if (const auto *node = byName.value(name); node == nullptr) {
+                        if (name == QLatin1String("DIRECT")) hop = FrontHop{};
+                    } else {
+                        try {
+                            Configs::ParseDiag::Scope scope;
+                            const auto out = resolveClashNode(*node, 0, remaining).get_value<clash::Proxies>();
+                            const auto next = QString::fromStdString(out.dialer_proxy);
+                            if (out.type == "direct") {
+                                hop = FrontHop{nullptr, next};
+                            } else if (const char *profileType = typeForClash(out.type); profileType != nullptr) {
+                                auto ent = Configs::ProfilesRepo::NewProfile(clashUsesXrayVless(out) ? "xrayvless" : profileType);
+                                if (ent->outbound->ParseFromClash(out) && !Validation::HasError(scope.take()) && cleanHop(ent)) hop = FrontHop{ent, next};
+                            }
+                        } catch (...) {
+                            // Unreadable, so the entry behind it is refused; its own turn reports why.
+                        }
+                    }
+                    found.insert(name, hop);
+                    return hop;
+                };
+
                 int index = 0;
                 // Anchors and merge keys resolved per entry, with one budget for the whole list.
                 for (const auto &node : *proxies) {
                     ++index;
                     QString reason;
                     try {
-                        clashProxy(resolveClashNode(node, 0, remaining), index);
+                        clashProxy(resolveClashNode(node, 0, remaining), index, find);
                         continue;
                     } catch (const std::exception &ex) {
                         reason = QCoreApplication::translate("Validation", "Could not be read: %1").arg(QString::fromUtf8(ex.what()));
@@ -1380,8 +1501,9 @@ namespace Subscription {
         }
 
         // One entry at a time: clash::Proxies is several KB even when empty.
-        void Parser::clashProxy(const fkyaml::node &node, int index) {
+        void Parser::clashProxy(const fkyaml::node &node, int index, const FindHop &find) {
             ProfilePtr ent;
+            QString dialer;
             QString name;
             QString unsupported;
             bool infra = false;
@@ -1399,9 +1521,7 @@ namespace Subscription {
                     parsed = ent->outbound->ParseFromClash(out);
                 }
                 issues = scope.take();
-                if (const auto hop = QString::fromStdString(out.dialer_proxy); ent && !hop.isEmpty() && hop.compare(QLatin1String("DIRECT"), Qt::CaseInsensitive) != 0) {
-                    issues << lostHopIssue(QStringLiteral("dialer-proxy"));
-                }
+                dialer = QString::fromStdString(out.dialer_proxy);
             }
             const auto source = [&] { return clashSource(name, index); };
             if (ent == nullptr) {
@@ -1412,7 +1532,7 @@ namespace Subscription {
                 report(source, false, std::move(issues));
                 return;
             }
-            accept(ent, parsed, std::move(issues), source);
+            acceptThrough(ent, parsed, std::move(issues), dialer, find, source);
         }
 
         void Parser::wireguardFile(std::string_view text, const QString &overrideName) {

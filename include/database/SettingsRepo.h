@@ -252,7 +252,8 @@ namespace Configs {
         QString dns_rules = "";
         QString dns_final_out = "remote";
         bool dns_optimistic = true;
-        bool block_quic = true;
+        bool block_quic = false;
+        bool block_quic_off_126_migrated = false;
         // The sniffed domain only picks the route (on), or also replaces the destination the server gets (off), as Xray's routeOnly.
         bool sniff_route_only = true;
         QString dns_optimistic_timeout = "";

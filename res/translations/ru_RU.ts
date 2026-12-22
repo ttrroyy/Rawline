@@ -15903,6 +15903,10 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>Чтобы подключаться к этому серверу через другой, создайте профиль цепочки вместо detour.</translation>
     </message>
     <message>
+        <source>This server is reached through &quot;%1&quot;, which could not be imported. It was not added: a direct connection would show it your own address.</source>
+        <translation>Этот сервер подключается через «%1», а этот узел не удалось импортировать. Сервер не добавлен: при прямом подключении он увидел бы ваш адрес.</translation>
+    </message>
+    <message>
         <source>Rawline picks the resolver for server names itself.</source>
         <translation>Резолвер для имен серверов Rawline выбирает сам.</translation>
     </message>

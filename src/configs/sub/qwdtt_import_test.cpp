@@ -653,17 +653,51 @@ int TestQwdttImport() {
             const auto chained = parse(R"({"outbounds":[{"protocol":"trojan","tag":"exit","settings":{"address":"example.net","port":443,"password":"p"},"proxySettings":{"tag":"front"}},{"protocol":"socks","tag":"front","settings":{"address":"example.org","port":1080}}]})");
             check(chained.size() == 1 && chained.first()->Custom() && chained.first()->Custom()->IsXrayFullConfig() &&
                   chained.first()->Custom()->config.contains("example.org"), "an outbound list keeps the hop named by proxySettings");
-            const auto warned = [](const QByteArray &body) {
-                int profiles = 0, warnings = 0;
+            const auto refused = [](const QByteArray &body) {
+                int profiles = 0, refusals = 0;
                 Subscription::ParseSink sink;
                 sink.profile = [&](auto) { ++profiles; };
-                sink.report = [&](const Subscription::ParseReport &item) { if (item.imported && !item.issues.isEmpty()) ++warnings; };
+                sink.report = [&](const Subscription::ParseReport &item) { if (!item.imported && Validation::HasError(item.issues)) ++refusals; };
                 Subscription::ParseDocument(body, sink);
-                return profiles == 1 && warnings == 1;
+                return profiles == 0 && refusals == 1;
+            };
+            const auto addresses = [](const std::shared_ptr<Configs::Profile> &profile) {
+                QStringList out;
+                if (const auto *hops = profile->Chain())
+                    for (const int id : hops->list) {
+                        const auto hop = Configs::dataManager->profilesRepo->GetProfile(id);
+                        out << (hop ? hop->outbound->server : QString());
+                    }
+                return out;
             };
             const QByteArray entry = "proxies:\n  - {name: exit, type: socks5, server: 192.0.2.8, port: 1080, dialer-proxy: ";
-            check(warned(entry + "front}\n") && !warned(entry + "DIRECT}\n"), "a Clash dialer-proxy is not dropped silently");
-            check(warned(R"({"outbounds":[{"protocol":"vless","tag":"exit","settings":{"address":"example.net","port":443,"id":"00000000-0000-0000-0000-000000000001","encryption":"none"},"streamSettings":{"network":"tcp","sockopt":{"dialerProxy":"missing"}}}]})"), "a missing first hop is reported");
+            check(refused(entry + "front}\n") && refused(entry + "exit}\n"), "a Clash server whose dialer-proxy is missing or loops is refused");
+            const auto direct = parse(entry + "DIRECT}\n");
+            check(direct.size() == 1 && direct.first()->type == "socks", "dialer-proxy DIRECT is a plain server");
+            const auto clash = parse(entry + "middle}\n  - {name: middle, type: socks5, server: 192.0.2.7, port: 1080, dialer-proxy: front}\n"
+                                             "  - {name: front, type: http, server: 192.0.2.6, port: 8080}\n");
+            check(clash.size() == 3 && clash[0]->type == "chain" && clash[0]->outbound->name == "exit" &&
+                  addresses(clash[0]) == QStringList{"192.0.2.6", "192.0.2.7", "192.0.2.8"} && clash[2]->type == "http",
+                  "a Clash dialer-proxy becomes a chain, the first hop first");
+            const auto box = parse(R"({"outbounds":[{"type":"socks","tag":"exit","server":"192.0.2.8","server_port":1080,"detour":"cut"},{"type":"direct","tag":"cut","detour":"front"},{"type":"http","tag":"front","server":"192.0.2.6","server_port":8080},{"type":"shadowsocks","tag":"ss","method":"aes-128-gcm","password":"p","detour":"tls"},{"type":"shadowtls","tag":"tls","server":"192.0.2.5","server_port":443,"version":3,"password":"p","tls":{"enabled":true,"server_name":"example.org"}}]})");
+            check(box.size() == 4 && addresses(box[0]) == QStringList{"192.0.2.6", "192.0.2.8"} && addresses(box[2]) == QStringList{"192.0.2.5", "192.0.2.5"},
+                  "a sing-box detour becomes a chain, through a direct outbound and for ShadowTLS");
+            check(refused(R"({"outbounds":[{"type":"socks","tag":"exit","server":"192.0.2.8","server_port":1080,"detour":"select"},{"type":"selector","tag":"select","outbounds":["exit"]}]})"), "a detour into a group is refused");
+            if (!clash.isEmpty() && clash[0]->Chain()) {
+                Configs::chain copy;
+                copy.ParseFromJson(clash[0]->outbound->ExportToJson());
+                check(copy.list == clash[0]->Chain()->list && copy.ExportToJson()["list"].toArray().first().isObject(), "the hops are stored inside the chain");
+                auto entry = clash[0];
+                auto home = Configs::GroupsRepo::NewGroup(); home->name = "Chains";
+                check(Configs::dataManager->groupsRepo->AddGroup(home) && Configs::dataManager->profilesRepo->AddProfile(entry, home->id), "a chain with its own hops is saved");
+                const auto built = Configs::BuildSingBoxConfig(entry);
+                QHash<QString, QJsonObject> byServer;
+                for (const auto &item : built->coreConfig["outbounds"].toArray()) byServer.insert(item.toObject()["server"].toString(), item.toObject());
+                check(built->error.isEmpty() && byServer["192.0.2.8"]["detour"] == byServer["192.0.2.7"]["tag"] &&
+                      byServer["192.0.2.7"]["detour"] == byServer["192.0.2.6"]["tag"] && !byServer["192.0.2.6"].contains("detour"),
+                      "the built config dials through every embedded hop");
+            }
+            check(refused(R"({"outbounds":[{"protocol":"vless","tag":"exit","settings":{"address":"example.net","port":443,"id":"00000000-0000-0000-0000-000000000001","encryption":"none"},"streamSettings":{"network":"tcp","sockopt":{"dialerProxy":"missing"}}}]})"), "a missing Xray first hop is refused");
         }
         const auto balanced = parse(R"([{"remarks":"Auto","outbounds":[{"protocol":"vless","tag":"server1","settings":{"vnext":[{"address":"example.net","port":443,"users":[{"id":"00000000-0000-0000-0000-000000000001"}]}]},"streamSettings":{"sockopt":{"dialerProxy":"front"}}}],"routing":{"balancers":[{"tag":"auto","selector":["server"],"strategy":{"type":"leastPing"}}],"rules":[{"type":"field","balancerTag":"auto","network":"tcp,udp"}]},"observatory":{"subjectSelector":["server"]}}])");
         check(balanced.size() == 1 && balanced.first()->Custom() && balanced.first()->outbound->DisplayType() == "VLESS" && balanced.first()->Custom()->config.contains("dialerProxy") && balanced.first()->Custom()->config.contains("observatory"), "subscription displays actual protocol and preserves Xray balancers and chain settings");
@@ -1739,6 +1773,8 @@ proxies:
     }
     if (!testProfiles.isEmpty()) {
         const auto &settings = Configs::dataManager->settingsRepo;
+        check(!settings->block_quic && settings->block_quic_off_126_migrated, "QUIC is not blocked unless the user asks for it");
+        settings->block_quic = true;
         const bool oldTun = settings->spmode_vpn;
         const bool oldIPv6 = settings->vpn_ipv6;
         const auto oldStack = settings->vpn_stack;

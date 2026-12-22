@@ -703,6 +703,7 @@ set(PROJECT_SOURCES
         src/configs/outbounds/masterdns.cpp
         include/configs/outbounds/tor.h
         src/configs/outbounds/tor.cpp
+        src/configs/outbounds/chain.cpp
         src/configs/outbounds/custom.cpp
         include/configs/common/XrayBalancers.h
         src/configs/common/XrayBalancers.cpp

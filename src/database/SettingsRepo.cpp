@@ -20,6 +20,12 @@ namespace Configs {
             seasonal_auto_13_migrated = true;
             initialized = true;
         }
+        // 1.2.6 turns the QUIC block off once: every save stored the old default (on), so it cannot be told from a choice.
+        if (!block_quic_off_126_migrated) {
+            block_quic = false;
+            block_quic_off_126_migrated = true;
+            initialized = true;
+        }
         // 1.6.4 turns optimistic DNS on once: a cold encrypted lookup no longer holds the first page load.
         if (!dns_optimistic_164_migrated) {
             dns_optimistic = true;
@@ -143,6 +149,7 @@ namespace Configs {
             {"disable_private_range_bypass", &disable_private_range_bypass},
             {"dns_optimistic", &dns_optimistic},
             {"block_quic", &block_quic},
+            {"block_quic_off_126_migrated", &block_quic_off_126_migrated},
             {"sniff_route_only", &sniff_route_only},
             {"dns_use_hosts", &dns_use_hosts},
             {"dns_predefined_enable", &dns_predefined_enable},
