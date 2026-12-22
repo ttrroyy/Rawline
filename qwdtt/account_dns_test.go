@@ -43,7 +43,7 @@ func TestTeamsBudgetIgnoresRequestsThatReachedNoServer(t *testing.T) {
 	broken := ""
 	withFakeSource(t, func(ctx context.Context, url, ct, body string, h map[string]string) (map[string]interface{}, string, error) {
 		if broken == "all" || broken == "later" && url == teamsOKURL {
-			return nil, "", fmt.Errorf("%w: %w", errTeamsUnreachable, errors.New("i/o timeout"))
+			return nil, "", fmt.Errorf("%w: %w", errTeamsNotSent, errors.New("i/o timeout"))
 		}
 		return good(ctx, url, ct, body, h)
 	})

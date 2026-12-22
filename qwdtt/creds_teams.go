@@ -18,9 +18,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	fhttp "github.com/bogdanfinn/fhttp"
+	"github.com/bogdanfinn/fhttp/httptrace"
 	tlsclient "github.com/bogdanfinn/tls-client"
 	"github.com/bogdanfinn/tls-client/profiles"
 	"github.com/google/uuid"
@@ -57,8 +59,9 @@ const (
 // заголовка Date (для поправки на часы устройства).
 type teamsPost func(ctx context.Context, url, contentType, body string, headers map[string]string) (map[string]interface{}, string, error)
 
-// errTeamsUnreachable: на запрос гостя не пришло никакого ответа.
-var errTeamsUnreachable = errors.New("сервер не ответил")
+// errTeamsNotSent: запрос точно не ушёл, соединения с сервером не было (DNS, TCP или TLS).
+// Если соединение было, а ответа нет, гость мог быть создан.
+var errTeamsNotSent = errors.New("нет соединения с сервером")
 
 var (
 	teamsMu          sync.Mutex
@@ -98,7 +101,7 @@ func fetchTeamsCredentials(ctx context.Context, _ string, streamID int) (TurnCre
 		teamsLastFetch = time.Now()
 		// Запрос гостя, не дошедший до сервера (сон, DNS, смена сети), гостя не создал:
 		// иначе несколько таймаутов съедали бы лимит, и потоки ждали бы до 10 минут.
-		if !errors.Is(err, errTeamsUnreachable) {
+		if !errors.Is(err, errTeamsNotSent) {
 			teamsRecent = append(teamsRecent, teamsLastFetch)
 		}
 		if err == nil {
@@ -153,18 +156,24 @@ func teamsWait(ctx context.Context, attempt int) error {
 	}
 }
 
-func newTeamsPost() (teamsPost, error) {
-	client, err := tlsclient.NewHttpClient(tlsclient.NewNoopLogger(),
+func newTeamsPost() (teamsPost, error) { return newTeamsPostWith() }
+
+func newTeamsPostWith(extra ...tlsclient.HttpClientOption) (teamsPost, error) {
+	client, err := tlsclient.NewHttpClient(tlsclient.NewNoopLogger(), append([]tlsclient.HttpClientOption{
 		tlsclient.WithTimeoutSeconds(20),
 		tlsclient.WithDialer(*accountDialer(20*time.Second)),
 		tlsclient.WithClientProfile(profiles.Chrome_146),
 		tlsclient.WithCookieJar(tlsclient.NewCookieJar()),
-	)
+	}, extra...)...)
 	if err != nil {
 		return nil, fmt.Errorf("VK Teams: create tls client: %w", err)
 	}
 
 	return func(ctx context.Context, url, contentType, body string, headers map[string]string) (map[string]interface{}, string, error) {
+		var connected atomic.Bool
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
+		})
 		req, err := fhttp.NewRequestWithContext(ctx, "POST", url, strings.NewReader(body))
 		if err != nil {
 			return nil, "", err
@@ -180,7 +189,10 @@ func newTeamsPost() (teamsPost, error) {
 
 		resp, err := client.Do(req)
 		if err != nil {
-			return nil, "", fmt.Errorf("%w: %w", errTeamsUnreachable, err)
+			if !connected.Load() {
+				err = fmt.Errorf("%w: %w", errTeamsNotSent, err)
+			}
+			return nil, "", err
 		}
 		defer resp.Body.Close()
 

@@ -25,7 +25,7 @@ func workerErrorHint(err error) string {
 		return "нет маршрута до сервера — проверьте интернет; отключите другие VPN/прокси"
 	case strings.Contains(text, "lookup") || strings.Contains(text, "no such host"):
 		return "DNS не резолвит адрес — смените DNS в ⚙️ → Сеть"
-	case strings.Contains(text, "turn квота") || strings.Contains(text, "quota") || strings.Contains(text, "486"):
+	case strings.Contains(text, "turn квота") || strings.Contains(text, "quota") || hasErrorCode(text, "486"):
 		return "VK исчерпал TURN-слоты — уменьшите потоки или смените VK-хеш/аккаунт"
 	case strings.Contains(text, "turn allocate"):
 		return "ошибка TURN relay — VK может резать UDP; попробуйте другой хеш или режим капчи"

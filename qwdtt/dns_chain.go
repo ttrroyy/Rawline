@@ -178,7 +178,18 @@ func (c *dnsChain) exchange(ctx context.Context, u dnsUpstream, query []byte) ([
 		}
 		client := c.client
 		c.mu.Unlock()
-		return dohExchange(ctx, client, u.addr, query, dnsDoHTimeout)
+		resp, err := dohExchange(ctx, client, u.addr, query, dnsDoHTimeout)
+		if err != nil {
+			// После сна или смены сети HTTP/2 держится за мёртвое соединение, и
+			// каждый запрос ждал бы таймаута: следующий откроет новое.
+			c.mu.Lock()
+			if c.client == client {
+				c.client = nil
+			}
+			c.mu.Unlock()
+			client.CloseIdleConnections()
+		}
+		return resp, err
 	}
 	resp, err := udpDNSExchange(ctx, u.addr, query)
 	if err == nil && len(resp) > 2 && resp[2]&0x02 != 0 {

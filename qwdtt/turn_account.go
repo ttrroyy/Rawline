@@ -101,7 +101,13 @@ type accountLeaser struct {
 	vkAPI   string
 	calls   string
 	socket  string
+	// The last MAX call token, shared by every group: see maxLease.
+	maxToken      string
+	maxTokenUntil time.Time
 }
+
+// maxTokenReuse is how long one MAX call token serves the account's groups.
+const maxTokenReuse = 10 * time.Minute
 
 var activeTurnAccount *accountLeaser
 
@@ -132,6 +138,14 @@ func (l *accountLeaser) lease(ctx context.Context, group string) (string, string
 	}
 	if time.Now().Before(call.cached.expires) {
 		return call.cached.User, call.cached.Pass, cloneStringSlice(call.cached.URLs), nil
+	}
+	if err := ctx.Err(); err != nil {
+		return "", "", nil, err
+	}
+	if l.account.Provider == "max" {
+		// MAX may renew the session in its LOGIN reply: a client that gave up meanwhile must not cancel the
+		// exchange, or the renewed token would be lost.
+		ctx = context.WithoutCancel(ctx)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
@@ -220,11 +234,28 @@ func (l *accountLeaser) fetch(ctx context.Context, call *accountCall) (turnLease
 	if l.account.Provider == "vk" {
 		return l.vkLease(ctx, call)
 	}
+	return l.maxLease(ctx, call)
+}
+
+// maxLease signs in to MAX once for all groups: each used to log in anew, a burst of logins into one session.
+func (l *accountLeaser) maxLease(ctx context.Context, call *accountCall) (turnLease, error) {
+	exchange := func(token string) (turnLease, error) {
+		return l.callLease(ctx, call, l.calls, acctMAXOrigin, "CNHIJPLGDIHBABABA", token, nil)
+	}
+	if l.maxToken != "" && time.Now().Before(l.maxTokenUntil) {
+		lease, err := exchange(l.maxToken)
+		if err == nil || errors.Is(err, errAcctCallGone) || ctx.Err() != nil {
+			return lease, err
+		}
+		// The token may have expired: sign in and take a new one.
+	}
+	l.maxToken = ""
 	token, err := l.maxCallToken(ctx)
 	if err != nil {
 		return turnLease{}, err
 	}
-	return l.callLease(ctx, call, l.calls, acctMAXOrigin, "CNHIJPLGDIHBABABA", token, nil)
+	l.maxToken, l.maxTokenUntil = token, time.Now().Add(maxTokenReuse)
+	return exchange(token)
 }
 
 func (l *accountLeaser) vkLease(ctx context.Context, call *accountCall) (turnLease, error) {

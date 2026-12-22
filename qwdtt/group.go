@@ -133,6 +133,7 @@ func WorkerGroup(
 	var credsMu sync.RWMutex
 	var refreshMu sync.Mutex
 	var lastCredRefresh atomic.Int64
+	var lastRefreshFailure time.Time // под refreshMu
 
 	refreshCreds := func(reason string) bool {
 		refreshMu.Lock()
@@ -143,6 +144,10 @@ func WorkerGroup(
 		if last > 0 && now-last < 15 {
 			log.Printf("[TURN] Креды уже обновлялись %d сек назад, ждём следующий retry (%s)", now-last, reason)
 			return true
+		}
+		// Неудача тоже общая: иначе все потоки группы по очереди повторяли бы тот же запрос.
+		if !lastRefreshFailure.IsZero() && time.Since(lastRefreshFailure) < 15*time.Second {
+			return false
 		}
 
 		getStreamCache(credStreamID).invalidate(credStreamID)
@@ -253,7 +258,7 @@ func WorkerGroup(
 
 					turnAllocAttrMissing := strings.Contains(errStrLower, "turn allocate") &&
 						strings.Contains(errStrLower, "attribute not found")
-					isTurnQuota := strings.Contains(errStrLower, "quota") || strings.Contains(errStr, "486")
+					isTurnQuota := strings.Contains(errStrLower, "quota") || hasErrorCode(errStr, "486")
 					quotaRetry = isTurnQuota
 					turnCredRefreshNeeded := !isTurnQuota && (turnAllocAttrMissing ||
 						strings.Contains(errStrLower, "turn allocate auth") ||
