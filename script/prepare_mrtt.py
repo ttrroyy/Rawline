@@ -11,7 +11,7 @@ import sys
 client = Path(sys.argv[1])
 rawline = Path(__file__).resolve().parent.parent
 # listen.go: the plain listener of qWDTT; the original sets SO_REUSEADDR through a Unix-only call.
-for name in ("bridge_socks.go", "raw_netstack.go", "netstack_tuning.go", "turn_account.go", "listen.go"):
+for name in ("bridge_socks.go", "raw_netstack.go", "netstack_tuning.go", "turn_account.go", "account_dns.go", "listen.go"):
     shutil.copy(rawline / "qwdtt" / name, client / name)
 shutil.copy(rawline / "mrtt" / "mrtt_config.go", client / "mrtt_config.go")
 shutil.copy(rawline / "mrtt" / "mrtt_config_test.go", client / "mrtt_config_test.go")
@@ -86,6 +86,32 @@ patch("vk_account.go", '''\tdelete(injectedCredsByLink, link)
 \t\tactiveTurnAccount.forget(link)
 \t}
 ''')
+
+# A guest request that reached no server (sleep, DNS, a network change) made no guest, so it must not use up
+# the 20 registrations per 10 minutes: qwdtt/creds_teams.go has the same.
+teams = "creds_teams.go"
+patch(teams, "\t\tteamsRecent = append(teamsRecent, teamsLastFetch)\n", """\t\tif !errors.Is(err, errTeamsUnreachable) {
+\t\t\tteamsRecent = append(teamsRecent, teamsLastFetch)
+\t\t}
+""")
+patch(teams, '\t"encoding/json"\n', '\t"encoding/json"\n\t"errors"\n')
+patch(teams, "var (\n\tteamsMu ", 'var errTeamsUnreachable = errors.New("сервер не ответил")\n\nvar (\n\tteamsMu ')
+patch(teams, """\t\tresp, err := client.Do(req)
+\t\tif err != nil {
+\t\t\treturn nil, "", err
+""", """\t\tresp, err := client.Do(req)
+\t\tif err != nil {
+\t\t\treturn nil, "", fmt.Errorf("%w: %w", errTeamsUnreachable, err)
+""")
+patch(teams, """\t\tresp, date, err := post(ctx, url, contentType, body, headers)
+\t\tif err != nil {
+""", """\t\tresp, date, err := post(ctx, url, contentType, body, headers)
+\t\tif err != nil && step != "guest" {
+\t\t\t// The guest exists by now, so this attempt counts.
+\t\t\treturn nil, fmt.Errorf("VK Teams %s: %v", step, err)
+\t\t}
+\t\tif err != nil {
+""")
 
 # The stack and account code build against the versions qWDTT pins.
 import re
