@@ -151,6 +151,7 @@ def legacy_go(go):
 
 from patch_govpn import patch_govpn
 from patch_openconnect import patch_openconnect
+from patch_windows import patch_windows
 from patch_wireguard import patch_wireguard
 
 
@@ -262,11 +263,13 @@ func (s *RemoteRuleSet) fetchUsing(ctx context.Context, client *http.Client) err
         patch_govpn(work)
         patch_openconnect(work)
         patch_wireguard(work)
+        patch_windows(work, copy)
         return
     subprocess.check_call([go, 'mod', 'edit', f'-replace={MODULE}={copy.as_posix()}', str(modfile)])
     patch_govpn(work, modfile)
     patch_openconnect(work, modfile)
     patch_wireguard(work, modfile)
+    patch_windows(work, copy, modfile)
     print(' '.join(flags))
 
 

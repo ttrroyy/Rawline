@@ -607,6 +607,8 @@ namespace Configs {
         // A role tag (dns-remote, dns-direct) -> its servers, lead first; the lead keeps the plain tag that resolvers pin.
         struct DnsRace {
             QHash<QString, QStringList> members;
+            // Roles whose servers are a preference, not equals: the next one answers only when the one before it is silent.
+            QSet<QString> ordered;
             int groups = 0;
         };
 
@@ -634,14 +636,22 @@ namespace Configs {
             }
             // Evaluates precede the race rules: an armed race rule would hold back each later non-speculative evaluate.
             const auto prefix = QString("race%1-").arg(race.groups++);
+            const bool ordered = race.ordered.contains(server);
             for (qsizetype i = 0; i < members.size(); ++i) {
                 auto evaluate = conditions;
                 evaluate["action"] = "evaluate";
                 evaluate["server"] = members[i];
                 evaluate["tag"] = prefix + QString::number(i);
+                if (ordered && i + 1 < members.size()) evaluate["timeout"] = "2s";
                 rules += evaluate;
             }
-            for (const auto *rcode : {"NOERROR", "NXDOMAIN"}) {
+            // Without "race" a rule waits for its own response, so the order of the servers holds.
+            for (qsizetype i = 0; ordered && i < members.size(); ++i) {
+                for (const auto *rcode : {"NOERROR", "NXDOMAIN"}) {
+                    rules += QJsonObject{{"match_response", prefix + QString::number(i)}, {"response_rcode", rcode}, {"action", "respond"}};
+                }
+            }
+            if (!ordered) for (const auto *rcode : {"NOERROR", "NXDOMAIN"}) {
                 for (qsizetype i = 0; i < members.size(); ++i) {
                     rules += QJsonObject{
                         {"match_response", prefix + QString::number(i)},
@@ -1527,6 +1537,9 @@ namespace Configs {
                     : roleAddresses(!ctx.wireguardDns.isEmpty() ? ctx.wireguardDns : ctx.dns.remote_dns);
                 const auto remoteTags = dnsRoleTags(tags::dnsRemote, remoteAddresses.size());
                 race.members[tags::dnsRemote] = remoteTags;
+                // A router that routes by domain (Keenetic) must resolve the name itself, so a public resolver on the same
+                // DNS line may not outrun it.
+                if (!ctx.wireguardDns.isEmpty()) race.ordered.insert(tags::dnsRemote);
                 for (qsizetype i = 0; i < remoteAddresses.size(); ++i) {
                     auto remoteDnsObj = ctx.sstpDnsTag.isEmpty() ? buildDnsObj(ctx, remoteAddresses[i])
                         : QJsonObject{{"type", "tcp"}, {"server", "127.0.0.53"}, {"server_port", 53}};

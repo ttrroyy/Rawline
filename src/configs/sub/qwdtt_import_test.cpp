@@ -514,6 +514,18 @@ int TestQwdttImport() {
             const auto withDns = parse(amnezia({{"dns1", "172.29.172.254"}, {"dns2", "10.8.1.1"}}));
             const auto *wg = withDns.size() == 1 ? dynamic_cast<Configs::wireguard *>(withDns.first()->outbound.get()) : nullptr;
             check(wg && wg->dns == QStringList{"172.29.172.254", "10.8.1.1"} && wg->DnsServer() == "172.29.172.254" && wg->mtu == 1376, "Amnezia export fills its DNS placeholders and default MTU");
+            if (wg != nullptr) {
+                const auto dnsRules = Configs::BuildSingBoxConfig(withDns.first())->coreConfig["dns"].toObject()["rules"].toArray();
+                QStringList order;
+                bool raced = false;
+                for (const auto &item : dnsRules) {
+                    const auto rule = item.toObject();
+                    raced = raced || rule.contains("race");
+                    if (rule["action"].toString() == "evaluate") order << rule["timeout"].toString();
+                    if (rule["action"].toString() == "respond") order << rule["match_response"].toString();
+                }
+                check(!raced && order == QStringList{"2s", "", "race0-0", "race0-0", "race0-1", "race0-1"}, "a WireGuard profile asks its first DNS server first");
+            }
             const auto defaults = parse(amnezia({}));
             wg = defaults.size() == 1 ? dynamic_cast<Configs::wireguard *>(defaults.first()->outbound.get()) : nullptr;
             check(wg && wg->dns == QStringList{"1.1.1.1", "1.0.0.1"}, "Amnezia export without DNS fields takes Amnezia defaults");
