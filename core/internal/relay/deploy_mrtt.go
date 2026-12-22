@@ -243,7 +243,13 @@ func (p *protocol) deployMRTT(client *ssh.Client, s map[string]string, install b
 	}
 	if !install {
 		p.emit("progress", "Удаление через deploy.sh", 30)
-		_, _ = p.run(client, s, asRoot(mrttEnvironment(s, dir)+" bash "+quote(dir+"/deploy.sh")+" uninstall"), 10*time.Minute, true)
+		// deploy.sh and sudo report a failure by the exit code only: the server is not marked removed then.
+		if _, e = p.run(client, s, asRoot(mrttEnvironment(s, dir)+" bash "+quote(dir+"/deploy.sh")+" uninstall"), 10*time.Minute, true); e != nil {
+			if p.ctx.Err() != nil {
+				return p.ctx.Err()
+			}
+			return fmt.Errorf("Удаление MRTT завершилось с ошибкой. Проверьте журнал и пароль sudo, затем повторите удаление")
+		}
 		p.emit("config", "", "")
 		p.emit("progress", "Готово", 100)
 		return nil
