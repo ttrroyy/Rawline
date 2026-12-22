@@ -386,7 +386,7 @@ func TestVKTokenFallbackRequiresConfirmation(t *testing.T) {
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"type":"error"}`)), Header: make(http.Header)}, nil
 		}
 		requests++
-		if r.URL.Host != "oauth.vk.com" {
+		if r.URL.Host != "oauth.vk.com" && r.URL.Host != "oauth.vk.ru" {
 			t.Fatal("API called without an access token")
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("login required")), Header: make(http.Header)}, nil
@@ -396,7 +396,7 @@ func TestVKTokenFallbackRequiresConfirmation(t *testing.T) {
 	}
 	var output bytes.Buffer
 	err := Run(strings.NewReader("{\"operation\":\"vk-hashes\",\"count\":1}\nreject\n"), &output)
-	if err == nil || !strings.Contains(err.Error(), "отменено") || !strings.Contains(output.String(), "vk-confirm") || requests != 1 {
+	if err == nil || !strings.Contains(err.Error(), "отменено") || !strings.Contains(output.String(), "vk-confirm") || requests != len(oauthHosts) {
 		t.Fatalf("Browser fallback ignored confirmation: %v, requests=%d, output=%s", err, requests, output.String())
 	}
 	// A headless caller with no UI response must fail instead of launching a browser.

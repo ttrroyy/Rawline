@@ -148,7 +148,7 @@ func webToken(ctx context.Context, a *account) error {
 	return fmt.Errorf("VK не выдал веб-токен")
 }
 
-// The token for calls: the web token first, then the OAuth chain of client 6287487 on oauth.vk.com, as proxy-turn-vk-android.
+// The token for calls: the web token first, then the OAuth chain of client 6287487, as proxy-turn-vk-android.
 func refreshToken(ctx context.Context, a *account) error {
 	cookies := vkCookieHeader(a.Cookies)
 	if cookies == "" {
@@ -162,8 +162,19 @@ func refreshToken(ctx context.Context, a *account) error {
 		return e
 	}
 	state := hex.EncodeToString(bytes)
+	var e error
+	for _, host := range oauthHosts {
+		var limited vkError
+		if e = oauthChain(ctx, a, cookies, host, state); e == nil || errors.As(e, &limited) || ctx.Err() != nil {
+			return e
+		}
+	}
+	return e
+}
+
+func oauthChain(ctx context.Context, a *account, cookies, host, state string) error {
 	client := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	current := oauthURL(state)
+	current := oauthURL(host, state)
 	for hop := 0; hop < 12; hop++ {
 		if !trustedVK(current) {
 			break
@@ -311,9 +322,29 @@ func sameVKAccount(a, b account) bool {
 
 var vkCookieURLs = []string{"https://vk.com", "https://vk.ru", "https://m.vk.com", "https://m.vk.ru", "https://login.vk.com", "https://login.vk.ru", "https://oauth.vk.com", "https://oauth.vk.ru", "https://id.vk.com", "https://id.vk.ru"}
 
-// As proxy-turn-vk-android: oauth.vk.com. The oauth.vk.ru window brings VK ID's «Продолжить как …», which ends with HTTP 405.
-func oauthURL(state string) string {
-	return "https://oauth.vk.com/authorize?" + url.Values{"client_id": {"6287487"}, "display": {"mobile"}, "redirect_uri": {"https://oauth.vk.com/blank.html"}, "response_type": {"token"}, "scope": {"messages"}, "v": {"5.199"}, "state": {state}}.Encode()
+// As proxy-turn-vk-android: oauth.vk.com first. The oauth.vk.ru window brings VK ID's «Продолжить как …», which ends with
+// HTTP 405, so it only stands in when the old address is gone; the token is read from the address, whatever the status.
+var oauthHosts = []string{"oauth.vk.com", "oauth.vk.ru"}
+
+// The host for the OAuth window: the first one that answers at all.
+func oauthWindowHost(ctx context.Context) string {
+	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	for _, host := range oauthHosts {
+		request, e := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+"/blank.html", nil)
+		if e != nil {
+			continue
+		}
+		if response, e := client.Do(request); e == nil {
+			response.Body.Close()
+			if response.StatusCode < http.StatusInternalServerError {
+				return host
+			}
+		}
+	}
+	return oauthHosts[0]
+}
+func oauthURL(host, state string) string {
+	return "https://" + host + "/authorize?" + url.Values{"client_id": {"6287487"}, "display": {"mobile"}, "redirect_uri": {"https://" + host + "/blank.html"}, "response_type": {"token"}, "scope": {"messages"}, "v": {"5.199"}, "state": {state}}.Encode()
 }
 func oauthToken(raw, state string) (account, bool) {
 	u, e := url.Parse(raw)
@@ -659,7 +690,7 @@ func (p *protocol) login(r Request) error {
 						break
 					}
 					p.emit("progress", "Подтвердите доступ VK в том же окне", nil)
-					if _, err = c.call("Page.navigate", map[string]any{"url": oauthURL(state)}); err == nil {
+					if _, err = c.call("Page.navigate", map[string]any{"url": oauthURL(oauthWindowHost(ctx), state)}); err == nil {
 						authorizing = true
 					}
 				}
