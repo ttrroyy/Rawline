@@ -189,6 +189,10 @@ func (s *server) Stop(ctx context.Context, in *gen.EmptyReq) (out *gen.ErrorResp
 		}
 	}()
 
+	// Before the box closes, so the system resolver never points at a listener that is already gone; also without a box,
+	// so no lost instance can keep the system DNS.
+	sysdns.Release()
+
 	box, cancel := currentInstance()
 	if box == nil {
 		stopExtraSessions(false)
@@ -205,8 +209,6 @@ func (s *server) Stop(ctx context.Context, in *gen.EmptyReq) (out *gen.ErrorResp
 		untrackDNSTunnels = nil
 	}
 
-	// Before the box closes, so the system resolver never points at a listener that is already gone.
-	sysdns.Release()
 	// Unpublished first, so a poll mid-teardown sees no instance rather than a dying one.
 	setBoxInstance(nil, nil, nil)
 	// Disconnect tunnel transports before removing their TUN routes.

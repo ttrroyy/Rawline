@@ -139,7 +139,11 @@ func (s *xrayStack) close() {
 }
 
 func startXrayInstance(config string, prepare func(*xcore.Instance) error) (*xcore.Instance, error) {
-	instance, err := xray.CreateXrayInstance(config)
+	return startXray(xray.CreateXrayInstance, config, prepare)
+}
+
+func startXray(create func(string) (*xcore.Instance, error), config string, prepare func(*xcore.Instance) error) (*xcore.Instance, error) {
+	instance, err := create(config)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +190,7 @@ func startMainXray(options *StartOptions, prepare func(*xcore.Instance) error) (
 func startXrayFullConfigs(configs []string, prepare func(*xcore.Instance) error) ([]*xcore.Instance, error) {
 	instances := make([]*xcore.Instance, 0, len(configs))
 	for _, config := range configs {
-		instance, err := startXrayInstance(config, prepare)
+		instance, err := startXray(xray.CreateXrayProbe, config, prepare)
 		if err != nil {
 			closeXrayInstances(instances)
 			return nil, err

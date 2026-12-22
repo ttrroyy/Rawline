@@ -54,6 +54,10 @@ func parseConfig(ctx context.Context, configContent string) (option.Options, err
 	if err != nil {
 		return option.Options{}, E.Cause(err, "decode config")
 	}
+	// Otherwise sing-box serves pprof on debug.listen and applies the config's GC and memory limits to the whole app.
+	if options.Experimental != nil {
+		options.Experimental.Debug = nil
+	}
 	return options, nil
 }
 

@@ -15,11 +15,11 @@ import (
 	xinternet "github.com/xtls/xray-core/transport/internet"
 )
 
-// On failure the started ones are torn down; on success the caller must close them.
+// Test instances. On failure the started ones are torn down; on success the caller must close them.
 func startXrayFullConfigs(configs []string, prepare func(*core.Instance) error) ([]*core.Instance, error) {
 	instances := make([]*core.Instance, 0, len(configs))
 	for _, cfg := range configs {
-		inst, err := xray.CreateXrayInstance(cfg)
+		inst, err := xray.CreateXrayProbe(cfg)
 		if err != nil {
 			closeXrayInstances(instances)
 			return nil, err

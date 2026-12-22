@@ -12190,6 +12190,18 @@ Deleted %5 Profiles:
         <translation>После теста задержки группы %1:</translation>
     </message>
     <message>
+        <source>System DNS not restored</source>
+        <translation>Системный DNS не восстановлен</translation>
+    </message>
+    <message>
+        <source>After Tun stopped, Rawline could not put back the DNS servers of these network services: %1. Websites may not load until they are restored.
+
+Rawline keeps retrying in the background, and restarting Rawline retries as well.</source>
+        <translation>После остановки TUN не удалось вернуть DNS-серверы сетевых служб: %1. Пока они не восстановлены, сайты могут не открываться.
+
+Rawline повторяет попытки в фоне; перезапуск Rawline тоже запускает восстановление.</translation>
+    </message>
+    <message>
         <source>IPv4 forwarding breaks Tun mode</source>
         <translation>Пересылка IPv4 нарушает работу режима TUN</translation>
     </message>

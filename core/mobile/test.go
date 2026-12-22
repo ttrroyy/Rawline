@@ -154,7 +154,7 @@ func prepareTestEnv(current *Instance, testCurrent bool, platform PlatformInterf
 	}
 	prepareXray := xrayPreparer(request.XrayOutboundDNSStrategy, func() context.Context { return ctx })
 	if request.NeedXray {
-		instance, err := startXrayInstance(request.XrayConfig, prepareXray)
+		instance, err := startXray(xray.CreateXrayProbe, request.XrayConfig, prepareXray)
 		if err != nil {
 			unwind()
 			return nil, err

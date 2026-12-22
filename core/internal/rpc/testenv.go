@@ -101,7 +101,7 @@ func prepareTestEnvContext(testCtx context.Context, current bool, needXray bool,
 	}
 
 	if needXray {
-		instance, err := xray.CreateXrayInstance(xrayConfig)
+		instance, err := xray.CreateXrayProbe(xrayConfig)
 		if err != nil {
 			unwind()
 			return nil, err

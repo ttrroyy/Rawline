@@ -5,6 +5,11 @@ if [ ! -d openflux-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/p1neappleXpress/OpenFlux.git "$revision" openflux-source
 fi
 test "$(git -C openflux-source rev-parse HEAD)" = "$revision"
+# Yandex Docs, Mail.ru, Telemost and Yandex Boards changed their limits after this revision. The fixes are upstream's
+# own (OpenFlux 0.18); its later history changes the encryption context and would not reach today's exits.
+if git -C openflux-source diff --quiet -- transport; then
+    git -C openflux-source apply "$PWD/script/openflux/carrier_limits.patch"
+fi
 # The client runs through OpenFlux's own mobile package, as the original apps do.
 mkdir -p openflux-source/mobile/cmd/rawline-openflux
 cp script/openflux/*.go openflux-source/mobile/cmd/rawline-openflux/
@@ -15,6 +20,6 @@ CGO_ENABLED=0 "$GOCMD" build -trimpath -ldflags='-s -w -checklinkname=0' -o "$DE
 popd
 pushd openflux-source
 cp LICENSE "$DEST/OpenFlux-LICENSE"
-printf '%s\n' 'https://github.com/p1neappleXpress/OpenFlux' "Revision: $revision" 'Desktop integration: script/openflux in Rawline' > "$DEST/OpenFlux-SOURCE"
+printf '%s\n' 'https://github.com/p1neappleXpress/OpenFlux' "Revision: $revision" 'Desktop integration and carrier fixes: script/openflux in Rawline' > "$DEST/OpenFlux-SOURCE"
 tar -czf "$DEST/openflux-source.tar.gz" --exclude=.git --exclude=.idea --exclude=ios-app --exclude=docker --exclude=.github .
 popd

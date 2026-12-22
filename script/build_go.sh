@@ -10,6 +10,10 @@ mkdir -p $DEST
 # a go.mod newer than the patched toolchain must fail the build, not auto-fetch an unpatched official Go
 if $IS_LEGACY; then
   export GOTOOLCHAIN=local
+  if [[ "$GOOS" == "windows" ]]; then
+    patch -s -f -R --dry-run -p1 -d golang.org/go < script/legacy_go_windows_ip_san.patch > /dev/null 2>&1 ||
+      patch -s -f -p1 -d golang.org/go < script/legacy_go_windows_ip_san.patch
+  fi
 fi
 
 if [[ "$GOOS" == "windows" || "$GOOS" == "linux" ]]; then
