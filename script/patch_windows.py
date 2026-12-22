@@ -32,6 +32,9 @@ def patch_quic(work, module, modfile, cwd):
     if target.exists():
         shutil.rmtree(target, onerror=lambda remove, path, _: (os.chmod(path, stat.S_IWRITE), remove(path)))
     shutil.copytree(info["Dir"], target, copy_function=shutil.copyfile)
+    # The module cache is read-only, and a copied directory keeps that: no file could be added to it.
+    for directory in [target, *(path for path in target.rglob("*") if path.is_dir())]:
+        directory.chmod(directory.stat().st_mode | stat.S_IWUSR)
     replace(target / "connection.go",
             "\t\tprotocol.ByteCount(c.config.MaxConnectionReceiveWindow),\n",
             "\t\tsharedReceiveWindow(c.perspective, protocol.ByteCount(c.config.MaxConnectionReceiveWindow)),\n")
