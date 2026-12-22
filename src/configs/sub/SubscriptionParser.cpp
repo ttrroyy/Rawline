@@ -468,6 +468,21 @@ namespace Subscription {
             return out;
         }
 
+        // The server is reached directly instead of through the one its config names: never without a word.
+        Validation::Issue lostHopIssue(const QString &key) {
+            return parserWarning(QCoreApplication::translate("Validation", "These dial options are not supported and were ignored: %1.").arg(key) + ' ' +
+                                 QCoreApplication::translate("Validation", "To reach this server through another one, build a chain profile instead of a detour."));
+        }
+
+        // Tags an outbound dials through; panels still write proxySettings, which Xray replaced with sockopt.dialerProxy.
+        QStringList xrayHopTags(const QJsonObject &out) {
+            auto tags = Configs::XrayDialerProxyTags(out);
+            const auto proxy = out["proxySettings"].toObject()["tag"].toString();
+            const auto dialer = out["streamSettings"].toObject()["sockopt"].toObject()["dialerProxy"].toString();
+            if (dialer.isEmpty() && !proxy.isEmpty() && !tags.contains(proxy)) tags.prepend(proxy);
+            return tags;
+        }
+
         // Candidates are in priority order; a name ParseFromLink already read from a #fragment is never overwritten.
         void setNameIfEmpty(Configs::Profile &ent, std::initializer_list<QString> candidates) {
             if (!ent.outbound->name.trimmed().isEmpty()) return;
@@ -1237,7 +1252,7 @@ namespace Subscription {
             for (qsizetype i = 0; i < outbounds.size(); ++i) {
                 const auto out = outbounds[i].toObject();
                 const auto tag = out["tag"].toString();
-                dialers << Configs::XrayDialerProxyTags(out);
+                dialers << xrayHopTags(out);
                 for (const auto &next : std::as_const(dialers.last())) {
                     if (next != tag) linked.insert(next);
                 }
@@ -1289,6 +1304,7 @@ namespace Subscription {
                         if (unmodelled.isEmpty() || Validation::HasError(checked) || !issues.isEmpty()
                             || xrayTypedRepaired(out, *ent->XrayVLESS())) {
                             for (const auto &key : unmodelled) issues << xrayUnmodelledIssue(key);
+                            if (const auto hops = xrayHopTags(out); !hops.isEmpty()) issues << lostHopIssue(QStringLiteral("dialerProxy"));
                             accept(ent, true, std::move(issues), source);
                             return;
                         }
@@ -1383,6 +1399,9 @@ namespace Subscription {
                     parsed = ent->outbound->ParseFromClash(out);
                 }
                 issues = scope.take();
+                if (const auto hop = QString::fromStdString(out.dialer_proxy); ent && !hop.isEmpty() && hop.compare(QLatin1String("DIRECT"), Qt::CaseInsensitive) != 0) {
+                    issues << lostHopIssue(QStringLiteral("dialer-proxy"));
+                }
             }
             const auto source = [&] { return clashSource(name, index); };
             if (ent == nullptr) {
