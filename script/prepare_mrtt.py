@@ -87,43 +87,6 @@ patch("vk_account.go", '''\tdelete(injectedCredsByLink, link)
 \t}
 ''')
 
-# Drop this block with the pin past MRTT 7aeedca, which has it.
-# A guest request that reached no server (sleep, DNS, a network change) made no guest, so it must not use up
-# the 20 registrations per 10 minutes: qwdtt/creds_teams.go has the same.
-teams = "creds_teams.go"
-patch(teams, "\t\tteamsRecent = append(teamsRecent, teamsLastFetch)\n", """\t\tif !errors.Is(err, errTeamsNotSent) {
-\t\t\tteamsRecent = append(teamsRecent, teamsLastFetch)
-\t\t}
-""")
-patch(teams, '\t"encoding/json"\n', '\t"encoding/json"\n\t"errors"\n')
-patch(teams, "\t\treq, err := fhttp.NewRequestWithContext(", """\t\tvar connected atomic.Bool
-\t\tctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-\t\t\tGotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
-\t\t})
-\t\treq, err := fhttp.NewRequestWithContext(""")
-patch(teams, '\t"sync"\n', '\t"sync"\n\t"sync/atomic"\n')
-patch(teams, '\tfhttp "github.com/bogdanfinn/fhttp"\n', '\tfhttp "github.com/bogdanfinn/fhttp"\n\t"github.com/bogdanfinn/fhttp/httptrace"\n')
-patch(teams, "var (\n\tteamsMu ", 'var errTeamsNotSent = errors.New("нет соединения с сервером")\n\nvar (\n\tteamsMu ')
-patch(teams, """\t\tresp, err := client.Do(req)
-\t\tif err != nil {
-\t\t\treturn nil, "", err
-""", """\t\tresp, err := client.Do(req)
-\t\tif err != nil {
-\t\t\tif !connected.Load() {
-\t\t\t\terr = fmt.Errorf("%w: %w", errTeamsNotSent, err)
-\t\t\t}
-\t\t\treturn nil, "", err
-""")
-patch(teams, """\t\tresp, date, err := post(ctx, url, contentType, body, headers)
-\t\tif err != nil {
-""", """\t\tresp, date, err := post(ctx, url, contentType, body, headers)
-\t\tif err != nil && step != "guest" {
-\t\t\t// The guest exists by now, so this attempt counts.
-\t\t\treturn nil, fmt.Errorf("VK Teams %s: %v", step, err)
-\t\t}
-\t\tif err != nil {
-""")
-
 # The stack and account code build against the versions qWDTT pins.
 import re
 import subprocess
