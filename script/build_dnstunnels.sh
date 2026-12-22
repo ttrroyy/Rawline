@@ -71,7 +71,7 @@ popd
 if [[ "${IS_LEGACY:-false}" == true ]]; then
     echo "OpenFlux Key is not built for legacy systems"
 else
-    openfluxkey_revision=fc5647767c9daba6571ec3157f9be9b6ffe6e551
+    openfluxkey_revision=be7482d04eb7f80d87530226243cf86030225a0e
     if [ ! -d openfluxkey-source/.git ]; then
         python3 script/fetch_pinned_source.py https://github.com/wlruscfd/openflux-server.git "$openfluxkey_revision" openfluxkey-source
     fi

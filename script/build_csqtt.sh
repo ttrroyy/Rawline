@@ -33,6 +33,8 @@ if [ "$RUNNER_OS" = Windows ]; then
     msvc_bin="$(cygpath -u "$VCToolsInstallDir")/bin/Host${VSCMD_ARG_HOST_ARCH}/${VSCMD_ARG_TGT_ARCH}"
     test -f "$msvc_bin/link.exe"
     export PATH="$msvc_bin:$PATH"
+    # The C runtime goes inside: a PC may have no Visual C++ package (script/check_static_crt.sh).
+    export RUSTFLAGS='-C target-feature=+crt-static'
 fi
 if [ "$RUNNER_OS" = macOS ]; then export MACOSX_DEPLOYMENT_TARGET=10.15; fi
 cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqtt-source/rust-client/Cargo.toml
@@ -58,6 +60,9 @@ printf '%s\n' 'Original source: https://github.com/Afteroid/csqttr' "Revision: $
 tar -czf csqtt-artifact/csqttr-source.tar.gz --exclude=target --exclude=.git -C csqttr-source rust-client shared LICENSE
 
 cp "csqtt26-source/rust-client/target/$target/release/client$extension" "csqtt-artifact/csqtt26-transport$extension"
+if [ "$RUNNER_OS" = Windows ]; then
+    bash script/check_static_crt.sh csqtt-artifact/{csqtt-transport,csqtt-compat,csqttr-transport,csqtt26-transport}.exe
+fi
 cat csqtt26-source/LICENSE csqtt26-source/NOTICE > csqtt-artifact/CSQTT26-LICENSE
 printf '%s\n' 'Original source: https://github.com/SanityProtocol/csqtt (2.6.0)' "Revision: $sanity_revision" 'Desktop changes: script/prepare_csqtt.py' > csqtt-artifact/CSQTT26-SOURCE
 tar -czf csqtt-artifact/csqtt26-source.tar.gz --exclude=target --exclude=.git -C csqtt26-source rust-client shared LICENSE NOTICE

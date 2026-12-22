@@ -8,8 +8,8 @@ set -euo pipefail
 
 revision=7de506b222c83ae97a19a618e33fe26899af1bd5
 case "$RUNNER_OS:$ARCH" in
-    Windows:x64) target=x86_64-pc-windows-msvc platform=x64 triplet=x64-windows-static-md host=x64-windows ;;
-    Windows:arm64) target=aarch64-pc-windows-msvc platform=ARM64 triplet=arm64-windows-static-md host=arm64-windows ;;
+    Windows:x64) target=x86_64-pc-windows-msvc platform=x64 triplet=x64-windows-static host=x64-windows ;;
+    Windows:arm64) target=aarch64-pc-windows-msvc platform=ARM64 triplet=arm64-windows-static host=arm64-windows ;;
     Windows:x86) echo "picoquic has no 32-bit Windows build: SlipStream is not part of this package"; exit 0 ;;
     macOS:x86_64) target=x86_64-apple-darwin ;;
     macOS:arm64) target=aarch64-apple-darwin ;;
@@ -27,6 +27,8 @@ if [ "$RUNNER_OS" = Windows ]; then
     msvc_bin="$(cygpath -u "$VCToolsInstallDir")/bin/Host${VSCMD_ARG_HOST_ARCH}/${VSCMD_ARG_TGT_ARCH}"
     test -f "$msvc_bin/link.exe"
     export PATH="$msvc_bin:$PATH"
+    # The C runtime goes inside: a PC may have no Visual C++ package (script/check_static_crt.sh).
+    export RUSTFLAGS='-C target-feature=+crt-static'
     vcpkg_root="${VCPKG_INSTALLATION_ROOT:-C:/vcpkg}"
     "$vcpkg_root/vcpkg.exe" install "pkgconf:$host" "openssl:$triplet"
     openssl_root="$(cygpath -w "$vcpkg_root/installed/$triplet")"
@@ -42,6 +44,9 @@ if [ "$RUNNER_OS" = Windows ]; then
     case "$vs_major" in 17) vs_year=2022 ;; 18) vs_year=2026 ;; *) echo "Unknown Visual Studio $vs_major" >&2; exit 1 ;; esac
     sed -i "s/\"Visual Studio 17 2022\"/\"Visual Studio $vs_major $vs_year\"/" slipstream-source/scripts/build_picoquic_windows.ps1
     grep -q "Visual Studio $vs_major $vs_year" slipstream-source/scripts/build_picoquic_windows.ps1
+    # picoquic and picotls take the same static C runtime as the client that links them.
+    sed -i 's/^\( *\)"-DOPENSSL_USE_STATIC_LIBS=ON",/&\n\1"-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",\n\1"-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",/' slipstream-source/scripts/build_picoquic_windows.ps1
+    grep -q 'CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' slipstream-source/scripts/build_picoquic_windows.ps1
     # The script hands its picoquic paths to the next build step through GITHUB_ENV.
     picoquic_env="$(mktemp)"
     (cd slipstream-source && GITHUB_ENV="$(cygpath -w "$picoquic_env")" pwsh -NoProfile -File scripts/build_picoquic_windows.ps1 -Platform "$platform")
@@ -68,6 +73,7 @@ mkdir -p csqtt-artifact
 extension=''
 if [ "$RUNNER_OS" = Windows ]; then extension=.exe; fi
 cp "slipstream-source/target/$target/release/slipstream-client$extension" "csqtt-artifact/slipstream-client$extension"
+if [ "$RUNNER_OS" = Windows ]; then bash script/check_static_crt.sh csqtt-artifact/slipstream-client.exe; fi
 cp slipstream-source/LICENSE csqtt-artifact/Slipstream-LICENSE
 printf '%s\n' 'Original source: https://github.com/Mygod/slipstream-rust' "Revision: $revision" 'Desktop integration: script/dnstun in Rawline' > csqtt-artifact/Slipstream-SOURCE
 tar -czf csqtt-artifact/slipstream-source.tar.gz --exclude=target --exclude=.git --exclude=.picoquic-build -C slipstream-source .
