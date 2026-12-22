@@ -51,7 +51,7 @@ func batchURLTest(ctx context.Context, i Box, outboundTags []string, url string,
 			}
 			client, closeClient := outboundHTTPClient(ctx, i, tag, outbound)
 			defer closeClient()
-			firstTimeout := firstRequestTimeout(i, tag, twice, timeout)
+			firstTimeout, timeout := requestTimeouts(i, tag, twice, timeout)
 			if twice && len(coldAllowance) > 0 && coldAllowance[0] > 0 {
 				firstTimeout += coldAllowance[0]
 			}
@@ -90,7 +90,8 @@ func BatchDownloadTestTo(ctx context.Context, i Box, outboundTags []string, url 
 			}
 			client, closeClient := outboundHTTPClient(ctx, i, tag, outbound)
 			defer closeClient()
-			duration, err := downloadTest(ctx, client, url, bodyBytes, firstRequestTimeout(i, tag, true, timeout))
+			first, _ := requestTimeouts(i, tag, true, timeout)
+			duration, err := downloadTest(ctx, client, url, bodyBytes, first)
 			return &URLTestResult{Duration: duration, Tag: tag, Error: err}
 		},
 		fail: func(tag string, err error) *URLTestResult {

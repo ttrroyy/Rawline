@@ -328,6 +328,8 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     ui->connection_statistics->setChecked(Configs::dataManager->settingsRepo->enable_stats);
     ui->disable_traffic_aggregation->setChecked(Configs::dataManager->settingsRepo->disable_traffic_aggregation);
     D_LOAD_BOOL(start_minimal)
+    ui->start_minimal->setDisabled(ui->disable_tray->isChecked());
+    connect(ui->disable_tray, &QCheckBox::toggled, ui->start_minimal, &QWidget::setDisabled);
     ui->skip_delete_confirm->setChecked(Configs::dataManager->settingsRepo->skip_delete_confirmation);
     D_LOAD_BOOL(show_config_security)
     ui->language->setCurrentIndex(Configs::dataManager->settingsRepo->language);

@@ -522,17 +522,26 @@ namespace Configs {
         if (query.hasQueryItem("i3")) i3 = QueryValue(query, "i3").replace(u'+', u' '), enable_amnezia = true;
         if (query.hasQueryItem("i4")) i4 = QueryValue(query, "i4").replace(u'+', u' '), enable_amnezia = true;
         if (query.hasQueryItem("i5")) i5 = QueryValue(query, "i5").replace(u'+', u' '), enable_amnezia = true;
-        if (query.hasQueryItem("header_protection_key")) header_protection_key = QueryValue(query, "header_protection_key"), enable_amnezia = true;
-        else if (query.hasQueryItem("headerprotectionkey")) header_protection_key = QueryValue(query, "headerprotectionkey"), enable_amnezia = true;
-        if (query.hasQueryItem("content_padding_addition")) content_padding_addition = QueryValue(query, "content_padding_addition"), enable_amnezia = true;
-        else if (query.hasQueryItem("contentpaddingaddition")) content_padding_addition = QueryValue(query, "contentpaddingaddition"), enable_amnezia = true;
-        if (query.hasQueryItem("rekey_after_time")) rekey_after_time = QueryValue(query, "rekey_after_time"), enable_amnezia = true;
-        if (query.hasQueryItem("rekey_timeout")) rekey_timeout = QueryValue(query, "rekey_timeout"), enable_amnezia = true;
-        if (query.hasQueryItem("reject_after_time")) reject_after_time = QueryValue(query, "reject_after_time"), enable_amnezia = true;
-        if (query.hasQueryItem("keepalive_timeout")) keepalive_timeout = QueryValue(query, "keepalive_timeout"), enable_amnezia = true;
-        if (query.hasQueryItem("max_handshake_attempts")) max_handshake_attempts = QueryValue(query, "max_handshake_attempts"), enable_amnezia = true;
-        if (query.hasQueryItem("random_trailers")) random_trailers = ParseAmneziaBool(QueryValue(query, "random_trailers")), enable_amnezia = true;
-        if (query.hasQueryItem("disable_cookies")) disable_cookies = ParseAmneziaBool(QueryValue(query, "disable_cookies")), enable_amnezia = true;
+        // Panels' amneziawg:// links spell these without underscores, as the INI keys are.
+        for (const auto &[key, alias, target] :
+             {std::tuple{"header_protection_key", "headerprotectionkey", &header_protection_key},
+              std::tuple{"content_padding_addition", "contentpaddingaddition", &content_padding_addition},
+              std::tuple{"rekey_after_time", "rekeyaftertime", &rekey_after_time}, std::tuple{"rekey_timeout", "rekeytimeout", &rekey_timeout},
+              std::tuple{"reject_after_time", "rejectaftertime", &reject_after_time},
+              std::tuple{"keepalive_timeout", "keepalivetimeout", &keepalive_timeout},
+              std::tuple{"max_handshake_attempts", "maxhandshakeattempts", &max_handshake_attempts}}) {
+            const char *name = query.hasQueryItem(key) ? key : alias;
+            if (!query.hasQueryItem(name)) continue;
+            *target = QueryValue(query, name).trimmed();
+            enable_amnezia = true;
+        }
+        for (const auto &[key, alias, target] : {std::tuple{"random_trailers", "randomtrailers", &random_trailers},
+                                                 std::tuple{"disable_cookies", "disablecookies", &disable_cookies}}) {
+            const char *name = query.hasQueryItem(key) ? key : alias;
+            if (!query.hasQueryItem(name)) continue;
+            *target = ParseAmneziaBool(QueryValue(query, name));
+            enable_amnezia = true;
+        }
 
         if (query.hasQueryItem("obfs")) {
             obfs_type = QueryValue(query, "obfs");
@@ -759,6 +768,12 @@ namespace Configs {
         }
         
         return object;
+    }
+
+    // Keyed on the peer, which every parser fills; ParseFromJson leaves the base server empty.
+    QJsonObject wireguard::ExportIdentity() {
+        if (peer->address.isEmpty()) return ExportToJson();
+        return {{"server", toAceHost(peer->address)}, {"server_port", peer->port}};
     }
 
     BuildResult wireguard::Build() {

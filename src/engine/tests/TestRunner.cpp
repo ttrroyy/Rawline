@@ -73,18 +73,25 @@ namespace {
     constexpr int kTestRunnerTunnelHandshakeMs = 10000;
     constexpr int kTestRunnerCoreMaxConcurrency = 100;
     constexpr int kTestRunnerRpcSlackMs = 30000;
+    constexpr int kTestRunnerFinalMaskMinTimeoutMs = 10000;
 
     // Test/IPTest answer only once the whole batch is done, so the deadline covers its worst case.
-    // startupAllowanceMs: what a DNS tunnel among the tags needs on top to come up.
-    int testRunnerBatchRpcTimeoutMs(qsizetype tagCount, int requestsPerTag, int startupAllowanceMs = 0) {
+    // startupAllowanceMs: what a DNS tunnel among the tags needs on top to come up. xray: the core gives each finalmask
+    // route at least kTestRunnerFinalMaskMinTimeoutMs, and the deadline has to cover the slowest tag.
+    int testRunnerBatchRpcTimeoutMs(qsizetype tagCount, int requestsPerTag, bool xray, int startupAllowanceMs = 0) {
         const auto& settings = Configs::dataManager->settingsRepo;
         int concurrency = settings->test_concurrent;
         if (concurrency <= 0 || concurrency >= 500) concurrency = kTestRunnerCoreMaxConcurrency;
-        const qint64 timeoutMs = settings->url_test_timeout_ms > 0 ? settings->url_test_timeout_ms : kTestRunnerCoreDefaultTimeoutMs;
+        qint64 timeoutMs = settings->url_test_timeout_ms > 0 ? settings->url_test_timeout_ms : kTestRunnerCoreDefaultTimeoutMs;
+        if (xray) timeoutMs = qMax<qint64>(timeoutMs, kTestRunnerFinalMaskMinTimeoutMs);
         const qint64 rounds = (qMax<qsizetype>(tagCount, 1) + concurrency - 1) / concurrency;
         const qint64 total = rounds * (kTestRunnerTunnelHandshakeMs + requestsPerTag * timeoutMs + kTestRunnerTunnelStartupMs + startupAllowanceMs) +
                              kTestRunnerRpcSlackMs;
         return static_cast<int>(qMin<qint64>(total, std::numeric_limits<int>::max()));
+    }
+
+    bool testRunnerUsesXray(const auto& target) {
+        return !target.xrayConfig.isEmpty() || !target.xrayFullConfigs.isEmpty();
     }
 
     int testRunnerStartupAllowanceMs(const QMap<QString, int>& tag2entID, int entID) {
@@ -329,7 +336,7 @@ void TestRunner::runUrlProbe(const Target& target) {
         // A relay probe may wait for its subscription's turn and sign in to VK before the measured round trip;
         // the core bounds each phase itself and StopTest ends it, so the RPC only guards against a lost core.
         const auto rpcTimeout = relay ? std::clamp(settings->relay_test_timeout_ms, 100, 60000) + kTestRunnerNativeRpcSlackMs
-            : testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 3, testRunnerStartupAllowanceMs(target.tag2entID, target.entID));
+            : testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 3, testRunnerUsesXray(target), testRunnerStartupAllowanceMs(target.tag2entID, target.entID));
         result = API::defaultClient->Test(&rpcOK, req, &coreError, rpcTimeout);
     }
     // What the stream already showed; a late poll tick finds the tags gone and drops its copy.
@@ -420,7 +427,7 @@ void TestRunner::runIpProbe(const Target& target) {
     libcore::IPTestResp result;
     {
         result = API::defaultClient->IPTest(&rpcOK, req, &coreError,
-                                            testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 1,
+                                            testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 1, testRunnerUsesXray(target),
                                                                         testRunnerStartupAllowanceMs(target.tag2entID, target.entID)) +
                                             (target.qwdttConfig.isEmpty() ? 0 : kTestRunnerNativeRpcSlackMs));
     }
@@ -708,7 +715,7 @@ bool TestRunner::runChainStepTest(const QList<int>& hops, int gid, const std::fu
             bool rpcOK = false;
             QString coreError;
             const auto result = API::defaultClient->Test(&rpcOK, req, &coreError,
-                                                         testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 2, allowance));
+                                                         testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 2, testRunnerUsesXray(target), allowance));
             // Test also queues every result for QueryURLTest; drain them so a later run's poller never sees these tags.
             bool drained = false;
             API::defaultClient->QueryURLTest(&drained);

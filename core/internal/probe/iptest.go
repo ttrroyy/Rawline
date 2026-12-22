@@ -51,7 +51,8 @@ func BatchIPTestTo(ctx context.Context, i Box, outboundTags []string, maxConcurr
 			}
 			client, closeClient := outboundHTTPClient(ctx, i, tag, outbound)
 			defer closeClient()
-			info, err := ipTest(ctx, client, chain, firstRequestTimeout(i, tag, cold, timeout), timeout)
+			first, regular := requestTimeouts(i, tag, cold, timeout)
+			info, err := ipTest(ctx, client, chain, first, regular)
 			return &IPTestResult{Result: info, Tag: tag, Error: err}
 		},
 		fail: func(tag string, err error) *IPTestResult {

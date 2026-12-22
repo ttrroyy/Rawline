@@ -113,6 +113,7 @@ namespace Configs
         bool ParseFromJson(const QJsonObject& object) override;
         QString ExportToLink() override;
         QJsonObject ExportToJson() override;
+        QJsonObject ExportIdentity() override;
         BuildResult Build() override;
 
         void SetPort(int newPort) override;

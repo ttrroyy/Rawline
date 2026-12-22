@@ -126,21 +126,20 @@ func prepareTestEnvContext(testCtx context.Context, current bool, needXray bool,
 	}
 	cleanups = append(cleanups, func() { closeXrayInstances(fullXray) })
 
-	var xrayTunnelHops map[string]int
+	var probeRoutes probe.XrayProbeRoutes
 	box, cancel, err := boxmain.Create([]byte(coreConfig), boxCtx.publish, func(options *option.Options) {
 		applyAutoRedirectMark(options, autoRedirectMark.Load())
 		probe.LimitWireGuardWorkers(options)
-		if needXray {
-			xrayTunnelHops = probe.XrayDNSTunnelHops(options, xrayConfig)
-		}
+		probeRoutes = probe.CollectXrayProbeRoutes(options, xrayConfig, xrayFullConfigs)
 	})
 	if err != nil {
 		unwind()
 		return nil, err
 	}
+	probeRoutes.Register(box.Context())
 	cleanups = append(cleanups, func() {
 		box.CloseWithTimeout(cancel, 2*time.Second, log.Println, false)
-	}, probe.TrackDNSTunnels(box, xrayTunnelHops))
+	})
 	xray.AwaitObservations(testCtx, fullXray, xray.ObservationTimeout)
 
 	outTags := tags

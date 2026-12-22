@@ -16611,8 +16611,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>Ядро не поддерживает набор шифров TLS 1.2 &quot;%1&quot;. Пример подходящего: ECDHE-RSA-AES256-GCM-SHA384.</translation>
     </message>
     <message>
-        <source>&quot;%1&quot; is not a TLS group the core supports. Use X25519, P-256, P-384 or P-521, separated by colons.</source>
-        <translation>Ядро не поддерживает группу TLS &quot;%1&quot;. Используйте X25519, P-256, P-384 или P-521 через двоеточие.</translation>
+        <source>&quot;%1&quot; is not a TLS group the core supports. Use X25519, X25519MLKEM768, P-256, P-384 or P-521, separated by colons.</source>
+        <translation>Ядро не поддерживает группу TLS &quot;%1&quot;. Используйте X25519, X25519MLKEM768, P-256, P-384 или P-521 через двоеточие.</translation>
     </message>
     <message>
         <source>Must be 0 (off) or at least 68.</source>
@@ -17005,6 +17005,30 @@ Remove that endpoint from this routing profile as well?</source>
     <message>
         <source>Each key in the string must be URL-safe base64 of 32 or 1184 bytes, without padding.</source>
         <translation>Каждый ключ в строке должен быть в URL-safe base64 длиной 32 или 1184 байта, без дополнения (padding).</translation>
+    </message>
+    <message>
+        <source>A 1184-byte key in the string is not a valid ML-KEM-768 key: copy the string from the server again.</source>
+        <translation>Ключ из 1184 байт в строке не является ключом ML-KEM-768: скопируйте строку с сервера заново.</translation>
+    </message>
+    <message>
+        <source>Put the padding parts before the keys.</source>
+        <translation>Части заполнения должны стоять перед ключами.</translation>
+    </message>
+    <message>
+        <source>The string has no key: copy the whole string the server gives.</source>
+        <translation>В строке нет ключа: скопируйте всю строку, которую выдаёт сервер.</translation>
+    </message>
+    <message>
+        <source>Each padding part must be three numbers joined by dashes, like 100-111-1111.</source>
+        <translation>Каждая часть заполнения – три числа через дефис, например 100-111-1111.</translation>
+    </message>
+    <message>
+        <source>The first padding part needs a chance of at least 100 and lengths of at least 35, like 100-111-1111.</source>
+        <translation>В первой части заполнения вероятность должна быть не меньше 100, а длины – не меньше 35, например 100-111-1111.</translation>
+    </message>
+    <message>
+        <source>The padding lengths can add up to more than 65553 bytes.</source>
+        <translation>Длины заполнения в сумме могут превысить 65553 байта.</translation>
     </message>
     <message>
         <source>XTLS Vision needs the raw network with TLS or REALITY, or VLESS encryption: change the network or security, or clear the flow.</source>
