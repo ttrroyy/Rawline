@@ -54,6 +54,7 @@ namespace Subscription {
             {QStringLiteral("naive"), QT_TRANSLATE_NOOP("DialogEditGroupAdvanced", "NaiveProxy"), {QStringLiteral("naive")}},
             {QStringLiteral("trusttunnel"), QT_TRANSLATE_NOOP("DialogEditGroupAdvanced", "TrustTunnel"), {QStringLiteral("trusttunnel")}},
             {QStringLiteral("masque"), QT_TRANSLATE_NOOP("DialogEditGroupAdvanced", "MASQUE"), {QStringLiteral("masque")}},
+            {QStringLiteral("masque-client"), QT_TRANSLATE_NOOP("DialogEditGroupAdvanced", "MASQUE IP"), {QStringLiteral("masque-client")}},
             {QStringLiteral("dnstt"), QT_TRANSLATE_NOOP("DialogEditGroupAdvanced", "DNSTT"), {QStringLiteral("dnstt")}},
             {QStringLiteral("masterdns"), QT_TRANSLATE_NOOP("DialogEditGroupAdvanced", "MasterDNS"), {QStringLiteral("masterdns")}},
             {QStringLiteral("openvpn"), QT_TRANSLATE_NOOP("DialogEditGroupAdvanced", "OpenVPN"), {QStringLiteral("openvpn")}},

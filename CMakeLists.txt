@@ -305,6 +305,7 @@ set(PROJECT_SOURCES
         include/ui/utils/NoWheelComboBox.h
         include/ui/utils/MyPlainTextEdit.h
         include/ui/utils/GuiUtils.hpp
+        include/ui/utils/Disclosure.hpp
         include/ui/utils/ValidationForm.h
         src/ui/utils/ValidationForm.cpp
         include/ui/utils/CommandPalette.h
@@ -478,6 +479,10 @@ set(PROJECT_SOURCES
         src/ui/profile/edit_masque.cpp
         include/ui/profile/edit_masque.ui
 
+        include/ui/profile/edit_masque_client.h
+        src/ui/profile/edit_masque_client.cpp
+        include/ui/profile/edit_masque_client.ui
+
         include/ui/profile/editor_table_utils.h
 
         include/ui/profile/edit_openvpn.h
@@ -516,6 +521,8 @@ set(PROJECT_SOURCES
         include/ui/setting/dialog_manage_routes.h
         include/ui/setting/dialog_manage_routes.ui
 
+        src/ui/setting/dialog_compound_test.cpp
+        include/ui/setting/dialog_compound_test.h
         src/ui/setting/dialog_vpn_settings.cpp
         include/ui/setting/dialog_vk_relay.h
         src/ui/setting/dialog_vk_relay.cpp
@@ -695,6 +702,8 @@ set(PROJECT_SOURCES
         src/configs/outbounds/wireguard.cpp
         include/configs/outbounds/masque.h
         src/configs/outbounds/masque.cpp
+        include/configs/outbounds/masqueClient.h
+        src/configs/outbounds/masqueClient.cpp
         include/configs/outbounds/openvpn.h
         src/configs/outbounds/openvpn.cpp
         include/configs/outbounds/openconnect.h

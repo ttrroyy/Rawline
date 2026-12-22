@@ -42,6 +42,7 @@
 #include "include/scanner/ScanManager.h"
 #include "include/ui/stats/dialog_auto_selector.h"
 #include "include/ui/setting/dialog_rule_tester.h"
+#include "include/ui/setting/dialog_compound_test.h"
 #include "include/sys/KillSwitch.hpp"
 #include "include/sys/AutoRun.hpp"
 #include "include/sys/UrlScheme.hpp"
@@ -847,6 +848,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
             ui->menu_resolve_selected->setEnabled(false);
             ui->actionResolve_Selected_Out_IP->setEnabled(false);
             ui->actionService_Check_Selected->setEnabled(false);
+            ui->actionCompound_Test_Selected->setEnabled(false);
         } else
         {
             ui->actionSpeedtest_Selected->setEnabled(true);
@@ -854,6 +856,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
             ui->menu_resolve_selected->setEnabled(true);
             ui->actionResolve_Selected_Out_IP->setEnabled(true);
             ui->actionService_Check_Selected->setEnabled(true);
+            ui->actionCompound_Test_Selected->setEnabled(true);
         }
         if (tests()->isRunning()) {
             ui->menu_server->addAction(ui->menu_stop_testing);
@@ -1145,6 +1148,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     });
     connect(ui->actionService_Check_Group, &QAction::triggered, this, [startServiceChecks] {
         if (const auto group = Configs::dataManager->groupsRepo->CurrentGroup()) startServiceChecks(group->Profiles());
+    });
+    const auto startCompoundTest = [this](const QList<int>& ids) {
+        if (ids.isEmpty()) return;
+        DialogCompoundTest dialog(this);
+        if (dialog.exec() == QDialog::Accepted) tests()->runCompoundTests(ids, dialog.plan());
+    };
+    connect(ui->actionCompound_Test_Selected, &QAction::triggered, this, [this, startCompoundTest] { startCompoundTest(get_now_selected_list()); });
+    connect(ui->actionCompound_Test_Group, &QAction::triggered, this, [startCompoundTest] {
+        if (const auto group = Configs::dataManager->groupsRepo->CurrentGroup()) startCompoundTest(group->Profiles());
     });
     ui->menu_stop_testing->setEnabled(false);
     connect(ui->menu_stop_testing, &QAction::triggered, this, stopTestsNow);

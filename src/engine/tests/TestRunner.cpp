@@ -18,6 +18,7 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include "include/global/RuText.h"
 #include <QMutex>
 #include <QSemaphore>
 #include <QScopeGuard>
@@ -487,7 +488,8 @@ void TestRunner::applyServiceResult(const std::shared_ptr<Configs::Profile>& ent
     Configs::dataManager->profilesRepo->Save(ent);
 }
 
-void TestRunner::runServiceProbe(const Target& target, const std::shared_ptr<const ServiceChecks::Definitions>& definitions) {
+void TestRunner::runServiceProbe(const Target& target, const std::shared_ptr<const ServiceChecks::Definitions>& definitions,
+                                 const QStringList& only) {
     if (gate_.stopRequested.load()) {
         MW_show_log(MainWindowTr::tr("Profile test aborted"));
         return;
@@ -498,6 +500,9 @@ void TestRunner::runServiceProbe(const Target& target, const std::shared_ptr<con
     req.max_concurrency = kTestRunnerServiceConcurrency;
     req.test_timeout_ms = kTestRunnerServiceRequestTimeoutMs;
     req.checks = definitions->text.toStdString();
+    for (const auto& id : only) req.only.push_back(id.toStdString());
+    // The compound test needs the chosen services alone, not the address details.
+    req.skip_ip_info = !only.isEmpty();
     req.test_current = target.testCurrent;
 
     const auto claimed = std::make_shared<TestRunnerClaimedTags>();
@@ -576,15 +581,15 @@ bool TestRunner::runCurrentServiceCheck(const std::function<void()>& onFinished,
 
 // Holds the exclusive session as a speed test does: its requests must not share the core with latency probes.
 bool TestRunner::runServiceSession(const QList<int>& requestedIDs, bool testCurrent, const std::function<void()>& onFinished,
-                                   bool interactive) {
+                                   bool interactive, const QStringList& only) {
     const auto finish = [onFinished] { if (onFinished) onFinished(); };
     const auto profileIDs = testRunnerWithoutAutoSelectors(requestedIDs);
     if (profileIDs.isEmpty()) {
         finish();
         return false;
     }
-    // The menus ask first; this also holds for API callers.
-    if (profileIDs.size() > kMaxServiceCheckProfiles) {
+    // The menus ask first; this also holds for API callers. A few chosen services are light enough for any number.
+    if (only.isEmpty() && profileIDs.size() > kMaxServiceCheckProfiles) {
         MW_show_log(MainWindowTr::tr("A service check can test up to 100 profiles at a time. Select fewer profiles."));
         finish();
         return false;
@@ -599,7 +604,7 @@ bool TestRunner::runServiceSession(const QList<int>& requestedIDs, bool testCurr
     sessionGen_.fetch_add(1);
     interactive_.store(interactive);
 
-    runOnNewThread([this, profileIDs, testCurrent, finish] {
+    runOnNewThread([this, profileIDs, testCurrent, finish, only] {
         runOnUiThread([this, profileIDs] { observer_->testStateChanged(profileIDs, 3); });
         observer_->testPanelSeeded(TestKind::Service, profileIDs.size());
         observer_->testViewChanged(true);
@@ -611,7 +616,7 @@ bool TestRunner::runServiceSession(const QList<int>& requestedIDs, bool testCurr
             Target target;
             target.testCurrent = true;
             target.entID = profileIDs.first();
-            runServiceProbe(target, definitions);
+            runServiceProbe(target, definitions, only);
             runOnUiThread([=, this] { observer_->testedProfilesChanged(profileIDs); });
         }
         // A batch that cannot be built as a whole is checked one profile at a time, so one broken profile does not
@@ -637,10 +642,10 @@ bool TestRunner::runServiceSession(const QList<int>& requestedIDs, bool testCurr
             if (testCount == 0) return;
 
             QSemaphore batchDone;
-            const auto probe = [this, &definitions, &batchDone](const Target& target) {
-                pool_.start([this, target, definitions, &batchDone] {
+            const auto probe = [this, &definitions, &batchDone, &only](const Target& target) {
+                pool_.start([this, target, definitions, &batchDone, only] {
                     const QSemaphoreReleaser releaser(batchDone);
-                    runServiceProbe(target, definitions);
+                    runServiceProbe(target, definitions, only);
                 });
             };
             for (const auto& entID : buildObject->fullConfigs.keys()) {
@@ -1010,7 +1015,7 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         nativeDone.acquire(nativeCount);
         QList<int> confirmed;
         if (currentGroup && (currentGroup->auto_clear_unavailable ||
-                (waitForSession && currentGroup->sub_options.remove_unavailable)) && !gate_.stopRequested.load()) {
+                (waitForSession ? currentGroup->sub_options.remove_unavailable : onVerdict != nullptr)) && !gate_.stopRequested.load()) {
             bool online = false;
             for (const auto &profile : Configs::dataManager->profilesRepo->GetProfileBatch(profileIDs)) {
                 if (profile->gid != currentGroup->id) continue;
@@ -1030,7 +1035,7 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
             confirmed.removeIf([&untested, &local](int id) { return untested.contains(id) || local.contains(id); });
             if (gate_.stopRequested.load()) confirmed.clear();
             // The subscription removes by this same verdict, never by re-reading the group.
-            if (onVerdict && waitForSession && currentGroup->sub_options.remove_unavailable) onVerdict(confirmed);
+            if (onVerdict && (!waitForSession || currentGroup->sub_options.remove_unavailable)) onVerdict(confirmed);
             if (!currentGroup->auto_clear_unavailable) confirmed.clear();
         }
         Configs::RepositionLater(tested, Configs::SortInput::TestResult);
@@ -1053,6 +1058,69 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         MW_show_log(isUrl ? MainWindowTr::tr("URL test finished!") : MainWindowTr::tr("IP test finished!"));
     });
     return true;
+}
+
+bool TestRunner::runCompoundTests(const QList<int>& requestedIDs, const CompoundPlan& plan, const std::function<void()>& onFinished,
+                                  bool interactive) {
+    const auto finish = [onFinished] { if (onFinished) onFinished(); };
+    const auto profileIDs = testRunnerWithoutAutoSelectors(requestedIDs);
+    if (profileIDs.isEmpty() || (!plan.url && !plan.services && !plan.speed)) { finish(); return false; }
+    if (isRunning()) {
+        const auto text = MainWindowTr::tr("The last test did not finish completely, please wait. If it persists, please restart the program.");
+        if (interactive) policy_->testSessionBusy(text);
+        else MW_show_log(text);
+        finish();
+        return false;
+    }
+
+    // Each step starts from the main thread, once the session of the one before is closed.
+    const auto speedStep = [this, plan, finish, interactive](const QList<int>& ids) {
+        if (!plan.speed || ids.isEmpty()) { finish(); return; }
+        runOnUiThread([this, ids, finish, interactive] { runSpeedTests(ids, false, finish, interactive); });
+    };
+    const auto serviceStep = [this, plan, finish, interactive, speedStep](const QList<int>& ids) {
+        if (!plan.services || ids.isEmpty()) { speedStep(ids); return; }
+        const auto since = QDateTime::currentSecsSinceEpoch();
+        runOnUiThread([this, plan, finish, interactive, speedStep, ids, since] {
+            runServiceSession(ids, false, [this, plan, finish, speedStep, ids, since] {
+                if (stopRequested()) { finish(); return; }
+                QList<int> passed;
+                for (const auto& profile : Configs::dataManager->profilesRepo->GetProfileBatch(ids)) {
+                    if (ServiceChecks::Reaches(profile->service_checks, plan.serviceIds, since)) passed << profile->id;
+                }
+                MW_show_log(RuText("Комплексный тест: проверку сервисов прошли %1 из %2").arg(passed.size()).arg(ids.size()));
+                speedStep(passed);
+            }, interactive, plan.serviceIds);
+        });
+    };
+    if (!plan.url) { serviceStep(profileIDs); return true; }
+
+    struct UrlStep {
+        QMutex mu;
+        QSet<int> working;
+        QList<int> unavailable;
+    };
+    const auto url = std::make_shared<UrlStep>();
+    return runLatencyGroup(LatencyKind::Url, profileIDs, [this, url, profileIDs, finish, serviceStep] {
+        if (stopRequested()) { finish(); return; }
+        QList<int> passed, unavailable;
+        {
+            QMutexLocker lock(&url->mu);
+            for (const int id : profileIDs) if (url->working.contains(id)) passed << id;
+            unavailable = url->unavailable;
+        }
+        MW_show_log(RuText("Комплексный тест: на проверку задержки ответили %1 из %2").arg(passed.size()).arg(profileIDs.size()));
+        // Never with an empty list, which RemoveUnavailable reads as the whole current group.
+        if (!unavailable.isEmpty()) runOnUiThread([unavailable] { ProfileService::RemoveUnavailable(unavailable); });
+        serviceStep(passed);
+    }, false, interactive, [url](const std::shared_ptr<Configs::Profile>& profile) {
+        QMutexLocker lock(&url->mu);
+        if (profile->IsWorking()) url->working.insert(profile->id);
+        else url->working.remove(profile->id);
+    }, plan.removeUnavailable ? std::function<void(const QList<int>&)>([url](const QList<int>& ids) {
+        QMutexLocker lock(&url->mu);
+        url->unavailable = ids;
+    }) : std::function<void(const QList<int>&)>());
 }
 
 bool TestRunner::runSpeedTests(const QList<int>& requestedIDs, bool testCurrent,

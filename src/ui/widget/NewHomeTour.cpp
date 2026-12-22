@@ -11,6 +11,7 @@
 #include "include/ui/widget/StartStopButton.hpp"
 #include "include/configs/sub/GroupUpdater.hpp"
 #include "include/configs/sub/warp.h"
+#include "include/ui/setting/dialog_compound_test.h"
 #include "include/database/ProfilesRepo.h"
 #include "include/database/SettingsRepo.h"
 #include "include/engine/EngineHost.h"
@@ -186,7 +187,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 identity.peerPublicKey = QStringLiteral("bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=");
                 identity.endpoint = QStringLiteral("192.0.2.1:2408");
                 identity.ipv4 = QStringLiteral("172.16.0.2");
-                const auto warp = Configs_network::MakeWarpProfile(QStringLiteral("wireguard"), QStringLiteral("WARP 1"), identity, {});
+                auto warp = Configs_network::MakeWarpProfile(QStringLiteral("wireguard"), QStringLiteral("WARP 1"), identity, {});
                 if (!warp || !Configs::dataManager->profilesRepo->AddProfile(warp, Configs::dataManager->settingsRepo->current_group))
                     qFatal("The sample WARP profile was not saved");
                 Configs_network::KeepOnUpdate(warp->id);
@@ -521,6 +522,11 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                                         QMessageBox::Yes | QMessageBox::No, mw);
             box->setAttribute(Qt::WA_DeleteOnClose);
             box->open();
+        })};
+        s << std::pair{QStringLiteral("compound-test"), std::function<void()>([mw] {
+            auto *dialog = new DialogCompoundTest(mw);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->open();
         })};
         for (const bool create : {false, true}) {
             s << std::pair{create ? QStringLiteral("warp-create") : QStringLiteral("warp-window"), std::function<void()>([mw, create] {

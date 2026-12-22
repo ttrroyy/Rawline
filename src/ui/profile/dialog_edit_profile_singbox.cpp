@@ -237,7 +237,7 @@ void DialogEditProfile::updateTlsControlsEnabled() {
     // QUIC dials through qtls, which cannot use a uTLS or Reality config.
     const bool quic = innerEditor->usesQuic();
     const bool utls = !limited && !quic && outbound->GetTLS()->utls->supported;
-    const bool reality = !limited && !quic && ent->type != "masque";
+    const bool reality = !limited && !quic && ent->type != "masque" && ent->type != "masque-client";
     // Limited-TLS outbounds only get the dialer-level ("custom") fragment, which has no fallback delay.
     const bool fragment = !limited || Configs::dataManager->settingsRepo->fragment_implementation == "custom";
 

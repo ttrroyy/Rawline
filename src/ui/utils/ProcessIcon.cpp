@@ -32,11 +32,6 @@ namespace {
     class CachedFileIconEngine;
 
     // Never destroyed, like the cached icons that own the engines.
-    QList<CachedFileIconEngine *> &cachedFileIconEngines() {
-        static auto *engines = new QList<CachedFileIconEngine *>;
-        return *engines;
-    }
-
     // Reads the image from the program's file on Windows. Qt's macOS file icons before 6.11 ask the system on every paint.
     class CachedFileIconEngine final : public QIconEngine {
     public:
@@ -46,9 +41,7 @@ namespace {
         using Source = QIcon;
 #endif
 
-        explicit CachedFileIconEngine(Source from) : source(std::move(from)) { cachedFileIconEngines() << this; }
-
-        ~CachedFileIconEngine() override { cachedFileIconEngines().removeOne(this); }
+        explicit CachedFileIconEngine(Source from) : source(std::move(from)) {}
 
         void paint(QPainter *painter, const QRect &rect, QIcon::Mode, QIcon::State) override {
             const qreal scale = painter->device() != nullptr ? painter->device()->devicePixelRatio() : qApp->devicePixelRatio();
@@ -81,8 +74,6 @@ namespace {
         QString key() const override { return QStringLiteral("CachedFileIconEngine"); }
 
         QIconEngine *clone() const override { return new CachedFileIconEngine(source); }
-
-        void dropPixmaps() { recent = {}; }
 
     private:
         QPixmap devicePixmap(const QSize &size) {
@@ -166,8 +157,3 @@ QIcon ProcessIcon::ForPath(const QString &path) {
     return icon;
 }
 
-void ProcessIcon::DropCachedPixmaps() {
-#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
-    for (auto *engine : std::as_const(cachedFileIconEngines())) engine->dropPixmaps();
-#endif
-}

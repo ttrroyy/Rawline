@@ -16,6 +16,8 @@
 #include <QSaveFile>
 #include <QStringList>
 
+#include <algorithm>
+
 namespace Engine::ServiceChecks {
     namespace {
         const QString kServiceChecksUrl = QStringLiteral("https://raw.githubusercontent.com/throneproj/routeprofiles/servicecheck/checks-v1.json");
@@ -78,6 +80,15 @@ namespace Engine::ServiceChecks {
                                        QString::fromStdString(category.icon.value())};
             }
             return categories;
+        }
+
+        QList<Check> serviceChecksList(const libcore::ParseServiceChecksResponse &parsed) {
+            QList<Check> checks;
+            for (const auto &check : parsed.checks) {
+                checks << Check{QString::fromStdString(check.id.value()), QString::fromStdString(check.name.value()),
+                                QString::fromStdString(check.category.value())};
+            }
+            return checks;
         }
 
         // On a newer valid download, stores it and hands it back through cached, parsed and usable.
@@ -149,8 +160,10 @@ namespace Engine::ServiceChecks {
         if (usable && parsed.revision.value() > embedded.revision.value()) {
             defs.text = cached;
             defs.categories = serviceChecksCategories(parsed);
+            defs.checks = serviceChecksList(parsed);
         } else {
             defs.categories = serviceChecksCategories(embedded);
+            defs.checks = serviceChecksList(embedded);
         }
         return defs;
     }
@@ -203,5 +216,17 @@ namespace Engine::ServiceChecks {
         root.insert(QStringLiteral("checks"), checks);
         root.insert(QStringLiteral("ip"), ip);
         return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Compact));
+    }
+
+    bool Reaches(const QString &resultJson, const QStringList &ids, qint64 since) {
+        const auto root = QJsonDocument::fromJson(resultJson.toUtf8()).object();
+        if (root.value(QStringLiteral("at")).toInteger() < since || !root.value(QStringLiteral("error")).toString().isEmpty()) return false;
+        QStringList reached;
+        for (const auto &value : root.value(QStringLiteral("checks")).toArray()) {
+            const auto check = value.toObject();
+            const auto status = check.value(QStringLiteral("status")).toString();
+            if (status == QLatin1String("available") || status == QLatin1String("partial")) reached << check.value(QStringLiteral("id")).toString();
+        }
+        return std::all_of(ids.cbegin(), ids.cend(), [&reached](const QString &id) { return reached.contains(id); });
     }
 } // namespace Engine::ServiceChecks

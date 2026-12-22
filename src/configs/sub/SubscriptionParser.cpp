@@ -6,6 +6,7 @@
 #include "include/configs/common/DnsTunnel.h"
 #include "include/configs/common/OutboundFactory.h"
 #include "include/configs/common/utils.h"
+#include "include/configs/outbounds/masqueClient.h"
 #include "include/configs/common/XrayBalancers.h"
 #include "include/configs/sub/SubscriptionScan.hpp"
 #include "include/configs/sub/clash.hpp"
@@ -234,6 +235,7 @@ namespace Subscription {
             {"shadowtls", {"shadowtls://"}, {"shadowtls"}, {}},
             {"wireguard", {"awg://", "amneziawg://", "wg://", "wireguard://"}, {"wireguard"}, {"wireguard"}},
             {"masque", {"masque://"}, {"masque"}, {"masque"}},
+            {"masque-client", {}, {"masque-client"}, {}},
             {"ssh", {"ssh://"}, {"ssh"}, {"ssh"}},
             {"naive", {"naive+https://", "naive+quic://"}, {"naive"}, {}},
         };
@@ -1654,6 +1656,8 @@ namespace Subscription {
             ProfilePtr ent;
             if (line.starts_with("vless://") && Configs::useXrayVless(str)) {
                 ent = Configs::ProfilesRepo::NewProfile("xrayvless");
+            } else if (line.starts_with("masque://") && Configs::MasqueLinkIsGeneric(str)) {
+                ent = Configs::ProfilesRepo::NewProfile("masque-client");
             } else {
                 ent = Configs::ProfilesRepo::NewProfile(profileType);
             }

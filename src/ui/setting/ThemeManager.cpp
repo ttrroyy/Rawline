@@ -533,12 +533,18 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
         requestColorScheme(colors.windowText.lightness() > colors.window.lightness() ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 #endif
         if (lowerTheme == "system oled") {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+            // Qt gives the tick a column of its own in a menu that has ticks.
+            const auto menuItem = QStringLiteral("QMenu::item { background: transparent; padding: 5px 28px 5px 14px; }");
+#else
+            const auto menuItem = QStringLiteral("QMenu::item { background: transparent; padding: 5px 28px 5px 34px; }");
+#endif
             // Native controls may ignore the application palette when the OS is light.
             themeSheet = QStringLiteral(
                 "QMenuBar, QMenu, QToolBar, QStatusBar, QTabWidget::pane { background: #000000; color: #F2F5F8; }"
                 "QTabWidget::pane { border: 1px solid #444B54; }"
                 "QHeaderView::section { border: 1px solid #343B43; padding: 2px; }")
-                + oledIndicators() + QStringLiteral(
+                + oledIndicators() + menuItem + QStringLiteral(
                 // Selection keeps the system's own colours (palette Highlight); only hover is a soft step up.
                 "QHeaderView::section, QTabBar::tab, QToolButton, QPushButton, QComboBox { background: #171A1E; color: #F2F5F8; }"
                 "QToolButton:hover, QPushButton:hover, QTabBar::tab:hover { background: #262B31; }"
@@ -548,12 +554,6 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
                 // A styled QMenu is drawn by the sheet: without item rules its hover was all but invisible and its
                 // shortcut column had no gap, so a long title ran into its shortcut. Hover is the buttons' soft grey.
                 "QMenu { border: 1px solid #343B43; padding: 4px 0px; }"
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-                // Qt gives the tick a column of its own in a menu that has ticks.
-                "QMenu::item { background: transparent; padding: 5px 28px 5px 14px; }"
-#else
-                "QMenu::item { background: transparent; padding: 5px 28px 5px 34px; }"
-#endif
                 "QMenu::indicator { width: 16px; height: 16px; left: 10px; }"
                 "QMenu::indicator:checked { image: url(:/icon/material/menu-check.png); }"
                 "QMenu::item:selected { background: #262B31; color: #F2F5F8; }"

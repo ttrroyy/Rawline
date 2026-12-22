@@ -82,6 +82,20 @@ namespace Engine {
         // The running profile, through the running core's own proxy outbound.
         bool runCurrentServiceCheck(const std::function<void()>& onFinished = {}, bool interactive = true);
 
+        struct CompoundPlan {
+            bool url = true;
+            bool removeUnavailable = false;
+            bool services = false;
+            bool speed = true;
+            // A profile passes the service step only if it reaches every one of these.
+            QStringList serviceIds;
+        };
+
+        // Each step tests only the profiles the step before passed: URL test, then service check, then speed test.
+        // Every step is a session of its own, so its results, progress and Stop work as they do alone.
+        bool runCompoundTests(const QList<int>& profileIDs, const CompoundPlan& plan, const std::function<void()>& onFinished = {},
+                              bool interactive = true);
+
         // Refused while another test runs. Saves nothing; onDone runs once, on a test thread.
         bool runChainStepTest(const QList<int>& hops, int gid, const std::function<void(const ChainStepReport&)>& onDone);
 
@@ -130,9 +144,12 @@ namespace Engine {
 
         void runSpeedProbe(const Target& target);
 
-        bool runServiceSession(const QList<int>& requestedIDs, bool testCurrent, const std::function<void()>& onFinished, bool interactive);
+        bool runServiceSession(const QList<int>& requestedIDs, bool testCurrent, const std::function<void()>& onFinished, bool interactive,
+                               const QStringList& only = {});
 
-        void runServiceProbe(const Target& target, const std::shared_ptr<const ServiceChecks::Definitions>& definitions);
+        // An empty list runs every check.
+        void runServiceProbe(const Target& target, const std::shared_ptr<const ServiceChecks::Definitions>& definitions,
+                             const QStringList& only);
 
         void applyUrlResult(const std::shared_ptr<Configs::Profile>& ent, const libcore::URLTestResp& res,
                             const QHash<QString, bool>* vpnConnected = nullptr);

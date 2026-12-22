@@ -4,6 +4,7 @@
 
 #include "include/configs/outbounds/socks.h"
 #include "include/configs/outbounds/http.h"
+#include "include/configs/outbounds/masqueClient.h"
 #include "include/configs/outbounds/shadowsocks.h"
 #include "include/configs/outbounds/shadowsocksr.h"
 #include "include/configs/outbounds/chain.h"
@@ -83,6 +84,7 @@ namespace Configs
         if (type == "shadowtls") return new shadowtls();
         if (type == "wireguard") return new wireguard();
         if (type == "masque") return new masque();
+        if (type == "masque-client") return new masqueClient();
         if (type == "openvpn") return new openvpn();
         if (type == "openconnect") return new openconnect();
         if (type == "tailscale") return new tailscale();

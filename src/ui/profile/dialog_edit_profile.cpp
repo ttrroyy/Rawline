@@ -27,6 +27,7 @@
 #include "include/ui/profile/edit_hysteria.h"
 #include "include/ui/profile/edit_juicity.h"
 #include "include/ui/profile/edit_masque.h"
+#include "include/ui/profile/edit_masque_client.h"
 #include "include/ui/profile/edit_masterdns.h"
 #include "include/ui/profile/edit_mieru.h"
 #include "include/ui/profile/edit_naive.h"
@@ -116,6 +117,7 @@ EditorFactory editorFactory(const QString &type) {
         {"shadowtls", makeEditor<EditShadowTLS>},
         {"wireguard", makeEditor<EditWireguard>},
         {"masque", makeEditor<EditMasque>},
+        {"masque-client", makeEditor<EditMasqueClient>},
         {"openvpn", makeEditor<EditOpenVPN>},
         {"openconnect", makeEditor<EditOpenConnect>},
         {"tailscale", makeEditor<EditTailScale>},
@@ -311,7 +313,7 @@ void DialogEditProfile::setupTypeList() {
     };
     for (const auto *t: {"qwdtt", "csqtt", "mrtt", "wdttplus", "freeturn", "openflux", "openfluxkey", "olcrtc", "masterdns", "cottendns", "soar", "vaydns", "dnstt", "slipstream", "s3bypass", "aivpn", "sstp", "autoselector", "socks", "http", "shadowsocks", "shadowsocksr", "trojan", "vmess", "vless", "xrayvless",
                          "hysteria", "tuic", "juicity", "naive", "trusttunnel", "anytls", "mieru", "snell",
-                         "shadowtls", "wireguard", "masque", "openvpn", "openconnect", "l2tp", "ikev2", "tailscale", "ssh"}) {
+                         "shadowtls", "wireguard", "masque", "masque-client", "openvpn", "openconnect", "l2tp", "ikev2", "tailscale", "ssh"}) {
         addType(t);
     }
     addType("direct");

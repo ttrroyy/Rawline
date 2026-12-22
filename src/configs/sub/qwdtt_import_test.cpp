@@ -1002,7 +1002,7 @@ int TestQwdttImport() {
                 if (protocol.startsWith("hysteria")) check(label.startsWith("Hysteria"), "original Hysteria label restored");
             }
         }
-        for (const auto &type : QStringList{"socks", "http", "shadowsocks", "vmess", "vless", "xrayvless", "trojan", "hysteria", "tuic", "anytls", "wireguard", "masque", "tailscale", "ssh", "naive", "mieru", "snell", "shadowtls", "juicity", "trusttunnel", "openvpn", "openconnect", "chain", "autoselector", "extracore", "custom"}) {
+        for (const auto &type : QStringList{"socks", "http", "shadowsocks", "vmess", "vless", "xrayvless", "trojan", "hysteria", "tuic", "anytls", "wireguard", "masque", "masque-client", "tailscale", "ssh", "naive", "mieru", "snell", "shadowtls", "juicity", "trusttunnel", "openvpn", "openconnect", "chain", "autoselector", "extracore", "custom"}) {
             const auto original = Configs::ProfilesRepo::NewProfile(type);
             if (type == "extracore") original->outbound->ParseFromJson(QJsonObject{{"socks_port", 1080}});
             const auto bytes = QJsonDocument(original->outbound->ExportToJson()).toJson(QJsonDocument::Compact);
@@ -1357,6 +1357,18 @@ proxies:
               && own->Wireguard()->i1 == "<b 0x01>" && own->outbound->Build().error.isEmpty(), "a WARP identity becomes an ordinary profile");
         const auto plain = Configs_network::MakeWarpProfile("wireguard", "WARP 2", identity, {});
         check(plain && !plain->Wireguard()->enable_amnezia, "a plain WireGuard WARP has no junk packets");
+        {
+            // A generic server signs in with HTTP Basic; every other masque:// link stays WARP.
+            const QString link = "masque://vpn.example.com:8443?security=tls&alpn=h2&sni=vpn.example.com&headers=" +
+                QString::fromLatin1(QUrl::toPercentEncoding("{\"Authorization\":\"Basic dXNlcjpwYXNz\"}")) + "#Office";
+            const auto generic = Configs::ProfilesRepo::NewProfile("masque-client");
+            check(Configs::MasqueLinkIsGeneric(link) && generic->outbound->ParseFromLink(link) && generic->MasqueClient()->username == "user" &&
+                  generic->MasqueClient()->password == "pass" && generic->MasqueClient()->version == 2 && !Configs_network::IsWarpProfile(*generic),
+                  "a MASQUE server with a sign-in is not WARP");
+            const auto again = Configs::ProfilesRepo::NewProfile("masque-client");
+            check(again->outbound->ParseFromLink(generic->outbound->ExportToLink()) && again->outbound->ExportToJson() == generic->outbound->ExportToJson(),
+                  "the MASQUE IP link survives a round trip");
+        }
         const auto overHttp = Configs_network::MakeWarpProfile("masque", "WARP 3", identity, {});
         check(overHttp && overHttp->type == "masque" && Configs_network::IsWarpProfile(*overHttp) && overHttp->Masque()->peer_public_key == identity.peerPublicKey,
               "a MASQUE WARP becomes an ordinary profile");

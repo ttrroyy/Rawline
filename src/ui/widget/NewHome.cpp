@@ -927,7 +927,6 @@ void NewStyle::setTheme(const QString &theme) {
                 widget->setWindowFlags(widget->property("newWindowFlags").value<Qt::WindowFlags>());
                 widget->setProperty("newWindowFlags", QVariant());
                 if (shown) widget->show();
-#endif
             }
         }
     }

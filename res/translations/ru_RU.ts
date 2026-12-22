@@ -1673,6 +1673,10 @@ Rawline will restart to complete the restore.</source>
 <context>
     <name>DialogEditGroupAdvanced</name>
     <message>
+        <source>MASQUE IP</source>
+        <translation>MASQUE IP</translation>
+    </message>
+    <message>
         <source>Filter</source>
         <translation>Фильтр</translation>
     </message>
@@ -7297,6 +7301,30 @@ In priority order: try the tiers below from the top. The selector stays on the h
 <context>
     <name>EditHttp</name>
     <message>
+        <source>HTTP Version</source>
+        <translation>Версия HTTP</translation>
+    </message>
+    <message>
+        <source>Fail instead of falling back to a lower HTTP version.</source>
+        <translation>Завершаться ошибкой вместо перехода на более старую версию HTTP.</translation>
+    </message>
+    <message>
+        <source>Disable version fallback</source>
+        <translation>Отключить откат версии</translation>
+    </message>
+    <message>
+        <source>Auto uses HTTP/2 over TLS and HTTP/1.1 otherwise.</source>
+        <translation>Авто: HTTP/2 поверх TLS, иначе HTTP/1.1.</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Авто</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
+    <message>
         <source>Username</source>
         <translation>Имя пользователя</translation>
     </message>
@@ -10080,6 +10108,14 @@ Grant them once with a Windows confirmation; Rawline itself keeps running as a s
     <message>
         <source>Service Check Group</source>
         <translation>Проверка сервисов группы</translation>
+    </message>
+    <message>
+        <source>Compound Test</source>
+        <translation>Комплексный тест</translation>
+    </message>
+    <message>
+        <source>Compound Test Group</source>
+        <translation>Комплексный тест группы</translation>
     </message>
     <message>
         <source>Services</source>
@@ -15547,6 +15583,58 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>Validation</name>
     <message>
+        <source>uTLS is not used with HTTP/3.</source>
+        <translation>uTLS не используется с HTTP/3.</translation>
+    </message>
+    <message>
+        <source>Use printable ASCII characters without spaces.</source>
+        <translation>Используйте печатаемые символы ASCII без пробелов.</translation>
+    </message>
+    <message>
+        <source>Unsupported template expression %1; use simple ones such as {target}.</source>
+        <translation>Неподдерживаемое выражение шаблона %1; используйте простые, например {target}.</translation>
+    </message>
+    <message>
+        <source>Unknown ALPN, so HTTP/3 with fallback to HTTP/2 is used.</source>
+        <translation>Неизвестный ALPN, поэтому используется HTTP/3 с откатом на HTTP/2.</translation>
+    </message>
+    <message>
+        <source>Rawline connects to MASQUE servers only over TLS, so TLS was turned on.</source>
+        <translation>Rawline подключается к серверам MASQUE только через TLS, поэтому TLS включён.</translation>
+    </message>
+    <message>
+        <source>The headers value must be a JSON object, so it was ignored.</source>
+        <translation>Значение headers должно быть объектом JSON, поэтому оно проигнорировано.</translation>
+    </message>
+    <message>
+        <source>Must start with /, as in /.well-known/masque/ip/{target}/{ipproto}/.</source>
+        <translation>Должен начинаться с /, например /.well-known/masque/ip/{target}/{ipproto}/.</translation>
+    </message>
+    <message>
+        <source>Must be from 1280 (the minimum for IPv6) to 65535.</source>
+        <translation>Должно быть от 1280 (минимум для IPv6) до 65535.</translation>
+    </message>
+    <message>
+        <source>MASQUE does not run over REALITY, so its settings were ignored.</source>
+        <translation>MASQUE не работает поверх REALITY, поэтому настройки REALITY проигнорированы.</translation>
+    </message>
+    <message>
+        <source>HTTP/3 needs TLS.</source>
+        <translation>HTTP/3 требует TLS.</translation>
+    </message>
+    <message>
+        <source>HTTP/2 without fallback needs TLS.</source>
+        <translation>HTTP/2 без отката требует TLS.</translation>
+    </message>
+    <message>
+        <source>A path or Host header works only with HTTP/1.1.</source>
+        <translation>Путь или заголовок Host работают только с HTTP/1.1.</translation>
+    </message>
+    <message>
+        <source>This link is for a MASQUE server that signs in with an Authorization header. Add it as a MASQUE IP profile with the header under Extra Headers.</source>
+        <translation>Эта ссылка для сервера MASQUE со входом по заголовку Authorization. Добавьте его как профиль MASQUE IP, указав заголовок в поле «Доп. заголовки».</translation>
+    </message>
+    <message>
         <source>Rawline does not support the Xray transport "%1". Use raw, xhttp, ws, httpupgrade, grpc, kcp or xdrive.</source>
         <translation>Rawline не поддерживает транспорт Xray "%1". Используйте raw, xhttp, ws, httpupgrade, grpc, kcp или xdrive.</translation>
     </message>
@@ -19577,6 +19665,101 @@ connection</source>
     <message>
         <source>Activating workers</source>
         <translation>Активация воркеров</translation>
+    </message>
+</context>
+<context>
+    <name>EditMasqueClient</name>
+    <message>
+        <source>Extra request headers as Name=&quot;value&quot; pairs.</source>
+        <translation>Доп. заголовки запроса в виде пар Name=&quot;value&quot;.</translation>
+    </message>
+    <message>
+        <source>Extra Headers</source>
+        <translation>Доп. заголовки</translation>
+    </message>
+    <message>
+        <source>assigned by the server</source>
+        <translation>назначаются сервером</translation>
+    </message>
+    <message>
+        <source>Static tunnel addresses, comma-separated.</source>
+        <translation>Статические адреса туннеля через запятую.</translation>
+    </message>
+    <message>
+        <source>Local Address</source>
+        <translation>Локальный адрес</translation>
+    </message>
+    <message>
+        <source>Upgrade token sent to the server.</source>
+        <translation>Токен Upgrade, отправляемый серверу.</translation>
+    </message>
+    <message>
+        <source>Protocol</source>
+        <translation>Протокол</translation>
+    </message>
+    <message>
+        <source>Include context ID in capsules</source>
+        <translation>Включать Context ID в капсулы</translation>
+    </message>
+    <message>
+        <source>Turn off for servers that send raw IP packets in capsules.</source>
+        <translation>Отключите для серверов, передающих в капсулах сырые IP-пакеты.</translation>
+    </message>
+    <message>
+        <source>Plain</source>
+        <translation>Обычный</translation>
+    </message>
+    <message>
+        <source>Extended</source>
+        <translation>Расширенный</translation>
+    </message>
+    <message>
+        <source>Plain sends a classic CONNECT for servers without Extended CONNECT.</source>
+        <translation>Обычный режим отправляет классический CONNECT серверам без Extended CONNECT.</translation>
+    </message>
+    <message>
+        <source>HTTP/2 CONNECT Mode</source>
+        <translation>Режим HTTP/2 CONNECT</translation>
+    </message>
+    <message>
+        <source>Disable version fallback</source>
+        <translation>Отключить откат версии</translation>
+    </message>
+    <message>
+        <source>Fail instead of falling back to a lower HTTP version.</source>
+        <translation>Завершаться ошибкой вместо перехода на более старую версию HTTP.</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Авто</translation>
+    </message>
+    <message>
+        <source>Auto is HTTP/3 with fallback to HTTP/2.</source>
+        <translation>Авто: HTTP/3 с откатом на HTTP/2.</translation>
+    </message>
+    <message>
+        <source>HTTP Version</source>
+        <translation>Версия HTTP</translation>
+    </message>
+    <message>
+        <source>URI template of the server&apos;s IP proxying resource.</source>
+        <translation>URI-шаблон ресурса IP-проксирования на сервере.</translation>
+    </message>
+    <message>
+        <source>Path</source>
+        <translation>Путь</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Пароль</translation>
+    </message>
+    <message>
+        <source>Username</source>
+        <translation>Имя пользователя</translation>
     </message>
 </context>
 </TS>
