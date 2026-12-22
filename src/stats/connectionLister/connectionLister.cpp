@@ -100,6 +100,14 @@ namespace Stats
         outboundNames_ = names;
     }
 
+    void ConnectionLister::ForgetClosed()
+    {
+        closedSinceMs_ = QDateTime::currentMSecsSinceEpoch();
+    }
+
+    // How long the connections tab keeps a closed connection, dimmed.
+    static constexpr qint64 kUiClosedKeepMs = 10000;
+
     static ConnectionMetadata metaFromProto(const libcore::ConnectionMetaData& conn, const QString& localLabel,
                                             const QHash<QString, QString>& outboundNames)
     {
@@ -286,7 +294,9 @@ namespace Stats
                 if (dUp == 0 && dDown == 0) return;
                 QString name = QString::fromStdString(cm.process.value());
                 if (name.isEmpty()) name = "Unknown";
-                trafficStatsManager->AddAppDelta(name, QString::fromStdString(cm.process_path.value()), dUp, dDown);
+                const auto& outbound = cm.outbound.value();
+                trafficStatsManager->AddAppDelta(name, QString::fromStdString(cm.process_path.value()), dUp, dDown,
+                                                 outbound == "direct" || outbound == "l3-direct");
             };
 
             for (const auto& cm : resp.active)
@@ -327,6 +337,21 @@ namespace Stats
         }
 
         if (!pushToUi) return;
+
+        if (Configs::dataManager->settingsRepo->connection_show_closed)
+        {
+            QSet<QString> openIds;
+            openIds.reserve(rows.size());
+            for (const auto& row : rows) openIds.insert(row.id);
+            const qint64 since = std::max(nowMs - kUiClosedKeepMs, closedSinceMs_.load());
+            for (const auto& conn : resp.closed)
+            {
+                // The ring is reported whole on every poll, so nothing has to be remembered between them.
+                if (conn.closed_at.value() < since) continue;
+                auto c = metaFromProto(conn, localLabel, outboundNames);
+                if (!openIds.contains(c.id)) rows.append(std::move(c));
+            }
+        }
 
         switch (sort)
         {

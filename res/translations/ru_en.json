@@ -1,4 +1,5 @@
 {
+"В обход WARP": "Bypass WARP",
 "Отдельные WARP": "Separate WARP identities",
 "У каждого своя регистрация в Cloudflare. Они лежат в группе WARP как обычные профили: выбирайте их в цепочках и в правилах маршрутизации.": "Each has its own Cloudflare registration. They are kept in the WARP group as ordinary profiles: pick them in chains and in routing rules.",
 "Создать WARP": "Create WARP",

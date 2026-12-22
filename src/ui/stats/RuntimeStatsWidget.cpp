@@ -23,6 +23,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QMouseEvent>
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QPointer>
@@ -104,6 +105,8 @@ RuntimeStatsWidget::RuntimeStatsWidget(QWidget* parent) : QWidget(parent), ui(ne
     // A lookup service's answer: as AutoText a tag in it would render as HTML.
     ui->vOutIp->setTextFormat(Qt::PlainText);
     ui->vCountry->setTextFormat(Qt::PlainText);
+    ui->vCfgName->setTextFormat(Qt::PlainText);
+    ui->vCfgName->installEventFilter(this);
     ui->vServiceChecked->setTextFormat(Qt::PlainText);
     connect(ui->btnServiceCheck, &QPushButton::clicked, this, [this] {
         auto *engine = Engine::host();
@@ -155,6 +158,21 @@ void RuntimeStatsWidget::fitToViewport(QWidget *viewport) {
 bool RuntimeStatsWidget::eventFilter(QObject *watched, QEvent *event) {
     if (watched == viewport_.data() && event->type() == QEvent::Resize)
         reflow(static_cast<QResizeEvent *>(event)->size().width());
+    if (watched == ui->vCfgName) {
+        const auto type = event->type();
+        if (type == QEvent::Enter || type == QEvent::Leave) {
+            QFont font = ui->vCfgName->font();
+            font.setUnderline(type == QEvent::Enter && !runningConfigName().isEmpty());
+            ui->vCfgName->setFont(font);
+        } else if (type == QEvent::MouseButtonRelease) {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            if (mouse->button() == Qt::LeftButton && ui->vCfgName->rect().contains(mouse->position().toPoint())
+                && !runningConfigName().isEmpty()) {
+                emit runningProfileRequested();
+                return true;
+            }
+        }
+    }
     return QWidget::eventFilter(watched, event);
 }
 
@@ -319,6 +337,17 @@ void RuntimeStatsWidget::refreshLive() {
 
     const QString cfgName = runningConfigName();
     const qint64 nowSecs = QDateTime::currentSecsSinceEpoch();
+    if (const bool linked = !cfgName.isEmpty(); linked != (ui->vCfgName->cursor().shape() == Qt::PointingHandCursor)) {
+        if (linked) {
+            ui->vCfgName->setCursor(Qt::PointingHandCursor);
+        } else {
+            ui->vCfgName->unsetCursor();
+            QFont font = ui->vCfgName->font();
+            font.setUnderline(false);
+            ui->vCfgName->setFont(font);
+        }
+        ui->vCfgName->setToolTip(linked ? tr("Show in the profile list") : QString());
+    }
     if (cfgName.isEmpty()) {
         ui->vCfgName->setText(tr("No active config"));
         ui->vOutIp->setText(QStringLiteral("—"));

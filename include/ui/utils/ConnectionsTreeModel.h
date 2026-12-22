@@ -30,7 +30,10 @@ struct ConnectionLeafItem : public TreeItem {
     QString protocolText;
     QString outboundText;
     int count = 0;
-    QStringList connectionIds;
+    QStringList connectionIds; // live sockets only: these are what closing acts on
+    // Every socket closed, kept a while so short-lived ones can still be seen; a live socket hides the closed ones of its row.
+    bool closed = false;
+    long long closedAtMs = 0; // the latest close
     long long upload = 0;
     long long download = 0;
     long long uploadSpeed = 0;
@@ -40,12 +43,15 @@ struct ConnectionLeafItem : public TreeItem {
 struct ProcessGroupItem : public TreeItem {
     bool isProcess() const override { return true; }
     QString processName; // empty when the core could not attribute the sockets to a process
+    QString processPath; // the first one any socket reports
     std::vector<std::unique_ptr<ConnectionLeafItem>> children;
     long long totalUpload = 0;
     long long totalDownload = 0;
     long long totalUploadSpeed = 0;
     long long totalDownloadSpeed = 0;
     int totalConnections = 0;
+    int closedConnections = 0;
+    bool closed = false; // no live socket left
     QString commonOutbound;
     QString commonOutboundText;
     bool sameOutbound = true;

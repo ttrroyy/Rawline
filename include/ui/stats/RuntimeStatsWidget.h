@@ -30,6 +30,9 @@ public:
     ~RuntimeStatsWidget() override;
     void fitToViewport(QWidget *viewport);
 
+signals:
+    void runningProfileRequested();
+
 protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;

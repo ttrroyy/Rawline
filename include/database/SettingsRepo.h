@@ -150,6 +150,7 @@ namespace Configs {
         // Stats::ConnectionSort; 0 == Stats::Default, the core's own ordering.
         int connection_sort = 0;
         bool connection_sort_asc = false;
+        bool connection_show_closed = true;
         // Days of hour-resolution history to retain (the 48h minute-resolution window is fixed); clamped to >= 1 in use.
         int traffic_stats_retention_days = 90;
         bool disable_traffic_aggregation = false;
@@ -159,6 +160,9 @@ namespace Configs {
         bool allow_beta_update = false;
         bool use_custom_icons = false;
         bool follow_status_in_taskbar = true;
+        bool monochrome_tray_icon = false; // macOS menu bar
+        // ProfilesTableModel::Column values in display order; empty keeps the model order.
+        QStringList profile_column_order = {};
         bool skip_delete_confirmation = false;
         bool show_config_security = false;
         // UI only: config generation never reads it. A fresh install starts simple, an upgraded one advanced.

@@ -11,6 +11,7 @@
 namespace {
     QHash<Icon::TrayIconStatus, QIcon> g_trayIcons;
     std::optional<bool> g_trayIconsCustom;
+    std::optional<bool> g_trayIconsMonochrome;
 
     QString statusName(Icon::TrayIconStatus status) {
         switch (status) {
@@ -35,6 +36,53 @@ namespace {
         // Without the user's own file the app's square stands for every status, never a bare letter.
         return {};
     }
+
+#ifdef Q_OS_MACOS
+    // A template image: macOS paints its alpha black or white to suit the menu bar. The letter comes from the app's own icon.
+    QIcon monochromeIcon(Icon::TrayIconStatus status) {
+        const QImage source = QImage(QStringLiteral(":/Rawline/Rawline.png")).convertToFormat(QImage::Format_ARGB32);
+        if (source.isNull()) return {};
+        const int side = source.width();
+        // The letter without the plate around it; the room on the right holds the status dot.
+        QImage letter = source.copy(QRect(qRound(side * .31), qRound(side * .235), qRound(side * .53), qRound(side * .53)));
+        const int strength = status == Icon::TrayIconStatus::None ? 130 : 255;
+        for (int y = 0; y < letter.height(); ++y) {
+            for (int x = 0; x < letter.width(); ++x) {
+                const QRgb pixel = letter.pixel(x, y);
+                const int light = qBound(0, (qGray(pixel) - 60) * 255 / 90, 255) * qAlpha(pixel) / 255;
+                letter.setPixel(x, y, qRgba(0, 0, 0, light * strength / 255));
+            }
+        }
+        QIcon icon;
+        for (const int scale : {1, 2}) {
+            constexpr int points = 18;
+            const int size = points * scale;
+            QPixmap pixmap(size, size);
+            pixmap.fill(Qt::transparent);
+            QPainter painter(&pixmap);
+            painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+            painter.drawImage(QRectF(size * .06, size * .06, size * .88, size * .88), letter.scaled(size, size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+            if (status != Icon::TrayIconStatus::None) {
+                const QPointF center(size * .82, size * .8);
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(Qt::black);
+                painter.setCompositionMode(QPainter::CompositionMode_Clear);
+                painter.drawEllipse(center, size * .22, size * .22);
+                painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+                painter.drawEllipse(center, size * .15, size * .15);
+                if (status == Icon::TrayIconStatus::Connecting) {
+                    painter.setCompositionMode(QPainter::CompositionMode_Clear);
+                    painter.drawEllipse(center, size * .08, size * .08);
+                }
+            }
+            painter.end();
+            pixmap.setDevicePixelRatio(scale);
+            icon.addPixmap(pixmap);
+        }
+        icon.setIsMask(true);
+        return icon;
+    }
+#endif
 } // namespace
 
 void Icon::InvalidateTrayIconCache() {
@@ -43,11 +91,25 @@ void Icon::InvalidateTrayIconCache() {
 
 QIcon Icon::GetTrayIcon(TrayIconStatus status) {
     const bool useCustom = Configs::dataManager->settingsRepo->use_custom_icons;
-    if (g_trayIconsCustom != useCustom) {
+#ifdef Q_OS_MACOS
+    const bool monochrome = !useCustom && Configs::dataManager->settingsRepo->monochrome_tray_icon;
+#else
+    constexpr bool monochrome = false;
+#endif
+    if (g_trayIconsCustom != useCustom || g_trayIconsMonochrome != monochrome) {
         g_trayIcons.clear();
         g_trayIconsCustom = useCustom;
+        g_trayIconsMonochrome = monochrome;
     }
     if (const auto it = g_trayIcons.constFind(status); it != g_trayIcons.cend()) return it.value();
+#ifdef Q_OS_MACOS
+    if (monochrome) {
+        if (const QIcon icon = monochromeIcon(status); !icon.isNull()) {
+            g_trayIcons.insert(status, icon);
+            return icon;
+        }
+    }
+#endif
 
     // A custom set without Connecting.png keeps its own Off icon rather than mixing in the bundled one.
     const QString customFallback = status == TrayIconStatus::Connecting ? statusName(TrayIconStatus::None) : QString();
@@ -125,5 +187,9 @@ QIcon Icon::GetTaskbarIcon(TrayIconStatus status) {
     if (settings->use_custom_icons && !settings->follow_status_in_taskbar) {
         return QIcon(QStringLiteral(":/Rawline/Rawline.png"));
     }
+#ifdef Q_OS_MACOS
+    // The template image is for the menu bar only: the Dock keeps the full-colour icon.
+    if (!settings->use_custom_icons && settings->monochrome_tray_icon) return QIcon(QStringLiteral(":/Rawline/Rawline.png"));
+#endif
     return GetTrayIcon(status);
 }

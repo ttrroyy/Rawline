@@ -12,6 +12,7 @@
 #include "include/global/Common.h"
 #include "include/global/LocalNetwork.hpp"
 #include "include/global/RunningProfiles.hpp"
+#include "include/global/RuText.h"
 #include "include/global/Utils.hpp"
 #include "include/ui/utils/ConnectionsFilterHeader.h"
 #include "include/ui/utils/ConnectionsTreeFilterProxyModel.h"
@@ -315,6 +316,19 @@ void MainWindow::setupConnectionFilter()
     connectionCloseAllButton->setToolTip(tr("Close every connection listed below"));
     connect(connectionCloseAllButton, &QToolButton::clicked, this, [this] { closeConnections(listedConnectionIds()); });
 
+    connectionClosedButton = new QToolButton(this);
+    connectionClosedButton->setIcon(connectionClosedIcon);
+    connectionClosedButton->setToolTip(tr("Show recently closed connections"));
+    connectionClosedButton->setAccessibleName(connectionClosedButton->toolTip());
+    connectionClosedButton->setCheckable(true);
+    connectionClosedButton->setChecked(Configs::dataManager->settingsRepo->connection_show_closed);
+    connect(connectionClosedButton, &QToolButton::toggled, this, [](bool on) {
+        auto* settings = Configs::dataManager->settingsRepo.get();
+        settings->connection_show_closed = on;
+        settings->Save();
+        Stats::connection_lister->ForceUpdate();
+    });
+
     auto buttonGroup = [this](std::initializer_list<QWidget*> buttons) {
         auto* group = new QWidget(this);
         auto* layout = new QHBoxLayout(group);
@@ -323,7 +337,7 @@ void MainWindow::setupConnectionFilter()
         for (auto* button : buttons) layout->addWidget(button);
         return group;
     };
-    auto* connectionButtons = buttonGroup({btnFilter, connectionExpandButton, connectionCloseAllButton});
+    auto* connectionButtons = buttonGroup({btnFilter, connectionExpandButton, connectionClosedButton, connectionCloseAllButton});
     // A tab widget has one top-right corner, so the Logs tab's buttons share it.
     auto* logButtons = buttonGroup({logJumpLatestButton, logSendButton, logFilterButton});
     auto* corner = buttonGroup({logButtons, connectionButtons});
@@ -416,6 +430,8 @@ void MainWindow::refreshConnectionIcons()
 {
     const QColor color = palette().color(QPalette::ButtonText);
     connectionCloseIcon = RecolorIcon(":/icon/material/cancel.png", color);
+    connectionClosedIcon = RecolorIcon(":/icon/material/history.png", color);
+    if (connectionClosedButton != nullptr) connectionClosedButton->setIcon(connectionClosedIcon);
     connectionExpandIcon = FoldIcon(true, color);
     connectionCollapseIcon = FoldIcon(false, color);
     if (connectionCloseAllButton != nullptr) connectionCloseAllButton->setIcon(connectionCloseIcon);
@@ -601,8 +617,8 @@ void MainWindow::onConnectionContextMenu(const QPoint& pos)
         { Configs::bypass,     tr("Direct") },
         { Configs::proxy,      tr("Proxy") },
         { Configs::block,      tr("Block") },
-        // Not offered from here, but a target already sitting in its list still has to show up as taken.
-        { Configs::warpBypass, tr("Warp-bypass"), false },
+        // Offered while WARP is on; a target already sitting in its list has to show up as taken either way.
+        { Configs::warpBypass, RuText("В обход WARP"), Configs::dataManager->settingsRepo->enable_warp },
     };
 
     // Looked up once per menu: the dialog asks for a server's name on every refresh.

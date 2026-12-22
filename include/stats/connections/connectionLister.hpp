@@ -96,6 +96,9 @@ namespace Stats
         // Tag -> profile name of the running config; empty while stopped.
         void SetOutboundNames(const QHash<QString, QString>& names);
 
+        // A new run does not list the connections the last one closed.
+        void ForgetClosed();
+
     private:
         // Off-view polls still sample the traffic stats; only the sort and the pushes are skipped.
         void update(bool pushToUi, bool pushToApi);
@@ -129,6 +132,8 @@ namespace Stats
         // The core's closed ring is non-draining, so closed ids must be deduped; both are rebuilt each poll.
         QHash<QString, QPair<qint64, qint64>> lastBytes_;
         QSet<QString> accountedClosed_;
+
+        std::atomic<qint64> closedSinceMs_{0};
 
         QMutex namesMu_;
         QHash<QString, QString> outboundNames_;

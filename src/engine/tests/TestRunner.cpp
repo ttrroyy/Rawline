@@ -1162,7 +1162,7 @@ void TestRunner::creditTraffic(const std::shared_ptr<Configs::Profile>& profile,
     if (dUp <= 0 && dDown <= 0) return;
 
     Stats::trafficStatsManager->AddConfigDelta(profile->id, dUp, dDown);
-    Stats::trafficStatsManager->AddAppDelta(Stats::SPEEDTEST_APP_NAME, "", dUp, dDown);
+    Stats::trafficStatsManager->AddAppDelta(Stats::SPEEDTEST_APP_NAME, "", dUp, dDown, false);
 
     profile->traffic_uplink += dUp;
     profile->traffic_downlink += dDown;

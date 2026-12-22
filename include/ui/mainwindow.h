@@ -300,7 +300,10 @@ private:
     QTimer *connectionFilterDebounce = nullptr;
     QToolButton *connectionExpandButton = nullptr;
     QToolButton *connectionCloseAllButton = nullptr;
+    QToolButton *connectionClosedButton = nullptr;
+    QToolButton *profileFilterButton = nullptr;
     QIcon connectionCloseIcon;
+    QIcon connectionClosedIcon;
     QIcon connectionExpandIcon;
     QIcon connectionCollapseIcon;
     int toolTipID;
@@ -417,6 +420,8 @@ private:
 
     void focusProfilesTable(bool selectFirst);
 
+    void show_running_profile();
+
     void clearUnavailableProfiles(bool confirm = true, QList<int> profileIDs = {});
 
     // Returns how many profiles it cleared.
@@ -449,6 +454,8 @@ private:
     void import_text(const QString &text);
 
     void refresh_proxy_list_column_size();
+
+    void editProfileColumnOrder();
 
     void refresh_sort_indicator();
 

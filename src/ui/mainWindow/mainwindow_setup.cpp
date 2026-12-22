@@ -322,6 +322,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(btnFilter, &QToolButton::toggled, static_cast<ProfilesTableFilterHeader*>(ui->profilesTableView->horizontalHeader()), &ProfilesTableFilterHeader::setFiltersVisible);
     connect(static_cast<ProfilesTableFilterHeader*>(ui->profilesTableView->horizontalHeader()), &ProfilesTableFilterHeader::closeRequested,
             btnFilter, [btnFilter] { btnFilter->setChecked(false); });
+    profileFilterButton = btnFilter;
     ui->tabWidget->setCornerWidget(btnFilter, Qt::TopRightCorner);
     // A direct QSplitter child is automatically inserted as another splitter pane.
     // Keep this passive overlay outside the splitter's managed children.
@@ -423,6 +424,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     setupTrafficGraph();
 
     runtimeStatsWidget = new RuntimeStatsWidget(this);
+    connect(runtimeStatsWidget, &RuntimeStatsWidget::runningProfileRequested, this, [this] { show_running_profile(); });
     auto* runtimeScroll = new QScrollArea(this);
     runtimeScroll->setFrameShape(QFrame::NoFrame);
     runtimeScroll->setWidgetResizable(true);
@@ -491,9 +493,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
             if (!menu.isEmpty()) menu.addSeparator();
             QAction* stopSorting = group->KeepsSorted() ? menu.addAction(tr("Stop Sorting")) : nullptr;
             menu.addAction(ui->actionRefresh_Column_Widths);
+            auto* reorderColumns = menu.addAction(tr("Reorder columns"));
             auto* chosen = menu.exec(header->mapToGlobal(pos));
             if (chosen != nullptr && chosen == stopSorting) {
                 stopSortingCurrentGroup();
+                return nullptr;
+            }
+            if (chosen == reorderColumns) {
+                editProfileColumnOrder();
                 return nullptr;
             }
             return chosen == ui->actionRefresh_Column_Widths ? nullptr : chosen;
@@ -636,6 +643,18 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(filterHeader, &ProfilesTableFilterHeader::lastFilterColumnChanged, this, [](int column)
     {
         Configs::dataManager->settingsRepo->last_filter_column = column;
+        Configs::dataManager->settingsRepo->Save();
+    });
+    QList<int> columnOrder;
+    for (const auto &column : Configs::dataManager->settingsRepo->profile_column_order) {
+        bool ok = false;
+        if (const int logical = column.toInt(&ok); ok) columnOrder << logical;
+    }
+    filterHeader->setColumnOrder(columnOrder);
+    connect(filterHeader, &ProfilesTableFilterHeader::columnOrderChanged, this, [filterHeader] {
+        QStringList order;
+        for (const int column : filterHeader->columnOrder()) order << QString::number(column);
+        Configs::dataManager->settingsRepo->profile_column_order = order;
         Configs::dataManager->settingsRepo->Save();
     });
 

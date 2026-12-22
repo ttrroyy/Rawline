@@ -377,8 +377,11 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     ui->enable_custom_icon->setChecked(Configs::dataManager->settingsRepo->use_custom_icons);
     ui->follow_status_in_taskbar->setChecked(Configs::dataManager->settingsRepo->follow_status_in_taskbar);
     ui->follow_status_in_taskbar->setEnabled(ui->enable_custom_icon->isChecked());
+    ui->monochrome_tray_icon->setChecked(Configs::dataManager->settingsRepo->monochrome_tray_icon);
+    ui->monochrome_tray_icon->setEnabled(!ui->enable_custom_icon->isChecked());
     connect(ui->enable_custom_icon, &QCheckBox::toggled, this, [this](bool enabled) {
         ui->follow_status_in_taskbar->setEnabled(enabled);
+        ui->monochrome_tray_icon->setEnabled(!enabled);
     });
     connect(ui->select_custom_icon, &QPushButton::clicked, this, [=, this] {
         auto n = QMessageBox::information(this, "Custom Icon Manual", tr(Configs::Information::CustomIconManual.toStdString().c_str()), QMessageBox::Open | QMessageBox::Cancel);
@@ -672,6 +675,8 @@ QList<QWidget *> DialogBasicSettings::UnavailableWidgets(const Ui::DialogBasicSe
 #ifdef Q_OS_MACOS
     // LaunchServices registers the scheme from the bundle's Info.plist, so there is nothing of ours to add or take back.
     widgets << ui->url_scheme_install << ui->url_scheme_uninstall;
+#else
+    widgets << ui->monochrome_tray_icon;
 #endif
     if (!UrlScheme_IsSupported(Association::ConfigFiles)) {
         widgets << ui->file_assoc_auto_register << ui->file_assoc_status << ui->file_assoc_install << ui->file_assoc_uninstall;
@@ -791,6 +796,8 @@ void DialogBasicSettings::accept() {
     auto oldFollowStatusInTaskbar = Configs::dataManager->settingsRepo->follow_status_in_taskbar;
     Configs::dataManager->settingsRepo->follow_status_in_taskbar = ui->follow_status_in_taskbar->isChecked();
     if (oldFollowStatusInTaskbar != Configs::dataManager->settingsRepo->follow_status_in_taskbar) CACHE.updateTrayIcon = true;
+    if (Configs::dataManager->settingsRepo->monochrome_tray_icon != ui->monochrome_tray_icon->isChecked()) CACHE.updateTrayIcon = true;
+    Configs::dataManager->settingsRepo->monochrome_tray_icon = ui->monochrome_tray_icon->isChecked();
     D_SAVE_BOOL(start_minimal)
     Configs::dataManager->settingsRepo->skip_delete_confirmation = ui->skip_delete_confirm->isChecked();
     bool profileListDisplayChanged =
