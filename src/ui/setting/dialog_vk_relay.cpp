@@ -23,7 +23,7 @@
 #include <QElapsedTimer>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QFileDialog>
+#include "include/ui/utils/NativeFileDialog.h"
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QTabBar>
@@ -1067,7 +1067,7 @@ class ServerEditor : public QDialog {
         auto *keyPassword = add("keyPassword", RuText("Пароль SSH-ключа"), true);
         auto *sudoPassword = add("sudoPassword", RuText("Пароль sudo (если требуется)"), true);
         connect(loadKey, &QPushButton::clicked, this, [this, key] {
-            const auto path = QFileDialog::getOpenFileName(this, RuText("SSH-ключ"));
+            const auto path = NativeFileDialog::getOpenFileName(this, RuText("SSH-ключ"));
             if (!path.isEmpty()) {
                 const auto bytes = ReadFileText(path);
                 if (bytes.isEmpty()) {

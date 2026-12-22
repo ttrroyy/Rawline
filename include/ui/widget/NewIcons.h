@@ -86,7 +86,11 @@ inline const NewIconPath newIcon_speedtest[] = {
     {"M4.2,18 A9,9 0 1 1 19.8,18 M5.94,10 L7.15,10.7 M12,6.5 L12,7.9 M18.06,10 L16.85,10.7 M13.6,13.5 A1.6,1.6 0 1 1 10.4,13.5 A1.6,1.6 0 1 1 13.6,13.5 M12.8,12.1 L15.3,7.8", 1.7f},
 };
 inline const NewIconPath newIcon_chart[] = {{"M3,4 V20 H21 M6,16 L11,11 L15,14 L21,7", 1.8f}};
+inline const NewIconPath newIcon_cloud[] = {
+    {"M19.35,10.04 C18.67,6.59 15.64,4 12,4 C9.11,4 6.6,5.64 5.35,8.04 C2.34,8.36 0,10.91 0,14 C0,17.31 2.69,20 6,20 L19,20 C21.76,20 24,17.76 24,15 C24,12.36 21.95,10.22 19.35,10.04 Z", 0.0f},
+};
 inline const NewIconData newIcons[] = {
+    {"cloud", 24.f, newIcon_cloud, 1},
     {"settings", 24.f, newIcon_settings, 1},
     {"more", 24.f, newIcon_more, 1},
     {"add", 28.f, newIcon_add, 1},

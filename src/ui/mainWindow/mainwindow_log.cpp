@@ -5,7 +5,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDateTime>
-#include <QFileDialog>
+#include "include/ui/utils/NativeFileDialog.h"
 #include <QDir>
 #include <QFile>
 #include <QMimeData>
@@ -392,7 +392,7 @@ void MainWindow::sendLogs() {
     QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     if (dir.isEmpty() || !QDir(dir).exists()) dir = QDir::homePath();
     const QString suggested = QDir(dir).filePath(QStringLiteral("Rawline-log-%1.txt").arg(now.toString(QStringLiteral("yyyyMMdd-HHmmss"))));
-    const auto path = QFileDialog::getSaveFileName(this, tr("Send logs"), suggested, tr("Text files (*.txt)"));
+    const auto path = NativeFileDialog::getSaveFileName(this, tr("Send logs"), suggested, tr("Text files (*.txt)"));
     if (path.isEmpty()) return;
     const auto bytes = (header + text).toUtf8();
     QSaveFile file(path);

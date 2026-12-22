@@ -5,6 +5,7 @@
 #include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/utils/ServiceCheckHtml.h"
 #include "include/ui/widget/NewHome.hpp"
+#include "include/global/RuText.h"
 #include <QApplication>
 #include <QDateTime>
 #include <QJsonArray>
@@ -16,6 +17,7 @@
 #include <algorithm>
 
 #include "include/configs/generate.h"
+#include "include/configs/sub/warp.h"
 #include "include/database/ProfilesRepo.h"
 
 ProfilesTableModel::ProfilesTableModel(QObject *parent)
@@ -157,6 +159,7 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
 
     const int startedId = Configs::dataManager->settingsRepo->started_id;
     const bool isRunning = profile->id == (m_pendingProfileId >= 0 ? m_pendingProfileId : startedId);
+    if (role == WarpRole) return Configs_network::UsesWarp(*profile) || (isRunning && Configs_network::ConnectionUsesWarp());
     const ThemeTokens &tokens = themeManager()->tokens;
     QColor linkColor = !isRunning                  ? QColor()
                        : tokens.runningRow.isValid() ? tokens.onRunningRow
@@ -198,6 +201,7 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
             if (security.compromised) return tr("Certificate checks are turned off by the \"Skip TLS certificate authentication\" setting.");
             if (security.isDangerous()) return tr("This config's traffic is not properly protected.");
         }
+        if (index.column() == ColName && data(index, WarpRole).toBool()) return RuText("Трафик идёт через Cloudflare WARP");
         if (index.column() == ColTestResult && !profile->service_checks.isEmpty()) return ServiceCheckHtml::details(*profile);
         return {};
     }

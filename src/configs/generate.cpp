@@ -738,7 +738,7 @@ namespace Configs {
             const ResolverSourceScope resolvers_;
         };
 
-        enum class GenerateServerless { None, Missing, NoServer, Realm };
+        enum class GenerateServerless { None, Missing, NoServer, Realm, Gateway };
 
         GenerateServerless generateServerlessReason(const std::shared_ptr<Profile> &profile) {
             if (profile == nullptr || profile->outbound == nullptr) return GenerateServerless::Missing;
@@ -749,6 +749,8 @@ namespace Configs {
                 return GenerateServerless::NoServer;
             if (const auto *hy = profile->Hysteria(); hy != nullptr && hy->RealmActive())
                 return GenerateServerless::Realm;
+            if (const auto *so = profile->Socks(); so != nullptr && so->GatewayActive())
+                return GenerateServerless::Gateway;
             return GenerateServerless::None;
         }
 
@@ -3116,6 +3118,16 @@ namespace Configs {
 
         // --------------------------------------------------------------- route
 
+        // Release packages ship the presets' rule-sets (script/fetch_rulesets.sh); the core loads one only while it has no cached copy.
+        QString bundledRuleSet(const QString &tag) {
+#ifdef Q_OS_MACOS
+            const QFileInfo file(QCoreApplication::applicationDirPath() + "/../Resources/rule-sets/" + tag + ".srs");
+#else
+            const QFileInfo file(QCoreApplication::applicationDirPath() + "/rule-sets/" + tag + ".srs");
+#endif
+            return file.isFile() ? file.absoluteFilePath() : QString();
+        }
+
         QJsonArray buildRuleSetArray(const BuildContext &ctx) {
             QJsonArray ruleSetArray;
             for (const auto &item: ctx.prerequisites.routing.neededRuleSets) {
@@ -3131,12 +3143,14 @@ namespace Configs {
                 }
                 else
                     if (auto url = ruleSetUrl(item.toStdString()); !url.empty()) {
-                        ruleSetArray += QJsonObject{
+                        QJsonObject ruleSet{
                                     {"type", "remote"},
                                     {"tag", item},
                                     {"format", "binary"},
                                     {"url", get_jsdelivr_link(QString::fromUtf8(url.data(), url.size()))},
                                 };
+                        if (const auto snapshot = bundledRuleSet(item); !snapshot.isEmpty()) ruleSet["initial_path"] = snapshot;
+                        ruleSetArray += ruleSet;
                     }
             }
 
@@ -3511,7 +3525,10 @@ namespace Configs {
 #endif
             if (!route.contains("default_domain_resolver"))
                 route["default_domain_resolver"] = directDomainResolver();
-            if (settings.spmode_vpn && !route.contains("auto_detect_interface")) route["auto_detect_interface"] = true;
+            // auto_redirect's output mark already keeps the core off the Tun, so there the NIC bind may be turned off to reach
+            // networks behind other interfaces.
+            const bool bindDefaultInterface = ctx.os != Linux || !settings.vpn_auto_redirect || settings.vpn_force_auto_detect_interface;
+            if (settings.spmode_vpn && bindDefaultInterface && !route.contains("auto_detect_interface")) route["auto_detect_interface"] = true;
 
             ctx.result->coreConfig["route"] = route;
         }
@@ -3677,6 +3694,8 @@ namespace Configs {
                     return QObject::tr("%1 profiles have no single server to scan").arg(profile->type);
                 case GenerateServerless::Realm:
                     return QObject::tr("Hysteria2 realm profiles have no fixed server to scan");
+                case GenerateServerless::Gateway:
+                    return QObject::tr("SOCKS profiles that use the network gateway have no fixed server to scan");
                 case GenerateServerless::None:
                     break;
             }
@@ -4596,6 +4615,8 @@ namespace Configs {
                 return QObject::tr("%1 profiles have no single server address to replace").arg(profile->type);
             case GenerateServerless::Realm:
                 return QObject::tr("Hysteria2 realm profiles have no fixed server address to replace");
+            case GenerateServerless::Gateway:
+                return QObject::tr("SOCKS profiles that use the network gateway have no fixed server address to replace");
             case GenerateServerless::None:
                 break;
         }

@@ -125,6 +125,19 @@
          </widget>
         </item>
         <item>
+         <widget class="QCheckBox" name="force_auto_detect">
+          <property name="uiLevel" stdset="0">
+           <string notr="true">advanced</string>
+          </property>
+          <property name="toolTip">
+           <string>Bind core traffic to the default interface. Turn off to reach networks behind other interfaces or VPNs.</string>
+          </property>
+          <property name="text">
+           <string>Force auto detect interface</string>
+          </property>
+         </widget>
+        </item>
+        <item>
          <widget class="QCheckBox" name="l3_bridge">
           <property name="uiLevel" stdset="0">
            <string notr="true">advanced</string>

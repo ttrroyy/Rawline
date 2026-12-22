@@ -25,7 +25,9 @@ public:
         timer->start();
     }
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-        QStyledItemDelegate::paint(painter, option, index);
+        auto plain = option;
+        plain.state &= ~QStyle::State_HasFocus;
+        QStyledItemDelegate::paint(painter, plain, index);
         const int state = index.data(ProfilesTableModel::TestStateRole).toInt();
         if (!state || (state == 2 && !index.data(ProfilesTableModel::TestCountryRole).toString().isEmpty())) return;
         active = true;

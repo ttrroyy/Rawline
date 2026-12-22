@@ -25,7 +25,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFile>
-#include <QFileDialog>
+#include "include/ui/utils/NativeFileDialog.h"
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -1245,7 +1245,7 @@ class WdttPlusBackups : public ServerScreen {
         if (!ok) return;
         if (password.size() < 8) { QMessageBox::warning(this, windowTitle(), RuText("Пароль должен содержать не меньше 8 символов")); return; }
         call("wdttplus-backup-export", {{"id", id}, {"password", password}}, [this, id](const QJsonValue &value) {
-            const auto path = QFileDialog::getSaveFileName(this, RuText("Сохранить копию"),
+            const auto path = NativeFileDialog::getSaveFileName(this, RuText("Сохранить копию"),
                                                            QString("wdtt-plus-backup-%1-%2.json").arg(server["host"].toString(), id), "JSON (*.json)");
             if (path.isEmpty()) return;
             QFile file(path);

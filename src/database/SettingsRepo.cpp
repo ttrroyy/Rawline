@@ -96,6 +96,7 @@ namespace Configs {
             {"vpn_ipv6",                      &vpn_ipv6},
             {"vpn_strict_route",              &vpn_strict_route},
             {"vpn_auto_redirect",             &vpn_auto_redirect},
+            {"vpn_force_auto_detect_interface", &vpn_force_auto_detect_interface},
             {"vpn_l3_bridge",                 &vpn_l3_bridge},
             {"core_dns_in_lan",               &core_dns_in_lan},
             {"sub_split_xray_balancers",      &sub_split_xray_balancers},
@@ -334,6 +335,7 @@ namespace Configs {
             {"warp_reserved", &warp_reserved},
             {"warp_masque_ifc_addrs", &warp_masque_ifc_addrs},
             {"warp_api_hosts", &warp_api_hosts},
+            {"warp_kept_profiles", &warp_kept_profiles},
             {"warp_amnezia_packets", &warp_amnezia_packets},
         };
     }

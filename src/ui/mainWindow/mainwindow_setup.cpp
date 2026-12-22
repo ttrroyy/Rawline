@@ -977,6 +977,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         if (checked) Configs::dataManager->settingsRepo->enable_tor = false;
         actionWarp->setChecked(checked);
         Configs::dataManager->settingsRepo->Save();
+        // The orange cloud beside the server and the routing line.
+        ui->profilesTableView->viewport()->update();
+        if (newHome) { newHome->refreshWarpMark(); }
         connection()->restartStartedProfile();
     });
 

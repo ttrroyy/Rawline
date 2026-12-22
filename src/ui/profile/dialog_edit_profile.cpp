@@ -235,7 +235,7 @@ DialogEditProfile::DialogEditProfile(const QString &_type, int profileOrGroupId,
         const auto address = QString(text).remove(' ');
         if (type == "openvpn" && (address.startsWith('[') || address.endsWith(']'))) return Configs::Checks::OpenVPNRemoteHost(address);
         return Validation::Host(address, empty);
-    }).when([this] { return serverFieldsEditable(type, innerEditor); });
+    }).when([this] { return serverFieldsEditable(type, innerEditor) && innerEditor->lockedAddressText().isEmpty(); });
     form->bind(ui->port, [this](const QString &text) {
         if (innerEditor->serverPortOptional() && (text.isEmpty() || Validation::ToInt(text) == 0)) return QString();
         return Validation::Port(text);
@@ -383,11 +383,15 @@ void DialogEditProfile::mountEditor(QWidget *widget, ProfileEditor *editor) {
     innerEditor = editor;
     UiMode::Apply(widget);
 
+    auto *commonRow = editor->commonRowWidget();
+    if (commonRow != nullptr) ui->gridLayout_2->addWidget(commonRow, 4, 1);
+
     const auto innerTabOrder = collectTabOrder(this, widget);
-    if (!innerTabOrder.isEmpty() && innerTabOrderIndex >= 0 && innerTabOrderIndex <= outerTabOrder.size()) {
+    if ((!innerTabOrder.isEmpty() || commonRow != nullptr) && innerTabOrderIndex >= 0 && innerTabOrderIndex <= outerTabOrder.size()) {
         auto tabOrder = outerTabOrder.mid(0, innerTabOrderIndex);
         tabOrder.append(innerTabOrder);
         tabOrder.append(outerTabOrder.mid(innerTabOrderIndex));
+        if (commonRow != nullptr) tabOrder.insert(tabOrder.indexOf(ui->port) + 1, commonRow);
         rebuildTabOrder(tabOrder);
     }
 
@@ -414,15 +418,19 @@ void DialogEditProfile::updateControls() {
 void DialogEditProfile::updateCommonRows() {
     const bool server = hasServerAddress(type);
     const bool locked = innerEditor->locksServerAddress();
+    const QString lockedText = innerEditor->lockedAddressText();
+    const bool addressLocked = locked || !lockedText.isEmpty();
     for (QWidget *w: std::initializer_list<QWidget *>{ui->address_l, ui->address, ui->port_l, ui->port}) {
         w->setVisible(server);
-        w->setEnabled(!locked);
+        w->setEnabled(w == ui->address_l || w == ui->address ? !addressLocked : !locked);
     }
-    const auto endpoint = endpointOverride(ent, server && !locked);
+    const auto endpoint = endpointOverride(ent, server && !addressLocked);
     const bool overridden = !endpoint.address.isEmpty();
-    ui->address->setVisible(server && !overridden);
-    addressEffective->setVisible(overridden);
-    addressEffective->setText(endpoint.address);
+    // The stand-in only hides the address field, so the stored address comes back when the editor unlocks it.
+    const bool standIn = server && !lockedText.isEmpty();
+    ui->address->setVisible(server && !overridden && !standIn);
+    addressEffective->setVisible(overridden || standIn);
+    addressEffective->setText(standIn ? lockedText : endpoint.address);
     const QString own = ui->address->text().trimmed();
     addressEffective->setToolTip(!overridden ? QString()
                                  : own.isEmpty() ? tr("Set by %1.").arg(endpoint.origin)

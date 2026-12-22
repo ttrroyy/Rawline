@@ -166,4 +166,7 @@ func applyAutoRedirectMark(options *option.Options, mark uint32) {
 	if options.Route.DefaultMark == 0 {
 		options.Route.DefaultMark = option.FwMark(mark)
 	}
+	if markOnlyEgress() != 0 {
+		options.Route.AutoDetectInterface = false
+	}
 }

@@ -56,6 +56,7 @@ namespace
         {
             auto visible = option;
             visible.rect = option.rect.intersected(view->viewport()->rect());
+            visible.state &= ~QStyle::State_HasFocus;
             if (!visible.rect.isEmpty()) QStyledItemDelegate::paint(painter, visible, index);
         }
 

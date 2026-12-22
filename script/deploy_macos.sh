@@ -14,6 +14,9 @@ pushd $GITHUB_WORKSPACE/build
 macdeployqt Rawline.app -verbose=3
 popd
 
+# Resources, not MacOS: codesign expects only code in MacOS and seals Resources as data.
+bash "$(dirname "$0")/fetch_rulesets.sh" "$GITHUB_WORKSPACE/build/Rawline.app/Contents/Resources/rule-sets" "$GITHUB_WORKSPACE/build/srslist.h"
+
 dsymutil $GITHUB_WORKSPACE/build/Rawline.app/Contents/MacOS/Rawline
 strip -S $GITHUB_WORKSPACE/build/Rawline.app/Contents/MacOS/Rawline
 

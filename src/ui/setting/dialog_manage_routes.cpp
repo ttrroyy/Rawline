@@ -937,6 +937,7 @@ void DialogManageRoutes::setup_warp_profiles() {
         warpProfileEdit->setEnabled(count == 1);
         warpProfileDelete->setEnabled(count > 0);
     };
+    warpProfileCreate->setObjectName(QStringLiteral("warpProfileCreate"));
     connect(warpProfiles, &QListWidget::itemSelectionChanged, this, update);
     connect(warpProfiles, &QListWidget::itemActivated, this, [this] { edit_warp_profile(); });
     connect(warpProfileCreate, &QPushButton::clicked, this, &DialogManageRoutes::create_warp_profile);
@@ -981,6 +982,20 @@ void DialogManageRoutes::create_warp_profile() {
     mode->setCurrentIndex(std::max(0, mode->findData(Configs::dataManager->settingsRepo->warp_mode)));
     fields->addRow(RuText("Режим"), mode);
 
+    auto *place = new QComboBox(&dialog);
+    const auto &allGroups = Configs::dataManager->groupsRepo;
+    int warpGroup = -1;
+    for (const int id : allGroups->GetGroupsTabOrder()) {
+        const auto candidate = allGroups->GetGroup(id);
+        if (candidate == nullptr || candidate->archive) continue;
+        if (warpGroup < 0 && candidate->url.isEmpty() && candidate->name == QLatin1String("WARP")) warpGroup = id;
+        place->addItem(candidate->name, id);
+    }
+    if (warpGroup < 0) place->insertItem(0, RuText("Новая группа WARP"), -1);
+    place->setCurrentIndex(std::max(0, place->findData(warpGroup)));
+    place->setToolTip(RuText("Можно выбрать и подписку: при её обновлении WARP останется в группе."));
+    fields->addRow(RuText("Группа"), place);
+
     auto *server = new QComboBox(&dialog);
     server->setEditable(true);
     server->setInsertPolicy(QComboBox::NoInsert);
@@ -999,6 +1014,7 @@ void DialogManageRoutes::create_warp_profile() {
 
     const auto title = name->text().trimmed().isEmpty() ? QStringLiteral("WARP %1").arg(number) : name->text().trimmed();
     const auto kind = mode->currentData().toString();
+    const int groupId = place->currentData().toInt();
     // A typed text that is no profile's name leaves the old index behind.
     const int serverIndex = server->findText(server->currentText(), Qt::MatchExactly | Qt::MatchCaseSensitive);
     if (serverIndex < 0) {
@@ -1018,11 +1034,11 @@ void DialogManageRoutes::create_warp_profile() {
     warpProfileCreate->setEnabled(false);
     warpProfileCreate->setText(tr("Generating config..."));
     QPointer<DialogManageRoutes> self(this);
-    runOnNewThread([self, title, kind, serverId] {
+    runOnNewThread([self, title, kind, serverId, groupId] {
         QString error;
         const auto identity = Configs_network::RegisterWarp(kind == QLatin1String("masque") ? "masque" : "wireguard", &error);
         const auto packets = identity && kind == QLatin1String("amnezia") ? Configs_network::GenerateWarpCamouflage(error) : QStringList();
-        runOnUiThread([self, title, kind, serverId, identity, packets, error] {
+        runOnUiThread([self, title, kind, serverId, groupId, identity, packets, error] {
             if (self == nullptr) return;
             auto *dialog = self.data();
             dialog->warpProfileCreate->setEnabled(true);
@@ -1034,15 +1050,8 @@ void DialogManageRoutes::create_warp_profile() {
             }
 
             const auto &groups = Configs::dataManager->groupsRepo;
-            std::shared_ptr<Configs::Group> group;
-            for (const int id : groups->GetAllGroupIds()) {
-                const auto candidate = groups->GetGroup(id);
-                // A subscription's update would remove the profile.
-                if (candidate != nullptr && candidate->url.isEmpty() && !candidate->archive && candidate->name == QLatin1String("WARP")) {
-                    group = candidate;
-                    break;
-                }
-            }
+            // Null for a new group, and for one deleted while Cloudflare was answering.
+            auto group = groupId >= 0 ? groups->GetGroup(groupId) : nullptr;
             if (group == nullptr) {
                 group = Configs::GroupsRepo::NewGroup();
                 group->name = QStringLiteral("WARP");
@@ -1056,13 +1065,14 @@ void DialogManageRoutes::create_warp_profile() {
                 MessageBoxWarning(RuText("Создать WARP"), RuText("Не удалось сохранить профиль."));
                 return;
             }
+            Configs_network::KeepOnUpdate(profile->id);
             if (serverId >= 0) {
                 const auto server = Configs::dataManager->profilesRepo->GetProfile(serverId);
                 auto chain = Configs::ProfilesRepo::NewProfile("chain");
                 if (server != nullptr && chain->Chain() != nullptr) {
                     chain->outbound->name = server->outbound->name + QStringLiteral(" + ") + title;
                     chain->Chain()->list = {serverId, profile->id};
-                    Configs::dataManager->profilesRepo->AddProfile(chain, group->id);
+                    if (Configs::dataManager->profilesRepo->AddProfile(chain, group->id)) Configs_network::KeepOnUpdate(chain->id);
                 }
             }
             MW_dialog_message(MwMessage::ProfileChanged, {});

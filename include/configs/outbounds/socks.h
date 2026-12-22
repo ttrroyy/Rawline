@@ -18,6 +18,9 @@ namespace Configs
         // With version 4: SOCKS4a, the server resolves host names (plain SOCKS4 makes the core resolve them).
         bool socks4a = false;
         bool uot = false;
+        // The core dials the current default network's gateway on server_port; the server address goes unused. Not with Phobos.
+        bool use_gateway = false;
+        [[nodiscard]] bool GatewayActive() const { return use_gateway && phobos_key.isEmpty(); }
 
         // Phobos SOCKS5 mode: the SOCKS5 server sits behind the obfuscator's client role; empty key is plain SOCKS.
         QString phobos_key;
@@ -33,9 +36,14 @@ namespace Configs
         bool ParseFromClash(const clash::Proxies& object) override;
         QString ExportToLink() override;
         QJsonObject ExportToJson() override;
+        QJsonObject ExportIdentity() override;
         BuildResult Build() override;
 
+        QString DisplayAddress() override;
         QString DisplayType() override;
+        SecurityInfo GetSecurity() override;
+
+        bool ServerAddressOptional() override { return GatewayActive(); }
 
         void Validate(Validation::Issues &issues) override;
     };

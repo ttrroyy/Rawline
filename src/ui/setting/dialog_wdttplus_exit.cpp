@@ -4,7 +4,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QFile>
-#include <QFileDialog>
+#include "include/ui/utils/NativeFileDialog.h"
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -289,7 +289,7 @@ public:
         wgConfig->setMinimumHeight(160);
         form->addRow(RuText("Конфиг"), wgConfig);
         button(RuText("Выбрать файл…"), row, [this] {
-            const auto path = QFileDialog::getOpenFileName(this, RuText("Конфиг WireGuard"), {}, RuText("WireGuard (*.conf);;Все файлы (*)"));
+            const auto path = NativeFileDialog::getOpenFileName(this, RuText("Конфиг WireGuard"), {}, RuText("WireGuard (*.conf);;Все файлы (*)"));
             QFile file(path);
             if (!path.isEmpty() && file.open(QIODevice::ReadOnly)) wgConfig->setPlainText(QString::fromUtf8(file.read(64 * 1024)));
         });

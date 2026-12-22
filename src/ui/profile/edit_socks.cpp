@@ -15,9 +15,20 @@ EditSocks::EditSocks(QWidget *parent)
 
     ui->setupUi(this);
     ui->version->addItem(QStringLiteral("4a"));
+    useGateway = new QCheckBox(tr("Use network gateway"), this);
+    useGateway->setToolTip(tr("Connect to the current network's gateway instead of the server address"));
+    connect(useGateway, &QCheckBox::toggled, this, [this] {
+        if (editor_state_changed) editor_state_changed();
+    });
+    // A Phobos server has an address of its own.
+    connect(ui->phobos_key, &QLineEdit::textChanged, this, [this](const QString &key) {
+        useGateway->setEnabled(key.trimmed().isEmpty());
+        if (editor_state_changed) editor_state_changed();
+    });
 }
 
 EditSocks::~EditSocks() {
+    delete useGateway.data();
     delete ui;
 }
 
@@ -28,6 +39,7 @@ void EditSocks::onStart(std::shared_ptr<Configs::Profile> _ent) {
     ui->version->setCurrentIndex(outbound->version != 4 ? socksVersion5Index : outbound->socks4a ? socksVersion4aIndex : socksVersion4Index);
     ui->username->setText(outbound->username);
     ui->password->setText(outbound->password);
+    useGateway->setChecked(outbound->use_gateway);
     ui->phobos_key->setText(outbound->phobos_key);
     ui->phobos_masking->setCurrentText(outbound->phobos_masking.isEmpty() ? QStringLiteral("NONE") : outbound->phobos_masking);
     ui->phobos_media_ssrc->setText(outbound->phobos_media_ssrc > 0 ? QString::number(outbound->phobos_media_ssrc) : QString());
@@ -46,7 +58,16 @@ bool EditSocks::onEnd() {
     outbound->phobos_media_ssrc = ui->phobos_media_ssrc->text().trimmed().toUInt(nullptr, 0);
     // The Phobos server role speaks SOCKS5 only.
     if (!outbound->phobos_key.isEmpty()) outbound->version = 5;
+    outbound->use_gateway = useGateway->isChecked() && outbound->phobos_key.isEmpty();
     return true;
+}
+
+QString EditSocks::lockedAddressText() {
+    return useGateway->isChecked() && ui->phobos_key->text().trimmed().isEmpty() ? tr("Network gateway") : QString();
+}
+
+QWidget *EditSocks::commonRowWidget() {
+    return useGateway;
 }
 
 void EditSocks::bindValidation(Validation::Form &form) {

@@ -11,6 +11,7 @@ cp $GITHUB_WORKSPACE/build/Rawline $DEST
 cp $GITHUB_WORKSPACE/res/public/Rawline.png $DEST/Rawline.png
 
 source "$(dirname "$0")/extract_core_artifact.sh"
+bash "$(dirname "$0")/fetch_rulesets.sh" $DEST/rule-sets $GITHUB_WORKSPACE/build/srslist.h
 
 sudo add-apt-repository universe
 sudo apt install libfuse2

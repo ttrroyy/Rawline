@@ -296,6 +296,7 @@ namespace Configs {
 #endif
         // Linux only; while on, the host cannot act as a network gateway.
         bool vpn_auto_redirect = true;
+        bool vpn_force_auto_detect_interface = true; // Linux with auto_redirect; elsewhere the interface is always detected
         // Only UDP and ICMP reach the bridge: pre-match aborts at the sniff rule for TCP.
         bool vpn_l3_bridge = false;
         QString vpn_stack = "";
@@ -324,6 +325,7 @@ namespace Configs {
         QString warp_ep = "";
         QStringList warp_reserved = {};
         bool warp_tos_accepted = false;
+        QStringList warp_kept_profiles = {}; // ids made in the WARP window; a subscription update leaves them in its group
         QString warp_mode = "wireguard"; // "wireguard", "amnezia", or "masque"
         QStringList warp_amnezia_packets = {}; // AmneziaWG I1-I5, generated with the identity so config builds need no RPC
         QString warp_masque_private_key = "";

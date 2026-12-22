@@ -9,6 +9,8 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QStyledItemDelegate>
+#include <algorithm>
+#include "include/ui/widget/NewHome.hpp"
 
 namespace {
     // QStyleSheetStyle drops Qt::BackgroundRole once a sheet's ::item rule draws, as the feiyang themes' does.
@@ -20,8 +22,31 @@ namespace {
             if (const QVariant fill = index.data(Qt::BackgroundRole); fill.canConvert<QBrush>()) {
                 painter->fillRect(option.rect, qvariant_cast<QBrush>(fill));
             }
-            QStyledItemDelegate::paint(painter, option, index);
+            const bool warp = index.column() == ProfilesTableModel::ColName && index.data(ProfilesTableModel::WarpRole).toBool();
+            // The row's own selection marks the current server; the style's frame around one cell only looked like a glitch.
+            auto plain = option;
+            plain.state &= ~QStyle::State_HasFocus;
+            QStyledItemDelegate::paint(painter, plain, index);
+            if (!warp) return;
+            const int side = cloudSide(option.rect);
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            NewStyle::paintIcon(*painter, QStringLiteral("cloud"),
+                                QRectF(option.rect.right() - side - 5, option.rect.center().y() - side / 2., side, side), NewStyle::warpColor());
+            painter->restore();
         }
+
+    protected:
+        // Room for the cloud at the cell's right edge.
+        void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override {
+            QStyledItemDelegate::initStyleOption(option, index);
+            if (index.column() != ProfilesTableModel::ColName || !index.data(ProfilesTableModel::WarpRole).toBool()) return;
+            const int icon = option->icon.isNull() ? 0 : option->decorationSize.width() + 6;
+            option->text = option->fontMetrics.elidedText(option->text, Qt::ElideRight, option->rect.width() - icon - cloudSide(option->rect) - 16);
+        }
+
+    private:
+        static int cloudSide(const QRect &cell) { return std::clamp(cell.height() - 6, 10, 16); }
     };
 }
 

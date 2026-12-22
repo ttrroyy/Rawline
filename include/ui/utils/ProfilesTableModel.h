@@ -17,7 +17,7 @@ class ProfilesTableModel : public QAbstractTableModel {
     Q_OBJECT
 public:
     // GeoCountryRole: the stored ISO code of the egress country from the last IP or speed test.
-    enum { ProfileIdRole = Qt::UserRole, TestStateRole, TestCountryRole, TestSinceRole, GeoCountryRole, PinnedRole };
+    enum { ProfileIdRole = Qt::UserRole, TestStateRole, TestCountryRole, TestSinceRole, GeoCountryRole, PinnedRole, WarpRole };
     void setTestState(const QList<int> &ids, int state, const QString &country = {}, const QString &text = {});
     void clearLatencyTestAnimations();
     bool hasLatencyTestAnimation(const QList<int> &ids) const;

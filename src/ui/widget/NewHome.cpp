@@ -6,6 +6,7 @@
 #include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/utils/ProfilesTableModel.h"
 #include "include/ui/widget/StartStopButton.hpp"
+#include "include/configs/sub/warp.h"
 #include "include/database/GroupsRepo.h"
 #include "include/database/RoutesRepo.h"
 #include "include/global/RunningProfiles.hpp"
@@ -301,6 +302,17 @@ namespace {
         return NewStyle::active() && !qobject_cast<const QMessageBox *>(window);
     }
 
+    // DefWindowProc repaints the old native caption over ours when it stores a new title or icon, unless the window
+    // looks hidden to it for that moment.
+    bool setCaptionQuietly(const MSG *msg, qintptr *result) {
+        const auto style = GetWindowLongPtrW(msg->hwnd, GWL_STYLE);
+        if (!(style & WS_VISIBLE) || (style & WS_CAPTION) == WS_CAPTION) return false;
+        SetWindowLongPtrW(msg->hwnd, GWL_STYLE, style & ~LONG_PTR(WS_VISIBLE));
+        *result = DefWindowProcW(msg->hwnd, msg->message, msg->wParam, msg->lParam);
+        SetWindowLongPtrW(msg->hwnd, GWL_STYLE, style);
+        return true;
+    }
+
     bool useShellTransitions(const QWidget *window) {
         static const bool windows11 = WinVersion::IsBuildNumGreaterOrEqual(BuildNumber::Windows_11_21H2);
         return windows11 && qobject_cast<const MainWindow *>(window);
@@ -333,6 +345,7 @@ namespace {
             *result = 0;
             return true;
         }
+        if (msg->message == WM_SETTEXT || msg->message == WM_SETICON) return setCaptionQuietly(msg, result);
         if (msg->message == WM_NCPAINT || msg->message == WM_NCACTIVATE) {
             *result = msg->message == WM_NCACTIVATE ? TRUE : 0;
             return true;
@@ -454,17 +467,26 @@ namespace {
     // Windows 10 never rounds a framed window, so the corners come only from painting them.
     constexpr int kDialogBar = 36, kDialogRadius = 14, kDialogGrip = 6;
 
-    void frameDialog(QDialog *dialog) {
+    // Windows strips the caption of a live window; a message box fixes its size before that, so it is made without
+    // a system frame from the start, as every dialog is on the other systems.
+    bool framelessDialog(const QWidget *dialog) {
 #ifdef Q_OS_WIN
-        // QMessageBox owns a fixed layout and recalculates it when it is shown.
-        if (qobject_cast<QMessageBox *>(dialog)) return;
+        return qobject_cast<const QMessageBox *>(dialog);
+#else
+        Q_UNUSED(dialog)
+        return true;
 #endif
+    }
+
+    void frameDialog(QDialog *dialog) {
         if (dialog->property("newFrame").toBool()) return;
         const bool shown = dialog->isVisible();
         dialog->setProperty("newFrame", true);
+        if (framelessDialog(dialog)) {
+            dialog->setProperty("newWindowFlags", QVariant::fromValue(dialog->windowFlags()));
+            dialog->setWindowFlags(dialog->windowFlags() | Qt::FramelessWindowHint);
+        }
 #ifndef Q_OS_WIN
-        dialog->setProperty("newWindowFlags", QVariant::fromValue(dialog->windowFlags()));
-        dialog->setWindowFlags(dialog->windowFlags() | Qt::FramelessWindowHint);
         // See-through, so only the round body shows; this also stops the sheet's square background.
         dialog->setAttribute(Qt::WA_TranslucentBackground);
         dialog->setMouseTracking(true);
@@ -476,14 +498,18 @@ namespace {
         // Keep maximise available for long forms and update notes.
         const auto buttons = bar->findChildren<QAbstractButton *>();
         if (!buttons.isEmpty()) buttons.first()->hide();
+        // A message box has one size.
+        if (qobject_cast<QMessageBox *>(dialog) && buttons.size() > 1) buttons[1]->hide();
         bar->follow(dialog);
         if (shown) {
 #ifdef Q_OS_WIN
-            recalculateWindowsFrame(dialog);
-            bar->show();
-#else
-            dialog->show();
+            if (!framelessDialog(dialog)) {
+                recalculateWindowsFrame(dialog);
+                bar->show();
+                return;
+            }
 #endif
+            dialog->show();
         }
     }
 
@@ -524,7 +550,8 @@ namespace {
             const auto *msg = static_cast<const MSG *>(message);
             if (msg->message != WM_NCCALCSIZE && msg->message != WM_NCPAINT &&
                 msg->message != WM_NCACTIVATE && msg->message != WM_NCHITTEST && msg->message != WM_STYLECHANGING &&
-                msg->message != kNcUahDrawCaption && msg->message != kNcUahDrawFrame) return false;
+                msg->message != kNcUahDrawCaption && msg->message != kNcUahDrawFrame &&
+                msg->message != WM_SETTEXT && msg->message != WM_SETICON) return false;
             auto *window = QWidget::find(reinterpret_cast<WId>(msg->hwnd));
             return window && window->property("newFrame").toBool() && handleWindowsFrame(window, msg, result);
         }
@@ -570,10 +597,9 @@ namespace {
                     return true;
                 }
                 if (event->type() == QEvent::Resize || event->type() == QEvent::Show) {
+                    if (framelessDialog(widget)) NewStyle::roundCorners(widget, false);
 #ifdef Q_OS_WIN
-                    if (event->type() == QEvent::Show) recalculateWindowsFrame(widget);
-#else
-                    NewStyle::roundCorners(widget, false);
+                    else if (event->type() == QEvent::Show) recalculateWindowsFrame(widget);
 #endif
                     if (auto *bar = widget->findChild<QWidget *>(QStringLiteral("newDialogBar"), Qt::FindDirectChildrenOnly)) {
                         bar->setGeometry(10, 0, widget->width() - 16, kDialogBar);
@@ -665,6 +691,46 @@ namespace {
     class NewProxyStyle : public QProxyStyle {
     public:
         NewProxyStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))) {}
+        // The system's message box signs belong to another era; these are the list's badge with a sign in it.
+        QIcon standardIcon(StandardPixmap pixmap, const QStyleOption *option, const QWidget *widget) const override {
+            const bool question = pixmap == SP_MessageBoxQuestion, warning = pixmap == SP_MessageBoxWarning,
+                       critical = pixmap == SP_MessageBoxCritical;
+            if (!question && !warning && !critical && pixmap != SP_MessageBoxInformation) return QProxyStyle::standardIcon(pixmap, option, widget);
+            const QColor sign = critical ? QColor(0xEF, 0x53, 0x50) : warning ? QColor(0xF5, 0x9E, 0x0B) : NewStyle::text();
+            QIcon icon;
+            for (const int side : {16, 24, 32, 48, 64, 96, 128}) {
+                QPixmap image(side, side);
+                image.fill(Qt::transparent);
+                QPainter p(&image);
+                p.setRenderHint(QPainter::Antialiasing);
+                const qreal s = side;
+                p.setPen(Qt::NoPen);
+                p.setBrush(withAlpha(sign, critical || warning ? 44 : 28));
+                p.drawRoundedRect(QRectF(0, 0, s, s), s * .32, s * .32);
+                p.setPen(QPen(sign, s * .085, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.setBrush(Qt::NoBrush);
+                if (critical) {
+                    p.drawLine(QPointF(s * .35, s * .35), QPointF(s * .65, s * .65));
+                    p.drawLine(QPointF(s * .65, s * .35), QPointF(s * .35, s * .65));
+                    icon.addPixmap(image);
+                    continue;
+                }
+                if (question) {
+                    QPainterPath hook(QPointF(s * .37, s * .38));
+                    hook.cubicTo(QPointF(s * .38, s * .20), QPointF(s * .64, s * .20), QPointF(s * .63, s * .39));
+                    hook.cubicTo(QPointF(s * .62, s * .49), QPointF(s * .50, s * .47), QPointF(s * .50, s * .58));
+                    p.drawPath(hook);
+                } else {
+                    p.drawLine(QPointF(s * .5, warning ? s * .27 : s * .47), QPointF(s * .5, warning ? s * .55 : s * .73));
+                }
+                p.setPen(Qt::NoPen);
+                p.setBrush(sign);
+                p.drawEllipse(QPointF(s * .5, question ? s * .74 : warning ? s * .72 : s * .29), s * .055, s * .055);
+                p.end();
+                icon.addPixmap(image);
+            }
+            return icon;
+        }
         void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *p, const QWidget *widget) const override {
             const bool on = option->state & State_On, partial = option->state & State_NoChange;
             const bool hover = option->state & State_MouseOver;
@@ -848,10 +914,14 @@ void NewStyle::setTheme(const QString &theme) {
                 const QMargins m = widget->contentsMargins();
                 widget->setContentsMargins(m.left(), std::max(0, m.top() - kDialogBar), m.right(), m.bottom());
 #ifdef Q_OS_WIN
-                recalculateWindowsFrame(widget);
+                if (!framelessDialog(widget)) {
+                    recalculateWindowsFrame(widget);
+                    continue;
+                }
 #else
                 widget->setAttribute(Qt::WA_TranslucentBackground, false);
                 widget->setAttribute(Qt::WA_NoSystemBackground, false);
+#endif
                 widget->clearMask();
                 const bool shown = widget->isVisible();
                 widget->setWindowFlags(widget->property("newWindowFlags").value<Qt::WindowFlags>());
@@ -986,6 +1056,8 @@ QString NewStyle::styleSheet() {
         "QMenu::item:disabled { color: %7; }\n"
         "QMenu::separator { height: 1px; background: %4; margin: 5px 10px; }\n"
         "QMenu::icon { padding-left: 6px; }\n"
+        // Inside the row's rounded plate and level with the text, not against the menu's edge.
+        "QMenu::indicator { width: 16px; height: 16px; left: 10px; }\n"
         "QPushButton { background: %8; border: 1px solid transparent; border-radius: 14px; padding: 7px 16px; color: %3; }\n"
         "QPushButton:hover { background: %6; }\n"
         "QPushButton:pressed { background: %9; }\n"
@@ -2018,6 +2090,10 @@ void NewProfileDelegate::paint(QPainter *p, const QStyleOptionViewItem &option, 
         NewStyle::paintIcon(*p, QStringLiteral("pin"), QRectF(textRight - 16, row.center().y() - 8, 16, 16), dim);
         textRight -= 20;
     }
+    if (index.data(ProfilesTableModel::WarpRole).toBool() || (id == idleTargetId && Configs_network::ConnectionUsesWarp())) {
+        NewStyle::paintIcon(*p, QStringLiteral("cloud"), QRectF(textRight - 18, row.center().y() - 9, 18, 18), NewStyle::warpColor());
+        textRight -= 22;
+    }
     p->setFont(NewStyle::font(15, QFont::Bold));
     p->setPen(ink);
     const qreal width = textRight - textLeft;
@@ -2836,15 +2912,22 @@ QString NewHome::routeText(const std::shared_ptr<Configs::Group> &group, bool *f
     return group->url.isEmpty() ? QString() : T("Routing: %1").arg(name) + rest;
 }
 
+void NewHome::refreshWarpMark() {
+    if (!m_attached) return;
+    refreshGroupHeader();
+    m_list->viewport()->update();
+}
+
 void NewHome::refreshGroupHeader() {
     const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
     if (!group) return;
     const auto &sub = group->sub_info;
     const bool subscription = !group->url.isEmpty();
     const auto route = routeText(group, &m_routeFromProvider);
+    const bool warp = Configs_network::ConnectionUsesWarp();
     const QString key = QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8|%9|%10")
         .arg(group->id).arg(group->name).arg(group->sub_last_update).arg(sub.used()).arg(sub.total).arg(sub.expire)
-        .arg(sub.announce, sub.support_url).arg(int(mw_sub_updating) * 2 + int(m_announceOpen)).arg(route);
+        .arg(sub.announce, sub.support_url).arg(int(warp) * 4 + int(mw_sub_updating) * 2 + int(m_announceOpen)).arg(route);
     m_routeBox->setVisible(!route.isEmpty());
     m_refresh->setSpinning(subscription && mw_sub_updating);
     if (key == m_headerKey) return;
@@ -2860,7 +2943,9 @@ void NewHome::refreshGroupHeader() {
     routeIcon.setDevicePixelRatio(devicePixelRatioF());
     routeIcon.fill(Qt::transparent);
     QPainter iconPainter(&routeIcon);
-    NewStyle::paintIcon(iconPainter, QStringLiteral("route"), m_routeIcon->rect(), NewStyle::muted());
+    // The cloud says the routing in use sends traffic through WARP.
+    NewStyle::paintIcon(iconPainter, warp ? QStringLiteral("cloud") : QStringLiteral("route"), m_routeIcon->rect(),
+                        warp ? NewStyle::warpColor() : NewStyle::muted());
     iconPainter.end();
     m_routeIcon->setPixmap(routeIcon);
     m_chip->setText(group->name);

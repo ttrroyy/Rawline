@@ -12,6 +12,8 @@
 #include <QAbstractScrollArea>
 #include <QEvent>
 #include <QScroller>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
 #include <QAbstractItemView>
 #include <QPlainTextEdit>
 #include <QTextEdit>
@@ -28,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <typeinfo>
 
 #include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/widget/NewHome.hpp"
@@ -350,6 +353,25 @@ static QString oledIndicators() {
     return rules;
 }
 
+// Windows 11 frames the current cell in white even when it is not selected. Where a selection already shows the place,
+// the frame is left out; a list without one keeps it for the keyboard.
+class PlainItemDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    static void install(QAbstractItemView *view) {
+        const auto *current = view ? view->itemDelegate() : nullptr;
+        // Only over the delegate every view is born with, never over a list's own one.
+        if (!current || typeid(*current) != typeid(QStyledItemDelegate) || view->selectionMode() == QAbstractItemView::NoSelection) return;
+        view->setItemDelegate(new PlainItemDelegate(view));
+    }
+
+protected:
+    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override {
+        QStyledItemDelegate::initStyleOption(option, index);
+        option->state &= ~QStyle::State_HasFocus;
+    }
+};
+
 // A finger drag on a touch screen scrolls every list and page, as it does in the mobile client. Without a
 // scroller Qt turns the touch into a mouse drag, which selects rows instead of scrolling. Touch only:
 // the mouse and the wheel keep their behaviour.
@@ -364,7 +386,10 @@ public:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override {
-        if (event->type() == QEvent::Polish) grab(qobject_cast<QAbstractScrollArea *>(watched));
+        if (event->type() == QEvent::Polish) {
+            grab(qobject_cast<QAbstractScrollArea *>(watched));
+            PlainItemDelegate::install(qobject_cast<QAbstractItemView *>(watched));
+        }
         return false;
     }
 
@@ -523,7 +548,14 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
                 // A styled QMenu is drawn by the sheet: without item rules its hover was all but invisible and its
                 // shortcut column had no gap, so a long title ran into its shortcut. Hover is the buttons' soft grey.
                 "QMenu { border: 1px solid #343B43; padding: 4px 0px; }"
-                "QMenu::item { background: transparent; padding: 5px 28px 5px 24px; }"
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+                // Qt gives the tick a column of its own in a menu that has ticks.
+                "QMenu::item { background: transparent; padding: 5px 28px 5px 14px; }"
+#else
+                "QMenu::item { background: transparent; padding: 5px 28px 5px 34px; }"
+#endif
+                "QMenu::indicator { width: 16px; height: 16px; left: 10px; }"
+                "QMenu::indicator:checked { image: url(:/icon/material/menu-check.png); }"
                 "QMenu::item:selected { background: #262B31; color: #F2F5F8; }"
                 "QMenu::item:disabled:selected { background: #171A1E; color: #909AA6; }"
                 "QMenu::separator { height: 1px; background: #343B43; margin: 4px 8px; }"

@@ -1,13 +1,17 @@
 #include <include/configs/sub/warp.h>
 #include <include/api/RPC.h>
 #include <include/configs/generate.h>
+#include <include/database/GroupsRepo.h>
 #include <include/database/ProfilesRepo.h>
+#include <include/database/RoutesRepo.h>
 #include <include/global/Configs.hpp>
 #include <include/global/HTTPRequestHelper.hpp>
+#include <include/global/RunningProfiles.hpp>
 #include <include/global/LocalNetwork.hpp>
 #include <QMessageBox>
 #include <QObject>
 #include <QUrl>
+#include <algorithm>
 
 namespace Configs_network {
     namespace {
@@ -130,6 +134,43 @@ namespace Configs_network {
         if (wireguard == nullptr || wireguard->peer == nullptr) return false;
         return wireguard->peer->public_key.trimmed() == QLatin1String("bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=") ||
                wireguard->peer->address.trimmed().endsWith(QLatin1String(".cloudflareclient.com"), Qt::CaseInsensitive);
+    }
+
+    bool UsesWarp(const Configs::Profile &profile) {
+        if (IsWarpProfile(profile)) return true;
+        const auto &repo = Configs::dataManager->profilesRepo;
+        const auto isWarp = [&repo](int id) {
+            const auto hop = id >= 0 ? repo->GetProfile(id) : nullptr;
+            return hop != nullptr && IsWarpProfile(*hop);
+        };
+        if (const auto *chain = profile.Chain(); chain != nullptr && std::any_of(chain->list.cbegin(), chain->list.cend(), isWarp)) return true;
+        const auto group = Configs::dataManager->groupsRepo->GetGroup(profile.gid);
+        return group != nullptr && (isWarp(group->front_proxy_id) || isWarp(group->landing_proxy_id));
+    }
+
+    bool ConnectionUsesWarp() {
+        if (Configs::dataManager->settingsRepo->enable_warp) return true;
+        const auto route = Configs::dataManager->routesRepo->GetRouteProfile(Configs::ActiveRouteId());
+        if (route == nullptr) return false;
+        return std::any_of(route->Rules.cbegin(), route->Rules.cend(), [](const auto &rule) {
+            const auto target = rule != nullptr && rule->outboundID >= 0 ? Configs::dataManager->profilesRepo->GetProfile(rule->outboundID) : nullptr;
+            return target != nullptr && UsesWarp(*target);
+        });
+    }
+
+    void KeepOnUpdate(int profileId) {
+        auto &kept = Configs::dataManager->settingsRepo->warp_kept_profiles;
+        const auto id = QString::number(profileId);
+        // Ids of deleted profiles leave the list here, so it never outgrows the profiles themselves.
+        kept.removeIf([](const QString &old) { return Configs::dataManager->profilesRepo->GetProfile(old.toInt()) == nullptr; });
+        if (!kept.contains(id)) kept << id;
+        Configs::dataManager->settingsRepo->Save();
+    }
+
+    QSet<int> KeptOnUpdate() {
+        QSet<int> ids;
+        for (const auto &id : Configs::dataManager->settingsRepo->warp_kept_profiles) ids << id.toInt();
+        return ids;
     }
 
     bool ConfirmWarpTerms(QWidget *parent) {

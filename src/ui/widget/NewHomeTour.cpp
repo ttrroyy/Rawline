@@ -10,6 +10,8 @@
 #include "include/ui/setting/dialog_basic_settings.h"
 #include "include/ui/widget/StartStopButton.hpp"
 #include "include/configs/sub/GroupUpdater.hpp"
+#include "include/configs/sub/warp.h"
+#include "include/database/ProfilesRepo.h"
 #include "include/database/SettingsRepo.h"
 #include "include/engine/EngineHost.h"
 #include "include/engine/services/GroupService.h"
@@ -175,6 +177,21 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
             mw->activateWindow();
         })};
         s << std::pair{QStringLiteral("home"), std::function<void()>([home] {
+            // One WARP profile with a made-up identity, for the cloud in the list.
+            static bool added = false;
+            if (!added) {
+                added = true;
+                Configs_network::WarpIdentity identity;
+                identity.privateKey = QStringLiteral("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=");
+                identity.peerPublicKey = QStringLiteral("bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=");
+                identity.endpoint = QStringLiteral("192.0.2.1:2408");
+                identity.ipv4 = QStringLiteral("172.16.0.2");
+                const auto warp = Configs_network::MakeWarpProfile(QStringLiteral("wireguard"), QStringLiteral("WARP 1"), identity, {});
+                if (!warp || !Configs::dataManager->profilesRepo->AddProfile(warp, Configs::dataManager->settingsRepo->current_group))
+                    qFatal("The sample WARP profile was not saved");
+                Configs_network::KeepOnUpdate(warp->id);
+                MW_dialog_message(MwMessage::ProfileChanged, {});
+            }
             if (auto *h = home(); h && h->m_list->model() && h->m_list->model()->rowCount() > 1) h->m_list->setCurrentIndex(h->m_list->model()->index(1, 0));
         })};
         s << std::pair{QStringLiteral("idle-profile-target"), std::function<void()>([home, mw] {
@@ -496,6 +513,34 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                  std::pair{"about", mw->ui->actionAbout}}) {
             s << std::pair{QString::fromLatin1(name), std::function<void()>(action(a))};
         }
+        s << std::pair{QStringLiteral("routing-menu"), std::function<void()>([mw] {
+            mw->ui->menuRouting_Menu->popup(mw->mapToGlobal(QPoint(300, 180)));
+        })};
+        s << std::pair{QStringLiteral("message-box"), std::function<void()>([mw] {
+            auto *box = new QMessageBox(QMessageBox::Question, QStringLiteral("Confirmation"), QStringLiteral("Remove one profile?"),
+                                        QMessageBox::Yes | QMessageBox::No, mw);
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            box->open();
+        })};
+        for (const bool create : {false, true}) {
+            s << std::pair{create ? QStringLiteral("warp-create") : QStringLiteral("warp-window"), std::function<void()>([mw, create] {
+                QTimer::singleShot(500, qApp, [create] {
+                    for (auto *window : QApplication::topLevelWidgets()) {
+                        auto *button = window->isVisible() ? window->findChild<QPushButton *>(QStringLiteral("warpProfileCreate")) : nullptr;
+                        if (!button) continue;
+                        for (auto *parent = button->parentWidget(); parent; parent = parent->parentWidget()) {
+                            auto *tabs = qobject_cast<QTabWidget *>(parent);
+                            for (int i = 0; tabs && i < tabs->count(); ++i) if (tabs->widget(i)->isAncestorOf(button)) tabs->setCurrentIndex(i);
+                            if (auto *area = qobject_cast<QScrollArea *>(parent)) area->ensureWidgetVisible(button);
+                        }
+                        if (create) button->click();
+                        return;
+                    }
+                    qFatal("The WARP window has no button for a new WARP");
+                });
+                mw->ui->menu_routing_settings->trigger();
+            })};
+        }
         s << std::pair{QStringLiteral("profile-edge-fades"), std::function<void()>([home] {
             auto *list = home()->m_list;
             list->setFixedHeight(145);
@@ -628,7 +673,8 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                     QStringLiteral("Remove one profile?"), QMessageBox::Yes | QMessageBox::No, mw);
                 confirmation.show();
                 QApplication::processEvents();
-                check(!hasRoundedRegion(confirmation.winId()), "confirmation inherited a clipped window region");
+                check(confirmation.windowFlags() & Qt::FramelessWindowHint, "confirmation kept the system frame");
+                check(hasRoundedRegion(confirmation.winId()), "confirmation has square corners");
                 for (auto *button : confirmation.buttons()) {
                     check(button->isVisible() &&
                           confirmation.rect().contains(QRect(button->mapTo(&confirmation, QPoint()), button->size())),
@@ -721,6 +767,19 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 checkMainCaption(classicUsesCustomMainCaption);
 #endif
                 tour->shoot(QStringLiteral("theme-to-") + classic);
+                if (classic == QLatin1String("System OLED")) {
+                    // The current row without a selection used to get a white frame.
+                    auto *table = mw->ui->profilesTableView;
+                    table->setFocus();
+                    table->setCurrentIndex(table->model()->index(1, ProfilesTableModel::ColName));
+                    table->clearSelection();
+                    auto *menu = mw->ui->menuRouting_Menu;
+                    menu->popup(mw->mapToGlobal(QPoint(300, 180)));
+                    QTimer::singleShot(500, &settle, &QEventLoop::quit);
+                    settle.exec();
+                    tour->shoot(QStringLiteral("oled-routing-menu"));
+                    menu->close();
+                }
             }
             themeManager()->ApplyTheme(theme);
 #ifdef Q_OS_WIN

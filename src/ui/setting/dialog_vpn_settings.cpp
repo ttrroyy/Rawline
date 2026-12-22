@@ -52,6 +52,9 @@ DialogVPNSettings::DialogVPNSettings(QWidget *parent) : QDialog(parent), ui(new 
     for (const auto &range : Configs::dataManager->settingsRepo->vpn_private_ranges) privateRanges << WithPrefixLength(range);
     ui->priv_ranges->setPlainText(privateRanges.join("\n"));
     ui->auto_redirect->setChecked(Configs::dataManager->settingsRepo->vpn_auto_redirect);
+    ui->force_auto_detect->setChecked(Configs::dataManager->settingsRepo->vpn_force_auto_detect_interface);
+    ui->force_auto_detect->setEnabled(ui->auto_redirect->isChecked());
+    connect(ui->auto_redirect, &QCheckBox::toggled, ui->force_auto_detect, &QWidget::setEnabled);
     ui->l3_bridge->setChecked(Configs::dataManager->settingsRepo->vpn_l3_bridge);
     ui->block_quic->setChecked(Configs::dataManager->settingsRepo->block_quic);
     ui->sniff_route_only->setChecked(Configs::dataManager->settingsRepo->sniff_route_only);
@@ -86,7 +89,7 @@ QList<QWidget *> DialogVPNSettings::UnavailableWidgets(const Ui::DialogVPNSettin
     Q_UNUSED(ui) // On Linux x86 nothing is unavailable.
     QList<QWidget *> widgets;
 #ifndef Q_OS_LINUX
-    widgets << ui->auto_redirect;
+    widgets << ui->auto_redirect << ui->force_auto_detect;
 #endif
     // The core's bridge backend has no implementation for Windows on ARM.
 #if defined(Q_OS_WIN) && defined(Q_PROCESSOR_ARM)
@@ -114,6 +117,7 @@ void DialogVPNSettings::accept() {
     Configs::dataManager->settingsRepo->disable_private_range_bypass = !ui->privRangeGroupBox->isChecked();
     Configs::dataManager->settingsRepo->vpn_private_ranges = privateRanges;
     Configs::dataManager->settingsRepo->vpn_auto_redirect = ui->auto_redirect->isChecked();
+    Configs::dataManager->settingsRepo->vpn_force_auto_detect_interface = ui->force_auto_detect->isChecked();
     Configs::dataManager->settingsRepo->vpn_l3_bridge = ui->l3_bridge->isChecked();
     Configs::dataManager->settingsRepo->block_quic = ui->block_quic->isChecked();
     Configs::dataManager->settingsRepo->sniff_route_only = ui->sniff_route_only->isChecked();

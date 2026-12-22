@@ -10,6 +10,7 @@
 #include "include/configs/sub/ProviderRouting.h"
 #include "include/configs/sub/SubscriptionReconcile.hpp"
 #include "include/configs/sub/SubscriptionScan.hpp"
+#include "include/configs/sub/warp.h"
 #include "include/database/GroupsRepo.h"
 #include "include/database/ProfilesRepo.h"
 #include "include/configs/outbounds/wdttplus.h"
@@ -112,7 +113,9 @@ namespace Subscription {
         // Auto selectors are local state, not servers the remote sent.
         QList<int> withoutSelectors(const QList<int> &ids) {
             const auto selectorIds = Configs::dataManager->profilesRepo->GetProfileIdsByType("autoselector");
-            const QSet<int> selectors(selectorIds.begin(), selectorIds.end());
+            QSet<int> selectors(selectorIds.begin(), selectorIds.end());
+            // Neither are the WARP profiles the user keeps here.
+            selectors.unite(KeptOnUpdate());
             QList<int> result;
             for (int id : ids) {
                 if (!selectors.contains(id)) result << id;
@@ -1397,7 +1400,9 @@ namespace Subscription {
 
         // Auto selectors are local state, not servers the remote sent: keep them out of the diff.
         const auto selectorIds = profilesRepo->GetProfileIdsByType("autoselector");
-        const QSet<int> selectors(selectorIds.begin(), selectorIds.end());
+        QSet<int> selectors(selectorIds.begin(), selectorIds.end());
+        // So are the WARP profiles the user put into this group.
+        selectors.unite(KeptOnUpdate());
         QList<QPair<int, int>> sticky;
         QSet<int> stickyIDs;
         for (int i = 0; i < group->profiles.size(); i++) {

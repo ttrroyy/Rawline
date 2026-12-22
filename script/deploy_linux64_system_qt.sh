@@ -46,6 +46,8 @@ for name in dnstun VayDNS-LICENSE VayDNS-SOURCE vaydns-source.tar.gz masterdns M
 done
 rm -rf deployment/${DEST_SUFFIX%-system-qt}
 
+bash "$(dirname "$0")/fetch_rulesets.sh" $DEST/rule-sets $GITHUB_WORKSPACE/build/srslist.h
+
 # handle debug info
 objcopy --only-keep-debug $DEST/Rawline $DEST/Rawline.debug
 strip --strip-debug --strip-unneeded $DEST/Rawline
