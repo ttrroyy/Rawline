@@ -196,6 +196,7 @@ namespace Engine {
         }
         m_cancelTimers.clear();
         m_authFailed = false;
+        ++m_vpnRunSerial;
         emit endpointStatusChanged({}, {}, false);
     }
 

@@ -111,5 +111,7 @@ namespace Engine {
         // Keyed by endpoint tag + U+001F + challenge id; cleared in resetTracking().
         QHash<QString, QPointer<QTimer>> m_cancelTimers;
         bool m_authFailed = false;
+        // Bumped in resetTracking(), so a poll answer can be matched to its run.
+        quint64 m_vpnRunSerial = 0;
     };
 } // namespace Engine
