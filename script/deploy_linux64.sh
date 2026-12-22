@@ -33,6 +33,8 @@ mkdir ./usr/plugins/platforms
 cp $QT_PLUGIN_PATH/platforms/libqxcb.so ./usr/plugins/platforms
 cp $QT_PLUGIN_PATH/platforms/libqwayland.so ./usr/plugins/platforms
 cp -r $QT_PLUGIN_PATH/platformthemes ./usr/plugins
+# ibus and compose input, without which some layouts cannot type into the window
+cp -r $QT_PLUGIN_PATH/platforminputcontexts ./usr/plugins
 cp -r $QT_PLUGIN_PATH/imageformats ./usr/plugins
 cp -r $QT_PLUGIN_PATH/iconengines ./usr/plugins
 cp -r $QT_PLUGIN_PATH/wayland-shell-integration ./usr/plugins

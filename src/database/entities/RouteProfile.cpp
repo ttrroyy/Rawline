@@ -887,6 +887,8 @@ namespace Configs {
             QJsonArray jarray;
             jarray.append("rawline-adblocksingbox");
             obj["rule_set"] = jarray;
+            // Past 50 rejects in 30 s the core would silently drop instead, stalling ad-heavy pages on SYN retries.
+            obj["no_drop"] = true;
             return obj;
         };
         for (qsizetype index = 0; index < Rules.size(); index++) {

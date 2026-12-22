@@ -3138,12 +3138,13 @@ namespace Configs {
                     }
             }
 
+            // Upstream publishes to the dist branch; main/rules/ stopped updating on 2026-10-29.
             if (dataManager->settingsRepo->adblock_enable) {
                 ruleSetArray += QJsonObject{
                             {"type", "remote"},
                             {"tag", tags::adblockRuleSet},
                             {"format", "binary"},
-                            {"url", get_jsdelivr_link("https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblocksingbox.srs")},
+                            {"url", get_jsdelivr_link("https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs")},
                         };
             }
 
