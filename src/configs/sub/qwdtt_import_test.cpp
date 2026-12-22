@@ -515,9 +515,10 @@ int TestQwdttImport() {
             const auto *wg = withDns.size() == 1 ? dynamic_cast<Configs::wireguard *>(withDns.first()->outbound.get()) : nullptr;
             check(wg && wg->dns == QStringList{"172.29.172.254", "10.8.1.1"} && wg->DnsServer() == "172.29.172.254" && wg->mtu == 1376, "Amnezia export fills its DNS placeholders and default MTU");
             if (wg != nullptr) {
+                auto wgProfile = withDns.first();
                 auto wgGroup = Configs::GroupsRepo::NewGroup(); wgGroup->name = "WireGuard DNS test";
-                check(Configs::dataManager->groupsRepo->AddGroup(wgGroup) && Configs::dataManager->profilesRepo->AddProfile(withDns.first(), wgGroup->id), "WireGuard DNS fixture saved");
-                const auto built = Configs::BuildSingBoxConfig(withDns.first());
+                check(Configs::dataManager->groupsRepo->AddGroup(wgGroup) && Configs::dataManager->profilesRepo->AddProfile(wgProfile, wgGroup->id), "WireGuard DNS fixture saved");
+                const auto built = Configs::BuildSingBoxConfig(wgProfile);
                 check(built->error.isEmpty(), "WireGuard profile with two DNS servers builds");
                 // A rule for the tunnel's DNS turns into: ask both, then take the first one's answer before the second's.
                 QStringList order;
