@@ -8,7 +8,12 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include "include/database/GroupsRepo.h"
+#include <QCompleter>
 #include <QListWidget>
+#include "include/database/ProfilesRepo.h"
+#include "include/engine/EngineEvents.h"
+#include "include/global/RuText.h"
+#include "include/ui/profile/dialog_edit_profile.h"
 
 #include <QClipboard>
 
@@ -744,6 +749,7 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
     connect(ui->warp_autogen, &QPushButton::clicked, this, &DialogManageRoutes::generate_warp_config);
     connect(ui->warp_api_hosts_btn, &QPushButton::clicked, this, [this] { editWarpApiHosts(this); });
     connect(ui->warp_advanced_btn, &QPushButton::clicked, this, [this] { editWarpAdvanced(this); });
+    setup_warp_profiles();
 
     ui->enable_tor->setChecked(Configs::dataManager->settingsRepo->enable_tor);
     const auto showTorStatus = [this] {
@@ -902,6 +908,187 @@ void DialogManageRoutes::generate_amnezia_packets() {
             dialog->form->refresh();
         });
     });
+}
+
+void DialogManageRoutes::setup_warp_profiles() {
+    auto *box = new QGroupBox(RuText("Отдельные WARP"), this);
+    auto *layout = new QVBoxLayout(box);
+    auto *hint = new QLabel(RuText("У каждого своя регистрация в Cloudflare. Они лежат в группе WARP как обычные профили: "
+                                   "выбирайте их в цепочках и в правилах маршрутизации."), box);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+    warpProfiles = new QListWidget(box);
+    warpProfiles->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    warpProfiles->setMinimumHeight(110);
+    layout->addWidget(warpProfiles);
+    auto *buttons = new QHBoxLayout();
+    warpProfileCreate = new QPushButton(RuText("Создать WARP"), box);
+    warpProfileEdit = new QPushButton(RuText("Изменить"), box);
+    warpProfileDelete = new QPushButton(RuText("Удалить"), box);
+    buttons->addWidget(warpProfileCreate);
+    buttons->addWidget(warpProfileEdit);
+    buttons->addWidget(warpProfileDelete);
+    buttons->addStretch();
+    layout->addLayout(buttons);
+    ui->verticalLayout_8->insertWidget(ui->verticalLayout_8->indexOf(ui->warp_autogen_row) + 1, box);
+
+    const auto update = [this] {
+        const auto count = warpProfiles->selectedItems().size();
+        warpProfileEdit->setEnabled(count == 1);
+        warpProfileDelete->setEnabled(count > 0);
+    };
+    connect(warpProfiles, &QListWidget::itemSelectionChanged, this, update);
+    connect(warpProfiles, &QListWidget::itemActivated, this, [this] { edit_warp_profile(); });
+    connect(warpProfileCreate, &QPushButton::clicked, this, &DialogManageRoutes::create_warp_profile);
+    connect(warpProfileEdit, &QPushButton::clicked, this, &DialogManageRoutes::edit_warp_profile);
+    connect(warpProfileDelete, &QPushButton::clicked, this, &DialogManageRoutes::delete_warp_profiles);
+    reload_warp_profiles();
+    update();
+}
+
+void DialogManageRoutes::reload_warp_profiles() {
+    warpProfiles->clear();
+    const auto &repo = Configs::dataManager->profilesRepo;
+    for (const int id : repo->GetProfileIdsByType("wireguard") + repo->GetProfileIdsByType("masque")) {
+        const auto ent = repo->GetProfile(id);
+        if (ent == nullptr || !Configs_network::IsWarpProfile(*ent)) continue;
+        const auto *wireguard = ent->Wireguard();
+        const auto mode = wireguard == nullptr ? QStringLiteral("MASQUE")
+            : wireguard->enable_amnezia ? QStringLiteral("AmneziaWG") : QStringLiteral("WireGuard");
+        auto *item = new QListWidgetItem(QStringLiteral("%1  ·  %2  ·  %3").arg(ent->outbound->name, mode, ent->outbound->DisplayAddress()), warpProfiles);
+        item->setData(Qt::UserRole, id);
+    }
+}
+
+void DialogManageRoutes::create_warp_profile() {
+    QDialog dialog(this);
+    dialog.setWindowTitle(RuText("Создать WARP"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *fields = new QFormLayout();
+    layout->addLayout(fields);
+
+    QStringList taken;
+    for (int i = 0; i < warpProfiles->count(); ++i) taken << warpProfiles->item(i)->text().section(QStringLiteral("  ·  "), 0, 0);
+    int number = 1;
+    while (taken.contains(QStringLiteral("WARP %1").arg(number))) ++number;
+    auto *name = new QLineEdit(QStringLiteral("WARP %1").arg(number), &dialog);
+    fields->addRow(RuText("Название"), name);
+
+    auto *mode = new QComboBox(&dialog);
+    mode->addItem(QStringLiteral("WireGuard"), QStringLiteral("wireguard"));
+    mode->addItem(QStringLiteral("AmneziaWG"), QStringLiteral("amnezia"));
+    mode->addItem(QStringLiteral("MASQUE"), QStringLiteral("masque"));
+    mode->setCurrentIndex(std::max(0, mode->findData(Configs::dataManager->settingsRepo->warp_mode)));
+    fields->addRow(RuText("Режим"), mode);
+
+    auto *server = new QComboBox(&dialog);
+    server->setEditable(true);
+    server->setInsertPolicy(QComboBox::NoInsert);
+    server->addItem(RuText("Не нужен"), -1);
+    for (const auto &[id, title] : Configs::dataManager->profilesRepo->GetAllProfileIDNameMapped()) server->addItem(title, id);
+    server->completer()->setCompletionMode(QCompleter::PopupCompletion);
+    server->completer()->setFilterMode(Qt::MatchContains);
+    server->setToolTip(RuText("Рядом появится готовая цепочка: сначала этот сервер, затем новый WARP."));
+    fields->addRow(RuText("Цепочка через сервер"), server);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) return;
+
+    const auto title = name->text().trimmed().isEmpty() ? QStringLiteral("WARP %1").arg(number) : name->text().trimmed();
+    const auto kind = mode->currentData().toString();
+    // A typed text that is no profile's name leaves the old index behind.
+    const int serverIndex = server->findText(server->currentText(), Qt::MatchExactly | Qt::MatchCaseSensitive);
+    if (serverIndex < 0) {
+        MessageBoxWarning(RuText("Создать WARP"), RuText("Такого сервера нет в списке."));
+        return;
+    }
+    const int serverId = (server->itemText(server->currentIndex()) == server->currentText() ? server->currentData() : server->itemData(serverIndex)).toInt();
+    if (serverId >= 0) {
+        const auto ent = Configs::dataManager->profilesRepo->GetProfile(serverId);
+        if (ent == nullptr || ent->type == "chain" || ent->type == "autoselector") {
+            MessageBoxWarning(RuText("Создать WARP"), RuText("Для цепочки выберите обычный сервер, а не цепочку или автовыбор."));
+            return;
+        }
+    }
+    if (!Configs_network::ConfirmWarpTerms(this)) return;
+
+    warpProfileCreate->setEnabled(false);
+    warpProfileCreate->setText(tr("Generating config..."));
+    QPointer<DialogManageRoutes> self(this);
+    runOnNewThread([self, title, kind, serverId] {
+        QString error;
+        const auto identity = Configs_network::RegisterWarp(kind == QLatin1String("masque") ? "masque" : "wireguard", &error);
+        const auto packets = identity && kind == QLatin1String("amnezia") ? Configs_network::GenerateWarpCamouflage(error) : QStringList();
+        runOnUiThread([self, title, kind, serverId, identity, packets, error] {
+            if (self == nullptr) return;
+            auto *dialog = self.data();
+            dialog->warpProfileCreate->setEnabled(true);
+            dialog->warpProfileCreate->setText(RuText("Создать WARP"));
+            auto profile = identity != nullptr && error.isEmpty() ? Configs_network::MakeWarpProfile(kind, title, *identity, packets) : nullptr;
+            if (profile == nullptr) {
+                MessageBoxWarning(tr("Failed to generate warp config"), error);
+                return;
+            }
+
+            const auto &groups = Configs::dataManager->groupsRepo;
+            std::shared_ptr<Configs::Group> group;
+            for (const int id : groups->GetAllGroupIds()) {
+                const auto candidate = groups->GetGroup(id);
+                // A subscription's update would remove the profile.
+                if (candidate != nullptr && candidate->url.isEmpty() && !candidate->archive && candidate->name == QLatin1String("WARP")) {
+                    group = candidate;
+                    break;
+                }
+            }
+            if (group == nullptr) {
+                group = Configs::GroupsRepo::NewGroup();
+                group->name = QStringLiteral("WARP");
+                if (!groups->AddGroup(group)) {
+                    MessageBoxWarning(RuText("Создать WARP"), RuText("Не удалось сохранить профиль."));
+                    return;
+                }
+                Engine::EngineEvents::GroupCreated(group->id);
+            }
+            if (!Configs::dataManager->profilesRepo->AddProfile(profile, group->id)) {
+                MessageBoxWarning(RuText("Создать WARP"), RuText("Не удалось сохранить профиль."));
+                return;
+            }
+            if (serverId >= 0) {
+                const auto server = Configs::dataManager->profilesRepo->GetProfile(serverId);
+                auto chain = Configs::ProfilesRepo::NewProfile("chain");
+                if (server != nullptr && chain->Chain() != nullptr) {
+                    chain->outbound->name = server->outbound->name + QStringLiteral(" + ") + title;
+                    chain->Chain()->list = {serverId, profile->id};
+                    Configs::dataManager->profilesRepo->AddProfile(chain, group->id);
+                }
+            }
+            MW_dialog_message(MwMessage::ProfileChanged, {});
+            dialog->reload_warp_profiles();
+        });
+    });
+}
+
+void DialogManageRoutes::edit_warp_profile() {
+    const auto items = warpProfiles->selectedItems();
+    if (items.size() != 1) return;
+    DialogEditProfile editor("", items.first()->data(Qt::UserRole).toInt(), this);
+    editor.exec();
+    reload_warp_profiles();
+}
+
+void DialogManageRoutes::delete_warp_profiles() {
+    QList<int> ids;
+    for (const auto *item : warpProfiles->selectedItems()) ids << item->data(Qt::UserRole).toInt();
+    if (ids.isEmpty()) return;
+    if (QMessageBox::question(this, RuText("Удалить"), RuText("Удалить выбранные WARP? Цепочки и правила, где они используются, перестанут работать.")) !=
+        QMessageBox::Yes)
+        return;
+    Configs::dataManager->profilesRepo->BatchDeleteProfiles(ids, true);
+    MW_dialog_message(MwMessage::ProfileChanged, {});
+    reload_warp_profiles();
 }
 
 void DialogManageRoutes::updateCurrentRouteProfile(int idx) {

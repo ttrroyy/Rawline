@@ -1,3 +1,4 @@
+#include "include/configs/sub/warp.h"
 #include "include/configs/ParseDiagnostics.h"
 #include "include/configs/RelayImportDefaults.h"
 #include "include/configs/common/XrayBalancers.h"
@@ -1344,6 +1345,21 @@ proxies:
         check(!warp.WarpConfigMissing(), "generated WireGuard WARP is accepted");
         warp.warp_mode = "masque";
         check(warp.WarpConfigMissing(), "WireGuard identity does not enable an empty MASQUE configuration");
+
+        Configs_network::WarpIdentity identity;
+        identity.privateKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=";
+        identity.peerPublicKey = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=";
+        identity.endpoint = "engage.cloudflareclient.com:2408"; identity.ipv4 = "172.16.0.2"; identity.reserved = {1, 2, 3};
+        const auto own = Configs_network::MakeWarpProfile("amnezia", "WARP 1", identity, {"<b 0x01>"});
+        check(own && own->type == "wireguard" && own->outbound->name == "WARP 1" && Configs_network::IsWarpProfile(*own)
+              && own->Wireguard()->server_port == 2408 && own->Wireguard()->address == QStringList{"172.16.0.2/32"}
+              && own->Wireguard()->peer->reserved == QList<int>{1, 2, 3} && own->Wireguard()->enable_amnezia
+              && own->Wireguard()->i1 == "<b 0x01>" && own->outbound->Build().error.isEmpty(), "a WARP identity becomes an ordinary profile");
+        const auto plain = Configs_network::MakeWarpProfile("wireguard", "WARP 2", identity, {});
+        check(plain && !plain->Wireguard()->enable_amnezia, "a plain WireGuard WARP has no junk packets");
+        const auto overHttp = Configs_network::MakeWarpProfile("masque", "WARP 3", identity, {});
+        check(overHttp && overHttp->type == "masque" && Configs_network::IsWarpProfile(*overHttp) && overHttp->Masque()->peer_public_key == identity.peerPublicKey,
+              "a MASQUE WARP becomes an ordinary profile");
     }
     check(defaults.mode == "wg" && defaults.turnTCP, "new profiles default to the original app's WG over TURN TCP");
     check(defaults.ParseFromLink(QString::fromUtf8(android)) && defaults.turnTCP, "Android links default to TCP");

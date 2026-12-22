@@ -12,6 +12,7 @@
 #include "include/api/RPC.h"
 #include "include/configs/AutoSelectorPlan.h"
 #include "include/configs/sub/ProviderRouting.h"
+#include "include/configs/sub/warp.h"
 #include "include/configs/common/ResolverSource.h"
 #include "include/configs/common/utils.h"
 #include "include/configs/outbounds/tor.h"
@@ -954,19 +955,7 @@ namespace Configs {
             outbound->mtu = 1280;
 
             if (settings.warp_mode == "amnezia") {
-                outbound->enable_amnezia = true;
-                outbound->jc = 4;
-                outbound->jmin = 40;
-                outbound->jmax = 70;
-                // Cloudflare expects the standard WireGuard headers.
-                outbound->h1 = "1";
-                outbound->h2 = "2";
-                outbound->h3 = "3";
-                outbound->h4 = "4";
-                const auto &packets = settings.warp_amnezia_packets;
-                const QList<QString *> fields = {&outbound->i1, &outbound->i2, &outbound->i3, &outbound->i4, &outbound->i5};
-                for (qsizetype i = 0; i < fields.size(); ++i)
-                    *fields[i] = packets.value(i);
+                Configs_network::ApplyWarpCamouflage(*outbound, settings.warp_amnezia_packets);
             }
 
             warpProfile->outbound = outbound;

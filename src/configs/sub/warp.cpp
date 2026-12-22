@@ -1,5 +1,7 @@
 #include <include/configs/sub/warp.h>
 #include <include/api/RPC.h>
+#include <include/configs/generate.h>
+#include <include/database/ProfilesRepo.h>
 #include <include/global/Configs.hpp>
 #include <include/global/HTTPRequestHelper.hpp>
 #include <include/global/LocalNetwork.hpp>
@@ -71,6 +73,63 @@ namespace Configs_network {
             return {};
         }
         return packets;
+    }
+
+    void ApplyWarpCamouflage(Configs::wireguard &outbound, const QStringList &packets) {
+        outbound.enable_amnezia = true;
+        outbound.jc = 4;
+        outbound.jmin = 40;
+        outbound.jmax = 70;
+        // Cloudflare expects the standard WireGuard headers.
+        outbound.h1 = "1";
+        outbound.h2 = "2";
+        outbound.h3 = "3";
+        outbound.h4 = "4";
+        const QList<QString *> fields = {&outbound.i1, &outbound.i2, &outbound.i3, &outbound.i4, &outbound.i5};
+        for (qsizetype i = 0; i < fields.size(); ++i) *fields[i] = packets.value(i);
+    }
+
+    std::shared_ptr<Configs::Profile> MakeWarpProfile(const QString &mode, const QString &name, const WarpIdentity &identity,
+                                                      const QStringList &packets) {
+        const bool isMasque = mode == QLatin1String("masque");
+        auto profile = Configs::ProfilesRepo::NewProfile(isMasque ? QStringLiteral("masque") : QStringLiteral("wireguard"));
+        if (profile == nullptr || profile->outbound == nullptr) return nullptr;
+        profile->outbound->name = name.trimmed();
+        QStringList addresses;
+        if (!identity.ipv4.isEmpty()) addresses << identity.ipv4.trimmed() + "/32";
+        if (!identity.ipv6.isEmpty()) addresses << identity.ipv6.trimmed() + "/128";
+        if (auto *outbound = profile->Masque(); isMasque && outbound != nullptr) {
+            Configs::SplitWarpEndpoint(identity.endpoint, 443, outbound->server, outbound->server_port);
+            outbound->private_key = identity.privateKey.trimmed();
+            outbound->peer_public_key = identity.peerPublicKey.trimmed();
+            outbound->address = addresses;
+            outbound->mtu = 1280;
+            return profile;
+        }
+        auto *outbound = profile->Wireguard();
+        if (outbound == nullptr) return nullptr;
+        Configs::SplitWarpEndpoint(identity.endpoint, 2408, outbound->server, outbound->server_port);
+        outbound->private_key = identity.privateKey.trimmed();
+        outbound->address = addresses;
+        outbound->mtu = 1280;
+        auto peer = std::make_shared<Configs::Peer>();
+        peer->public_key = identity.peerPublicKey.trimmed();
+        peer->address = outbound->server;
+        peer->port = outbound->server_port;
+        peer->reserved = identity.reserved;
+        peer->persistent_keepalive = "10";
+        outbound->peer = peer;
+        if (mode == QLatin1String("amnezia")) ApplyWarpCamouflage(*outbound, packets);
+        return profile;
+    }
+
+    bool IsWarpProfile(const Configs::Profile &profile) {
+        if (profile.outbound == nullptr) return false;
+        if (profile.Masque() != nullptr) return true;
+        const auto *wireguard = profile.Wireguard();
+        if (wireguard == nullptr || wireguard->peer == nullptr) return false;
+        return wireguard->peer->public_key.trimmed() == QLatin1String("bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=") ||
+               wireguard->peer->address.trimmed().endsWith(QLatin1String(".cloudflareclient.com"), Qt::CaseInsensitive);
     }
 
     bool ConfirmWarpTerms(QWidget *parent) {
