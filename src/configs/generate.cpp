@@ -1458,10 +1458,15 @@ namespace Configs {
         }
 
         // Xray and Tor need a stream resolver. A known public server goes to its own DoH; any other keeps its address
-        // (udp over TCP, DoQ over DoT), so the user's server is never swapped for another provider's.
+        // (udp over TCP, DoQ over DoT, h3 over HTTPS), so the user's server is never swapped for another provider's.
         QJsonObject streamDnsObj(BuildContext &ctx, const QJsonObject &server) {
             const auto type = server.value("type").toString();
-            if (type != "udp" && type != "quic") return server;
+            if (type != "udp" && type != "quic" && type != "h3") return server;
+            if (type == "h3") {
+                auto https = server;
+                https["type"] = "https";
+                return https;
+            }
             if (const auto doh = upgradeUdpDnsToDoH(server.value("server").toString()); !doh.isEmpty()) return buildDnsObj(ctx, doh);
             auto res = server;
             res["type"] = type == "udp" ? "tcp" : "tls";

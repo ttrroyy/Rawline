@@ -15,13 +15,10 @@ import (
 //go:embed olcrtc_install.sh
 var olcRTCInstaller string
 
-// Rawline's VK Teams provider for olcRTC (script/olcrtc/patch): the installer builds it into the server.
+// Rawline's addition to olcRTC (script/olcrtc/patch): the server makes a VK Teams call itself. The installer builds it in.
 //
-//go:embed olcrtc_vkteams.go.txt
-var olcRTCTeamsAuth string
-
-//go:embed olcrtc_vkteams_engine.go.txt
-var olcRTCTeamsEngine string
+//go:embed olcrtc_teams_create.go.txt
+var olcRTCTeamsCreate string
 
 var olcRTCRoom = regexp.MustCompile(`^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/[a-zA-Z0-9._/-]+$`)
 var olcRTCTeamsInvite = regexp.MustCompile(`^https://calls\.myteam\.mail\.ru/join/[a-zA-Z0-9_-]+$`)
@@ -61,8 +58,7 @@ func (p *protocol) deployOLCRTC(client *ssh.Client, s map[string]string, install
 	command := "bash -c " + quote(strings.ReplaceAll(olcRTCInstaller, "\r\n", "\n")) + " olcrtc " +
 		quote(action) + " " + quote(s["id"]) + " " + quote(room)
 	if provider == "vkteams" {
-		command += " vkteams " + base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(olcRTCTeamsAuth, "\r\n", "\n"))) +
-			" " + base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(olcRTCTeamsEngine, "\r\n", "\n")))
+		command += " vkteams " + base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(olcRTCTeamsCreate, "\r\n", "\n")))
 	}
 	output, err := p.run(client, s, asRoot(command), 20*time.Minute, false)
 	if err != nil {

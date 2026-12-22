@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// The installer builds the provider from these copies; script/olcrtc/patch is what the clients build.
+// The installer builds the server with this copy; script/olcrtc/patch is what the clients build.
 func TestOLCRTCTeamsPatchMatchesClients(t *testing.T) {
-	for embedded, name := range map[string]string{olcRTCTeamsAuth: "vkteams.go", olcRTCTeamsEngine: "vkteams_engine.go"} {
+	for embedded, name := range map[string]string{olcRTCTeamsCreate: "rawline_create.go"} {
 		source, err := os.ReadFile("../../../script/olcrtc/patch/" + name)
 		if err != nil {
 			t.Fatal(err)

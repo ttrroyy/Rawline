@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-olcrtc_revision=00189effcb03c7a3ca1f5a8d0dc46b8f64283b7e
+olcrtc_revision=af62c02284588d5ab54bde6dd1eda9f4de66322a
 if [ ! -d olcrtc-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/ghostlane-project/olcrtc.git "$olcrtc_revision" olcrtc-source
 fi
 test "$(git -C olcrtc-source rev-parse HEAD)" = "$olcrtc_revision"
-# VK Teams guest calls as the "vkteams" provider (script/olcrtc/patch/hook.py).
+# Lets olcRTC make a VK Teams call itself (script/olcrtc/patch/hook.py).
 python3 script/olcrtc/patch/hook.py olcrtc-source
 mkdir -p olcrtc-source/cmd/rawline-olcrtc
 cp script/olcrtc/*.go olcrtc-source/cmd/rawline-olcrtc/
