@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -322,9 +324,23 @@ func sameVKAccount(a, b account) bool {
 
 var vkCookieURLs = []string{"https://vk.com", "https://vk.ru", "https://m.vk.com", "https://m.vk.ru", "https://login.vk.com", "https://login.vk.ru", "https://oauth.vk.com", "https://oauth.vk.ru", "https://id.vk.com", "https://id.vk.ru"}
 
-// As proxy-turn-vk-android: oauth.vk.com first. The oauth.vk.ru window brings VK ID's «Продолжить как …», which ends with
-// HTTP 405, so it only stands in when the old address is gone; the token is read from the address, whatever the status.
-var oauthHosts = []string{"oauth.vk.com", "oauth.vk.ru"}
+// VK moved to .ru; the old address stands in. On .ru VK ID's «Продолжить как …» can end with HTTP 405: the token is read
+// from the address whatever the status, and without one the window goes on to .com (oauthDeadEnd).
+var oauthHosts = []string{"oauth.vk.ru", "oauth.vk.com"}
+
+// oauthDeadEnd tells a page that will never give the token, checked after oauthToken: an error page, HTTP 405 or a server
+// failure, or the final page without a token. A refusal by the user is an answer, not a dead end.
+func oauthDeadEnd(raw string, status int) bool {
+	if strings.HasPrefix(raw, "chrome-error:") || strings.HasPrefix(raw, "about:neterror") {
+		return true
+	}
+	u, e := url.Parse(raw)
+	if e != nil || !trustedVK(raw) || strings.Contains(u.Fragment+"&"+u.RawQuery, "error=access_denied") {
+		return false
+	}
+	return status == http.StatusMethodNotAllowed || status >= http.StatusInternalServerError ||
+		(slices.Contains(oauthHosts, u.Hostname()) && u.Path == "/blank.html")
+}
 
 // The host for the OAuth window: the first one that answers at all.
 func oauthWindowHost(ctx context.Context) string {
@@ -594,7 +610,7 @@ func (p *protocol) login(r Request) error {
 	if _, e = c.call("Page.navigate", map[string]any{"url": vkLoginRoutes[0]}); e != nil {
 		return e
 	}
-	loginRoute, authorizing := 0, false
+	loginRoute, authorizing, authorizeHost := 0, false, ""
 	defer func() {
 		c.wait = time.Second
 		_, _ = c.call("Browser.close", map[string]any{})
@@ -690,9 +706,17 @@ func (p *protocol) login(r Request) error {
 						break
 					}
 					p.emit("progress", "Подтвердите доступ VK в том же окне", nil)
-					if _, err = c.call("Page.navigate", map[string]any{"url": oauthURL(oauthWindowHost(ctx), state)}); err == nil {
+					authorizeHost = oauthWindowHost(ctx)
+					if _, err = c.call("Page.navigate", map[string]any{"url": oauthURL(authorizeHost, state)}); err == nil {
 						authorizing = true
 					}
+				}
+			}
+		} else if last := oauthHosts[len(oauthHosts)-1]; authorizeHost != last {
+			text, _ := c.evaluate("document.readyState == 'complete' ? String((performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0) : ''")
+			if status, e := strconv.Atoi(text); e == nil && oauthDeadEnd(location, status) {
+				if _, e = c.call("Page.navigate", map[string]any{"url": oauthURL(last, state)}); e == nil {
+					authorizeHost = last
 				}
 			}
 		}

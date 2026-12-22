@@ -57,7 +57,7 @@ func TestAccountLabListsSlotsAndGivesTURNAccounts(t *testing.T) {
 // The lab binds VK as MRTT does: the OAuth window of client 6287487 with the messages scope,
 // a forced account choice, and a token alone is a bound account.
 func TestVKBindingIsMRTTs(t *testing.T) {
-	u, err := url.Parse(oauthURL("oauth.vk.com", "s1"))
+	u, err := url.Parse(oauthURL("oauth.vk.ru", "s1"))
 	if err != nil {
 		t.Fatal(err)
 	}

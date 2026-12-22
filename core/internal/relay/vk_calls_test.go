@@ -57,9 +57,9 @@ func TestAutoHashesRefreshRejectedTokenOnce(t *testing.T) {
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"type":"error"}`)), Header: make(http.Header)}, nil
 		}
 		body := ""
-		if r.URL.Host == "oauth.vk.com" {
+		if r.URL.Host == "oauth.vk.ru" {
 			refreshes++
-			location := "https://oauth.vk.com/blank.html#" + url.Values{"access_token": {"fresh"}, "state": {r.URL.Query().Get("state")}, "user_id": {"42"}}.Encode()
+			location := "https://oauth.vk.ru/blank.html#" + url.Values{"access_token": {"fresh"}, "state": {r.URL.Query().Get("state")}, "user_id": {"42"}}.Encode()
 			return &http.Response{StatusCode: 302, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{"Location": {location}}}, nil
 		}
 		calls++
