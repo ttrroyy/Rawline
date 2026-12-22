@@ -5,6 +5,9 @@ and 15-20 MB for the connection, three or four paused videos stopped Hysteria2, 
 (core/internal/pausedflows). The connection's default grows to 96 MB; a stream's stays, so speed does not change.
 QUIC still announces the old value in its first packet, which is a fingerprint (Hysteria2 imitates Chrome there), and
 raises it inside the encrypted connection after the first read. A window set by hand is respected.
+
+Mieru's cache against replayed packets serves its server only, yet a client filled it as well: over UDP with an entry
+for every packet, kept 6-12 minutes, up to hundreds of megabytes.
 """
 import json
 import os
@@ -14,6 +17,7 @@ import stat
 import subprocess
 
 CONNECTION = 96 << 20
+MIERU = "github.com/enfein/mieru/v3"
 QUIC = ("github.com/sagernet/quic-go", "github.com/apernet/quic-go")
 
 
@@ -24,7 +28,7 @@ def replace(path: Path, before: str, after: str):
     path.write_text(text.replace(before, after), encoding="utf-8", newline="\n")
 
 
-def patch_quic(work, module, modfile, cwd):
+def copy_module(work, module, modfile, cwd):
     go = os.environ.get("GOCMD", "go")
     flags = [f"-modfile={modfile.as_posix()}"] if modfile else []
     info = json.loads(subprocess.check_output([go, "mod", "download", *flags, "-json", module], text=True, cwd=cwd))
@@ -35,6 +39,13 @@ def patch_quic(work, module, modfile, cwd):
     # The module cache is read-only, and a copied directory keeps that: no file could be added to it.
     for directory in [target, *(path for path in target.rglob("*") if path.is_dir())]:
         directory.chmod(directory.stat().st_mode | stat.S_IWUSR)
+    subprocess.check_call([go, "mod", "edit", f"-replace={module}={target.as_posix()}",
+                           *([str(modfile)] if modfile else [])], cwd=cwd)
+    return target
+
+
+def patch_quic(work, module, modfile, cwd):
+    target = copy_module(work, module, modfile, cwd)
     replace(target / "connection.go",
             "\t\tprotocol.ByteCount(c.config.MaxConnectionReceiveWindow),\n",
             "\t\tsharedReceiveWindow(c.perspective, protocol.ByteCount(c.config.MaxConnectionReceiveWindow)),\n")
@@ -54,11 +65,21 @@ func sharedReceiveWindow(perspective protocol.Perspective, configured protocol.B
 	return configured
 }}
 """, encoding="utf-8", newline="\n")
-    subprocess.check_call([go, "mod", "edit", f"-replace={module}={target.as_posix()}",
-                           *([str(modfile)] if modfile else [])], cwd=cwd)
+
+
+def patch_mieru(work, modfile, cwd):
+    target = copy_module(work, MIERU, modfile, cwd) / "pkg/protocol"
+    replace(target / "underlay_packet.go", "\t\tif packetReplayCache.IsDuplicate(", "\t\tif !u.isClient && packetReplayCache.IsDuplicate(")
+    path = target / "underlay_stream.go"
+    text = path.read_text(encoding="utf-8")
+    if text.count("if streamReplayCache.IsDuplicate(") != 3:
+        raise ValueError(f"{path} changed upstream; review script/patch_windows.py")
+    path.write_text(text.replace("if streamReplayCache.IsDuplicate(", "if !t.isClient && streamReplayCache.IsDuplicate("),
+                    encoding="utf-8", newline="\n")
 
 
 def patch_windows(work, sing_box, modfile=None, cwd=None):
+    patch_mieru(work, modfile, cwd)
     for module in QUIC:
         patch_quic(work, module, modfile, cwd)
     replace(sing_box / "transport/http2client/client_conn.go",
