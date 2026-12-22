@@ -515,16 +515,26 @@ int TestQwdttImport() {
             const auto *wg = withDns.size() == 1 ? dynamic_cast<Configs::wireguard *>(withDns.first()->outbound.get()) : nullptr;
             check(wg && wg->dns == QStringList{"172.29.172.254", "10.8.1.1"} && wg->DnsServer() == "172.29.172.254" && wg->mtu == 1376, "Amnezia export fills its DNS placeholders and default MTU");
             if (wg != nullptr) {
-                const auto dnsRules = Configs::BuildSingBoxConfig(withDns.first())->coreConfig["dns"].toObject()["rules"].toArray();
+                auto wgGroup = Configs::GroupsRepo::NewGroup(); wgGroup->name = "WireGuard DNS test";
+                check(Configs::dataManager->groupsRepo->AddGroup(wgGroup) && Configs::dataManager->profilesRepo->AddProfile(withDns.first(), wgGroup->id), "WireGuard DNS fixture saved");
+                const auto built = Configs::BuildSingBoxConfig(withDns.first());
+                check(built->error.isEmpty(), "WireGuard profile with two DNS servers builds");
+                // A rule for the tunnel's DNS turns into: ask both, then take the first one's answer before the second's.
                 QStringList order;
+                QString prefix;
                 bool raced = false;
-                for (const auto &item : dnsRules) {
+                for (const auto &item : built->coreConfig["dns"].toObject()["rules"].toArray()) {
                     const auto rule = item.toObject();
-                    raced = raced || rule.contains("race");
-                    if (rule["action"].toString() == "evaluate") order << rule["timeout"].toString();
-                    if (rule["action"].toString() == "respond") order << rule["match_response"].toString();
+                    const auto ask = rule["tag"].toString(), take = rule["match_response"].toString();
+                    if (prefix.isEmpty() && rule["action"].toString() == "evaluate" && rule["server"].toString() == "dns-remote") prefix = ask.section('-', 0, 0) + "-";
+                    if (prefix.isEmpty()) continue;
+                    if (ask.startsWith(prefix)) order << "ask " + rule["timeout"].toString();
+                    if (take.startsWith(prefix)) {
+                        order << take.mid(prefix.size());
+                        raced = raced || rule.contains("race");
+                    }
                 }
-                check(!raced && order == QStringList{"2s", "", "race0-0", "race0-0", "race0-1", "race0-1"}, "a WireGuard profile asks its first DNS server first");
+                check(!raced && order == QStringList{"ask 2s", "ask ", "0", "0", "1", "1"}, "a WireGuard profile asks its first DNS server first");
             }
             const auto defaults = parse(amnezia({}));
             wg = defaults.size() == 1 ? dynamic_cast<Configs::wireguard *>(defaults.first()->outbound.get()) : nullptr;
