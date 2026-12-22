@@ -42,11 +42,24 @@ namespace Configs
             out["settings"] = settings;
             return out;
         };
+        // Xray removed the outbound's proxySettings; sockopt.dialerProxy is its replacement. Dropping it would skip the hop.
+        const auto dial = [](QJsonObject out) {
+            const auto tag = out.value("proxySettings").toObject().value("tag").toString();
+            if (!out.contains("proxySettings")) return out;
+            out.remove("proxySettings");
+            auto stream = out.value("streamSettings").toObject();
+            auto sockopt = stream.value("sockopt").toObject();
+            if (tag.isEmpty() || !sockopt.value("dialerProxy").toString().isEmpty()) return out;
+            sockopt["dialerProxy"] = tag;
+            stream["sockopt"] = sockopt;
+            out["streamSettings"] = stream;
+            return out;
+        };
         if (type == CustomXrayOutbound) return flatten(result);
         if (!result.value("outbounds").isArray()) return result;
         auto outbounds = result.value("outbounds").toArray();
         for (int i = 0; i < outbounds.size(); ++i)
-            if (outbounds.at(i).isObject()) outbounds[i] = flatten(outbounds.at(i).toObject());
+            if (outbounds.at(i).isObject()) outbounds[i] = flatten(dial(outbounds.at(i).toObject()));
         result["outbounds"] = outbounds;
         XrayBalancers::Prepare(result);
         return result;

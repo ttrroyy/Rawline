@@ -641,6 +641,14 @@ int TestQwdttImport() {
                   "legacy VLESS is flattened only for runtime and validation");
             check(profiles.first()->Custom()->config.contains("WHITELIST"), "full Xray import keeps provider category");
         }
+        {
+            const auto old = parse(R"({"remarks":"Old chain","outbounds":[{"protocol":"vless","tag":"proxy","settings":{"address":"example.net","port":443,"id":"00000000-0000-0000-0000-000000000001","encryption":"none"},"proxySettings":{"tag":"front"},"streamSettings":{"network":"tcp"}},{"protocol":"socks","tag":"front","settings":{"address":"example.org","port":1080}}]})");
+            const auto first = old.size() == 1 && old.first()->Custom()
+                ? old.first()->Custom()->XrayRuntimeConfig().value("outbounds").toArray().first().toObject() : QJsonObject{};
+            const auto stream = first.value("streamSettings").toObject();
+            check(!first.isEmpty() && !first.contains("proxySettings") && stream["network"] == "tcp" &&
+                  stream["sockopt"].toObject()["dialerProxy"] == "front", "removed proxySettings still dials through its hop");
+        }
         const auto balanced = parse(R"([{"remarks":"Auto","outbounds":[{"protocol":"vless","tag":"server1","settings":{"vnext":[{"address":"example.net","port":443,"users":[{"id":"00000000-0000-0000-0000-000000000001"}]}]},"streamSettings":{"sockopt":{"dialerProxy":"front"}}}],"routing":{"balancers":[{"tag":"auto","selector":["server"],"strategy":{"type":"leastPing"}}],"rules":[{"type":"field","balancerTag":"auto","network":"tcp,udp"}]},"observatory":{"subjectSelector":["server"]}}])");
         check(balanced.size() == 1 && balanced.first()->Custom() && balanced.first()->outbound->DisplayType() == "VLESS" && balanced.first()->Custom()->config.contains("dialerProxy") && balanced.first()->Custom()->config.contains("observatory"), "subscription displays actual protocol and preserves Xray balancers and chain settings");
         auto group = Configs::GroupsRepo::NewGroup(); group->name = "Provider test";
