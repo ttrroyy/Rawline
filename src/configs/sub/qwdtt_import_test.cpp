@@ -1025,6 +1025,12 @@ int TestQwdttImport() {
             check(plain.size() == encoded.size(), "registered native exports import from JSON links");
             if (!plain.isEmpty() && !encoded.isEmpty()) check(plain.first()->outbound->ExportToJson() == encoded.first()->outbound->ExportToJson(), "native export settings retained identically");
         }
+        for (const auto &type : {"wireguard", "masque", "masque-client", "openvpn-client", "openconnect"}) {
+            const auto own = Configs::ProfilesRepo::NewProfile("custom");
+            own->Custom()->type = Configs::Custom::CustomOutbound;
+            own->Custom()->config = QStringLiteral(R"({"type":"%1"})").arg(QLatin1String(type));
+            check(own->outbound->IsEndpoint(), "custom JSON of a type the core takes as an endpoint goes there");
+        }
         // What Rawline for iOS shares: the core's own JSON.
         for (const auto &[type, text] : QList<std::pair<QString, QByteArray>>{
                  {"vless", R"({"type":"vless","tag":"iOS","server":"ios.example","server_port":443,"uuid":"00000000-0000-4000-8000-000000000001","tls":{"enabled":true,"server_name":"sni.example"}})"},
