@@ -12,6 +12,8 @@
 
 namespace Configs
 {
+    QString RelayDeviceID();
+
     inline QStringList vPacketEncoding = {"", "packetaddr", "xudp"};
 
     // openvpn/openconnect main profile: ignore the pushed resolvers, use them for the names they claim, or also for every remote query.
@@ -192,8 +194,9 @@ namespace Configs
             auto json = ExportToJson();
             if (stripMetadata) {
                 json.remove("tag");
-            } else if (json["type"].toString() != "qwdtt") {
-                // Two people sharing one id would be one device to the server. A qwdtt:// link carries it by its own format.
+            } else if (json["type"].toString() != "qwdtt" || json["device_id"].toString() == RelayDeviceID()) {
+                // Two people sharing one id would be one device to the server. An older qWDTT server may be bound to another
+                // id, which then still travels.
                 json.remove("device_id");
             }
             const auto b64 = QJsonObject2QString(json, true)

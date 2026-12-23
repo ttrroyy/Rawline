@@ -2130,6 +2130,17 @@ proxies:
         check(dynamic_cast<Configs::qwdtt *>(profile->outbound.get())->hashSource == "auto", "new qWDTT inherits selected default");
         Configs::qwdtt deployed;
         check(deployed.ParseFromLink("qwdtt://config?peer=203.0.113.10:56000&pass=test&device_id=deployment"), "deployment profile imports without manual hashes");
+        {
+            Configs::qwdtt own, foreign, received;
+            check(own.ParseFromLink("qwdtt://config?peer=203.0.113.10:56000&pass=test") && own.deviceID == Configs::RelayDeviceID(), "a qWDTT link without an id takes this device's one");
+            check(!own.ExportToLink().contains("device_id") && own.ExportToJson()["device_id"].toString() == own.deviceID, "the own device id stays out of a shared qWDTT link");
+            const auto shared = [](Configs::qwdtt &profile) {
+                return QByteArray::fromBase64(profile.ExportJsonLink().mid(QStringLiteral("rawline://add/").size()).toLatin1(), QByteArray::Base64UrlEncoding);
+            };
+            check(!shared(own).contains("device_id") && shared(deployed).contains("deployment"), "a rawline:// link carries only another device's id");
+            check(foreign.ParseFromLink(deployed.ExportToLink()) && foreign.deviceID == "deployment", "a server bound to another id keeps it in the link");
+            check(received.ParseFromLink(own.ExportToLink()) && received.password == "test", "a qWDTT link without an id imports");
+        }
         check(deployed.hashSource == "auto" && deployed.hashes.isEmpty(), "deployment profile inherits shared automatic hashes without persisting account calls");
         // MRTT 1.3 links (LegacyMrttLink of the app): an account-less link imports; TURN comes from the client's account or the server.
         const auto mrttPayload = QStringLiteral("connect?v=2&name=Home&host=203.0.113.10&peer=56800&password=fixture&client=9000&workers=30");

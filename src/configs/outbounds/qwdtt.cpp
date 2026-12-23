@@ -215,7 +215,8 @@ QString qwdtt::ExportToLink() {
     q.addQueryItem("hash_source", hashSource);
     q.addQueryItem("auto_hash_count", QString::number(autoHashCount));
     addText("go_dns", goDNS);
-    addText("device_id", deviceID);
+    // This installation's own id stays here; an older server bound to another one accepts only that.
+    if (deviceID != RelayDeviceID()) addText("device_id", deviceID);
     if (!name.isEmpty()) addText("name", name);
     u.setQuery(q);
     return u.toString(QUrl::FullyEncoded);
