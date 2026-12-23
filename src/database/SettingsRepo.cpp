@@ -66,6 +66,10 @@ namespace Configs {
 
     void SettingsRepo::initMaps() {
         boolMap = {
+            {"compound_test_url", &compound_test_url},
+            {"compound_test_remove_unavailable", &compound_test_remove_unavailable},
+            {"compound_test_services", &compound_test_services},
+            {"compound_test_speed", &compound_test_speed},
             {"new_layout_join_subscription", &new_layout_join_subscription},
             {"xray_geo_auto_update", &xray_geo_auto_update},
             {"seasonal_auto_13_migrated", &seasonal_auto_13_migrated},
@@ -299,11 +303,6 @@ namespace Configs {
             {"domain_strategy",            &resolve_domain_strategy},
             {"outbound_domain_strategy",   &default_domain_strategy},
             {"simple_dl_url",              &simple_dl_url},
-            {"compound_test_url", &compound_test_url},
-            {"compound_test_remove_unavailable", &compound_test_remove_unavailable},
-            {"compound_test_services", &compound_test_services},
-            {"compound_test_speed", &compound_test_speed},
-            {"compound_test_service_ids", &compound_test_service_ids},
             {"warp_private_key",           &warp_private_key},
             {"warp_public_key",            &warp_public_key},
             {"warp_ep",                    &warp_ep},
@@ -313,6 +312,7 @@ namespace Configs {
             {"warp_masque_ep",             &warp_masque_ep},
             {"warp_masque_sni",            &warp_masque_sni},
             {"warp_api_tls_fragment_fallback_delay", &warp_api_tls_fragment_fallback_delay},
+            {"warp_finder_node_filter", &warp_finder_node_filter},
             {"inbound_user",               &inbound_user},
             {"inbound_pass",               &inbound_pass},
             {"url_scheme_mirror",          &url_scheme_mirror},
@@ -320,6 +320,7 @@ namespace Configs {
         };
 
         stringListMap = {
+            {"compound_test_service_ids", &compound_test_service_ids},
             {"dns_predefined_rules",     &dns_predefined_rules},
             {"remote_dns_history",       &remote_dns_history},
             {"direct_dns_history",       &direct_dns_history},

@@ -8,8 +8,11 @@
 #include <functional>
 #include <memory>
 
+#include "include/database/entities/IpList.h"
+
 namespace Configs {
     class IpScan;
+    class Profile;
 }
 
 namespace Scanner {
@@ -29,6 +32,27 @@ namespace Scanner {
         [[nodiscard]] bool ok() const { return error.isEmpty() && !targetsChanged; }
     };
 
+    struct WarpHit {
+        Configs::IpListEntry entry;
+        // The Cloudflare data center the data check reached, e.g. "FRA"; empty when unknown.
+        QString node;
+    };
+
+    // "fra ams !dme": a node must start with an include, if any, and with no exclude. Upper case.
+    struct NodeFilter {
+        QStringList include;
+        QStringList exclude;
+
+        [[nodiscard]] bool isActive() const { return !include.isEmpty() || !exclude.isEmpty(); }
+
+        bool operator==(const NodeFilter &) const = default;
+    };
+
+    [[nodiscard]] NodeFilter ParseNodeFilter(const QString &text);
+
+    // Prefixes match as a search does, so "D" already covers DME. An unknown node passes only an empty filter.
+    [[nodiscard]] bool NodePasses(const NodeFilter &filter, const QString &node);
+
     struct ScanLiveState {
         bool running = false;
         bool stopping = false;
@@ -39,6 +63,11 @@ namespace Scanner {
         QString stage;
         QStringList log;
         QString error;
+        // WARP finder runs: a setting the endpoints found need that the profile lacks.
+        bool warpJunk = false;  // plain WireGuard got no answer, AmneziaWG junk did
+        bool warpHttp2 = false; // MASQUE: HTTP/3 got no answer, HTTP/2 did
+        // WARP finder runs: the endpoints confirmed so far, best first, those outside the node filter included.
+        QList<WarpHit> hits;
     };
 
     struct ScanRunHooks {
@@ -68,6 +97,9 @@ namespace Scanner {
         [[nodiscard]] virtual ScanLiveState LiveState() const = 0;
 
         [[nodiscard]] virtual QString SessionId() const = 0;
+
+        // Finder runs: hits outside the filter do not count toward the stop rules. Any thread.
+        virtual void SetNodeFilter(const NodeFilter &) {}
     };
 
     // UI thread only; owns every run so scans outlive their windows.
@@ -89,6 +121,7 @@ namespace Scanner {
 
         [[nodiscard]] bool IsRunning(int scanId) const;
 
+        // Saved scans only, never finder runs.
         [[nodiscard]] QList<int> RunningScans() const;
 
         [[nodiscard]] ScanLiveState LiveState(int scanId) const;
@@ -109,6 +142,16 @@ namespace Scanner {
 
         void NotifyScansChanged();
 
+        // A one-off WARP search on a deep copy of base: it writes nothing to the database, and hits arrive in LiveState(id).hits.
+        // Returns the run id (< 0), or 0 with *error set. nodeFilter: see SetWarpFinderNodeFilter.
+        int StartWarpFinder(const std::shared_ptr<Configs::Profile> &base, const NodeFilter &nodeFilter, QString *error);
+
+        // The run keeps searching until enough hits pass it.
+        void SetWarpFinderNodeFilter(int id, const NodeFilter &nodeFilter);
+
+        // Stops a finder run if it is still running and drops its state; LiveState(id) is empty afterwards.
+        void ForgetWarpFinder(int id);
+
     signals:
         void progressChanged(int scanId);
         void statusChanged(int scanId);
@@ -120,11 +163,17 @@ namespace Scanner {
 
         void onWorkerFinished(int scanId);
 
+        // False for a finder run already forgotten, whose late signals nobody wants.
+        [[nodiscard]] bool tracked(int scanId) const;
 
         [[nodiscard]] ScanRunHooks hooksFor(int scanId);
 
+        // Finder runs share it under negative ids.
         QHash<int, std::shared_ptr<ScanRun>> workers;
         QSet<int> watched;
         bool persistDisabled = false;
+        // Ended finder runs keep their final state until forgotten.
+        QHash<int, ScanLiveState> finders;
+        int nextFinderId = -1;
     };
 } // namespace Scanner

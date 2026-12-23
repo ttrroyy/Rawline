@@ -28,6 +28,7 @@ const (
 	PhaseTLS  = "tls"
 	PhaseHTTP = "http"
 	PhaseDNS  = "dns"
+	PhaseWARP = "warp"
 	PhaseURL  = "url"
 )
 

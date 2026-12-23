@@ -14,6 +14,8 @@ namespace Configs {
         int maxQName = 0;
         int uploadMtu = 0;
         int downloadMtu = 0;
+        // WARP finder results only, never stored; -1 = unknown.
+        int lossPct = -1;
     };
 
     class IpList {

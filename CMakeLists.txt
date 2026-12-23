@@ -551,6 +551,8 @@ set(PROJECT_SOURCES
         src/ui/utils/ReorderListWidget.cpp
 
         src/ui/scanner/dialog_scanner.cpp
+        src/ui/scanner/dialog_warp_finder.cpp
+        include/ui/scanner/dialog_warp_finder.h
         include/ui/scanner/dialog_scanner.h
         include/ui/scanner/dialog_scanner.ui
         src/ui/scanner/ScanItem.cpp
@@ -585,6 +587,8 @@ set(PROJECT_SOURCES
         src/scanner/ScanManager.cpp
         include/scanner/ScanWorker.h
         src/scanner/ScanWorker.cpp
+        include/scanner/WarpWorker.h
+        src/scanner/WarpWorker.cpp
 
         src/ui/stats/dialog_traffic_stats.cpp
         include/ui/stats/dialog_traffic_stats.h

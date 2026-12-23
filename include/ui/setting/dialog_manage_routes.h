@@ -85,6 +85,7 @@ private:
     QListWidget *warpProfiles = nullptr;
     QPushButton *warpProfileCreate = nullptr;
     QPushButton *warpProfileEdit = nullptr;
+    QPushButton *warpProfileFind = nullptr;
     QPushButton *warpProfileDelete = nullptr;
 
     QStringList warpAmneziaPackets;

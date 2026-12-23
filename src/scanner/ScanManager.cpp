@@ -2,8 +2,10 @@
 
 #include <QCoreApplication>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTimer>
 
+#include <algorithm>
 #include <utility>
 
 #include "include/api/RPC.h"
@@ -12,8 +14,11 @@
 #include "include/database/ProfilesRepo.h"
 #include "include/global/Configs.hpp"
 #include "include/scanner/IpListUpdater.h"
+#include "include/scanner/IpListParse.h"
 #include "include/scanner/ScanProfiles.h"
 #include "include/scanner/ScanWorker.h"
+#include "include/scanner/WarpPresets.h"
+#include "include/scanner/WarpWorker.h"
 
 namespace Scanner {
     namespace {
@@ -67,7 +72,40 @@ namespace Scanner {
             }
             return nullptr;
         }
+
+        QList<Configs::IpListEntry> scanManagerWarpSeeds(bool masque) {
+            QList<Configs::IpListEntry> entries;
+            for (const auto &cidr : masque ? WarpPresets::kMasqueEndpoints : WarpPresets::kWireGuardRanges) {
+                Configs::IpListEntry entry;
+                entry.cidr = NormalizeCidr(cidr);
+                entries << entry;
+            }
+            return entries;
+        }
     } // namespace
+
+    NodeFilter ParseNodeFilter(const QString &text) {
+        static const QRegularExpression separators(QStringLiteral("[\\s,;]+"));
+        NodeFilter filter;
+        for (auto word : text.toUpper().split(separators, Qt::SkipEmptyParts)) {
+            const bool exclude = word.startsWith(u'!');
+            while (word.startsWith(u'!')) word.remove(0, 1);
+            if (word.isEmpty()) continue;
+            auto &words = exclude ? filter.exclude : filter.include;
+            if (!words.contains(word)) words << word;
+        }
+        return filter;
+    }
+
+    bool NodePasses(const NodeFilter &filter, const QString &node) {
+        if (!filter.isActive()) return true;
+        // An exclude cannot vouch for a node nobody saw.
+        if (node.isEmpty()) return false;
+        const auto matches = [&node](const QStringList &words) {
+            return std::any_of(words.cbegin(), words.cend(), [&node](const QString &word) { return node.startsWith(word); });
+        };
+        return (filter.include.isEmpty() || matches(filter.include)) && !matches(filter.exclude);
+    }
 
     ScanManager::ScanManager(QObject *parent) : QObject(parent) {
         scanManagerDeleteDetached(Configs::dataManager->ipListsRepo->OrphanedIpLists(), true);
@@ -145,17 +183,17 @@ namespace Scanner {
         ScanRunHooks hooks;
         hooks.progress = [self, scanId] {
             runOnUiThread([self, scanId] {
-                if (self != nullptr) scanManagerQueueProgress(scanId);
+                if (self != nullptr && self->tracked(scanId)) scanManagerQueueProgress(scanId);
             });
         };
         hooks.results = [self, scanId] {
             runOnUiThread([self, scanId] {
-                if (self != nullptr) emit self->resultsChanged(scanId);
+                if (self != nullptr && self->tracked(scanId)) emit self->resultsChanged(scanId);
             });
         };
         hooks.finished = [self, scanId] {
             runOnUiThread([self, scanId] {
-                if (self != nullptr) self->onWorkerFinished(scanId);
+                if (self != nullptr && self->tracked(scanId)) self->onWorkerFinished(scanId);
             });
         };
         return hooks;
@@ -178,7 +216,7 @@ namespace Scanner {
             if (!persist) worker->DisablePersist();
             worker->RequestStop();
             scanManagerSendStop(worker->SessionId());
-            if (write && !worker->IsFinalized())
+            if (write && it.key() >= 0 && !worker->IsFinalized())
                 Configs::dataManager->ipScansRepo->SaveStatus(it.key(), Configs::IpScan::Status::Paused, {});
         }
     }
@@ -188,11 +226,14 @@ namespace Scanner {
     }
 
     QList<int> ScanManager::RunningScans() const {
-        return workers.keys();
+        auto ids = workers.keys();
+        ids.removeIf([](int id) { return id < 0; });
+        return ids;
     }
 
     ScanLiveState ScanManager::LiveState(int scanId) const {
         if (const auto it = workers.constFind(scanId); it != workers.constEnd()) return it.value()->LiveState();
+        if (scanId < 0) return finders.value(scanId);
         ScanLiveState state;
         const auto scan = Configs::dataManager->ipScansRepo->GetIpScan(scanId);
         if (scan == nullptr) return state;
@@ -287,11 +328,43 @@ namespace Scanner {
         emit scansChanged();
     }
 
+    bool ScanManager::tracked(int scanId) const {
+        return scanId >= 0 || workers.contains(scanId);
+    }
+
+    int ScanManager::StartWarpFinder(const std::shared_ptr<Configs::Profile> &base, const NodeFilter &nodeFilter, QString *error) {
+        auto copy = CloneWarpScanBase(base, error);
+        if (copy == nullptr) return 0;
+        auto seeds = scanManagerWarpSeeds(WarpCarrier(*copy) == QLatin1String("masque"));
+        const int id = nextFinderId--;
+        const auto worker = std::make_shared<WarpWorker>(id, std::move(copy), std::move(seeds), hooksFor(id));
+        worker->SetNodeFilter(nodeFilter);
+        workers.insert(id, worker);
+        emit statusChanged(id);
+        worker->Start();
+        return id;
+    }
+
+    void ScanManager::SetWarpFinderNodeFilter(int id, const NodeFilter &nodeFilter) {
+        if (const auto worker = workers.value(id); id < 0 && worker != nullptr) worker->SetNodeFilter(nodeFilter);
+    }
+
+    void ScanManager::ForgetWarpFinder(int id) {
+        if (id >= 0) return;
+        finders.remove(id);
+        scanManagerPendingProgress().remove(id);
+        // The run winds down on its own threads, which hold it; nothing it reports reaches views any more.
+        if (const auto worker = workers.take(id); worker != nullptr && !worker->IsStopping()) {
+            worker->RequestStop();
+            scanManagerSendStop(worker->SessionId());
+        }
+    }
+
     void ScanManager::onWorkerFinished(int scanId) {
         scanManagerPendingProgress().remove(scanId);
         // Still registered, so views read the worker's final log and stage.
         emit progressChanged(scanId);
-        workers.remove(scanId);
+        if (const auto worker = workers.take(scanId); worker != nullptr && scanId < 0) finders.insert(scanId, worker->LiveState());
         emit statusChanged(scanId);
     }
 } // namespace Scanner

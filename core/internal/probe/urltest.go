@@ -21,6 +21,8 @@ type URLTestResult struct {
 	Duration time.Duration
 	Tag      string
 	Error    error
+	// BatchColoTestTo only: the Cloudflare data center that served the request, e.g. "FRA"; "" when unknown.
+	Colo string
 }
 
 func BatchURLTest(ctx context.Context, i Box, outboundTags []string, url string, maxConcurrency int, twice bool, timeout time.Duration) []*URLTestResult {

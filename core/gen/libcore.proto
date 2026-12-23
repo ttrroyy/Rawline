@@ -113,6 +113,8 @@ message URLTestResp {
   optional string outbound_tag = 1 [default = ""];
   optional int32 latency_ms = 2 [default = 0 ];
   optional string error = 3 [default = ""];
+  // ScanURLTest with trace_colo only: the Cloudflare data center that served the request, e.g. "FRA"; empty when unknown.
+  optional string colo = 5 [default = ""];
 }
 
 message TestReq {
@@ -640,6 +642,17 @@ message ScanDnsOptions {
   optional int32 timeout_ms = 5 [default = 5000];
 }
 
+// When enabled, each target is probed as a WARP endpoint only: no other phase runs. Port 0 = 2408 (WireGuard) or 443 (MASQUE).
+message ScanWarpOptions {
+  optional bool enabled = 1 [default = false];
+  // The WARP profile's sing-box endpoint object: wireguard (WireGuard or AmneziaWG) or masque. Its peer address and port are replaced per target.
+  optional string config_json = 2 [default = ""];
+  // Handshakes per target, each from a fresh source port; 0 = 3.
+  optional int32 attempts = 3 [default = 0];
+  // The wait for each handshake; 0 = 1000.
+  optional int32 timeout_ms = 4 [default = 0];
+}
+
 message ScanProbeRequest {
   optional string session_id = 1 [default = ""];
   optional ScanTargetSpec spec = 2;
@@ -653,6 +666,7 @@ message ScanProbeRequest {
   optional int32 concurrency = 8 [default = 0];
   optional int32 spawn_interval_ms = 9 [default = 0];
   optional ScanDnsOptions dns = 10;
+  optional ScanWarpOptions warp = 11;
 }
 
 message ScanProbeResult {
@@ -679,6 +693,11 @@ message ScanProbeResult {
   optional int32 download_mtu = 16 [default = 0];
   // The stage a failed target stopped at.
   optional string dns_stage = 17 [default = ""];
+  // warp: handshakes sent and answered.
+  optional int32 sent = 18 [default = 0];
+  optional int32 answered = 19 [default = 0];
+  // warp: median time of the answered handshakes.
+  optional int32 handshake_ms = 20 [default = 0];
 }
 
 message ScanProbeResponse {
@@ -735,6 +754,8 @@ message ScanURLTestRequest {
   optional bool warm_latency = 4 [default = true];
   // > 0: one cold GET per target that passes only with a 2xx and this many body bytes; warm_latency is ignored.
   optional int64 body_bytes = 5 [default = 0];
+  // One cold request per target that also reports the Cloudflare data center; warm_latency is ignored.
+  optional bool trace_colo = 6 [default = false];
 }
 
 message ScanCheckNetworkRequest {

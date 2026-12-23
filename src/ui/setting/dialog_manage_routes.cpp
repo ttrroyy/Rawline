@@ -14,6 +14,7 @@
 #include "include/engine/EngineEvents.h"
 #include "include/global/RuText.h"
 #include "include/ui/profile/dialog_edit_profile.h"
+#include "include/ui/scanner/dialog_warp_finder.h"
 
 #include <QClipboard>
 
@@ -924,9 +925,12 @@ void DialogManageRoutes::setup_warp_profiles() {
     auto *buttons = new QHBoxLayout();
     warpProfileCreate = new QPushButton(RuText("Создать WARP"), box);
     warpProfileEdit = new QPushButton(RuText("Изменить"), box);
+    warpProfileFind = new QPushButton(RuText("Найти адрес"), box);
+    warpProfileFind->setToolTip(RuText("Подбирает адрес Cloudflare, который работает в вашей сети."));
     warpProfileDelete = new QPushButton(RuText("Удалить"), box);
     buttons->addWidget(warpProfileCreate);
     buttons->addWidget(warpProfileEdit);
+    buttons->addWidget(warpProfileFind);
     buttons->addWidget(warpProfileDelete);
     buttons->addStretch();
     layout->addLayout(buttons);
@@ -935,6 +939,7 @@ void DialogManageRoutes::setup_warp_profiles() {
     const auto update = [this] {
         const auto count = warpProfiles->selectedItems().size();
         warpProfileEdit->setEnabled(count == 1);
+        warpProfileFind->setEnabled(count == 1);
         warpProfileDelete->setEnabled(count > 0);
     };
     warpProfileCreate->setObjectName(QStringLiteral("warpProfileCreate"));
@@ -942,6 +947,13 @@ void DialogManageRoutes::setup_warp_profiles() {
     connect(warpProfiles, &QListWidget::itemActivated, this, [this] { edit_warp_profile(); });
     connect(warpProfileCreate, &QPushButton::clicked, this, &DialogManageRoutes::create_warp_profile);
     connect(warpProfileEdit, &QPushButton::clicked, this, &DialogManageRoutes::edit_warp_profile);
+    connect(warpProfileFind, &QPushButton::clicked, this, [this] {
+        const auto items = warpProfiles->selectedItems();
+        if (items.size() != 1) return;
+        DialogWarpFinder::Open(items.first()->data(Qt::UserRole).toInt(), this, [self = QPointer<DialogManageRoutes>(this)] {
+            if (self) self->reload_warp_profiles();
+        });
+    });
     connect(warpProfileDelete, &QPushButton::clicked, this, &DialogManageRoutes::delete_warp_profiles);
     reload_warp_profiles();
     update();

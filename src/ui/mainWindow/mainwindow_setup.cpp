@@ -22,6 +22,8 @@
 #include <QMenu>
 #include <QToolTip>
 #include <QCursor>
+#include "include/configs/sub/warp.h"
+#include "include/ui/scanner/dialog_warp_finder.h"
 #include "include/ui/setting/dialog_basic_settings.h"
 
 #include "include/configs/sub/GroupUpdater.hpp"
@@ -858,6 +860,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
             ui->actionService_Check_Selected->setEnabled(true);
             ui->actionCompound_Test_Selected->setEnabled(true);
         }
+        const auto selected = get_now_selected_list();
+        const auto single = selected.size() == 1 ? Configs::dataManager->profilesRepo->GetProfile(selected.first()) : nullptr;
+        ui->menu_find_warp_endpoint->setVisible(single != nullptr && Configs_network::IsWarpProfile(*single));
         if (tests()->isRunning()) {
             ui->menu_server->addAction(ui->menu_stop_testing);
         } else {
@@ -1157,6 +1162,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(ui->actionCompound_Test_Selected, &QAction::triggered, this, [this, startCompoundTest] { startCompoundTest(get_now_selected_list()); });
     connect(ui->actionCompound_Test_Group, &QAction::triggered, this, [startCompoundTest] {
         if (const auto group = Configs::dataManager->groupsRepo->CurrentGroup()) startCompoundTest(group->Profiles());
+    });
+    connect(ui->menu_find_warp_endpoint, &QAction::triggered, this, [this] {
+        if (const auto ids = get_now_selected_list(); ids.size() == 1) DialogWarpFinder::Open(ids.first(), this);
     });
     ui->menu_stop_testing->setEnabled(false);
     connect(ui->menu_stop_testing, &QAction::triggered, this, stopTestsNow);

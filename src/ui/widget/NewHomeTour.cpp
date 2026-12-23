@@ -11,6 +11,8 @@
 #include "include/ui/widget/StartStopButton.hpp"
 #include "include/configs/sub/GroupUpdater.hpp"
 #include "include/configs/sub/warp.h"
+#include "include/scanner/ScanManager.h"
+#include "include/ui/scanner/dialog_warp_finder.h"
 #include "include/ui/setting/dialog_compound_test.h"
 #include "include/database/ProfilesRepo.h"
 #include "include/database/SettingsRepo.h"
@@ -49,6 +51,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
+#include <tuple>
 #include <memory>
 
 #ifdef Q_OS_WIN
@@ -527,6 +530,31 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
             auto *dialog = new DialogCompoundTest(mw);
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->open();
+        })};
+        s << std::pair{QStringLiteral("warp-finder"), std::function<void()>([mw] {
+            const auto &repo = Configs::dataManager->profilesRepo;
+            const auto ids = repo->GetProfileIdsByType("wireguard");
+            if (ids.isEmpty()) qFatal("The WARP finder photo has no WARP profile");
+            auto *finder = new DialogWarpFinder(repo->GetProfile(ids.last()), {}, mw);
+            finder->open();
+            // Made-up endpoints: the tour has no network.
+            QList<Scanner::WarpHit> hits;
+            for (const auto &[address, node, latency, loss] : {std::tuple{"192.0.2.10", "FRA", 41, 0}, std::tuple{"192.0.2.77", "AMS", 48, 0},
+                                                               std::tuple{"198.51.100.23", "WAW", 63, 33}}) {
+                Scanner::WarpHit hit;
+                hit.entry.cidr = QString::fromLatin1(address);
+                hit.entry.port = 2408;
+                hit.entry.latencyMs = latency;
+                hit.entry.lossPct = loss;
+                hit.node = QString::fromLatin1(node);
+                hits << hit;
+            }
+            QTimer::singleShot(400, finder, [finder, hits] {
+                finder->forgetRun();
+                finder->startError.clear();
+                finder->showHits(hits);
+                finder->statusLabel->setText(DialogWarpFinder::tr("Found %n endpoint(s) in %1 s", nullptr, 3).arg(12));
+            });
         })};
         for (const bool create : {false, true}) {
             s << std::pair{create ? QStringLiteral("warp-create") : QStringLiteral("warp-window"), std::function<void()>([mw, create] {

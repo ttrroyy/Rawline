@@ -801,6 +801,7 @@ QToolButton::menu-indicator {
     <addaction name="actionResolve_Selected_Out_IP"/>
     <addaction name="actionService_Check_Selected"/>
     <addaction name="actionCompound_Test_Selected"/>
+    <addaction name="menu_find_warp_endpoint"/>
     <addaction name="menu_resolve_selected"/>
     <addaction name="actionClear_Test_Result"/>
     <addaction name="menu_reset_traffic"/>
@@ -1408,6 +1409,11 @@ QToolButton::menu-indicator {
    </property>
    <property name="uiLevel" stdset="0">
     <string notr="true">advanced</string>
+   </property>
+  </action>
+  <action name="menu_find_warp_endpoint">
+   <property name="text">
+    <string>Find WARP Endpoint</string>
    </property>
   </action>
   <action name="actionCompound_Test_Selected">

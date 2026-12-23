@@ -1,4 +1,10 @@
 {
+"Поиск адреса WARP": "Find WARP endpoint",
+"Потери": "Loss",
+"Найти адрес": "Find endpoint",
+"Подбирает адрес Cloudflare, который работает в вашей сети.": "Picks a Cloudflare endpoint that works on your network.",
+"Профиль открыт в редакторе. Закройте его и повторите.": "The profile is open in an editor. Close it and try again.",
+"Профиль уже удалён.": "The profile was deleted meanwhile.",
 "В обход WARP": "Bypass WARP",
 "Отдельные WARP": "Separate WARP identities",
 "У каждого своя регистрация в Cloudflare. Они лежат в группе WARP как обычные профили: выбирайте их в цепочках и в правилах маршрутизации.": "Each has its own Cloudflare registration. They are kept in the WARP group as ordinary profiles: pick them in chains and in routing rules.",

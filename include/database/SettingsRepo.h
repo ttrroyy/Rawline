@@ -349,6 +349,7 @@ namespace Configs {
         bool warp_api_tls_fragment = false;
         bool warp_api_tls_record_fragment = false;
         QString warp_api_tls_fragment_fallback_delay = ""; // Go duration; empty = 500ms
+        QString warp_finder_node_filter = ""; // e.g. "!DME"; see Scanner::ParseNodeFilter
 
         // Hotkey
         QString hotkey_mainwindow = "";

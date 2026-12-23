@@ -66,6 +66,18 @@
 <context>
     <name>ConnectionsTreeModel</name>
     <message>
+        <source>Closed %1 s ago</source>
+        <translation>Закрыто %1 с назад</translation>
+    </message>
+    <message>
+        <source>Recently closed: %1</source>
+        <translation>Недавно закрыто: %1</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>Закрыто</translation>
+    </message>
+    <message>
         <source>Source</source>
         <translation>Источник</translation>
     </message>
@@ -418,6 +430,46 @@ It stays a preference, not a lock: if that profile stops working the selector st
 </context>
 <context>
     <name>DialogBasicSettings</name>
+    <message>
+        <source>System</source>
+        <translation>Системный</translation>
+    </message>
+    <message>
+        <source>Service Check</source>
+        <translation>Проверка сервисов</translation>
+    </message>
+    <message>
+        <source>Rawline API</source>
+        <translation>Rawline API</translation>
+    </message>
+    <message>
+        <source>Logs</source>
+        <translation>Логи</translation>
+    </message>
+    <message>
+        <source>Latency</source>
+        <translation>Задержка</translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>Общие</translation>
+    </message>
+    <message>
+        <source>WebDAV</source>
+        <translation>WebDAV</translation>
+    </message>
+    <message>
+        <source>Monochrome tray icon</source>
+        <translation>Монохромная иконка в трее</translation>
+    </message>
+    <message>
+        <source>Use a menu bar icon that follows light and dark mode.</source>
+        <translation>Использовать иконку в строке меню, подстраивающуюся под светлый и тёмный режим.</translation>
+    </message>
+    <message>
+        <source>Kill switch</source>
+        <translation>Kill switch</translation>
+    </message>
     <message>
         <source>Split Xray balancers into servers</source>
         <translation>Разбирать балансировщики Xray на серверы</translation>
@@ -1574,6 +1626,14 @@ Rawline will restart to complete the restore.</source>
 <context>
     <name>DialogEditGroup</name>
     <message>
+        <source>None</source>
+        <translation>Нет</translation>
+    </message>
+    <message>
+        <source>Use the subscription&apos;s routing profile</source>
+        <translation>Использовать профиль маршрутизации из подписки</translation>
+    </message>
+    <message>
         <source>Default (%1)</source>
         <translation>По умолчанию (%1)</translation>
     </message>
@@ -1672,6 +1732,10 @@ Rawline will restart to complete the restore.</source>
 </context>
 <context>
     <name>DialogEditGroupAdvanced</name>
+    <message>
+        <source>MASQUE</source>
+        <translation>MASQUE</translation>
+    </message>
     <message>
         <source>MASQUE IP</source>
         <translation>MASQUE IP</translation>
@@ -2301,6 +2365,18 @@ Rawline will restart to complete the restore.</source>
 </context>
 <context>
     <name>DialogEditProfile</name>
+    <message>
+        <source>EarlyData Name</source>
+        <translation>Имя заголовка EarlyData</translation>
+    </message>
+    <message>
+        <source>Puts the bucket in the URL path. When off, the bucket becomes part of the endpoint&apos;s host name, which needs a DNS endpoint and a DNS-compatible bucket name. Default: on.</source>
+        <translation>Помещает бакет в путь URL. Если выключено, бакет становится частью имени хоста эндпоинта, для чего нужны DNS-эндпоинт и совместимое с DNS имя бакета. По умолчанию: вкл.</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
     <message>
         <source>Enter a valid HTTPS server URL.</source>
         <translation>Введите корректный HTTPS-адрес сервера.</translation>
@@ -3366,6 +3442,50 @@ Rawline will restart to complete the restore.</source>
 <context>
     <name>DialogIntegration</name>
     <message>
+        <source>sing-box API / Dashboard</source>
+        <translation>sing-box API / Веб-панель</translation>
+    </message>
+    <message>
+        <source>sing-box API</source>
+        <translation>API sing-box</translation>
+    </message>
+    <message>
+        <source>Secret</source>
+        <translation>Secret</translation>
+    </message>
+    <message>
+        <source>Port %1 is already used by: %2. Choose a different port.</source>
+        <translation>Порт %1 уже используется: %2. Выберите другой порт.</translation>
+    </message>
+    <message>
+        <source>Mixed inbound</source>
+        <translation>Mixed inbound</translation>
+    </message>
+    <message>
+        <source>Loopback only. Leave the port empty to keep the web dashboard off.</source>
+        <translation>Только локальный адрес (loopback). Оставьте порт пустым, чтобы отключить веб-панель.</translation>
+    </message>
+    <message>
+        <source>Listen Port</source>
+        <translation>Прослушиваемый порт</translation>
+    </message>
+    <message>
+        <source>Listen Address</source>
+        <translation>Прослушиваемый адрес</translation>
+    </message>
+    <message>
+        <source>DNS server</source>
+        <translation>DNS-сервер</translation>
+    </message>
+    <message>
+        <source>Clash API</source>
+        <translation>Clash API</translation>
+    </message>
+    <message>
+        <source>127.0.0.1 (default)</source>
+        <translation>127.0.0.1 (по умолчанию)</translation>
+    </message>
+    <message>
         <source>Scripts connect with thronectl or the Rawline API library.</source>
         <translation>Скрипты подключаются через thronectl или библиотеку Rawline API.</translation>
     </message>
@@ -3700,6 +3820,10 @@ Rawline will restart to complete the restore.</source>
 <context>
     <name>DialogManageGroups</name>
     <message>
+        <source>Manage Groups</source>
+        <translation>Управление группами</translation>
+    </message>
+    <message>
         <source>Groups</source>
         <translation>Группы</translation>
     </message>
@@ -3722,6 +3846,54 @@ Rawline will restart to complete the restore.</source>
 </context>
 <context>
     <name>DialogManageRoutes</name>
+    <message>
+        <source>Routing Settings</source>
+        <translation>Настройки маршрутизации</translation>
+    </message>
+    <message>
+        <source>Exit</source>
+        <translation>Выход</translation>
+    </message>
+    <message>
+        <source>IP Lists</source>
+        <translation>Списки IP</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation>Серверы</translation>
+    </message>
+    <message>
+        <source>Routing profiles auto update</source>
+        <translation>Автообновление профилей маршрутизации</translation>
+    </message>
+    <message>
+        <source>Network Settings</source>
+        <translation>Настройки сети</translation>
+    </message>
+    <message>
+        <source>Routing</source>
+        <translation>Маршрутизация</translation>
+    </message>
+    <message>
+        <source>Interval (minute, invalid if less than 30)</source>
+        <translation>Интервал (мин, не менее 30)</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>Включить</translation>
+    </message>
+    <message>
+        <source>Config</source>
+        <translation>Конфигурация</translation>
+    </message>
+    <message>
+        <source>It uses its own DNS servers: remote %1, direct %2.</source>
+        <translation>Использует собственные DNS-серверы: удалённый %1, прямой %2.</translation>
+    </message>
+    <message>
+        <source>%1 (updated by subscription &quot;%2&quot;)</source>
+        <translation>%1 (обновляется подпиской «%2»)</translation>
+    </message>
     <message>
         <source>WireGuard runs over UDP. AmneziaWG adds WARP-compatible junk and camouflage packets. MASQUE tunnels over HTTP/3 or HTTP/2.</source>
         <translation>WireGuard работает по UDP. AmneziaWG добавляет совместимые с WARP мусорные и маскирующие пакеты. MASQUE работает через HTTP/3 или HTTP/2.</translation>
@@ -4698,6 +4870,10 @@ A domain listed with only one address family is answered NXDOMAIN for the other,
 <context>
     <name>DialogPresetSettings</name>
     <message>
+        <source>Default</source>
+        <translation>По умолчанию</translation>
+    </message>
+    <message>
         <source>Preset Settings</source>
         <translation>Предустановленные настройки</translation>
     </message>
@@ -4840,6 +5016,26 @@ A domain listed with only one address family is answered NXDOMAIN for the other,
 </context>
 <context>
     <name>DialogScanInstance</name>
+    <message>
+        <source>&quot;%1&quot; now takes resolvers from the IP list &quot;%2&quot;.</source>
+        <translation>«%1» теперь берет резолверы из списка IP «%2».</translation>
+    </message>
+    <message>
+        <source>The open editor of &quot;%1&quot; now takes resolvers from the IP list &quot;%2&quot;; press OK there to save it.</source>
+        <translation>Открытый редактор «%1» теперь берет резолверы из списка IP «%2»; нажмите в нем «ОК», чтобы сохранить.</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is open in an editor; close it and try again.</source>
+        <translation>«%1» открыт в редакторе; закройте его и повторите попытку.</translation>
+    </message>
+    <message>
+        <source>The scan&apos;s profile was deleted or is no longer a DNS tunnel profile.</source>
+        <translation>Профиль сканирования удален или больше не является профилем DNS-туннеля.</translation>
+    </message>
+    <message>
+        <source>Add this list to the profile&apos;s resolvers.</source>
+        <translation>Добавить этот список к резолверам профиля.</translation>
+    </message>
     <message>
         <source>Ports to scan. Targets without one use 443 (80 for plain HTTP).</source>
         <translation>Порты для сканирования. Цели без порта используют 443 (80 для обычного HTTP).</translation>
@@ -5945,6 +6141,18 @@ Close without saving?</source>
 <context>
     <name>DialogTrafficStats</name>
     <message>
+        <source>Proxy</source>
+        <translation>Прокси</translation>
+    </message>
+    <message>
+        <source>All traffic</source>
+        <translation>Весь трафик</translation>
+    </message>
+    <message>
+        <source>App traffic route</source>
+        <translation>Маршрут трафика приложений</translation>
+    </message>
+    <message>
         <source>Download: %1     Upload: %2     Total: %3</source>
         <translation>Получено (↓): %1     Отправлено (↑): %2     Всего: %3</translation>
     </message>
@@ -6027,6 +6235,14 @@ Close without saving?</source>
 </context>
 <context>
     <name>DialogVPNSettings</name>
+    <message>
+        <source>Bind core traffic to the default interface. Turn off to reach networks behind other interfaces or VPNs.</source>
+        <translation>Привязывать трафик ядра к основному сетевому интерфейсу. Отключите, чтобы достучаться до сетей за другими интерфейсами или VPN.</translation>
+    </message>
+    <message>
+        <source>Force auto detect interface</source>
+        <translation>Принудительное автоопределение интерфейса</translation>
+    </message>
     <message>
         <source>Restart Core</source>
         <translation>Перезапустить ядро</translation>
@@ -6155,6 +6371,10 @@ https://matsuridayo.github.io/n-configuration/#vpn-tun</translation>
 <context>
     <name>DialogVpnAuth</name>
     <message>
+        <source>Open in browser</source>
+        <translation>Открыть в браузере</translation>
+    </message>
+    <message>
         <source>VPN Authentication</source>
         <translation>Аутентификация VPN</translation>
     </message>
@@ -6217,6 +6437,22 @@ https://matsuridayo.github.io/n-configuration/#vpn-tun</translation>
 </context>
 <context>
     <name>EditAdvanced</name>
+    <message>
+        <source>TLS Tricks</source>
+        <translation>TLS Tricks</translation>
+    </message>
+    <message>
+        <source>QUIC opener</source>
+        <translation>QUIC-приманка</translation>
+    </message>
+    <message>
+        <source>Sends a decoy packet before each UDP flow to get past QUIC blocking.</source>
+        <translation>Отправляет пакет-приманку перед каждым UDP-потоком, чтобы обойти блокировку QUIC.</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Не задано</translation>
+    </message>
     <message>
         <source>QUIC Opener</source>
         <translation>QUIC-приманка</translation>
@@ -6505,6 +6741,10 @@ https://matsuridayo.github.io/n-configuration/#vpn-tun</translation>
 <context>
     <name>EditAnyTLS</name>
     <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
+    <message>
         <source>Password</source>
         <translation>Пароль</translation>
     </message>
@@ -6523,6 +6763,10 @@ https://matsuridayo.github.io/n-configuration/#vpn-tun</translation>
 </context>
 <context>
     <name>EditAutoSelector</name>
+    <message>
+        <source>%1 → %2</source>
+        <translation>%1 → %2</translation>
+    </message>
     <message>
         <source>Optional regular expression, matched anywhere in the profile name and ignoring case. Only profiles whose name matches are used.
 Pick several: germany|nl
@@ -7025,6 +7269,18 @@ In priority order: try the tiers below from the top. The selector stays on the h
 <context>
     <name>EditChain</name>
     <message>
+        <source>Every hop works, but the group&apos;s landing proxy is unavailable.</source>
+        <translation>Все звенья работают, но выходной прокси группы недоступен.</translation>
+    </message>
+    <message>
+        <source>Every hop works, but the group&apos;s landing proxy fails through them.</source>
+        <translation>Все звенья работают, но выходной прокси группы через них не работает.</translation>
+    </message>
+    <message>
+        <source>Every hop works, and so does the group&apos;s landing proxy after them (%1).</source>
+        <translation>Все звенья работают, как и выходной прокси группы после них (%1).</translation>
+    </message>
+    <message>
         <source>Tests each hop on its own and through every hop above it, without saving the chain</source>
         <translation>Проверяет каждое звено отдельно и через все звенья выше него, не сохраняя цепочку</translation>
     </message>
@@ -7208,6 +7464,10 @@ In priority order: try the tiers below from the top. The selector stays on the h
 <context>
     <name>EditCustom</name>
     <message>
+        <source>JSON Editor</source>
+        <translation>Редактор JSON</translation>
+    </message>
+    <message>
         <source>Core</source>
         <translation>Ядро</translation>
     </message>
@@ -7335,6 +7595,10 @@ In priority order: try the tiers below from the top. The selector stays on the h
 </context>
 <context>
     <name>EditHysteria</name>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
     <message>
         <source>None</source>
         <translation>Нет</translation>
@@ -7596,6 +7860,14 @@ Improves hole-punching reliability. Requires IPv4.</source>
 <context>
     <name>EditMieru</name>
     <message>
+        <source>MTU</source>
+        <translation>MTU</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
+    <message>
         <source>Username</source>
         <translation>Имя пользователя</translation>
     </message>
@@ -7622,6 +7894,22 @@ Improves hole-punching reliability. Requires IPv4.</source>
 </context>
 <context>
     <name>EditNaive</name>
+    <message>
+        <source>Connection Receive Window</source>
+        <translation>Окно приема соединения</translation>
+    </message>
+    <message>
+        <source>Stream Receive Window</source>
+        <translation>Окно приема потока</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>По умолчанию</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
     <message>
         <source>Password</source>
         <translation>Пароль</translation>
@@ -8335,6 +8623,14 @@ Improves hole-punching reliability. Requires IPv4.</source>
 </context>
 <context>
     <name>EditOpenVPN</name>
+    <message>
+        <source>Static key mode does not use the credentials, certificates or control channel wrap on the profile page; clear them there.</source>
+        <translation>В режиме статического ключа учетные данные, сертификаты и защита управляющего канала со страницы профиля не используются; очистите их там.</translation>
+    </message>
+    <message>
+        <source>OpenVPN Advanced</source>
+        <translation>Доп. настройки OpenVPN</translation>
+    </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Default transport network. Leave empty to use the core default (udp).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Транспортная сеть по умолчанию. Оставьте пустым, чтобы использовать значение ядра по умолчанию (udp).&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
@@ -9198,6 +9494,18 @@ Improves hole-punching reliability. Requires IPv4.</source>
 <context>
     <name>EditSocks</name>
     <message>
+        <source>Network gateway</source>
+        <translation>Шлюз сети</translation>
+    </message>
+    <message>
+        <source>Use network gateway</source>
+        <translation>Использовать шлюз сети</translation>
+    </message>
+    <message>
+        <source>Connect to the current network&apos;s gateway instead of the server address</source>
+        <translation>Подключаться к шлюзу текущей сети вместо адреса сервера</translation>
+    </message>
+    <message>
         <source>Password</source>
         <translation>Пароль</translation>
     </message>
@@ -9300,12 +9608,32 @@ Improves hole-punching reliability. Requires IPv4.</source>
 <context>
     <name>EditTrojan</name>
     <message>
+        <source>Traffic</source>
+        <translation>Трафик</translation>
+    </message>
+    <message>
         <source>Password</source>
         <translation>Пароль</translation>
     </message>
 </context>
 <context>
     <name>EditTrustTunnel</name>
+    <message>
+        <source>Default</source>
+        <translation>По умолчанию</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
+    <message>
+        <source>Hex key of the server&apos;s client_random_auth_key rule; use instead of Client Random</source>
+        <translation>Ключ в hex из правила client_random_auth_key на сервере; указывается вместо Client Random</translation>
+    </message>
+    <message>
+        <source>Client Random Key</source>
+        <translation>Ключ Client Random</translation>
+    </message>
     <message>
         <source>Password</source>
         <translation>Пароль</translation>
@@ -9354,6 +9682,14 @@ Improves hole-punching reliability. Requires IPv4.</source>
 <context>
     <name>EditTuic</name>
     <message>
+        <source>Default</source>
+        <translation>По умолчанию</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
+    <message>
         <source>Heartbeat</source>
         <translation>Heartbeat</translation>
     </message>
@@ -9385,6 +9721,10 @@ Improves hole-punching reliability. Requires IPv4.</source>
 <context>
     <name>EditVMess</name>
     <message>
+        <source>Traffic</source>
+        <translation>Трафик</translation>
+    </message>
+    <message>
         <source>Security</source>
         <translation>Шифрование</translation>
     </message>
@@ -9407,6 +9747,14 @@ Improves hole-punching reliability. Requires IPv4.</source>
 </context>
 <context>
     <name>EditVless</name>
+    <message>
+        <source>Traffic</source>
+        <translation>Трафик</translation>
+    </message>
+    <message>
+        <source>Flow</source>
+        <translation>Flow</translation>
+    </message>
     <message>
         <source>UUID</source>
         <translation>UUID</translation>
@@ -9775,6 +10123,10 @@ Improves hole-punching reliability. Requires IPv4.</source>
 <context>
     <name>GroupItem</name>
     <message>
+        <source>Update subscription</source>
+        <translation>Обновить подписку</translation>
+    </message>
+    <message>
         <source>Update Subscription</source>
         <translation>Обновить подписку</translation>
     </message>
@@ -10029,6 +10381,90 @@ Improves hole-punching reliability. Requires IPv4.</source>
 </context>
 <context>
     <name>MainWindow</name>
+    <message>
+        <source>Find WARP Endpoint</source>
+        <translation>Найти адрес WARP</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Статус</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Неизвестно</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is open in an editor; close it and try again.</source>
+        <translation>«%1» открыт в редакторе; закройте его и повторите попытку.</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 мин.</translation>
+    </message>
+    <message>
+        <source>Show recently closed connections</source>
+        <translation>Показывать недавно закрытые подключения</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Перезапуск</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Тест</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Изменить</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <translation>Профили</translation>
+    </message>
+    <message>
+        <source>Stopping</source>
+        <translation>Остановка</translation>
+    </message>
+    <message>
+        <source>Disabled</source>
+        <translation>Выключено</translation>
+    </message>
+    <message>
+        <source>The group &quot;%1&quot; uses its own routing profile, so the running profile keeps it.</source>
+        <translation>Группа «%1» использует собственный профиль маршрутизации, поэтому запущенный профиль сохраняет его.</translation>
+    </message>
+    <message>
+        <source>The current routing profile is updated by the subscription &quot;%1&quot;.</source>
+        <translation>Текущий профиль маршрутизации обновляется подпиской «%1».</translation>
+    </message>
+    <message>
+        <source>New group</source>
+        <translation>Новая группа</translation>
+    </message>
+    <message>
+        <source>Traffic Statistics</source>
+        <translation>Статистика трафика</translation>
+    </message>
+    <message>
+        <source>Remove insecure profiles</source>
+        <translation>Удалить небезопасные профили</translation>
+    </message>
+    <message>
+        <source>Network Settings</source>
+        <translation>Настройки сети</translation>
+    </message>
+    <message>
+        <source>Drag the columns into the order you want.</source>
+        <translation>Перетащите колонки в нужном порядке.</translation>
+    </message>
+    <message>
+        <source>Reorder columns</source>
+        <translation>Изменить порядок колонок</translation>
+    </message>
+    <message>
+        <source>Restore default order</source>
+        <translation>Восстановить порядок по умолчанию</translation>
+    </message>
     <message>
         <source>The link has %1 servers. Where should they go?</source>
         <translation>В ссылке серверов: %1. Куда их добавить?</translation>
@@ -11731,6 +12167,14 @@ Name: %1</source>
 <context>
     <name>ProfilesTableModel</name>
     <message>
+        <source>Speed</source>
+        <translation>Скорость</translation>
+    </message>
+    <message>
+        <source>Latency</source>
+        <translation>Задержка</translation>
+    </message>
+    <message>
         <source>Certificate checks are turned off by the &quot;Skip TLS certificate authentication&quot; setting.</source>
         <translation>Проверка сертификатов отключена настройкой «Не проверять TLS-сертификаты по умолчанию».</translation>
     </message>
@@ -11786,6 +12230,78 @@ Name: %1</source>
 </context>
 <context>
     <name>QObject</name>
+    <message>
+        <source>Off</source>
+        <translation>Выкл.</translation>
+    </message>
+    <message>
+        <source>Extra Core</source>
+        <translation>Доп. ядро</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>HTTP %1</source>
+        <translation>HTTP %1</translation>
+    </message>
+    <message>
+        <source>The group&apos;s front or landing proxy is not valid; the log has the details</source>
+        <translation>Фронт-прокси или выходной прокси группы недействителен; подробности в журнале</translation>
+    </message>
+    <message>
+        <source>The group&apos;s front or landing proxy no longer exists</source>
+        <translation>Фронт-прокси или выходной прокси группы больше не существует</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entries of the resolver IP list &quot;%1&quot; were skipped: ranges too large or past the resolver limit</source>
+        <translation>
+            <numerusform>пропущена %n запись списка IP резолверов «%1»: слишком большие диапазоны или превышен лимит резолверов</numerusform>
+            <numerusform>пропущено %n записи списка IP резолверов «%1»: слишком большие диапазоны или превышен лимит резолверов</numerusform>
+            <numerusform>пропущено %n записей списка IP резолверов «%1»: слишком большие диапазоны или превышен лимит резолверов</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>the resolver IP list &quot;%1&quot; holds more than %2 entries; the rest were skipped</source>
+        <translation>список IP резолверов «%1» содержит более %2 записей; остальные пропущены</translation>
+    </message>
+    <message>
+        <source>the resolver IP list &quot;%1&quot; is empty</source>
+        <translation>список IP резолверов «%1» пуст</translation>
+    </message>
+    <message>
+        <source>%1: the resolver &quot;%2&quot; is invalid: %3</source>
+        <translation>%1: резолвер «%2» недопустим: %3</translation>
+    </message>
+    <message>
+        <source>The WARP profile could not be built</source>
+        <translation>Не удалось собрать конфигурацию профиля WARP</translation>
+    </message>
+    <message>
+        <source>A WARP scan needs a WARP profile: WireGuard, AmneziaWG or MASQUE</source>
+        <translation>Для сканирования WARP нужен профиль WARP: WireGuard, AmneziaWG или MASQUE</translation>
+    </message>
+    <message>
+        <source>[Routing] %1: updated the routing profile &quot;%2&quot; from the subscription (%3)</source>
+        <translation>[Маршрутизация] %1: профиль маршрутизации «%2» обновлён из подписки (%3)</translation>
+    </message>
+    <message>
+        <source>[Routing] %1: created the routing profile &quot;%2&quot; from the subscription (%3)</source>
+        <translation>[Маршрутизация] %1: из подписки создан профиль маршрутизации «%2» (%3)</translation>
+    </message>
+    <message>
+        <source>unknown routing link action &quot;%1&quot;</source>
+        <translation>неизвестное действие ссылки маршрутизации «%1»</translation>
+    </message>
+    <message>
+        <source>SOCKS profiles that use the network gateway have no fixed server address to replace</source>
+        <translation>У профилей SOCKS, использующих шлюз сети, нет фиксированного адреса сервера, который можно заменить</translation>
+    </message>
+    <message>
+        <source>SOCKS profiles that use the network gateway have no fixed server to scan</source>
+        <translation>У профилей SOCKS, использующих шлюз сети, нет фиксированного сервера для сканирования</translation>
+    </message>
     <message>
         <source>IPv4 forwarding is on for the network adapter "%1", usually because Mobile Hotspot or Internet Connection Sharing is sharing it.
 
@@ -13864,6 +14380,26 @@ Release note:
 <context>
     <name>QPlatformTheme</name>
     <message>
+        <source>Reset</source>
+        <translation>Сбросить</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>Пропустить</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Открыть</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
@@ -13893,6 +14429,10 @@ Release note:
 </context>
 <context>
     <name>RawRouteItem</name>
+    <message>
+        <source>DNS</source>
+        <translation>DNS</translation>
+    </message>
     <message>
         <source>Raw routing profile</source>
         <translation>Raw-профиль маршрутизации</translation>
@@ -14073,6 +14613,26 @@ outbound и другие функции Rawline могут не работать
 </context>
 <context>
     <name>RouteItem</name>
+    <message>
+        <source>Fetch now</source>
+        <translation>Загрузить сейчас</translation>
+    </message>
+    <message>
+        <source>Remote profile</source>
+        <translation>Удаленный профиль</translation>
+    </message>
+    <message>
+        <source>Rule %1</source>
+        <translation>Правило %1</translation>
+    </message>
+    <message>
+        <source>DNS</source>
+        <translation>DNS</translation>
+    </message>
+    <message>
+        <source>Routing Profile</source>
+        <translation>Профиль маршрутизации</translation>
+    </message>
     <message>
         <source>https://... (throne://route link, base64, or JSON)</source>
         <translation>https://... (throne://route link, base64, или JSON)</translation>
@@ -14347,6 +14907,18 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>RuntimeStatsWidget</name>
     <message>
+        <source>Show in the profile list</source>
+        <translation>Показать в списке профилей</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Неизвестно</translation>
+    </message>
+    <message>
+        <source>Routing</source>
+        <translation>Маршруты</translation>
+    </message>
+    <message>
         <source>Services</source>
         <translation>Сервисы</translation>
     </message>
@@ -14485,6 +15057,10 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>ScanItem</name>
+    <message>
+        <source>%1 s of %2 s</source>
+        <translation>%1 с из %2 с</translation>
+    </message>
     <message>
         <source>DNS resolvers</source>
         <translation>DNS-резолверы</translation>
@@ -14727,6 +15303,150 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>Scanner::ScanManager</name>
+    <message>
+        <source>HTTP/3 gets no answer here; continuing over HTTP/2</source>
+        <translation>HTTP/3 здесь не получает ответа; сканирование продолжается через HTTP/2</translation>
+    </message>
+    <message>
+        <source>Trying HTTP/2</source>
+        <translation>Проверка через HTTP/2</translation>
+    </message>
+    <message>
+        <source>Endpoints answered the handshake, but no data flowed through them</source>
+        <translation>Конечные точки ответили на хендшейк, но данные через них не прошли</translation>
+    </message>
+    <message>
+        <source>Endpoints answered only with AmneziaWG junk, and no data flowed through them</source>
+        <translation>Конечные точки ответили только с мусорными пакетами AmneziaWG, и данные через них не прошли</translation>
+    </message>
+    <message>
+        <source>No endpoint answered the WARP handshake; this network may block it</source>
+        <translation>Ни одна конечная точка не ответила на хендшейк WARP; возможно, эта сеть его блокирует</translation>
+    </message>
+    <message numerus="yes">
+        <source>Found %n endpoint(s)</source>
+        <translation>
+            <numerusform>Найдена %n конечная точка</numerusform>
+            <numerusform>Найдены %n конечные точки</numerusform>
+            <numerusform>Найдено %n конечных точек</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Checking the network</source>
+        <translation>Проверка сети</translation>
+    </message>
+    <message numerus="yes">
+        <source>Confirmed %n endpoint(s)</source>
+        <translation>
+            <numerusform>Подтверждена %n конечная точка</numerusform>
+            <numerusform>Подтверждены %n конечные точки</numerusform>
+            <numerusform>Подтверждено %n конечных точек</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The core ended the data check early</source>
+        <translation>Ядро досрочно завершило проверку передачи данных</translation>
+    </message>
+    <message>
+        <source>The core did not answer the data check</source>
+        <translation>Ядро не ответило на проверку передачи данных</translation>
+    </message>
+    <message numerus="yes">
+        <source>Checking data through %n endpoint(s)</source>
+        <translation>
+            <numerusform>Проверка передачи данных через %n конечную точку</numerusform>
+            <numerusform>Проверка передачи данных через %n конечные точки</numerusform>
+            <numerusform>Проверка передачи данных через %n конечных точек</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Checking data</source>
+        <translation>Проверка передачи данных</translation>
+    </message>
+    <message>
+        <source>IPv6 is unreachable from this network; skipping the IPv6 ranges</source>
+        <translation>IPv6 недоступен из этой сети; диапазоны IPv6 пропускаются</translation>
+    </message>
+    <message>
+        <source>This host has no IPv6 route; skipping the IPv6 ranges</source>
+        <translation>На этом устройстве нет маршрута IPv6; диапазоны IPv6 пропускаются</translation>
+    </message>
+    <message numerus="yes">
+        <source>Round %1: probing %n address(es)</source>
+        <translation>
+            <numerusform>Раунд %1: проверка %n адреса</numerusform>
+            <numerusform>Раунд %1: проверка %n адресов</numerusform>
+            <numerusform>Раунд %1: проверка %n адресов</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Searching ranges</source>
+        <translation>Поиск по диапазонам</translation>
+    </message>
+    <message>
+        <source>Ports answering: %1</source>
+        <translation>Отвечающие порты: %1</translation>
+    </message>
+    <message>
+        <source>Endpoints answer only with AmneziaWG junk; continuing with junk packets</source>
+        <translation>Конечные точки отвечают только с мусорными пакетами AmneziaWG; сканирование продолжается с мусорными пакетами</translation>
+    </message>
+    <message>
+        <source>Trying AmneziaWG junk</source>
+        <translation>Проверка с мусорными пакетами AmneziaWG</translation>
+    </message>
+    <message>
+        <source>Nothing confirmed yet; searching again with longer timeouts</source>
+        <translation>Пока ничего не подтверждено; повторный поиск с увеличенным временем ожидания</translation>
+    </message>
+    <message numerus="yes">
+        <source>None of the usual ports answered; trying %n more</source>
+        <translation>
+            <numerusform>Ни один из обычных портов не ответил; проверка еще %n порта</numerusform>
+            <numerusform>Ни один из обычных портов не ответил; проверка еще %n портов</numerusform>
+            <numerusform>Ни один из обычных портов не ответил; проверка еще %n портов</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Finding open ports on %n address(es)</source>
+        <translation>
+            <numerusform>Поиск открытых портов на %n адресе</numerusform>
+            <numerusform>Поиск открытых портов на %n адресах</numerusform>
+            <numerusform>Поиск открытых портов на %n адресах</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Finding ports</source>
+        <translation>Поиск портов</translation>
+    </message>
+    <message>
+        <source>This network has no IPv6; skipping the IPv6 ranges</source>
+        <translation>В этой сети нет IPv6; диапазоны IPv6 пропускаются</translation>
+    </message>
+    <message>
+        <source>The base IP list holds only IPv6 ranges, and this network has no IPv6</source>
+        <translation>Базовый список IP содержит только диапазоны IPv6, а в этой сети нет IPv6</translation>
+    </message>
+    <message>
+        <source>The base IP list holds no valid range</source>
+        <translation>Базовый список IP не содержит допустимых диапазонов</translation>
+    </message>
+    <message>
+        <source>The WARP profile could not be built</source>
+        <translation>Не удалось собрать конфигурацию профиля WARP</translation>
+    </message>
+    <message>
+        <source>The scan has no WARP profile</source>
+        <translation>У сканирования нет профиля WARP</translation>
+    </message>
+    <message>
+        <source>Checking the WARP profile</source>
+        <translation>Проверка профиля WARP</translation>
+    </message>
+    <message>
+        <source>Network appears to be down</source>
+        <translation>Похоже, сеть недоступна</translation>
+    </message>
     <message>
         <source>%1 relays the DNS tunnel (%2 ms)</source>
         <translation>%1 пропускает DNS-туннель (%2 мс)</translation>
@@ -15075,6 +15795,14 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>StartStopButton</name>
     <message>
+        <source>Stopping</source>
+        <translation>Отключение</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Подключение</translation>
+    </message>
+    <message>
         <source>Select a profile to start</source>
         <translation>Выберите профиль для подключения</translation>
     </message>
@@ -15117,6 +15845,22 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>SubscriptionInfoCard</name>
+    <message>
+        <source>Announcement</source>
+        <translation>Объявление</translation>
+    </message>
+    <message>
+        <source>Last updated</source>
+        <translation>Последнее обновление</translation>
+    </message>
+    <message>
+        <source>Expires</source>
+        <translation>Истекает</translation>
+    </message>
+    <message>
+        <source>Traffic</source>
+        <translation>Трафик</translation>
+    </message>
     <message>
         <source>%1h %2m left</source>
         <translation>Осталось %1 ч. %2 мин.</translation>
@@ -15358,6 +16102,10 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>TrayOtpCodes</name>
     <message>
+        <source>OTP Codes</source>
+        <translation>Коды OTP</translation>
+    </message>
+    <message>
         <source>No OTP profiles yet</source>
         <translation>Профилей OTP пока нет</translation>
     </message>
@@ -15387,6 +16135,10 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>TrayProfileSelector</name>
+    <message>
+        <source>Routing profiles</source>
+        <translation>Профили маршрутизации</translation>
+    </message>
     <message>
         <source>The routing of the subscription is in use now</source>
         <translation>Сейчас действует маршрутизация подписки</translation>
@@ -15557,6 +16309,50 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>EditSSTP</name>
+    <message>
+        <source>Tunnel DNS</source>
+        <translation>DNS туннеля</translation>
+    </message>
+    <message>
+        <source>Strict</source>
+        <translation>Строго</translation>
+    </message>
+    <message>
+        <source>Prefer</source>
+        <translation>Предпочитать</translation>
+    </message>
+    <message>
+        <source>Only route advertised network</source>
+        <translation>Только объявленные сервером сети</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Не задано</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Нет</translation>
+    </message>
+    <message>
+        <source>Host</source>
+        <translation>Хост (Host)</translation>
+    </message>
+    <message>
+        <source>Client Key</source>
+        <translation>Ключ клиента</translation>
+    </message>
+    <message>
+        <source>Client Certificate</source>
+        <translation>Сертификат клиента</translation>
+    </message>
+    <message>
+        <source>Already set</source>
+        <translation>Уже задано</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
     <message><source>Use VPN server DNS</source><translation>Использовать DNS сервера VPN</translation></message>
     <message><source>Use DNS received from this VPN server for remote queries. Other routing rules and saved DNS settings stay unchanged.</source><translation>Использовать DNS, выданный этим VPN-сервером, для удалённых запросов. Остальные правила маршрутизации и сохранённые настройки DNS не меняются.</translation></message>
     <message>
@@ -15582,6 +16378,82 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>Validation</name>
+    <message>
+        <source>A TLS server name other than the resolver&apos;s own host is not kept.</source>
+        <translation>Имя TLS-сервера, отличное от хоста самого резолвера, не сохраняется.</translation>
+    </message>
+    <message>
+        <source>File paths are not imported; paste the certificate or key into the profile instead.</source>
+        <translation>Пути к файлам не импортируются; вставьте сертификат или ключ в профиль.</translation>
+    </message>
+    <message>
+        <source>Rawline cannot store these settings, so they were ignored: %1.</source>
+        <translation>Rawline не может сохранить эти настройки, поэтому они проигнорированы: %1.</translation>
+    </message>
+    <message>
+        <source>Client Random Key needs a domain name as the SNI; set Custom SNI or the TLS server name.</source>
+        <translation>Для ключа Client Random в SNI нужно доменное имя; укажите пользовательский SNI или имя сервера TLS.</translation>
+    </message>
+    <message>
+        <source>Client Random Key cannot be combined with mixed-case SNI.</source>
+        <translation>Ключ Client Random нельзя совмещать с SNI в смешанном регистре.</translation>
+    </message>
+    <message>
+        <source>Client Random Key cannot be combined with Disable SNI.</source>
+        <translation>Ключ Client Random нельзя совмещать с «Отключить SNI».</translation>
+    </message>
+    <message>
+        <source>Use either Client Random or Client Random Key, not both.</source>
+        <translation>Укажите либо Client Random, либо ключ Client Random, но не оба.</translation>
+    </message>
+    <message>
+        <source>Routing rules cannot use the chain &quot;%1&quot;: it holds an auto selector, so it can only be started. Pick another outbound.</source>
+        <translation>В правилах маршрутизации нельзя использовать цепочку &quot;%1&quot;: в ней есть автовыбор, поэтому ее можно только запустить. Выберите другой outbound.</translation>
+    </message>
+    <message>
+        <source>Use the server&apos;s public key: 64 hexadecimal digits, as the server prints it.</source>
+        <translation>Укажите публичный ключ сервера: 64 шестнадцатеричные цифры, как его выводит сервер.</translation>
+    </message>
+    <message>
+        <source>NoizDNS was imported as plain DNSTT: its server accepts that, but without NoizDNS&apos;s DPI evasion.</source>
+        <translation>NoizDNS импортирован как обычный DNSTT: его сервер это принимает, но без обхода DPI, который дает NoizDNS.</translation>
+    </message>
+    <message>
+        <source>The resolver&apos;s transport is unknown, so it is used over UDP.</source>
+        <translation>Транспорт резолвера неизвестен, поэтому используется UDP.</translation>
+    </message>
+    <message>
+        <source>Add a DNS resolver to send the tunnel&apos;s queries through, for example &quot;resolvers&quot;: [{&quot;addrs&quot;: [&quot;udp://8.8.8.8:53&quot;]}]; without one Xray cannot connect.</source>
+        <translation>Добавьте DNS-резолвер, через который пойдут запросы туннеля, например &quot;resolvers&quot;: [{&quot;addrs&quot;: [&quot;udp://8.8.8.8:53&quot;]}]; без него Xray не сможет подключиться.</translation>
+    </message>
+    <message>
+        <source>Set &quot;serverName&quot; in tlsConfig: over HTTP/2 Xray does not take it from the URL, so the TLS handshake fails.</source>
+        <translation>Укажите «serverName» в tlsConfig: при HTTP/2 Xray не берет его из URL, поэтому TLS-хендшейк не удается.</translation>
+    </message>
+    <message>
+        <source>A DoH resolver needs &quot;tlsConfig&quot;, for example &quot;tlsConfig&quot;: {&quot;serverName&quot;: &quot;dns.google&quot;}.</source>
+        <translation>Для DoH-резолвера нужен «tlsConfig», например &quot;tlsConfig&quot;: {&quot;serverName&quot;: &quot;dns.google&quot;}.</translation>
+    </message>
+    <message>
+        <source>Add the tunnel domain the server answers for, for example &quot;domains&quot;: [{&quot;names&quot;: [&quot;t.example.com&quot;]}].</source>
+        <translation>Добавьте домен туннеля, на который отвечает сервер, например &quot;domains&quot;: [{&quot;names&quot;: [&quot;t.example.com&quot;]}].</translation>
+    </message>
+    <message>
+        <source>Xray does not know the mKCP header type &quot;%1&quot;, so it was ignored.</source>
+        <translation>Xray не знает тип заголовка mKCP «%1», поэтому он проигнорирован.</translation>
+    </message>
+    <message>
+        <source>The bucket name cannot be &quot;.&quot; or &quot;..&quot;, nor contain slashes, backslashes or control characters.</source>
+        <translation>Имя бакета не может быть «.» или «..» и не может содержать косые и обратные косые черты или управляющие символы.</translation>
+    </message>
+    <message>
+        <source>The key prefix must be relative, without empty, &quot;.&quot; or &quot;..&quot; parts, backslashes or control characters.</source>
+        <translation>Префикс ключей должен быть относительным, без пустых частей, «.» и «..», обратных косых черт и управляющих символов.</translation>
+    </message>
+    <message>
+        <source>Rawline does not support the Xray transport &quot;%1&quot;. Use raw, xhttp, ws, httpupgrade, grpc, kcp or xdrive.</source>
+        <translation>Rawline не поддерживает транспорт Xray «%1». Используйте raw, xhttp, ws, httpupgrade, grpc, kcp или xdrive.</translation>
+    </message>
     <message>
         <source>uTLS is not used with HTTP/3.</source>
         <translation>uTLS не используется с HTTP/3.</translation>
@@ -18856,6 +19728,14 @@ connection</source>
 <context>
     <name>DialogRuleTester</name>
     <message>
+        <source>example.com</source>
+        <translation>example.com</translation>
+    </message>
+    <message>
+        <source>AdBlock</source>
+        <translation>AdBlock</translation>
+    </message>
+    <message>
         <source>Route path lookup</source>
         <translation>Проверка маршрута</translation>
     </message>
@@ -19336,6 +20216,10 @@ connection</source>
 <context>
     <name>MuxSettingsWidget</name>
     <message>
+        <source>TCP Brutal</source>
+        <translation>TCP Brutal</translation>
+    </message>
+    <message>
         <source>Protocol</source>
         <translation>Протокол</translation>
     </message>
@@ -19382,6 +20266,94 @@ connection</source>
 </context>
 <context>
     <name>ProcessPicker</name>
+    <message>
+        <source>just now</source>
+        <translation>только что</translation>
+    </message>
+    <message>
+        <source>The core is not connected, so running programs are not listed.</source>
+        <translation>Ядро не подключено, поэтому запущенные программы не показаны.</translation>
+    </message>
+    <message>
+        <source>The core did not answer, so running programs are not listed.</source>
+        <translation>Ядро не ответило, поэтому запущенные программы не показаны.</translation>
+    </message>
+    <message>
+        <source>The core could not read where this program is.</source>
+        <translation>Ядру не удалось определить расположение этой программы.</translation>
+    </message>
+    <message>
+        <source>Some programs could not be listed: %1</source>
+        <translation>Не удалось получить список некоторых программ: %1</translation>
+    </message>
+    <message>
+        <source>Service: %1</source>
+        <translation>Служба: %1</translation>
+    </message>
+    <message>
+        <source>Seen %1</source>
+        <translation>Замечено %1</translation>
+    </message>
+    <message>
+        <source>Running (%1)</source>
+        <translation>Выполняется (%1)</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Выполняется</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Программа</translation>
+    </message>
+    <message>
+        <source>Path</source>
+        <translation>Путь</translation>
+    </message>
+    <message>
+        <source>Connected now</source>
+        <translation>Подключено сейчас</translation>
+    </message>
+    <message>
+        <source>Chosen file</source>
+        <translation>Выбранный файл</translation>
+    </message>
+    <message>
+        <source>Apps like %1 often connect from helper programs inside the bundle; match by app folder to catch them too.</source>
+        <translation>Приложения вроде %1 часто подключаются через вспомогательные программы внутри пакета; чтобы охватить и их, выберите сопоставление по папке приложения.</translation>
+    </message>
+    <message>
+        <source>Activity</source>
+        <translation>Активность</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n min ago</source>
+        <translation>
+            <numerusform>%n мин. назад</numerusform>
+            <numerusform>%n мин. назад</numerusform>
+            <numerusform>%n мин. назад</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n h ago</source>
+        <translation>
+            <numerusform>%n ч. назад</numerusform>
+            <numerusform>%n ч. назад</numerusform>
+            <numerusform>%n ч. назад</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n d ago</source>
+        <translation>
+            <numerusform>%n дн. назад</numerusform>
+            <numerusform>%n дн. назад</numerusform>
+            <numerusform>%n дн. назад</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 is a script: what connects is the interpreter that runs it, which other scripts share.</source>
+        <translation>%1 — это скрипт: подключается интерпретатор, который его запускает, а им пользуются и другие скрипты.</translation>
+    </message>
     <message>
         <source>Choose a Program</source>
         <translation>Выбор программы</translation>
@@ -19577,6 +20549,14 @@ connection</source>
 <context>
     <name>XrayMuxSettingsWidget</name>
     <message>
+        <source>UDP/443</source>
+        <translation>UDP/443</translation>
+    </message>
+    <message>
+        <source>Custom Multiplex</source>
+        <translation>Настройка мультиплексирования</translation>
+    </message>
+    <message>
         <source>Concurrency</source>
         <translation>Потоков на соединение</translation>
     </message>
@@ -19760,6 +20740,517 @@ connection</source>
     <message>
         <source>Username</source>
         <translation>Имя пользователя</translation>
+    </message>
+</context>
+<context>
+    <name>DialogWarpFinder</name>
+    <message>
+        <source>Filter</source>
+        <translation>Фильтр</translation>
+    </message>
+    <message>
+        <source>Every endpoint found is outside the node filter</source>
+        <translation>Все найденные конечные точки вне фильтра узлов</translation>
+    </message>
+    <message>
+        <source>Node</source>
+        <translation>Узел</translation>
+    </message>
+    <message>
+        <source>Endpoints outside the filter turn gray and the search goes on.</source>
+        <translation>Конечные точки вне фильтра становятся серыми, а поиск продолжается.</translation>
+    </message>
+    <message>
+        <source>Nodes, e.g. FRA or !DME</source>
+        <translation>Узлы, например FRA или !DME</translation>
+    </message>
+    <message>
+        <source>Search again</source>
+        <translation>Искать снова</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Остановить</translation>
+    </message>
+    <message>
+        <source>This profile dials %1 instead of its own address. Using an endpoint switches it back to its own address.</source>
+        <translation>Этот профиль подключается через %1, а не по собственному адресу. При использовании конечной точки он вернётся к собственному адресу.</translation>
+    </message>
+    <message>
+        <source>HTTP/3 is blocked on this network, but HTTP/2 gets through. Using an endpoint turns on the fallback to HTTP/2.</source>
+        <translation>HTTP/3 в этой сети заблокирован, но HTTP/2 проходит. При использовании конечной точки будет включён резервный переход на HTTP/2.</translation>
+    </message>
+    <message>
+        <source>Plain WireGuard is blocked on this network, but it gets through with AmneziaWG junk packets. Using an endpoint turns them on.</source>
+        <translation>Обычный WireGuard в этой сети заблокирован, но проходит с мусорными пакетами AmneziaWG. При использовании конечной точки они будут включены.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Found %n</source>
+        <translation>
+            <numerusform>Найдена %n</numerusform>
+            <numerusform>Найдены %n</numerusform>
+            <numerusform>Найдено %n</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 s of %2 s</source>
+        <translation>%1 с из %2 с</translation>
+    </message>
+    <message>
+        <source>No working endpoint found</source>
+        <translation>Рабочая конечная точка не найдена</translation>
+    </message>
+    <message numerus="yes">
+        <source>Found %n endpoint(s) in %1 s</source>
+        <translation>
+            <numerusform>Найдена %n конечная точка за %1 с</numerusform>
+            <numerusform>Найдены %n конечные точки за %1 с</numerusform>
+            <numerusform>Найдено %n конечных точек за %1 с</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Stopping</source>
+        <translation>Остановка</translation>
+    </message>
+    <message>
+        <source>The search could not be started</source>
+        <translation>Не удалось начать поиск</translation>
+    </message>
+    <message>
+        <source>Use endpoint</source>
+        <translation>Использовать конечную точку</translation>
+    </message>
+    <message>
+        <source>Working endpoints appear here</source>
+        <translation>Здесь появятся рабочие конечные точки</translation>
+    </message>
+    <message>
+        <source>Endpoint</source>
+        <translation>Конечная точка</translation>
+    </message>
+</context>
+<context>
+    <name>DnsServerListEdit</name>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+</context>
+<context>
+    <name>EditIKEv2</name>
+    <message>
+        <source>Already set</source>
+        <translation>Уже задано</translation>
+    </message>
+    <message>
+        <source>Strict</source>
+        <translation>Строго</translation>
+    </message>
+    <message>
+        <source>Prefer</source>
+        <translation>Предпочитать</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Нет</translation>
+    </message>
+    <message>
+        <source>Certificate</source>
+        <translation>Сертификат</translation>
+    </message>
+    <message>
+        <source>Pre-shared key</source>
+        <translation>Общий ключ (PSK)</translation>
+    </message>
+    <message>
+        <source>Client Key</source>
+        <translation>Ключ клиента</translation>
+    </message>
+    <message>
+        <source>Client Certificate</source>
+        <translation>Сертификат клиента</translation>
+    </message>
+    <message>
+        <source>Server Name</source>
+        <translation>Имя сервера</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Пароль</translation>
+    </message>
+    <message>
+        <source>Username</source>
+        <translation>Имя пользователя</translation>
+    </message>
+    <message>
+        <source>Method</source>
+        <translation>Метод</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
+    <message>
+        <source>Tunnel DNS</source>
+        <translation>DNS туннеля</translation>
+    </message>
+    <message>
+        <source>Only route advertised network</source>
+        <translation>Только объявленные сервером сети</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Не задано</translation>
+    </message>
+    <message>
+        <source>CA Certificate</source>
+        <translation>Сертификат CA</translation>
+    </message>
+    <message>
+        <source>Transport</source>
+        <translation>Транспорт</translation>
+    </message>
+</context>
+<context>
+    <name>EditIKEv2Advanced</name>
+    <message>
+        <source>Off</source>
+        <translation>Выкл.</translation>
+    </message>
+    <message>
+        <source>DPD Interval</source>
+        <translation>Интервал DPD</translation>
+    </message>
+    <message>
+        <source>MTU</source>
+        <translation>MTU</translation>
+    </message>
+</context>
+<context>
+    <name>EditSSTPAdvanced</name>
+    <message>
+        <source>CA Certificate</source>
+        <translation>Сертификат CA</translation>
+    </message>
+    <message>
+        <source>Server Name</source>
+        <translation>Имя сервера</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Не задано</translation>
+    </message>
+    <message>
+        <source>MTU</source>
+        <translation>MTU</translation>
+    </message>
+    <message>
+        <source>Already set</source>
+        <translation>Уже задано</translation>
+    </message>
+    <message>
+        <source>Allow insecure</source>
+        <translation>Не проверять сертификат (Allow insecure)</translation>
+    </message>
+</context>
+<context>
+    <name>ScannerUi</name>
+    <message>
+        <source>The targets changed since this scan was paused, so it cannot resume. Start over from the beginning?</source>
+        <translation>Цели изменились после приостановки сканирования, поэтому продолжить его нельзя. Начать заново?</translation>
+    </message>
+    <message>
+        <source>The scan could not be started.</source>
+        <translation>Не удалось запустить сканирование.</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Выполняется</translation>
+    </message>
+    <message>
+        <source>Resolvers for %1</source>
+        <translation>Резолверы для %1</translation>
+    </message>
+    <message>
+        <source>Pausing…</source>
+        <translation>Приостановка…</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Приостановлено</translation>
+    </message>
+    <message>
+        <source>Only a saved DNSTT, MasterDNS or XDNS profile can be used to find resolvers; save the profile first.</source>
+        <translation>Искать резолверы можно только для сохраненного профиля DNSTT, MasterDNS или XDNS; сначала сохраните профиль.</translation>
+    </message>
+    <message>
+        <source>Idle</source>
+        <translation>Не запускалось</translation>
+    </message>
+    <message>
+        <source>Failed to store the scan.</source>
+        <translation>Не удалось сохранить сканирование.</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Ошибка</translation>
+    </message>
+    <message>
+        <source>Completed</source>
+        <translation>Завершено</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n removed</source>
+        <translation>
+            <numerusform>удален %n</numerusform>
+            <numerusform>удалено %n</numerusform>
+            <numerusform>удалено %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n found</source>
+        <translation>
+            <numerusform>найден %n</numerusform>
+            <numerusform>найдено %n</numerusform>
+            <numerusform>найдено %n</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 / %2 (%3%)</source>
+        <translation>%1 / %2 (%3%)</translation>
+    </message>
+</context>
+<context>
+    <name>QLineEdit</name>
+    <message>
+        <source>Select All</source>
+        <translation>Выделить всё</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Удалить</translation>
+    </message>
+</context>
+<context>
+    <name>QWidgetTextControl</name>
+    <message>
+        <source>Select All</source>
+        <translation>Выделить всё</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Удалить</translation>
+    </message>
+</context>
+<context>
+    <name>DialogCompoundTest</name>
+    <message>
+        <source>Start</source>
+        <translation>Запустить</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceCheckSelector</name>
+    <message>
+        <source>Other</source>
+        <translation>Другое</translation>
+    </message>
+</context>
+<context>
+    <name>RouteEditor</name>
+    <message>
+        <source>Local network</source>
+        <translation>Локальная сеть</translation>
+    </message>
+    <message>
+        <source>Fragment TLS</source>
+        <translation>Фрагментация TLS</translation>
+    </message>
+    <message>
+        <source>All traffic</source>
+        <translation>Весь трафик</translation>
+    </message>
+    <message>
+        <source>%1 and %2 more</source>
+        <translation>%1 и еще %2</translation>
+    </message>
+    <message>
+        <source>App</source>
+        <translation>Приложение</translation>
+    </message>
+    <message>
+        <source>Ports</source>
+        <translation>Порты</translation>
+    </message>
+    <message>
+        <source>Strategy</source>
+        <translation>Стратегия</translation>
+    </message>
+    <message>
+        <source>Spoof SNI</source>
+        <translation>Подмена SNI</translation>
+    </message>
+    <message>
+        <source>Fallback delay</source>
+        <translation>Задержка перед откатом</translation>
+    </message>
+    <message>
+        <source>Outbound</source>
+        <translation>Outbound</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Действие</translation>
+    </message>
+    <message>
+        <source>Rule-set</source>
+        <translation>Набор правил</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Порт</translation>
+    </message>
+    <message>
+        <source>Domain</source>
+        <translation>Домен</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>Сеть</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>Источник</translation>
+    </message>
+    <message>
+        <source>Missing profile (id %1)</source>
+        <translation>Отсутствующий профиль (id %1)</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Профиль</translation>
+    </message>
+    <message>
+        <source>Bypass</source>
+        <translation>Обход</translation>
+    </message>
+    <message>
+        <source>Resolve</source>
+        <translation>Разрешение домена</translation>
+    </message>
+    <message>
+        <source>Sniff</source>
+        <translation>Сниффинг</translation>
+    </message>
+    <message>
+        <source>Hijack DNS</source>
+        <translation>Перехват DNS</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Блокировать</translation>
+    </message>
+    <message>
+        <source>Direct</source>
+        <translation>Напрямую</translation>
+    </message>
+    <message>
+        <source>Proxy</source>
+        <translation>Прокси</translation>
+    </message>
+    <message>
+        <source>Protocol</source>
+        <translation>Протокол</translation>
+    </message>
+</context>
+<context>
+    <name>RouteEditor::ValueChip</name>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+</context>
+<context>
+    <name>QuickLists</name>
+    <message>
+        <source>%1 entries</source>
+        <translation>Записей: %1</translation>
+    </message>
+</context>
+<context>
+    <name>QuickListEditor</name>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Копировать</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Готово</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Добавить</translation>
+    </message>
+</context>
+<context>
+    <name>RouteRuleList</name>
+    <message>
+        <source>Rules</source>
+        <translation>Правила</translation>
+    </message>
+    <message>
+        <source>Endpoint</source>
+        <translation>Конечная точка</translation>
+    </message>
+</context>
+<context>
+    <name>RouteRuleEditor</name>
+    <message>
+        <source>Off</source>
+        <translation>Выкл.</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Готово</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>По умолчанию</translation>
+    </message>
+</context>
+<context>
+    <name>RouteRulesPage</name>
+    <message>
+        <source>Disable</source>
+        <translation>Отключить</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>Включить</translation>
+    </message>
+    <message>
+        <source>%1 copy</source>
+        <translation>%1 (копия)</translation>
+    </message>
+    <message>
+        <source>Rule %1</source>
+        <translation>Правило %1</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Дублировать</translation>
+    </message>
+    <message>
+        <source>New rule</source>
+        <translation>Новое правило</translation>
     </message>
 </context>
 </TS>

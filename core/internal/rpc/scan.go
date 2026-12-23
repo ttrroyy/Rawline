@@ -9,6 +9,7 @@ import (
 	"RawlineCore/internal/probe"
 	"RawlineCore/internal/rulesets"
 	"RawlineCore/internal/scan"
+	"RawlineCore/internal/warpprobe"
 )
 
 func milliseconds(ms int32) time.Duration {
@@ -21,7 +22,7 @@ func scanProbeRequest(in *gen.ScanProbeRequest) scan.ProbeRequest {
 	for _, entry := range spec.GetEntries() {
 		entries = append(entries, scan.Entry{CIDR: entry.GetCidr(), Port: entry.GetPort()})
 	}
-	icmp, tcp, http, dns := in.GetIcmp(), in.GetTcp(), in.GetHttp(), in.GetDns()
+	icmp, tcp, http, dns, warp := in.GetIcmp(), in.GetTcp(), in.GetHttp(), in.GetDns(), in.GetWarp()
 	return scan.ProbeRequest{
 		Spec: scan.Spec{
 			Entries:          entries,
@@ -72,6 +73,12 @@ func scanProbeRequest(in *gen.ScanProbeRequest) scan.ProbeRequest {
 			Level:      dns.GetLevel(),
 			Timeout:    milliseconds(dns.GetTimeoutMs()),
 		},
+		WARP: scan.WARPOptions{
+			Enabled:    warp.GetEnabled(),
+			ConfigJSON: warp.GetConfigJson(),
+			Attempts:   int(warp.GetAttempts()),
+			Timeout:    milliseconds(warp.GetTimeoutMs()),
+		},
 		Concurrency:   int(in.GetConcurrency()),
 		SpawnInterval: milliseconds(in.GetSpawnIntervalMs()),
 	}
@@ -89,6 +96,9 @@ func (s *server) ScanProbe(ctx context.Context, in *gen.ScanProbeRequest) (*gen.
 		defer release()
 		session = acquired
 		ctx = session.Context()
+		if box := currentBox(); box != nil && request.WARP.Enabled {
+			ctx = warpprobe.WithServices(ctx, box.Context())
+		}
 	}
 	result, err := scan.Probe(ctx, session, scanEgress{}, request)
 	out := &gen.ScanProbeResponse{
@@ -121,6 +131,9 @@ func (s *server) ScanProbe(ctx context.Context, in *gen.ScanProbeRequest) (*gen.
 			UploadMtu:    To(r.UploadMTU),
 			DownloadMtu:  To(r.DownloadMTU),
 			DnsStage:     To(r.DNSStage),
+			Sent:         To(r.Sent),
+			Answered:     To(r.Answered),
+			HandshakeMs:  To(r.HandshakeMs),
 		})
 	}
 	return out, nil
@@ -202,6 +215,9 @@ func (s *server) ScanURLTest(ctx context.Context, in *gen.ScanURLTestRequest) (*
 	if bodyBytes := in.GetBodyBytes(); bodyBytes > 0 {
 		results = probe.BatchDownloadTestTo(scanCtx, env.box, env.tags, test.GetUrl(), bodyBytes, int(test.GetMaxConcurrency()),
 			milliseconds(test.GetTestTimeoutMs()), publish)
+	} else if in.GetTraceColo() {
+		results = probe.BatchColoTestTo(scanCtx, env.box, env.tags, test.GetUrl(), int(test.GetMaxConcurrency()),
+			milliseconds(test.GetTestTimeoutMs()), publish)
 	} else {
 		results = probe.BatchURLTestTo(scanCtx, env.box, env.tags, test.GetUrl(), int(test.GetMaxConcurrency()),
 			in.GetWarmLatency(), milliseconds(test.GetTestTimeoutMs()), publish)
@@ -227,6 +243,7 @@ func (s *server) ScanURLTest(ctx context.Context, in *gen.ScanURLTestRequest) (*
 			OutboundTag: To(env.tags[idx]),
 			LatencyMs:   To(int32(data.Duration.Milliseconds())),
 			Error:       To(errStr),
+			Colo:        To(data.Colo),
 		})
 	}
 	out := &gen.TestResp{Results: res}

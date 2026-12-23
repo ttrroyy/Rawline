@@ -58,6 +58,8 @@
 #include <QTcpSocket>
 #include <tuple>
 #include "include/global/Version.hpp"
+#include "include/scanner/ScanManager.h"
+#include "include/scanner/ScanProfiles.h"
 #include "NkrVersion.h"
 #include "include/ui/profile/edit_qwdtt.h"
 #include "include/ui/setting/dialog_vk_relay.h"
@@ -1357,6 +1359,21 @@ proxies:
               && own->Wireguard()->i1 == "<b 0x01>" && own->outbound->Build().error.isEmpty(), "a WARP identity becomes an ordinary profile");
         const auto plain = Configs_network::MakeWarpProfile("wireguard", "WARP 2", identity, {});
         check(plain && !plain->Wireguard()->enable_amnezia, "a plain WireGuard WARP has no junk packets");
+        {
+            Configs::IpListEntry found;
+            found.cidr = "192.0.2.10";
+            found.port = 500;
+            check(Scanner::ApplyWarpEndpoint(*plain, found, true, false) && plain->outbound->GetAddress() == "192.0.2.10" && plain->Wireguard()->GetPort() == "500" &&
+                  plain->Wireguard()->enable_amnezia && plain->Wireguard()->jc > 0, "a found WARP endpoint is written with the junk it needs");
+            const auto probe = Scanner::WarpProbeEndpoint(*plain, nullptr);
+            check(probe.value("type").toString() == "wireguard" && !probe.value("peers").toArray().isEmpty(), "a WARP profile gives the core its endpoint object");
+            found.cidr = "192.0.2.0/24";
+            check(!Scanner::ApplyWarpEndpoint(*plain, found, false, false), "a range is not a WARP endpoint");
+            const auto filter = Scanner::ParseNodeFilter("fra, !dme");
+            check(Scanner::NodePasses(filter, "FRA") && !Scanner::NodePasses(filter, "AMS") && !Scanner::NodePasses(filter, "") &&
+                  Scanner::NodePasses(Scanner::ParseNodeFilter("!d"), "AMS") && !Scanner::NodePasses(Scanner::ParseNodeFilter("!d"), "DME") &&
+                  Scanner::NodePasses({}, ""), "the WARP node filter includes and excludes by prefix");
+        }
         {
             // A generic server signs in with HTTP Basic; every other masque:// link stays WARP.
             const QString link = "masque://vpn.example.com:8443?security=tls&alpn=h2&sni=vpn.example.com&headers=" +
