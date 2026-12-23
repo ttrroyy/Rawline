@@ -487,9 +487,17 @@ namespace Subscription {
         using FindHop = std::function<std::optional<FrontHop>(const QString &tag)>;
 
         // sing-box matches option names in any case.
+        // Since 1.15.0-beta.5 a detour may be an object: its tag and options this core does not know, which name no hop here.
         QString singBoxDetour(const QJsonObject &out) {
-            for (auto it = out.constBegin(); it != out.constEnd(); ++it)
-                if (it.key().compare(QLatin1String("detour"), Qt::CaseInsensitive) == 0 && !it.value().toString().isEmpty()) return it.value().toString();
+            for (auto it = out.constBegin(); it != out.constEnd(); ++it) {
+                if (it.key().compare(QLatin1String("detour"), Qt::CaseInsensitive) != 0) continue;
+                if (it.value().isObject()) {
+                    const auto reference = it.value().toObject();
+                    if (const auto tag = reference["tag"].toString(); reference.size() == 1 && !tag.isEmpty()) return tag;
+                    return QString::fromUtf8(QJsonDocument(reference).toJson(QJsonDocument::Compact));
+                }
+                if (!it.value().toString().isEmpty()) return it.value().toString();
+            }
             return {};
         }
 

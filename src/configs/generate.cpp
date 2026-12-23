@@ -2153,8 +2153,8 @@ namespace Configs {
             // The last hop's detour, an outbound built outside this chain.
             QString tailDetour;
             bool tailResolvesViaDns = false;
-            // A MASQUE hop runs above: its QUIC to UDP/443 is what Vision refuses unless told otherwise.
-            bool carriesMasque = false;
+            // Vision refuses UDP to port 443, where the QUIC of the hop above usually goes, unless told otherwise.
+            bool carriesQuic = false;
         };
 
         bool resolvesHostnamesViaDnsRules(const Profile &hop) {
@@ -2188,12 +2188,22 @@ namespace Configs {
             }
         }
 
+        // Whether a server of a stream protocol is set to a transport over UDP: QUIC, mKCP or Mieru's own.
+        bool runsOverUdp(const QJsonObject &server) {
+            if (server["quic"].toBool() || server["transport"].toString().toUpper() == "UDP" || server["transport"].toObject()["type"].toString() == "quic") return true;
+            const auto stream = server["streamSettings"].toObject();
+            const auto network = Configs::NormalizeXrayNetwork(stream["network"].toString());
+            if (network == "kcp" || network == "quic" || network == "hysteria") return true;
+            return network == "xhttp" && stream["tlsSettings"].toObject()["alpn"].toArray() == QJsonArray{"h3"};
+        }
+
         // Whether a hop puts UDP inside its own TCP connection, so a stream-only hop below it is enough.
         bool wrapsUdpInStream(const Profile &hop) {
             static const QSet<QString> datagram{"http", "ssh", "shadowtls", "socks", "wireguard", "masque", "hysteria", "hysteria2", "tuic", "juicity"};
-            if (hop.outbound == nullptr || hop.outbound->IsXray()) return true;
-            if (!datagram.contains(hop.type) && hop.type != "shadowsocks") return true;
+            if (hop.outbound == nullptr) return true;
             const auto object = hop.outbound->ExportToJson();
+            if (runsOverUdp(object)) return false;
+            if (hop.outbound->IsXray() || (!datagram.contains(hop.type) && hop.type != "shadowsocks")) return true;
             const auto uot = object.value("udp_over_tcp");
             return uot.toBool() || uot.toObject().value("enabled").toBool() || object.value("multiplex").toObject().value("enabled").toBool();
         }
@@ -2202,8 +2212,8 @@ namespace Configs {
         bool chainIsTcpOnly(const QList<std::shared_ptr<Profile>> &ents, qsizetype first = 0) {
             static const QSet<QString> streams{"http", "ssh", "shadowtls"};
             for (qsizetype i = first; i < ents.size(); ++i) {
-                if (IsTcpOnlyTransport(ents[i]->type, ents[i]->outbound.get())) return true;
-                if (streams.contains(ents[i]->type) && (i == first || !wrapsUdpInStream(*ents[i - 1]))) return true;
+                const bool tcpOnly = streams.contains(ents[i]->type) || IsTcpOnlyTransport(ents[i]->type, ents[i]->outbound.get());
+                if (tcpOnly && (i == first || !wrapsUdpInStream(*ents[i - 1]))) return true;
             }
             return false;
         }
@@ -2331,7 +2341,7 @@ namespace Configs {
                     ctx.error += error;
                     return;
                 }
-                if (opts.carriesMasque) {
+                if (opts.carriesQuic) {
                     if (auto settings = object["settings"].toObject(); settings["flow"].toString() == "xtls-rprx-vision") {
                         settings["flow"] = "xtls-rprx-vision-udp443";
                         object["settings"] = settings;
@@ -2566,7 +2576,10 @@ namespace Configs {
                 .addressableTags = req.addressableTags,
                 .tailDetour = xrayEnts.isEmpty() ? req.tailDetour : QString(),
                 .tailResolvesViaDns = req.tailResolvesViaDns,
-                .carriesMasque = std::any_of(initialSingEnts.begin(), initialSingEnts.end(), [](const auto &ent) { return ent->type == "masque"; }),
+                .carriesQuic = std::any_of(initialSingEnts.begin(), initialSingEnts.end(), [](const auto &ent) {
+                    static const QSet<QString> quic{"masque", "masque-client", "hysteria", "hysteria2", "tuic", "juicity"};
+                    return quic.contains(ent->type) || (ent->outbound != nullptr && runsOverUdp(ent->outbound->ExportToJson()));
+                }),
             };
             const int tailingStartSuffix = req.startSuffix + static_cast<int>(initialSingEnts.size());
             if (!initialSingEnts.isEmpty()) {

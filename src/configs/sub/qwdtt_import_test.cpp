@@ -470,6 +470,12 @@ int TestQwdttImport() {
         Configs::http plain;
         check(plain.ParseFromLink("http://192.0.2.1:8080") && !plain.tls->enabled && plain.DisplayType() == "HTTP" &&
                   !plain.Build().object.contains("tls"), "plain HTTP stays unencrypted");
+        Configs::http forced, copy, wrong;
+        check(forced.ParseFromLink("https://192.0.2.1:4443/?http_version=3&disable_version_fallback=true") && forced.version == 3 &&
+                  forced.disable_version_fallback && copy.ParseFromLink(forced.ExportToLink()) && copy.ExportToJson() == forced.ExportToJson(),
+              "an HTTP link keeps the forced version and the fallback ban");
+        check(!plain.ExportToLink().contains("version") && !wrong.ParseFromLink("https://192.0.2.1:4443/?http_version=9") &&
+                  !wrong.ParseFromLink("https://192.0.2.1:4443/?disable_version_fallback=typo"), "an unknown HTTP version refuses the link");
     }
     {
         Configs::shadowsocksr profile, restored;
@@ -709,6 +715,11 @@ int TestQwdttImport() {
             check(box.size() == 4 && addresses(box[0]) == QStringList{"192.0.2.6", "192.0.2.8"} && addresses(box[2]) == QStringList{"192.0.2.5", "192.0.2.5"},
                   "a sing-box detour becomes a chain, through a direct outbound and for ShadowTLS");
             check(refused(R"({"outbounds":[{"type":"socks","tag":"exit","server":"192.0.2.8","server_port":1080,"detour":"select"},{"type":"selector","tag":"select","outbounds":["exit"]}]})"), "a detour into a group is refused");
+            const QByteArray reference = R"({"outbounds":[{"type":"socks","tag":"exit","server":"192.0.2.8","server_port":1080,"detour":{"tag":"front"PEER}},{"type":"http","tag":"front","server":"192.0.2.6","server_port":8080}]})";
+            const auto object = parse(QByteArray(reference).replace("PEER", ""));
+            check(object.size() == 2 && addresses(object[0]) == QStringList{"192.0.2.6", "192.0.2.8"}, "a detour written as an object is the same hop");
+            const auto peer = parse(QByteArray(reference).replace("PEER", R"(,"peer":"a")"));
+            check(peer.size() == 1 && peer.first()->type == "http", "a detour with options this core lacks never becomes a direct server");
             if (!clash.isEmpty() && clash[0]->Chain()) {
                 Configs::chain copy;
                 copy.ParseFromJson(clash[0]->outbound->ExportToJson());

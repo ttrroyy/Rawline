@@ -70,6 +70,17 @@ namespace Configs {
             username = password;
         }
 
+        // The same names as in a MASQUE link. A wrong value refuses the link: "HTTP/3 only" must not turn into any version.
+        if (query.hasQueryItem("http_version")) {
+            const auto value = query.queryItemValue("http_version");
+            if (!kHttpVersions.contains(value)) return false;
+            version = value.toInt();
+        }
+        if (query.hasQueryItem("disable_version_fallback")) {
+            const auto flag = query.queryItemValue("disable_version_fallback");
+            if (flag != "true" && flag != "false" && flag != "1" && flag != "0") return false;
+            disable_version_fallback = flag == "true" || flag == "1";
+        }
         if (query.hasQueryItem("path")) path = query.queryItemValue("path");
         if (const auto raw = query.queryItemValue("headers"); !raw.isEmpty()) {
             // A comma inside a name or value stays escaped in the PrettyDecoded value, so items decode after the split.
@@ -131,6 +142,8 @@ namespace Configs {
             for (auto item : headers) items << item.replace('%', "%25").replace(',', "%2C");
             query.addQueryItem("headers", items.join(','));
         }
+        if (version != 0) query.addQueryItem("http_version", QString::number(version));
+        if (disable_version_fallback) query.addQueryItem("disable_version_fallback", "true");
         mergeUrlQuery(query, tls->ExportToLink());
         mergeUrlQuery(query, outbound::ExportToLink());
         if (!query.isEmpty()) url.setQuery(query);
