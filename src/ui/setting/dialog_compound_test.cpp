@@ -89,6 +89,7 @@ void DialogCompoundTest::loadServices(const Engine::ServiceChecks::Definitions &
         for (const auto &check : definitions.checks) {
             auto *item = new QListWidgetItem(check.name, serviceList_);
             item->setData(Qt::UserRole, check.id);
+            item->setSizeHint(QSize(1, serviceList_->fontMetrics().height() + 8));
             item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
             item->setCheckState(chosen.contains(check.id) ? Qt::Checked : Qt::Unchecked);
         }

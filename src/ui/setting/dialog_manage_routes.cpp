@@ -914,8 +914,8 @@ void DialogManageRoutes::generate_amnezia_packets() {
 void DialogManageRoutes::setup_warp_profiles() {
     auto *box = new QGroupBox(RuText("Отдельные WARP"), this);
     auto *layout = new QVBoxLayout(box);
-    auto *hint = new QLabel(RuText("У каждого своя регистрация в Cloudflare. Они лежат в группе WARP как обычные профили: "
-                                   "выбирайте их в цепочках и в правилах маршрутизации."), box);
+    auto *hint = new QLabel(RuText("У каждого своя регистрация в Cloudflare. Это обычные профили в группе, которую вы выберете: "
+                                   "их можно ставить в цепочки и в правила маршрутизации."), box);
     hint->setWordWrap(true);
     layout->addWidget(hint);
     warpProfiles = new QListWidget(box);
@@ -970,6 +970,7 @@ void DialogManageRoutes::reload_warp_profiles() {
             : wireguard->enable_amnezia ? QStringLiteral("AmneziaWG") : QStringLiteral("WireGuard");
         auto *item = new QListWidgetItem(QStringLiteral("%1  ·  %2  ·  %3").arg(ent->outbound->name, mode, ent->outbound->DisplayAddress()), warpProfiles);
         item->setData(Qt::UserRole, id);
+        item->setSizeHint(QSize(1, warpProfiles->fontMetrics().height() + 10));
     }
 }
 

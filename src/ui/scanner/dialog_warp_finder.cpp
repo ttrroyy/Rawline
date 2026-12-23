@@ -359,6 +359,7 @@ void DialogWarpFinder::showHits(const QList<Scanner::WarpHit> &hits) {
     for (const auto &hit : ordered) {
         const auto &entry = hit.entry;
         auto *item = new QTreeWidgetItem(resultsView);
+        item->setSizeHint(kWarpFinderEndpointColumn, QSize(0, resultsView->fontMetrics().height() + 10));
         item->setText(kWarpFinderEndpointColumn, Scanner::FormatTarget(entry.cidr, entry.port));
         item->setText(kWarpFinderNodeColumn, hit.node.isEmpty() ? unknown : hit.node);
         item->setText(kWarpFinderLatencyColumn, entry.latencyMs > 0 ? IpEntriesModel::tr("%1 ms").arg(entry.latencyMs) : unknown);
