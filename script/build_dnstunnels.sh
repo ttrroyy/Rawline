@@ -87,6 +87,8 @@ else
     cp script/openfluxkey/bridge/*.go openfluxkey-source/bridge/
     pushd openfluxkey-source
     "$GOCMD" get github.com/chromedp/chromedp@v0.14.2
+    # pion/dtls before 3.1.13 has known holes (GHSA-7c2r-jhm9-43vf, GHSA-jm57-r6vj-mwg9), upstream still pins 3.1.9.
+    "$GOCMD" get github.com/pion/dtls/v3@v3.1.14
     CGO_ENABLED=0 "$GOCMD" build -trimpath -ldflags='-s -w -checklinkname=0' -o "$DEST/openfluxkey$suffix" ./cmd/rawline-openfluxkey
     cp LICENSE "$DEST/OpenFluxKey-LICENSE"
     printf '%s\n' 'https://github.com/wlruscfd/openflux-server' "Revision: $openfluxkey_revision" 'Desktop integration: script/openfluxkey in Rawline' > "$DEST/OpenFluxKey-SOURCE"
