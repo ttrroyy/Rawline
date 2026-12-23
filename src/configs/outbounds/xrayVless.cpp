@@ -183,6 +183,10 @@ namespace Configs {
         if (auto muxObj = object["mux"].toObject(); !muxObj.isEmpty()) {
             multiplex->ParseFromJson(muxObj);
         }
+        // Xray reads only settings.multiplex now; the old top-level mux stays our storage.
+        if (const auto multiplexObj = object["settings"].toObject().value("multiplex"); multiplexObj.isObject()) {
+            multiplex->ParseFromMultiplex(multiplexObj.toObject());
+        }
         if (ParseDiag::Active()) {
             flow = xrayVlessImportFlow(flow);
             encryption = xrayVlessImportEncryption(encryption);
@@ -264,6 +268,17 @@ namespace Configs {
             const auto *repo = dataManager ? dataManager->settingsRepo.get() : nullptr;
             settings["flow"] = flow == "xtls-rprx-vision" && repo && repo->enable_warp && repo->warp_mode == "masque" ? flow + "-udp443" : flow;
         }
+        const auto network = NormalizeXrayNetwork(streamSetting->network);
+        // Xray multiplexes XDRIVE even without settings.multiplex; Keep Default sends the preset there.
+        const bool xdrive = network == "xdrive";
+        // Each XDNS connection is its own mKCP session that opens a socket per resolver; Mux shares one.
+        // XHTTP pools connections itself, and most Xray servers refuse TCP muxed over it.
+        const bool muxDefaultOn = xdrive || streamSetting->IsXdns() || (network != "xhttp" && Configs::dataManager->settingsRepo->xray_mux_default_on);
+        if (auto muxObj = multiplex->BuildMux(muxDefaultOn); !muxObj.isEmpty()) {
+            // Xray refuses "skip" on XDRIVE, where no traffic may leave the mux.
+            if (xdrive && muxObj["xudpProxyUDP443"].toString() == "skip") muxObj.remove("xudpProxyUDP443");
+            settings["multiplex"] = muxObj;
+        }
         object["settings"] = settings;
         const auto stream = streamSetting->Build(DisplayTypeAndName());
         if (!stream.error.isEmpty()) return {{}, stream.error};
@@ -271,19 +286,6 @@ namespace Configs {
         if (!streamObj.isEmpty()) object["streamSettings"] = streamObj;
         // Not in ExportToJson: a copied interface would outlive clearing the bind in the Advanced dialog.
         BindXrayDownloadLeg(object, dialFields->bind_interface);
-        // Xray refuses XDRIVE without Mux, so Keep Default turns it on there.
-        const bool muxRequired = NormalizeXrayNetwork(streamSetting->network) == "xdrive";
-        // Each XDNS connection is its own mKCP session that opens a socket per resolver; Mux shares one.
-        const bool muxDefaultOn = muxRequired || streamSetting->IsXdns() || Configs::dataManager->settingsRepo->xray_mux_default_on;
-        if (auto muxObj = multiplex->BuildMux(muxDefaultOn); !muxObj.isEmpty()) {
-            // It also refuses any traffic leaving the mux there, which a preset may ask for.
-            if (muxRequired) {
-                if (muxObj["concurrency"].toInt() < 0) muxObj.remove("concurrency");
-                if (muxObj["xudpConcurrency"].toInt() < 0) muxObj.remove("xudpConcurrency");
-                if (muxObj["xudpProxyUDP443"].toString() == "skip") muxObj.remove("xudpProxyUDP443");
-            }
-            object["mux"] = muxObj;
-        }
         return {object, ""};
     }
 

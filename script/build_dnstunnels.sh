@@ -32,6 +32,9 @@ test "$(git -C masterdns-source rev-parse HEAD)" = "$masterdns_revision"
 mkdir -p masterdns-source/cmd/rawline-masterdns
 cp script/masterdns/*.go masterdns-source/cmd/rawline-masterdns/
 pushd masterdns-source
+git checkout -q -- internal
+python3 ../script/masterdns/patch/prepare_masterdns.py
+env -u GOARM GOOS= GOARCH= CGO_ENABLED=0 "$GOCMD" test ./internal/arq -run 'Retransmit'
 CGO_ENABLED=0 "$GOCMD" build -trimpath -ldflags='-s -w' -o "$DEST/masterdns$suffix" ./cmd/rawline-masterdns
 cp LICENSE "$DEST/MasterDnsVPN-LICENSE"
 printf '%s\n' 'https://github.com/masterking32/MasterDnsVPN' "Revision: $masterdns_revision" 'Desktop integration: script/masterdns in Rawline' > "$DEST/MasterDnsVPN-SOURCE"

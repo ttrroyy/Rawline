@@ -3,6 +3,7 @@
 #include "include/configs/common/OutboundFactory.h"
 #include "include/configs/common/utils.h"
 #include "include/configs/common/XrayBalancers.h"
+#include "include/configs/common/xrayMultiplex.h"
 #include "include/configs/outbounds/xrayVless.h"
 #include "include/global/Utils.hpp"
 
@@ -42,6 +43,17 @@ namespace Configs
             out["settings"] = settings;
             return out;
         };
+        // Xray ignores the top-level mux now and reads the same counts from settings.multiplex of VLESS and VMess.
+        const auto mux = [](QJsonObject out) {
+            const auto protocol = out.value("protocol").toString().toLower();
+            if ((protocol != "vless" && protocol != "vmess") || !out.contains("mux")) return out;
+            const auto multiplex = xrayMultiplex::FromLegacyMux(out.take("mux").toObject());
+            auto settings = out.value("settings").toObject();
+            if (multiplex.isEmpty() || settings.contains("multiplex")) return out;
+            settings["multiplex"] = multiplex;
+            out["settings"] = settings;
+            return out;
+        };
         // Xray removed the outbound's proxySettings; sockopt.dialerProxy is its replacement. Dropping it would skip the hop.
         const auto dial = [](QJsonObject out) {
             const auto tag = out.value("proxySettings").toObject().value("tag").toString();
@@ -55,11 +67,11 @@ namespace Configs
             out["streamSettings"] = stream;
             return out;
         };
-        if (type == CustomXrayOutbound) return flatten(result);
+        if (type == CustomXrayOutbound) return mux(flatten(result));
         if (!result.value("outbounds").isArray()) return result;
         auto outbounds = result.value("outbounds").toArray();
         for (int i = 0; i < outbounds.size(); ++i)
-            if (outbounds.at(i).isObject()) outbounds[i] = flatten(dial(outbounds.at(i).toObject()));
+            if (outbounds.at(i).isObject()) outbounds[i] = mux(flatten(dial(outbounds.at(i).toObject())));
         result["outbounds"] = outbounds;
         XrayBalancers::Prepare(result);
         return result;
