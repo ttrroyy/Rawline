@@ -1396,6 +1396,15 @@ proxies:
             const auto again = Configs::ProfilesRepo::NewProfile("masque-client");
             check(again->outbound->ParseFromLink(generic->outbound->ExportToLink()) && again->outbound->ExportToJson() == generic->outbound->ExportToJson(),
                   "the MASQUE IP link survives a round trip");
+            check(!generic->outbound->ExportToLink().contains("http_version"), "an ordinary MASQUE IP link stays 3x-ui's");
+            generic->MasqueClient()->version = 3;
+            check(again->outbound->ParseFromLink(generic->outbound->ExportToLink()) && again->MasqueClient()->version == 3 &&
+                  again->MasqueClient()->disable_version_fallback, "HTTP/3 without fallback survives a MASQUE IP link");
+            generic->MasqueClient()->mtu = 1400;
+            check(generic->outbound->ExportToLink().isEmpty(), "a MASQUE IP profile the link cannot hold has no link");
+            generic->MasqueClient()->mtu = 0;
+            generic->MasqueClient()->username.clear();
+            check(generic->outbound->ExportToLink().isEmpty(), "without a sign-in the link would be read as WARP");
         }
         const auto overHttp = Configs_network::MakeWarpProfile("masque", "WARP 3", identity, {});
         check(overHttp && overHttp->type == "masque" && Configs_network::IsWarpProfile(*overHttp) && overHttp->Masque()->peer_public_key == identity.peerPublicKey,

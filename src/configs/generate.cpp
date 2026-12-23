@@ -2191,10 +2191,17 @@ namespace Configs {
         // Whether a server of a stream protocol is set to a transport over UDP: QUIC, mKCP or Mieru's own.
         bool runsOverUdp(const QJsonObject &server) {
             if (server["quic"].toBool() || server["transport"].toString().toUpper() == "UDP" || server["transport"].toObject()["type"].toString() == "quic") return true;
+            // MASQUE IP kept to HTTP/3; with a fallback it can go over TCP.
+            if (server["type"] == "masque-client" && server["version"].toInt() == 3 && server["disable_version_fallback"].toBool()) return true;
+            const auto overUdp = [](const QJsonObject &stream) {
+                const auto network = Configs::NormalizeXrayNetwork(stream["network"].toString());
+                if (network == "kcp" || network == "quic" || network == "hysteria") return true;
+                // Xray takes HTTP/3 only for exactly this list, letter case included.
+                return network == "xhttp" && stream["tlsSettings"].toObject()["alpn"].toArray() == QJsonArray{"h3"};
+            };
             const auto stream = server["streamSettings"].toObject();
-            const auto network = Configs::NormalizeXrayNetwork(stream["network"].toString());
-            if (network == "kcp" || network == "quic" || network == "hysteria") return true;
-            return network == "xhttp" && stream["tlsSettings"].toObject()["alpn"].toArray() == QJsonArray{"h3"};
+            const auto xhttp = stream["xhttpSettings"].toObject();
+            return overUdp(stream) || overUdp(xhttp["downloadSettings"].toObject()) || overUdp(xhttp["extra"].toObject()["downloadSettings"].toObject());
         }
 
         // Whether a hop puts UDP inside its own TCP connection, so a stream-only hop below it is enough.

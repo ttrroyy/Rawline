@@ -179,6 +179,17 @@ namespace Configs {
             else ParseDiag::Warn("alpn", QCoreApplication::translate("Validation", "Unknown ALPN, so HTTP/3 with fallback to HTTP/2 is used."), alpnText);
             disable_version_fallback = version != 0;
         }
+        // 3x-ui's alpn cannot tell "HTTP/3 only" from the automatic choice; these names are a WARP MASQUE link's.
+        if (query.hasQueryItem("http_version")) {
+            const auto value = query.queryItemValue("http_version");
+            if (!kMasqueClientVersions.contains(value)) return false;
+            version = value.toInt();
+        }
+        if (query.hasQueryItem("disable_version_fallback")) {
+            const auto flag = query.queryItemValue("disable_version_fallback");
+            if (flag != "true" && flag != "false" && flag != "1" && flag != "0") return false;
+            disable_version_fallback = flag == "true" || flag == "1";
+        }
 
         // TLS would read alpn as its own; here it picks the HTTP version.
         tls->ParseFromLink(link);
@@ -284,13 +295,16 @@ namespace Configs {
                            Checks::Http3Utls(UsesQuic() && tls->utls->enabled && !tls->utls->fingerPrint.isEmpty()), tls->utls->fingerPrint);
     }
 
-    // The 3x-ui share link; a MASQUE IP profile always runs over TLS.
+    // The 3x-ui share link; a MASQUE IP profile always runs over TLS. Empty when the link would come back as another
+    // profile (no sign-in, or settings it has no place for): the profile is then shared in Rawline's own form.
     QString masqueClient::ExportToLink()
     {
         auto host = server;
         if (host.contains(u':') && !host.startsWith(u'[')) host = u'[' + host + u']';
         QStringList query = {QStringLiteral("type=masque"), QStringLiteral("security=tls"),
                              QStringLiteral("alpn=") + masqueClientEncode(version == 2 ? QStringLiteral("h2") : version == 1 ? QStringLiteral("http/1.1") : QStringLiteral("h3"))};
+        if (version == 3 || disable_version_fallback != (version == 1 || version == 2))
+            query << QStringLiteral("http_version=%1").arg(version) << QStringLiteral("disable_version_fallback=") + (disable_version_fallback ? "true" : "false");
         if (!tls->server_name.isEmpty()) query << QStringLiteral("sni=") + masqueClientEncode(tls->server_name);
         if (tls->utls->enabled && !tls->utls->fingerPrint.isEmpty()) query << QStringLiteral("fp=") + masqueClientEncode(tls->utls->fingerPrint);
         if (tls->insecure) query << QStringLiteral("allowInsecure=1");
@@ -311,6 +325,9 @@ namespace Configs {
 
         auto link = QStringLiteral("masque://%1:%2?%3").arg(host).arg(server_port > 0 ? server_port : 443).arg(query.join(u'&'));
         if (!name.isEmpty()) link += u'#' + masqueClientEncode(name);
+        ParseDiag::Scope silent;
+        masqueClient copy;
+        if (!MasqueLinkIsGeneric(link) || !copy.ParseFromLink(link) || copy.ExportToJson() != ExportToJson()) return {};
         return link;
     }
 
