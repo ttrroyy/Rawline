@@ -192,6 +192,9 @@ namespace Configs
             auto json = ExportToJson();
             if (stripMetadata) {
                 json.remove("tag");
+            } else if (json["type"].toString() != "qwdtt") {
+                // Two people sharing one id would be one device to the server. A qwdtt:// link carries it by its own format.
+                json.remove("device_id");
             }
             const auto b64 = QJsonObject2QString(json, true)
                                 .toUtf8()

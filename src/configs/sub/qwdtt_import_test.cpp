@@ -1083,7 +1083,11 @@ int TestQwdttImport() {
             const auto encoded = parse(original->outbound->ExportJsonLink().toUtf8());
             // Import validation (from Rawline) refuses defaults without a server or key; both forms still have to agree.
             check(plain.size() == encoded.size(), "registered native exports import from JSON links");
-            if (!plain.isEmpty() && !encoded.isEmpty()) check(plain.first()->outbound->ExportToJson() == encoded.first()->outbound->ExportToJson(), "native export settings retained identically");
+            if (!plain.isEmpty() && !encoded.isEmpty()) {
+                auto direct = plain.first()->outbound->ExportToJson(), linked = encoded.first()->outbound->ExportToJson();
+                if (type != "qwdtt") { direct.remove("device_id"); linked.remove("device_id"); }
+                check(direct == linked, "native export settings retained identically");
+            }
         }
         for (const auto &type : {"wireguard", "masque", "masque-client", "openvpn-client", "openconnect"}) {
             const auto own = Configs::ProfilesRepo::NewProfile("custom");
@@ -1309,6 +1313,8 @@ proxies:
                   && o->localPort == 9000 && o->password == "p@ss" && o->hashes == QStringList{hash} && o->name == "Home"
                   && o->maxWorkers == 36 && o->workers == 36 && o->turnSni == "ya.ru", "WDTT Plus link fields and original TURN SNI default");
             if (o) {
+                const auto sharedJson = QByteArray::fromBase64(o->ExportJsonLink().mid(QStringLiteral("rawline://add/").size()).toLatin1(), QByteArray::Base64UrlEncoding);
+                check(sharedJson.contains("wdttplus") && !sharedJson.contains("device_id") && o->ExportToJson().contains("device_id"), "the device id never travels in a rawline:// link");
                 check(!o->ExportToLink().contains("device") && !o->ExportToLink().contains(o->deviceID), "the device id never travels in a WDTT Plus link");
                 Configs::wdttplus again;
                 auto a = o->ExportToJson(), b = QJsonObject();
