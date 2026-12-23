@@ -2186,6 +2186,26 @@ namespace Configs {
             }
         }
 
+        // Whether a hop puts UDP inside its own TCP connection, so a stream-only hop below it is enough.
+        bool wrapsUdpInStream(const Profile &hop) {
+            static const QSet<QString> datagram{"http", "ssh", "shadowtls", "socks", "wireguard", "masque", "hysteria", "hysteria2", "tuic", "juicity"};
+            if (hop.outbound == nullptr || hop.outbound->IsXray()) return true;
+            if (!datagram.contains(hop.type) && hop.type != "shadowsocks") return true;
+            const auto object = hop.outbound->ExportToJson();
+            const auto uot = object.value("udp_over_tcp");
+            return uot.toBool() || uot.toObject().value("enabled").toBool() || object.value("multiplex").toObject().value("enabled").toBool();
+        }
+
+        // Whether the hops from `first` on carry no UDP for what runs above them. ents[0] is the exit; each hop dials through the next one.
+        bool chainIsTcpOnly(const QList<std::shared_ptr<Profile>> &ents, qsizetype first = 0) {
+            static const QSet<QString> streams{"http", "ssh", "shadowtls"};
+            for (qsizetype i = first; i < ents.size(); ++i) {
+                if (IsTcpOnlyTransport(ents[i]->type, ents[i]->outbound.get())) return true;
+                if (streams.contains(ents[i]->type) && (i == first || !wrapsUdpInStream(*ents[i - 1]))) return true;
+            }
+            return false;
+        }
+
         bool adaptWarpToTransport(BuildContext &ctx, const std::shared_ptr<Profile> &warp, bool tcpOnly) {
             if (!tcpOnly) return true;
             if (auto *masque = dynamic_cast<Configs::masque *>(warp->outbound.get())) {
@@ -2359,9 +2379,16 @@ namespace Configs {
             entIDListtoEntList(ctx, req.hopIDs, ents, ctx.error, embed);
             if (!ctx.error.isEmpty()) return ingressTag;
 
-            const bool tcpOnly = std::any_of(ents.begin(), ents.end(), [](const auto &ent) { return IsTcpOnlyTransport(ent->type, ent->outbound.get()); });
+            const bool tcpOnly = chainIsTcpOnly(ents);
             if (tcpOnly) ctx.tcpOnlyTags.insert(ingressTag);
             for (const auto &ent : ents) if (ent->id == warpProfileID && !adaptWarpToTransport(ctx, ent, tcpOnly)) return ingressTag;
+            // A WARP of the user's own keeps its settings: MASQUE falls back to HTTP/2 by itself, WireGuard cannot work there.
+            for (qsizetype i = 0; i + 1 < ents.size(); ++i) {
+                if (ents[i]->id == warpProfileID || ents[i]->Wireguard() == nullptr || !Configs_network::IsWarpProfile(*ents[i])) continue;
+                if (!chainIsTcpOnly(ents, i + 1)) continue;
+                ctx.error = RuText("%1 работает по UDP, а следующий сервер цепочки передаёт только TCP. Создайте для этой цепочки WARP вида MASQUE.").arg(ents[i]->outbound->DisplayTypeAndName());
+                return ingressTag;
+            }
 
             const auto fullConfig = std::find_if(ents.begin(), ents.end(), [](const auto &ent) { return ent->outbound != nullptr && ent->outbound->IsXrayFullConfig(); });
             if (fullConfig != ents.end()) {
