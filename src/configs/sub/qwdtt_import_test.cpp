@@ -1025,6 +1025,19 @@ int TestQwdttImport() {
             check(plain.size() == encoded.size(), "registered native exports import from JSON links");
             if (!plain.isEmpty() && !encoded.isEmpty()) check(plain.first()->outbound->ExportToJson() == encoded.first()->outbound->ExportToJson(), "native export settings retained identically");
         }
+        // What Rawline for iOS shares: the core's own JSON.
+        for (const auto &[type, text] : QList<std::pair<QString, QByteArray>>{
+                 {"vless", R"({"type":"vless","tag":"iOS","server":"ios.example","server_port":443,"uuid":"00000000-0000-4000-8000-000000000001","tls":{"enabled":true,"server_name":"sni.example"}})"},
+                 {"xrayvless", R"({"protocol":"vless","tag":"iOS","settings":{"address":"ios.example","port":443,"id":"00000000-0000-4000-8000-000000000001","encryption":"none"},"streamSettings":{"network":"xhttp","security":"tls","xhttpSettings":{"path":"/a"}}})"},
+                 {"wireguard", R"({"type":"wireguard","tag":"iOS","address":["10.0.0.2/32"],"private_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=","workers":2,"peers":[{"address":"ios.example","port":51820,"public_key":"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=","allowed_ips":["0.0.0.0/0"]}]})"},
+                 {"masque-client", R"({"type":"masque-client","tag":"iOS","server":"ios.example","server_port":8443,"address":["10.0.0.2/32"],"mtu":1400,"version":3,"disable_version_fallback":true,"headers":{"X-A":"b"},"tls":{"enabled":true}})"}}) {
+            const auto shared = parse("rawline://add/" + text.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+            check(shared.size() == 1 && shared.first()->type == type && shared.first()->outbound->name == "iOS", "a server shared by Rawline for iOS is imported");
+            if (shared.size() != 1) continue;
+            const auto exported = shared.first()->outbound->ExportToJson();
+            if (type == "wireguard") check(exported["worker_count"].toInt() == 2 && exported["peers"].toArray().first().toObject()["address"].toString() == "ios.example", "its WireGuard fields are kept");
+            if (type == "masque-client") check(exported["mtu"].toInt() == 1400 && exported["version"].toInt() == 3 && exported["headers"].toObject()["X-A"].toString() == "b", "its MASQUE fields are kept");
+        }
         const QJsonObject relay{{"type", "qwdtt"}, {"peer", "203.0.113.8:56000"}, {"password", "secret"}, {"device_id", "persisted"}};
         const QJsonObject cs{{"type", "csqtt"}, {"server", "203.0.113.9"}, {"server_port", 46000}, {"password", "secret"}, {"device_id", "cs-persisted"}};
         const QJsonObject hy{{"type", "hysteria2"}, {"server", "hy.example"}, {"server_port", 443}, {"password", "secret"}};
