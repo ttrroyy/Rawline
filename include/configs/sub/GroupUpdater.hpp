@@ -16,6 +16,10 @@
 #include "include/database/entities/Group.h"
 #include "include/global/DeviceDetailsHelper.hpp"
 
+namespace Configs {
+    class Profile;
+}
+
 namespace Subscription {
     struct RequestIdentity {
         QString userAgent;
@@ -23,6 +27,7 @@ namespace Subscription {
         bool sendHwid = false;
         bool hwidCookie = false;
         bool allowHwidRetry = true;
+        bool allowInsecure = false;
         DeviceDetails device;
         Configs::subTlsVersion tlsVersion = Configs::subTlsVersion::automatic;
         Configs::subHttpVersion httpVersion = Configs::subHttpVersion::automatic;
@@ -31,6 +36,10 @@ namespace Subscription {
     // The global subscription settings under the group's overrides; nullptr resolves the globals alone.
     RequestIdentity ResolveIdentity(const Configs::Group *group);
     bool RequiresHwid(const QByteArray &body);
+    // An update keeps the certificate check a user turned on for an HTTPS proxy by IP, unless the subscription itself decides.
+    // The key is empty for a profile without such a choice.
+    QByteArray CertificateCheckKey(const Configs::Profile &previous);
+    void PreserveCertificateCheck(Configs::Profile &incoming, const QSet<QByteArray> &checked);
     QJsonObject PreserveRelaySettings(const QString &type, QJsonObject incoming, const QList<QJsonObject> &previous);
 
     // A refresh's or a quiet import's result. Nothing was applied unless ok().

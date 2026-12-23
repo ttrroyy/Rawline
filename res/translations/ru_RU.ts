@@ -1967,6 +1967,14 @@ Rawline will restart to complete the restore.</source>
         <translation>Сохранять рабочие профили</translation>
     </message>
     <message>
+        <source>Skip website certificate validation when downloading this subscription. Server TLS settings are unchanged.</source>
+        <translation>Не проверять сертификат сайта при загрузке этой подписки. Настройки TLS серверов не изменяются.</translation>
+    </message>
+    <message>
+        <source>Allow an invalid subscription TLS certificate</source>
+        <translation>Разрешать недействительный TLS-сертификат подписки</translation>
+    </message>
+    <message>
         <source>After each update:</source>
         <translation>После каждого обновления:</translation>
     </message>

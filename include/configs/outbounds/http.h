@@ -37,6 +37,8 @@ namespace Configs
         // TLS to a bare IP with no SNI, certificate or pin. "Allow insecure" is on there unless the user turned it off,
         // so it is always stored; profiles saved before 1.2.6 have no value and stay on.
         bool StoresInsecure() const;
+        // The source said nothing about the certificate, so insecure was turned on for it. Not stored.
+        bool insecureAssumed = false;
 
         bool DialsTcp() const { return version != 3 || !disable_version_fallback; }
 

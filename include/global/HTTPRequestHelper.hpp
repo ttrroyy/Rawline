@@ -36,6 +36,8 @@ namespace Configs_network {
         QList<QPair<QByteArray, QByteArray>> headers;
         QSsl::SslProtocol tlsProtocol = QSsl::SecureProtocols;
         bool http2 = true;
+        // Skips the certificate check for this request alone, as net_insecure does for all; strictTls wins.
+        bool allowInsecure = false;
         // Verifies the certificate even when net_insecure is on.
         bool strictTls = false;
     };

@@ -1,4 +1,5 @@
 #include "include/configs/sub/GroupUpdater.hpp"
+#include "include/configs/outbounds/http.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "NkrVersion.h"
 
@@ -612,6 +613,16 @@ namespace Subscription {
              message.contains("missing") || message.contains("not received") || message.contains("requires hwid") || message.contains(QStringLiteral("требует hwid")));
     }
 
+    QByteArray CertificateCheckKey(const Configs::Profile &previous) {
+        const auto *proxy = dynamic_cast<const Configs::http *>(previous.outbound.get());
+        return proxy != nullptr && proxy->StoresInsecure() && !proxy->tls->insecure ? identityKeyOf(previous) : QByteArray();
+    }
+
+    void PreserveCertificateCheck(Configs::Profile &incoming, const QSet<QByteArray> &checked) {
+        auto *proxy = dynamic_cast<Configs::http *>(incoming.outbound.get());
+        if (proxy != nullptr && proxy->insecureAssumed && checked.contains(identityKeyOf(incoming))) proxy->tls->insecure = false;
+    }
+
     RequestIdentity ResolveIdentity(const Configs::Group *group) {
         const auto &settings = Configs::dataManager->settingsRepo;
         RequestIdentity identity;
@@ -628,6 +639,7 @@ namespace Subscription {
 
         const auto &options = group->sub_options;
         identity.allowHwidRetry = options.send_hwid != Configs::sendHwid::off;
+        identity.allowInsecure = options.allow_insecure_requests;
         if (usableHeaderValue(options.user_agent)) {
             identity.userAgent = options.user_agent;
             identity.useDefaultUserAgent = false;
@@ -1048,6 +1060,7 @@ namespace Subscription {
         options.headers += identityHeaders(identity);
         options.tlsProtocol = tlsProtocolOf(identity.tlsVersion);
         options.http2 = identity.httpVersion != Configs::subHttpVersion::http11;
+        options.allowInsecure = identity.allowInsecure;
         const auto target = UnwrapProviderLink(url);
         if (target.isEmpty()) { MW_show_log(QObject::tr("Invalid subscription wrapper.")); return false; }
         auto resp = NetworkRequestHelper::HttpGet(target, options);
@@ -1420,8 +1433,10 @@ namespace Subscription {
 
         // Ids a running auto selector can no longer trust: deleted, or same id with new settings.
         QList<int> disturbed;
+        QSet<QByteArray> checkedProxies;
         forEachProfile(members(), [&](const std::shared_ptr<Configs::Profile> &ent) {
             profilesRepo->RestoreTransportIdentity(ent.get());
+            if (const auto key = CertificateCheckKey(*ent); !key.isEmpty()) checkedProxies.insert(key);
         });
         QSet<int> keptIds;
         bool deleteFailed = false;
@@ -1483,6 +1498,7 @@ namespace Subscription {
                 }
                 ent->outbound->ParseFromJson(PreserveRelaySettings(ent->type, incoming, previousHashes));
             }
+            PreserveCertificateCheck(*ent, checkedProxies);
             if (!filtering) {
                 sink.add(std::move(ent));
                 return;

@@ -239,6 +239,16 @@
           <item row="7" column="1">
            <widget class="MyLineEdit" name="hwid_model"/>
           </item>
+          <item row="8" column="0" colspan="2">
+           <widget class="QCheckBox" name="allow_insecure_requests">
+            <property name="toolTip">
+             <string>Skip website certificate validation when downloading this subscription. Server TLS settings are unchanged.</string>
+            </property>
+            <property name="text">
+             <string>Allow an invalid subscription TLS certificate</string>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>
@@ -504,6 +514,7 @@
   <tabstop>hwid_os</tabstop>
   <tabstop>hwid_os_version</tabstop>
   <tabstop>hwid_model</tabstop>
+  <tabstop>allow_insecure_requests</tabstop>
   <tabstop>name_filter</tabstop>
   <tabstop>name_exclude</tabstop>
   <tabstop>type_exclude</tabstop>

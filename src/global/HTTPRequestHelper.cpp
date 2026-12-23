@@ -93,7 +93,7 @@ namespace Configs_network {
         request.setAttribute(QNetworkRequest::Http2AllowedAttribute, options.http2);
         request.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader,
                           options.userAgent.isEmpty() ? Configs::dataManager->settingsRepo->GetUserAgent() : options.userAgent);
-        const bool insecure = Configs::dataManager->settingsRepo->net_insecure && !options.strictTls;
+        const bool insecure = (Configs::dataManager->settingsRepo->net_insecure || options.allowInsecure) && !options.strictTls;
         auto ssl = request.sslConfiguration();
         ssl.setProtocol(options.tlsProtocol);
         if (insecure) ssl.setPeerVerifyMode(QSslSocket::PeerVerifyMode::VerifyNone);

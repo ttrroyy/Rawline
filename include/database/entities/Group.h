@@ -99,6 +99,8 @@ namespace Configs
         QString user_agent;
         std::optional<subTlsVersion> tls_version;
         std::optional<subHttpVersion> http_version;
+        // Downloads this subscription without checking the site's certificate; its servers keep their own TLS settings.
+        bool allow_insecure_requests = false;
         sendHwid send_hwid = sendHwid::keepDefault;
         QString hwid;
         QString hwid_os;

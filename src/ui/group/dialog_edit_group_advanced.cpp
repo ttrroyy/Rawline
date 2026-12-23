@@ -126,6 +126,7 @@ DialogEditGroupAdvanced::DialogEditGroupAdvanced(const Configs::SubscriptionOpti
     ui->hwid_os->setText(options.hwid_os);
     ui->hwid_os_version->setText(options.hwid_os_version);
     ui->hwid_model->setText(options.hwid_model);
+    ui->allow_insecure_requests->setChecked(options.allow_insecure_requests);
     ui->keep_working->setChecked(options.keep_working);
     ui->remove_duplicates->setChecked(options.remove_duplicates);
     ui->remove_insecure->setChecked(options.remove_insecure);
@@ -325,6 +326,7 @@ void DialogEditGroupAdvanced::accept() {
     options.update_interval = ui->update_interval->value();
     const int serverInterval = ui->server_interval->currentIndex();
     options.respect_server_interval = serverInterval > 0 ? std::optional<bool>(serverInterval == 1) : std::nullopt;
+    options.allow_insecure_requests = ui->allow_insecure_requests->isChecked();
     options.keep_working = ui->keep_working->isChecked();
     options.remove_duplicates = ui->remove_duplicates->isChecked();
     options.remove_insecure = ui->remove_insecure->isChecked();

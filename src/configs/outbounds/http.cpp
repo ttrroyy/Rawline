@@ -101,7 +101,7 @@ namespace Configs {
         {
             tls->ParseFromLink(link);
             tls->enabled = true; // force enable in case scheme is https and no security queryValue is set
-            if (StoresInsecure() && !query.hasQueryItem("allowInsecure") && !query.hasQueryItem("allow_insecure") && !query.hasQueryItem("insecure")) tls->insecure = true;
+            if (StoresInsecure() && !query.hasQueryItem("allowInsecure") && !query.hasQueryItem("allow_insecure") && !query.hasQueryItem("insecure")) tls->insecure = insecureAssumed = true;
         }
         if (server_port == 0) server_port = tls->enabled ? 443 : 80;
         return true;
@@ -122,7 +122,7 @@ namespace Configs {
         if (object.contains("tls")) {
             const auto tlsObject = object["tls"].toObject();
             tls->ParseFromJson(tlsObject);
-            if (StoresInsecure() && !tlsObject.contains("insecure")) tls->insecure = true;
+            if (StoresInsecure() && !tlsObject.contains("insecure")) tls->insecure = insecureAssumed = true;
         }
         return true;
     }

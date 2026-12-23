@@ -491,6 +491,18 @@ int TestQwdttImport() {
             auto before = pinned.ExportToJson();
             auto beforeTls = before["tls"].toObject(); beforeTls.remove("insecure"); before["tls"] = beforeTls;
             check(old.ParseFromJson(before) && old.tls->insecure && !verified(old), "a proxy saved by an older version keeps working");
+            // A subscription update brings the same link again.
+            const auto bare = parse("https://user:pass@192.0.2.1:4443/#Proxy"), again = parse("https://user:pass@192.0.2.1:4443/#Renamed");
+            const auto other = parse("https://user:pass@192.0.2.2:4443/#Proxy"), decided = parse("https://user:pass@192.0.2.1:4443/?allowInsecure=true#Proxy");
+            check(bare.size() == 1 && again.size() == 1 && other.size() == 1 && decided.size() == 1, "subscription proxies parse");
+            if (bare.size() == 1 && again.size() == 1 && other.size() == 1 && decided.size() == 1) {
+                check(Subscription::CertificateCheckKey(*bare.first()).isEmpty(), "a proxy left as imported records no choice");
+                bare.first()->Http()->tls->insecure = false;
+                const QSet<QByteArray> checked{Subscription::CertificateCheckKey(*bare.first())};
+                for (const auto &list : {again, other, decided}) Subscription::PreserveCertificateCheck(*list.first(), checked);
+                check(!again.first()->Http()->tls->insecure, "an update keeps the certificate check turned on");
+                check(other.first()->Http()->tls->insecure && decided.first()->Http()->tls->insecure, "another server and an explicit link keep their own value");
+            }
             check(named.ParseFromLink("https://192.0.2.1:4443/?sni=example.com") && verified(named), "a server name keeps the check on");
             check(withFile.ParseFromLink("https://192.0.2.1:4443/?tls_certificate_path=ca.pem") && verified(withFile), "a certificate file keeps the check on");
             check(withPin.ParseFromLink("https://192.0.2.1:4443/?pcs=" + QString(64, 'a')) && verified(withPin), "a certificate pin keeps the check on");
@@ -682,7 +694,9 @@ int TestQwdttImport() {
         Configs::SubscriptionOptions options;
         PR::Apply(options, payload.commands);
         check(options.provider_routing.contains("UnknownProviderField"), "provider unknown fields preserved");
+        options.allow_insecure_requests = true;
         const auto roundtrip = Configs::SubscriptionOptions::FromJson(options.ToJson());
+        check(roundtrip.allow_insecure_requests && !Configs::SubscriptionOptions::FromJson({}).allow_insecure_requests, "the subscription certificate choice is stored and off by default");
         check(roundtrip.provider_routing == options.provider_routing && roundtrip.provider_routing_enabled, "subscription routing persistence");
         auto older = document; older["LastUpdated"] = 1; older["Name"] = "Provider route"; older["GlobalProxy"] = true;
         PR::Apply(options, {PR::Command{"Happ", true, false, older}});
