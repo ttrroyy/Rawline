@@ -479,11 +479,21 @@ int TestQwdttImport() {
         {
             Configs::http pinned;
             check(pinned.ParseFromLink("https://192.0.2.1:4443") && pinned.Build().object["tls"].toObject()["insecure"].toBool(), "a bare https://ip proxy is not verified");
-            pinned.tls->certificate_path = "ca.pem";
-            check(!pinned.Build().object["tls"].toObject().contains("insecure"), "a certificate file keeps the check on");
-            pinned.tls->certificate_path.clear();
-            pinned.tls->certificate_sha256 << "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-            check(!pinned.Build().object["tls"].toObject().contains("insecure"), "a certificate pin keeps the check on");
+            const auto verified = [](Configs::http &proxy) { return !proxy.Build().object["tls"].toObject()["insecure"].toBool(); };
+            check(pinned.tls->insecure, "the imported proxy shows Allow insecure turned on");
+            // The user turns the check back on for a saved profile: it survives storage and sharing.
+            pinned.tls->insecure = false;
+            Configs::http stored, shared, old, named, withFile, withPin;
+            check(verified(pinned) && stored.ParseFromJson(pinned.ExportToJson()) && verified(stored), "Allow insecure stays off after saving");
+            check(shared.ParseFromLink(pinned.ExportToLink()) && verified(shared), "Allow insecure stays off in a shared link");
+            stored.tls->insecure = true;
+            check(shared.ParseFromJson(stored.ExportToJson()) && !verified(shared), "Allow insecure can be turned on again");
+            auto before = pinned.ExportToJson();
+            auto beforeTls = before["tls"].toObject(); beforeTls.remove("insecure"); before["tls"] = beforeTls;
+            check(old.ParseFromJson(before) && old.tls->insecure && !verified(old), "a proxy saved by an older version keeps working");
+            check(named.ParseFromLink("https://192.0.2.1:4443/?sni=example.com") && verified(named), "a server name keeps the check on");
+            check(withFile.ParseFromLink("https://192.0.2.1:4443/?tls_certificate_path=ca.pem") && verified(withFile), "a certificate file keeps the check on");
+            check(withPin.ParseFromLink("https://192.0.2.1:4443/?pcs=" + QString(64, 'a')) && verified(withPin), "a certificate pin keeps the check on");
         }
         {
             Configs::masterdns master, masterCopy;

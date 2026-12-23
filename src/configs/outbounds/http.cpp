@@ -41,6 +41,12 @@ namespace Configs {
         return false;
     }
 
+    bool http::StoresInsecure() const
+    {
+        return tls->enabled && IsIpAddress(server) && tls->server_name.isEmpty() && tls->certificate.isEmpty() && tls->certificate_path.isEmpty() &&
+               tls->certificate_sha256.isEmpty() && tls->certificate_public_key_sha256.isEmpty();
+    }
+
     bool http::ParseFromLink(const QString& link)
     {
         auto url = QUrl(link);
@@ -95,6 +101,7 @@ namespace Configs {
         {
             tls->ParseFromLink(link);
             tls->enabled = true; // force enable in case scheme is https and no security queryValue is set
+            if (StoresInsecure() && !query.hasQueryItem("allowInsecure") && !query.hasQueryItem("allow_insecure") && !query.hasQueryItem("insecure")) tls->insecure = true;
         }
         if (server_port == 0) server_port = tls->enabled ? 443 : 80;
         return true;
@@ -112,7 +119,11 @@ namespace Configs {
             if (!ParseDiag::Active() || AcceptOptional("version", Validation::OneOf(value, kHttpVersions), value)) version = value.toInt();
         }
         if (object.contains("disable_version_fallback")) disable_version_fallback = object["disable_version_fallback"].toBool();
-        if (object.contains("tls")) tls->ParseFromJson(object["tls"].toObject());
+        if (object.contains("tls")) {
+            const auto tlsObject = object["tls"].toObject();
+            tls->ParseFromJson(tlsObject);
+            if (StoresInsecure() && !tlsObject.contains("insecure")) tls->insecure = true;
+        }
         return true;
     }
     bool http::ParseFromClash(const clash::Proxies& object)
@@ -145,6 +156,7 @@ namespace Configs {
         if (version != 0) query.addQueryItem("http_version", QString::number(version));
         if (disable_version_fallback) query.addQueryItem("disable_version_fallback", "true");
         mergeUrlQuery(query, tls->ExportToLink());
+        if (StoresInsecure() && !tls->insecure) query.addQueryItem("allowInsecure", "false");
         mergeUrlQuery(query, outbound::ExportToLink());
         if (!query.isEmpty()) url.setQuery(query);
         return url.toString(QUrl::FullyEncoded);
@@ -160,7 +172,10 @@ namespace Configs {
         if (auto headerObj = qStringListToJsonObject(headers); !headerObj.isEmpty()) object["headers"] = headerObj;
         if (version != 0) object["version"] = version;
         if (disable_version_fallback) object["disable_version_fallback"] = true;
-        if (auto tlsObj = tls->ExportToJson(); !tlsObj.isEmpty()) object["tls"] = tlsObj;
+        if (auto tlsObj = tls->ExportToJson(); !tlsObj.isEmpty()) {
+            if (StoresInsecure()) tlsObj["insecure"] = tls->insecure;
+            object["tls"] = tlsObj;
+        }
         return object;
     }
     BuildResult http::Build()
@@ -184,10 +199,6 @@ namespace Configs {
             tlsObject.remove("utls");
             tlsObject.remove("reality");
         }
-        // A bare https://ip link names no host a certificate could vouch for; verifying it can only fail.
-        if (!tlsObject.isEmpty() && IsIpAddress(server) && !tlsObject.contains("server_name") && !tlsObject.contains("certificate") &&
-            !tlsObject.contains("certificate_path") && !tlsObject.contains("certificate_sha256") && !tlsObject.contains("certificate_public_key_sha256"))
-            tlsObject["insecure"] = true;
         if (!tlsObject.isEmpty()) object["tls"] = tlsObject;
         return {object, ""};
     }

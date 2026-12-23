@@ -34,6 +34,10 @@ namespace Configs
 
         bool HasHostHeader() const;
 
+        // TLS to a bare IP with no SNI, certificate or pin. "Allow insecure" is on there unless the user turned it off,
+        // so it is always stored; profiles saved before 1.2.6 have no value and stay on.
+        bool StoresInsecure() const;
+
         bool DialsTcp() const { return version != 3 || !disable_version_fallback; }
 
         bool ParseFromLink(const QString& link) override;
