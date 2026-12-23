@@ -750,10 +750,10 @@ QToolButton::menu-indicator {
     <addaction name="actionAllow_LAN"/>
     <addaction name="separator"/>
     <addaction name="actionCheck_For_Update"/>
-    <addaction name="actionAbout"/>
     <addaction name="separator"/>
     <addaction name="actionRestart_Proxy"/>
     <addaction name="actionRestart_Program"/>
+    <addaction name="actionAbout"/>
     <addaction name="menu_exit"/>
    </widget>
    <widget class="QMenu" name="menu_preferences">

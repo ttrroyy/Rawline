@@ -61,26 +61,29 @@ type ProbeRequest struct {
 }
 
 type Result struct {
-	Addr         netip.Addr
-	Port         uint16
-	Passed       bool
-	FailedPhase  string
-	Error        string
-	ICMPMs       int32
-	TCPMs        int32
-	TLSMs        int32
-	HTTPMs       int32
-	HTTPStatus   int
-	DNSMs        int32
-	MaxQName     int32
-	UploadMTU    int32
-	DownloadMTU  int32
-	DNSStage     string
-	Sent         int32
-	Answered     int32
-	HandshakeMs  int32
-	ProbePort    uint16
-	LocalFailure bool
+	Addr        netip.Addr
+	Port        uint16
+	Passed      bool
+	FailedPhase string
+	Error       string
+	ICMPMs      int32
+	TCPMs       int32
+	TLSMs       int32
+	HTTPMs      int32
+	HTTPStatus  int
+	DNSMs       int32
+	MaxQName    int32
+	UploadMTU   int32
+	DownloadMTU int32
+	DNSStage    string
+	// Why the DNS stage failed: timeout, rcode, answer or qname; ShortNamesOnly: only names shorter than the profile's pass.
+	DNSReason      string
+	ShortNamesOnly bool
+	Sent           int32
+	Answered       int32
+	HandshakeMs    int32
+	ProbePort      uint16
+	LocalFailure   bool
 
 	cause error
 }

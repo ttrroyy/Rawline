@@ -33,6 +33,7 @@ const (
 
 	DNSLevelPoll      = "poll"
 	DNSLevelQName     = "qname"
+	DNSLevelFit       = "fit"
 	DNSLevelHandshake = "handshake"
 	DNSLevelQuick     = "quick"
 	DNSLevelFull      = "full"
@@ -317,6 +318,7 @@ func newDNSTTProbe(config string) (dnsProbe, error) {
 		}
 		result.DNSStage = cmp.Or(probed.Stage, dnsStagePoll)
 		if err = dialer.failure(probed.Reason); err == nil {
+			result.DNSReason, result.ShortNamesOnly = probed.Reason, probed.ShortNamesOnly
 			err = dnsReasonError(probed.Reason, probed.Rcode, probed.ShortNamesOnly)
 		}
 		return &dnsStageError{stage: result.DNSStage, err: err}
@@ -356,6 +358,7 @@ func newMasterDNSProbe(config string) (dnsProbe, error) {
 		// Both minimum-size checks only show whether the tunnel answers at all, which is the poll stage of the others.
 		result.DNSStage = dnsStagePoll
 		if err = dialer.failure(probed.Reason); err == nil {
+			result.DNSReason = probed.Reason
 			err = dnsReasonError(probed.Reason, 0, false)
 		}
 		return &dnsStageError{stage: cmp.Or(probed.FailedStage, dnsStagePoll), err: err}
@@ -372,11 +375,13 @@ type xdnsSettings struct {
 }
 
 func newXDNSProbe(config, levelName string) (dnsProbe, error) {
-	var qname bool
+	var qname, fit bool
 	switch levelName {
 	case "", DNSLevelPoll:
 	case DNSLevelQName:
 		qname = true
+	case DNSLevelFit:
+		fit = true
 	default:
 		return nil, fmt.Errorf("unknown xdns probe level %q", levelName)
 	}
@@ -393,6 +398,7 @@ func newXDNSProbe(config, levelName string) (dnsProbe, error) {
 			if err != nil {
 				return nil, err
 			}
+			prober.fit = fit
 			return prober.probe, nil
 		}
 	}
@@ -411,6 +417,8 @@ type xdnsProber struct {
 	labelLimit int
 	edns0      uint16
 	qname      bool
+	// Only asks whether the profile's own full-length names pass, without searching for the limit.
+	fit bool
 	// Frame sizes in bytes: the largest the profile's lenLimit allows, and the largest any name allows.
 	required int
 	largest  int
@@ -481,6 +489,9 @@ func (p *xdnsProber) probe(ctx context.Context, egress Egress, server netip.Addr
 		result.DNSStage = DNSLevelPoll
 		return err
 	}
+	if p.fit {
+		return p.checkFit(ctx, exchanger, clientID, result)
+	}
 	if !p.qname {
 		return nil
 	}
@@ -506,36 +517,59 @@ func (p *xdnsProber) poll(ctx context.Context, exchanger *xdnsExchanger, clientI
 		if err == nil {
 			result.DNSMs = answeredMs(latency)
 			if reply.rcode != dnsmessage.RCodeSuccess {
+				result.DNSReason = dnsReasonRcode
 				return fmt.Errorf("resolver answered with RCODE %d", reply.rcode)
 			}
 			if !reply.txt {
+				result.DNSReason = dnsReasonAnswer
 				return errors.New("resolver answered without the tunnel's TXT record")
 			}
 			return nil
 		}
 		if attempt == xdnsAttempts || ctx.Err() != nil {
+			var netErr net.Error
+			if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) && netErr.Timeout() {
+				result.DNSReason = dnsReasonTimeout
+			}
 			return err
 		}
 	}
 }
 
-func (p *xdnsProber) searchQName(ctx context.Context, exchanger *xdnsExchanger, clientID [8]byte, result *Result) error {
-	// The server answers an unknown command at once and queues nothing, so NOERROR proves the name was forwarded.
-	forwarded := func(size int) (bool, error) {
-		for range xdnsAttempts {
-			frame := make([]byte, size)
-			_, _ = rand.Read(frame)
-			copy(frame, clientID[:])
-			frame[8] = xdnsUnknownCommand
-			reply, _, err := exchanger.exchange(ctx, p.query(frame))
-			if ctx.Err() != nil {
-				return false, ctx.Err()
-			}
-			if err == nil && reply.rcode == dnsmessage.RCodeSuccess {
-				return true, nil
-			}
+// The server answers an unknown command at once and queues nothing, so NOERROR proves the name was forwarded.
+func (p *xdnsProber) forwarded(ctx context.Context, exchanger *xdnsExchanger, clientID [8]byte, size int) (bool, error) {
+	for range xdnsAttempts {
+		frame := make([]byte, size)
+		_, _ = rand.Read(frame)
+		copy(frame, clientID[:])
+		frame[8] = xdnsUnknownCommand
+		reply, _, err := exchanger.exchange(ctx, p.query(frame))
+		if ctx.Err() != nil {
+			return false, ctx.Err()
 		}
-		return false, nil
+		if err == nil && reply.rcode == dnsmessage.RCodeSuccess {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// The poll already passed with a short name, so a refusal here means the resolver only takes short ones.
+func (p *xdnsProber) checkFit(ctx context.Context, exchanger *xdnsExchanger, clientID [8]byte, result *Result) error {
+	ok, err := p.forwarded(ctx, exchanger, clientID, p.required)
+	if err == nil && !ok {
+		result.DNSReason, result.ShortNamesOnly = dnsReasonQName, true
+		err = dnsReasonError(dnsReasonQName, 0, true)
+	}
+	if err != nil {
+		result.DNSStage = DNSLevelQName
+	}
+	return err
+}
+
+func (p *xdnsProber) searchQName(ctx context.Context, exchanger *xdnsExchanger, clientID [8]byte, result *Result) error {
+	forwarded := func(size int) (bool, error) {
+		return p.forwarded(ctx, exchanger, clientID, size)
 	}
 	low, high := xdnsPollFrame, p.largest+1
 	step := func(size int) error {

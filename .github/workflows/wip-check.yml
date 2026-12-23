@@ -112,7 +112,7 @@ jobs:
           mkdir build && cd build
           curl -fLso srslist.h "https://raw.githubusercontent.com/throneproj/routeprofiles/rule-set/srslist.h"
           cmake -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache ..
-          ninja -k 0 2>&1 | tee ../ninja.log | grep -E 'error|FAILED|fatal' | head -200
+          ninja -k 0 2>&1 | tee ../ninja.log | { grep -E 'error|FAILED|fatal' || true; } | head -200
           test -f Rawline.exe
           cd .. && tar xzf base/artifacts.tgz && cp build/Rawline.exe deployment/windows-amd64/Rawline.exe
           bash script/fetch_rulesets.sh deployment/windows-amd64/rule-sets build/srslist.h

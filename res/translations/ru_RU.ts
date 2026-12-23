@@ -19148,7 +19148,7 @@ connection</source>
     </message>
     <message>
         <source>About Rawline</source>
-        <translation>О Rawline</translation>
+        <translation>О программе</translation>
     </message>
     <message>
         <source>Version:</source>

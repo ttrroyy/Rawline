@@ -37,6 +37,9 @@ type TestRequest struct {
 	OnlyCountry        bool
 	CountryConcurrency int32
 
+	// ScanURLTest: one cold request per tag that also learns the Cloudflare data center behind it.
+	TraceColo bool
+
 	// IP test: an exit_lookup_provider id; "" or "auto" tries several.
 	IPProvider string
 

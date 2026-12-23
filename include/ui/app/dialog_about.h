@@ -1,10 +1,6 @@
 #pragma once
 
-#include <QDialog>
+class QWidget;
 
-class DialogAbout : public QDialog {
-    Q_OBJECT
-
-public:
-    explicit DialogAbout(QWidget *parent = nullptr);
-};
+// The "About" box: version, licence notice, links and the versions of the cores.
+void ShowAboutBox(QWidget *parent);

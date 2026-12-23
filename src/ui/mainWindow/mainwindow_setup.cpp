@@ -392,9 +392,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         m_autoSelectorDialog->activateWindow();
     });
     connect(ui->actionCheck_For_Update, &QAction::triggered, this, [=,this] { runOnNewThread([=,this] { CheckUpdate(); }); });
-    connect(ui->actionAbout, &QAction::triggered, this, [=, this] {
-        USE_DIALOG(DialogAbout)
-    });
+    connect(ui->actionAbout, &QAction::triggered, this, [this] { ShowAboutBox(this); });
     connect(ui->actionUpdate_Rule_Sets, &QAction::triggered, this, [] {
         Engine::AssetUpdates::UpdateRuleSets([](const Engine::AssetUpdates::RuleSetResult &result) {
             if (!result.coreReachable) {
@@ -881,17 +879,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     connect(ui->menuTools, &QMenu::aboutToShow, this, [=,this](){
         ui->actionSpeedtest_Current->setEnabled(runningSnapshot() != nullptr);
-    });
-
-    // GPL-3.0 asks an interactive program to show its license and warranty notice.
-    auto actionAbout = new QAction(tr("About Rawline"), this);
-    ui->menu_program->insertAction(ui->menu_exit, actionAbout);
-    connect(actionAbout, &QAction::triggered, this, [this] {
-        QMessageBox::about(this, tr("About Rawline"),
-            QStringLiteral("<b>Rawline %1</b><br><br>").arg(QString(NKR_VERSION))
-            + tr("Free software under the GNU General Public License v3.0, provided without any warranty.")
-            + QStringLiteral("<br><br><a href=\"https://github.com/ttrroyy/Rawline\">github.com/ttrroyy/Rawline</a><br>")
-            + tr("Based on %1").arg(QStringLiteral("<a href=\"https://github.com/throneproj/Throne\">Throne</a>")));
     });
 
     connect(ui->actionAdd_New_Group, &QAction::triggered, this, [=,this]{

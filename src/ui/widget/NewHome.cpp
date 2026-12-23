@@ -478,6 +478,12 @@ namespace {
 #endif
     }
 
+    // A dialog that sizes itself to its contents cannot be maximized either.
+    bool fixedSizeDialog(const QWidget *dialog) {
+        return dialog->minimumSize() == dialog->maximumSize() ||
+               (dialog->layout() && dialog->layout()->sizeConstraint() == QLayout::SetFixedSize);
+    }
+
     void frameDialog(QDialog *dialog) {
         if (dialog->property("newFrame").toBool()) return;
         const bool shown = dialog->isVisible();
@@ -603,6 +609,7 @@ namespace {
 #endif
                     if (auto *bar = widget->findChild<QWidget *>(QStringLiteral("newDialogBar"), Qt::FindDirectChildrenOnly)) {
                         bar->setGeometry(10, 0, widget->width() - 16, kDialogBar);
+                        if (const auto buttons = bar->findChildren<QAbstractButton *>(); buttons.size() > 1 && fixedSizeDialog(widget)) buttons[1]->hide();
                         bar->raise();
                     }
                 }
@@ -1964,7 +1971,7 @@ void NewTitleBar::paintEvent(QPaintEvent *) {
 }
 
 bool NewTitleBar::onTopEdge(const QPoint &pos) const {
-    return pos.y() <= 5 && !window()->isMaximized() && !window()->isFullScreen();
+    return pos.y() <= 5 && window()->minimumSize() != window()->maximumSize() && !window()->isMaximized() && !window()->isFullScreen();
 }
 
 void NewTitleBar::mousePressEvent(QMouseEvent *e) {
