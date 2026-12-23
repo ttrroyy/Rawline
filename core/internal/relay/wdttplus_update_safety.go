@@ -289,7 +289,7 @@ wdtt_regular "$BACKUP/state" || exit 2
 case "$(cat "$BACKUP/state")" in prepared|applying) ;; *) exit 2 ;; esac
 ` + wdttPlusAttemptGuard(attempt) + `
 ` + paths.probeIn() + `
-printf '%s\n' "$probe" | grep -qx 'WDTT_UPDATE_BACKUP_STATUS=prepared_valid' || exit 2
+printf '%s\n' "$probe" | grep -x 'WDTT_UPDATE_BACKUP_STATUS=prepared_valid' >/dev/null || exit 2
 wdtt_update_phase applying
 ` + command
 }
@@ -329,7 +329,7 @@ func (paths wdttPlusUpdatePaths) cleanup(attempt string) string {
 wdtt_lock
 ` + wdttPlusAttemptGuard(attempt) + `
 ` + paths.probeIn() + `
-printf '%s\n' "$probe" | grep -Eq '^WDTT_UPDATE_BACKUP_STATUS=(prepared_valid|committed_valid)$' || exit 2
+printf '%s\n' "$probe" | grep -E '^WDTT_UPDATE_BACKUP_STATUS=(prepared_valid|committed_valid)$' >/dev/null || exit 2
 wdtt_regular "$BINARY" && [ -x "$BINARY" ] && wdtt_regular "$UNIT" || exit 3
 wdtt_regular "$CONFIG/passwords.json" && [ -s "$CONFIG/passwords.json" ] || exit 3
 systemctl is-active --quiet wdtt || exit 3
@@ -346,7 +346,7 @@ func (paths wdttPlusUpdatePaths) rollback(attempt string) string {
 wdtt_lock
 ` + wdttPlusAttemptGuard(attempt) + `
 ` + paths.probeIn() + `
-printf '%s\n' "$probe" | grep -qx 'WDTT_UPDATE_BACKUP_STATUS=prepared_valid' || exit 2
+printf '%s\n' "$probe" | grep -x 'WDTT_UPDATE_BACKUP_STATUS=prepared_valid' >/dev/null || exit 2
 [ ! -L "$CONFIG" ] && [ ! -L "$BINARY" ] && [ ! -L "$UNIT" ] || exit 3
 wdtt_safe_tree "$BACKUP" || exit 3
 if [ -f "$BACKUP/format" ]; then wdtt_update_phase rolling_back; fi
