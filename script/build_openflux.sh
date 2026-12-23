@@ -12,7 +12,7 @@ pushd openflux-source/mobile
 # The Yandex check opens in a private browser window, as qWDTT's VK captcha does.
 "$GOCMD" get github.com/chromedp/chromedp@v0.14.2
 # pion/dtls before 3.1.13 has known holes (GHSA-7c2r-jhm9-43vf, GHSA-jm57-r6vj-mwg9), upstream still pins 3.1.9.
-"$GOCMD" get github.com/pion/dtls/v3@v3.1.14
+"$GOCMD" get github.com/pion/dtls/v3@v3.1.16
 CGO_ENABLED=0 "$GOCMD" build -trimpath -ldflags='-s -w -checklinkname=0' -o "$DEST/openflux$([[ "$GOOS" == windows ]] && echo '.exe')" ./cmd/rawline-openflux
 popd
 pushd openflux-source

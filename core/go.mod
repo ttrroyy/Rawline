@@ -15,6 +15,7 @@ require (
 	github.com/klauspost/compress v1.20.4
 	github.com/metacubex/mihomo v1.19.33
 	github.com/miekg/dns v1.1.74
+	github.com/pion/dtls/v3 v3.1.13
 	github.com/pkg/sftp v1.13.10
 	github.com/sagernet/gomobile v0.1.13
 	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077
@@ -113,7 +114,6 @@ require (
 	github.com/molecule-man/go-brrr v1.2.0 // indirect
 	github.com/pelletier/go-toml v1.9.5 // indirect
 	github.com/pierrec/lz4/v4 v4.1.27 // indirect
-	github.com/pion/dtls/v3 v3.1.14 // indirect
 	github.com/pion/logging v0.2.4 // indirect
 	github.com/pion/stun/v3 v3.1.7 // indirect
 	github.com/pion/transport/v4 v4.1.0 // indirect
