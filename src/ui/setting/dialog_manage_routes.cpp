@@ -989,11 +989,11 @@ void DialogManageRoutes::create_warp_profile() {
     fields->addRow(RuText("Название"), name);
 
     auto *mode = new QComboBox(&dialog);
-    mode->addItem(QStringLiteral("WireGuard"), QStringLiteral("wireguard"));
-    mode->addItem(QStringLiteral("AmneziaWG"), QStringLiteral("amnezia"));
-    mode->addItem(QStringLiteral("MASQUE"), QStringLiteral("masque"));
+    mode->addItem(QStringLiteral("WARP WireGuard"), QStringLiteral("wireguard"));
+    mode->addItem(QStringLiteral("WARP AmneziaWG"), QStringLiteral("amnezia"));
+    mode->addItem(QStringLiteral("WARP MASQUE"), QStringLiteral("masque"));
     mode->setCurrentIndex(std::max(0, mode->findData(Configs::dataManager->settingsRepo->warp_mode)));
-    fields->addRow(RuText("Режим"), mode);
+    fields->addRow(RuText("Вид WARP"), mode);
 
     auto *place = new QComboBox(&dialog);
     const auto &allGroups = Configs::dataManager->groupsRepo;

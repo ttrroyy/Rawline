@@ -10,6 +10,7 @@
 "У каждого своя регистрация в Cloudflare. Это обычные профили в группе, которую вы выберете: их можно ставить в цепочки и в правила маршрутизации.": "Each has its own Cloudflare registration. They are ordinary profiles in the group you choose: use them in chains and in routing rules.",
 "Группа": "Group",
 "Новая группа WARP": "New WARP group",
+"Вид WARP": "WARP type",
 "Можно выбрать и подписку: при её обновлении WARP останется в группе.": "A subscription works too: WARP stays in the group when it updates.",
 "Трафик идёт через Cloudflare WARP": "Traffic goes through Cloudflare WARP",
 "Комплексный тест": "Compound test",
