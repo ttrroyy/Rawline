@@ -429,6 +429,7 @@ namespace Configs {
         return true;
     }
 
+    // Empty when dnst:// has no place for a setting (rate limits, an SSH host key): see masterdns::ExportToLink.
     QString dnstt::ExportToLink()
     {
         DnstLink link;
@@ -460,7 +461,14 @@ namespace Configs {
             params.insert("method", ss_method);
             params.insert("password", ss_password);
         }
-        return EncodeDnstLink(link, needsJson);
+        link.resolvers = resolvers.lines;
+        const auto text = EncodeDnstLink(link, needsJson || !link.resolvers.isEmpty());
+        auto own = ExportToJson();
+        own.remove("resolver_list");
+        ParseDiag::Scope silent;
+        dnstt copy;
+        if (!copy.ParseFromLink(text) || copy.ExportToJson() != own) return {};
+        return text;
     }
 
     QJsonObject dnstt::ExportToJson()

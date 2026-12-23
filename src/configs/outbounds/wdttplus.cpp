@@ -155,6 +155,10 @@ bool wdttplus::ParseFromLink(const QString &link) {
         object["max_workers"] = limit;
         object["workers"] = limit;
     }
+    // Rawline's own additions: WDTT Plus skips names it does not know.
+    if (q.contains("workers")) object["workers"] = q.value("workers").toInt();
+    for (const auto *key : {"turn_sni", "fingerprint", "client_ids"}) if (q.contains(key)) object[QString(key)] = q.value(key);
+    for (const auto *key : {"tcp_only", "rt_masque", "rt_masque_server_bootstrap", "vkcalls_preflight"}) if (q.contains(key)) object[QString(key)] = q.value(key) == "1";
     return ParseFromJson(object);
     };
     const bool success = parseLink();
@@ -186,6 +190,15 @@ QString wdttplus::ExportToLink() {
         + "&local=" + QString::number(localPort) + "&password=" + wdttEncode(password) + "&hashes=" + wdttEncode(hashes.join(','));
     if (!name.isEmpty()) result += "&name=" + wdttEncode(name);
     if (maxWorkers >= 9 && maxWorkers <= 108) result += "&max_workers=" + QString::number(maxWorkers);
+    // Only what differs from a new profile, under names WDTT Plus skips.
+    if (workers != (maxWorkers >= 9 ? NormalizeWorkers(maxWorkers, maxWorkers) : 18)) result += "&workers=" + QString::number(workers);
+    if (turnSni != "ya.ru") result += "&turn_sni=" + wdttEncode(turnSni);
+    if (fingerprint != "firefox") result += "&fingerprint=" + wdttEncode(fingerprint);
+    if (clientIds != "6287487,8202606") result += "&client_ids=" + wdttEncode(clientIds);
+    if (tcpOnly) result += "&tcp_only=1";
+    if (rtMasque) result += "&rt_masque=1";
+    if (rtMasqueServerBootstrap) result += "&rt_masque_server_bootstrap=1";
+    if (!vkCallsPreflight) result += "&vkcalls_preflight=0";
     return result;
 }
 

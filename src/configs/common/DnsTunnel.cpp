@@ -16,6 +16,7 @@
 #include "include/database/DatabaseManager.h"
 #include "include/database/GroupsRepo.h"
 #include "include/database/ProfilesRepo.h"
+#include "include/global/Utils.hpp"
 #include "include/global/Validation.hpp"
 
 namespace Configs {
@@ -247,6 +248,7 @@ namespace Configs {
             if (!link.tag.isEmpty()) root["tag"] = link.tag;
             root["transport"] = transport;
             root["backend"] = backend;
+            if (!link.resolvers.isEmpty()) root["resolvers"] = QListStr2QJsonArray(link.resolvers);
             const auto payload = QJsonDocument(root).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
             return QStringLiteral("dnst://") + QString::fromLatin1(payload);
         }

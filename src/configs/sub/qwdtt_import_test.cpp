@@ -84,6 +84,8 @@
 #include "include/configs/outbounds/openconnect.h"
 #include "include/configs/outbounds/shadowsocksr.h"
 #include "include/configs/outbounds/http.h"
+#include "include/configs/outbounds/masterdns.h"
+#include "include/configs/outbounds/dnstt.h"
 
 // Scoped to the isolated self-test. A fixture must never read a real user's VK credentials.
 thread_local int relayImportFixture = 0;
@@ -474,6 +476,40 @@ int TestQwdttImport() {
         check(forced.ParseFromLink("https://192.0.2.1:4443/?http_version=3&disable_version_fallback=true") && forced.version == 3 &&
                   forced.disable_version_fallback && copy.ParseFromLink(forced.ExportToLink()) && copy.ExportToJson() == forced.ExportToJson(),
               "an HTTP link keeps the forced version and the fallback ban");
+        {
+            Configs::http pinned;
+            check(pinned.ParseFromLink("https://192.0.2.1:4443") && pinned.Build().object["tls"].toObject()["insecure"].toBool(), "a bare https://ip proxy is not verified");
+            pinned.tls->certificate_path = "ca.pem";
+            check(!pinned.Build().object["tls"].toObject().contains("insecure"), "a certificate file keeps the check on");
+            pinned.tls->certificate_path.clear();
+            pinned.tls->certificate_sha256 << "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            check(!pinned.Build().object["tls"].toObject().contains("insecure"), "a certificate pin keeps the check on");
+        }
+        {
+            Configs::masterdns master, masterCopy;
+            const QJsonObject json{{"type", "masterdns"}, {"tag", "M"}, {"domain", QJsonArray{"v.example.com"}}, {"mode", "socks5"},
+                                   {"encryption_method", "chacha20"}, {"encryption_key", "abcdef1234"}};
+            check(master.ParseFromJson(json) && master.ExportToLink().startsWith("dnst://v.example.com/masterdns/socks?") &&
+                      masterCopy.ParseFromLink(master.ExportToLink()) && masterCopy.ExportToJson() == master.ExportToJson(), "a simple MasterDNS profile keeps the readable link");
+            master.resolvers.ipListId = 7;
+            check(!master.ExportToLink().isEmpty(), "the local resolver list does not stop a MasterDNS link");
+            auto withResolvers = json; withResolvers["resolvers"] = QJsonArray{"192.0.2.53:5353"};
+            Configs::masterdns resolved, resolvedCopy;
+            check(resolved.ParseFromJson(withResolvers) && resolvedCopy.ParseFromLink(resolved.ExportToLink()) &&
+                      resolvedCopy.resolvers.lines == resolved.resolvers.lines && resolved.resolvers.lines.size() == 1, "MasterDNS resolvers travel in the link");
+            auto two = json; two["domain"] = QJsonArray{"v.example.com", "w.example.com"};
+            check(master.ParseFromJson(two) && master.domains.size() == 2 && master.ExportToLink().isEmpty(), "several MasterDNS domains are shared as rawline://");
+            auto doubled = json; doubled["packet_duplication"] = 3;
+            check(master.ParseFromJson(doubled) && master.ExportToLink().isEmpty(), "MasterDNS settings without a link field are shared as rawline://");
+
+            Configs::dnstt tunnel, tunnelCopy;
+            const QJsonObject dns{{"type", "dnstt"}, {"tag", "D"}, {"mode", "vaydns"}, {"domain", "t.example.com"}, {"public_key", QString(64, 'a')},
+                                  {"record_type", "txt"}, {"resolvers", QJsonArray{"192.0.2.53:5353"}}, {"socks", QJsonObject{{"username", "u"}, {"password", "p"}}}};
+            check(tunnel.ParseFromJson(dns) && tunnelCopy.ParseFromLink(tunnel.ExportToLink()) && tunnelCopy.ExportToJson() == tunnel.ExportToJson(),
+                  "a VayDNS link keeps its resolvers");
+            auto limited = dns; limited["rps"] = 5;
+            check(tunnel.ParseFromJson(limited) && tunnel.ExportToLink().isEmpty(), "DNSTT settings without a link field are shared as rawline://");
+        }
         check(!plain.ExportToLink().contains("version") && !wrong.ParseFromLink("https://192.0.2.1:4443/?http_version=9") &&
                   !wrong.ParseFromLink("https://192.0.2.1:4443/?disable_version_fallback=typo"), "an unknown HTTP version refuses the link");
     }
@@ -1255,6 +1291,14 @@ proxies:
                 check(again.ParseFromLink(o->ExportToLink()), "WDTT Plus link round trip parses");
                 b = again.ExportToJson(); a.remove("device_id"); b.remove("device_id");
                 check(a == b, "WDTT Plus link round trip keeps every field");
+                check(!o->ExportToLink().contains("turn_sni") && !o->ExportToLink().contains("&workers="), "a plain WDTT Plus profile keeps the original link");
+                Configs::wdttplus tuned, tunedCopy;
+                check(tuned.ParseFromJson(o->ExportToJson()), "WDTT Plus settings fixture parses");
+                tuned.workers = 18; tuned.tcpOnly = true; tuned.turnSni.clear(); tuned.fingerprint = "chrome"; tuned.clientIds = "6287487";
+                tuned.rtMasque = tuned.rtMasqueServerBootstrap = true; tuned.vkCallsPreflight = false;
+                check(tunedCopy.ParseFromLink(tuned.ExportToLink()), "a WDTT Plus link with settings parses");
+                a = tuned.ExportToJson(); b = tunedCopy.ExportToJson(); a.remove("device_id"); b.remove("device_id");
+                check(a == b, "WDTT Plus connection settings travel in the link");
                 auto withoutSni = o->ExportToJson(); withoutSni.remove("turn_sni");
                 Configs::wdttplus missingSni, disabledSni;
                 check(missingSni.ParseFromJson(withoutSni) && missingSni.turnSni == "ya.ru", "missing WDTT Plus TURN SNI uses original default");

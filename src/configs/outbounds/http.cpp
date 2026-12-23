@@ -185,7 +185,8 @@ namespace Configs {
             tlsObject.remove("reality");
         }
         // A bare https://ip link names no host a certificate could vouch for; verifying it can only fail.
-        if (!tlsObject.isEmpty() && IsIpAddress(server) && !tlsObject.contains("server_name") && !tlsObject.contains("certificate") && !tlsObject.contains("certificate_public_key_sha256"))
+        if (!tlsObject.isEmpty() && IsIpAddress(server) && !tlsObject.contains("server_name") && !tlsObject.contains("certificate") &&
+            !tlsObject.contains("certificate_path") && !tlsObject.contains("certificate_sha256") && !tlsObject.contains("certificate_public_key_sha256"))
             tlsObject["insecure"] = true;
         if (!tlsObject.isEmpty()) object["tls"] = tlsObject;
         return {object, ""};

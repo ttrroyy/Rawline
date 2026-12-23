@@ -537,6 +537,8 @@ namespace Configs {
         return true;
     }
 
+    // Empty when dnst:// has no place for a setting (several domains, duplication, MTU): the profile is then shared in
+    // Rawline's own form. The resolver IP list belongs to this installation and never travels.
     QString masterdns::ExportToLink()
     {
         DnstLink link;
@@ -547,7 +549,14 @@ namespace Configs {
         link.params.insert("mkey", encryption_key);
         const auto method = masterDnsEncryptionMethods.indexOf(encryption_method);
         link.params.insert("encryption", QString::number(method >= 0 ? method : 1));
-        return EncodeDnstLink(link, false);
+        link.resolvers = resolvers.lines;
+        const auto text = EncodeDnstLink(link, !link.resolvers.isEmpty());
+        auto own = ExportToJson();
+        own.remove("resolver_list");
+        ParseDiag::Scope silent;
+        masterdns copy;
+        if (!copy.ParseFromLink(text) || copy.ExportToJson() != own) return {};
+        return text;
     }
 
     QJsonObject masterdns::ExportToJson()
