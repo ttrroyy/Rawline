@@ -3,7 +3,7 @@
 # patch (script/aivpn) adds the private launch file and the per-launch SOCKS5 credentials.
 set -euo pipefail
 
-revision=075f7d32d584ec96fac82c5721bd2574dcfd56e8
+revision=76fbbc4305ecdb6a0960deff8d60a62e0a615d2e
 case "$RUNNER_OS:$ARCH" in
     Windows:x64) target=x86_64-pc-windows-msvc ;;
     Windows:arm64) target=aarch64-pc-windows-msvc ;;

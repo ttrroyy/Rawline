@@ -4,7 +4,7 @@
 set -euo pipefail
 suffix=$([[ "$GOOS" == windows ]] && echo '.exe' || true)
 
-wdttplus_revision=d5b1048bf8adceb173bd6bbd6f4b042714a55055
+wdttplus_revision=dac381251e803d94092a329af0674201649e2643
 if [ ! -d wdttplus-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/Ivan4537/WDTT-Plus.git "$wdttplus_revision" wdttplus-source
 fi

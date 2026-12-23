@@ -401,11 +401,36 @@ func enableExternalProxyScript(kind proxyKind, host string, port int, login, pas
 		quote(b64Text(externalProxyRoutesScript())))), nil
 }
 
+// Rawline's addition to the generated installer, put right after wgcf writes the profile that every later step reads.
+const freeWarpIPv4Fallback = `        # With IPv6 turned off for new interfaces wg-quick fails on the profile's IPv6 address: WARP then goes over IPv4.
+        if [ "$(sysctl -n net.ipv6.conf.default.disable_ipv6 2>/dev/null || true)" = 1 ]; then
+          (umask 077; awk '
+            /^[[:space:]]*(Address|AllowedIPs)[[:space:]]*=/ {
+              key=$0; sub(/[[:space:]]*=.*/, "", key); value=$0; sub(/^[^=]*=/, "", value)
+              n=split(value, items, ","); kept=""
+              for (i=1; i<=n; i++) {
+                gsub(/[[:space:]]/, "", items[i])
+                if (items[i] != "" && index(items[i], ":") == 0) kept=kept (kept == "" ? "" : ", ") items[i]
+              }
+              if (kept != "") print key " = " kept
+              next
+            }
+            { print }
+          ' "$RAW_PROFILE" >"$RAW_PROFILE.ipv4") && mv -f "$RAW_PROFILE.ipv4" "$RAW_PROFILE"
+          echo "IPv6 на сервере отключён: WARP настроен по IPv4."
+        fi
+`
+
+func freeWarpInstallBody() string {
+	const generated = "rm -f /tmp/wdtt-wgcf-register.log /tmp/wdtt-wgcf-generate.log\n"
+	return strings.Replace(exitScript(32), generated, generated+freeWarpIPv4Fallback, 1)
+}
+
 func buildFreeWarpInstallScript(mtu int) (string, error) {
 	if mtu < 1280 || mtu > 1500 {
 		return "", errors.New("MTU WARP должен быть от 1280 до 1500")
 	}
-	return shellScript("WARP_MTU="+strconv.Itoa(mtu), outboundShellPrelude(), wgcfToolManagementScript(), exitScript(32),
+	return shellScript("WARP_MTU="+strconv.Itoa(mtu), outboundShellPrelude(), wgcfToolManagementScript(), freeWarpInstallBody(),
 		freeWarpAutoTuneScript(), wireGuardPolicyScript("warp_free", "бесплатный Cloudflare WARP"), freeWarpWatchdogInstallScript(), exitScript(33)), nil
 }
 
