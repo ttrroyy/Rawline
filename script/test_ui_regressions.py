@@ -84,8 +84,14 @@ class InterfaceRegressions(unittest.TestCase):
     def test_windows_dialog_switches_use_the_same_native_handle(self):
         text = read("src/ui/widget/NewHome.cpp")
         frame = text.split("void frameDialog(QDialog *dialog)", 1)[1].split("Qt::Edges dialogEdges", 1)[0]
-        self.assertIn("#ifndef Q_OS_WIN\n        dialog->setProperty", frame)
-        self.assertIn("#ifdef Q_OS_WIN\n            recalculateWindowsFrame(dialog);", frame)
+        # New window flags make a new HWND, so on Windows only a message box, framed once, may take them.
+        frameless = text.split("bool framelessDialog(const QWidget *dialog)", 1)[1].split("\n    }\n", 1)[0]
+        self.assertIn("#ifdef Q_OS_WIN\n        return qobject_cast<const QMessageBox *>(dialog);\n#else", frameless)
+        self.assertEqual(frame.count("setWindowFlags("), 1)
+        guarded = frame.split("if (framelessDialog(dialog)) {", 1)[1].split("\n        }\n", 1)[0]
+        self.assertIn("dialog->setWindowFlags(", guarded)
+        self.assertIn("#ifndef Q_OS_WIN\n        // See-through", frame)
+        self.assertIn("#ifdef Q_OS_WIN\n            if (!framelessDialog(dialog)) {\n                recalculateWindowsFrame(dialog);", frame)
         self.assertIn('window->property("newFrame").toBool() && handleWindowsFrame', text)
 
     def test_centered_panel_takes_the_whole_column(self):
