@@ -49,6 +49,9 @@ test "$(git -C cottendns-source rev-parse HEAD)" = "$cottendns_revision"
 mkdir -p cottendns-source/cmd/rawline-cottendns
 cp script/cottendns/*.go cottendns-source/cmd/rawline-cottendns/
 pushd cottendns-source
+git checkout -q -- internal
+python3 ../script/cottendns/patch/prepare_cottendns.py
+env -u GOARM GOOS= GOARCH= CGO_ENABLED=0 "$GOCMD" test ./internal/client -run 'PingLeavesReset'
 CGO_ENABLED=0 "$GOCMD" build -trimpath -ldflags='-s -w' -o "$DEST/cottendns$suffix" ./cmd/rawline-cottendns
 cp LICENSE "$DEST/CottenDNS-LICENSE"
 printf '%s\n' 'https://github.com/TaJirax/cottenDNS' "Revision: $cottendns_revision" 'Desktop integration: script/cottendns in Rawline' > "$DEST/CottenDNS-SOURCE"

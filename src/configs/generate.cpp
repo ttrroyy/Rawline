@@ -2153,6 +2153,8 @@ namespace Configs {
             // The last hop's detour, an outbound built outside this chain.
             QString tailDetour;
             bool tailResolvesViaDns = false;
+            // A MASQUE hop runs above: its QUIC to UDP/443 is what Vision refuses unless told otherwise.
+            bool carriesMasque = false;
         };
 
         bool resolvesHostnamesViaDnsRules(const Profile &hop) {
@@ -2328,6 +2330,12 @@ namespace Configs {
                 {
                     ctx.error += error;
                     return;
+                }
+                if (opts.carriesMasque) {
+                    if (auto settings = object["settings"].toObject(); settings["flow"].toString() == "xtls-rprx-vision") {
+                        settings["flow"] = "xtls-rprx-vision-udp443";
+                        object["settings"] = settings;
+                    }
                 }
                 object["tag"] = tag;
                 // Xray removed outbound-level proxySettings; sockopt.dialerProxy is its 1:1 replacement.
@@ -2558,6 +2566,7 @@ namespace Configs {
                 .addressableTags = req.addressableTags,
                 .tailDetour = xrayEnts.isEmpty() ? req.tailDetour : QString(),
                 .tailResolvesViaDns = req.tailResolvesViaDns,
+                .carriesMasque = std::any_of(initialSingEnts.begin(), initialSingEnts.end(), [](const auto &ent) { return ent->type == "masque"; }),
             };
             const int tailingStartSuffix = req.startSuffix + static_cast<int>(initialSingEnts.size());
             if (!initialSingEnts.isEmpty()) {
