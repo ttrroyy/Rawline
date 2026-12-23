@@ -193,7 +193,8 @@ QString csqtt::ExportToLink() {
     QStringList encoded; if (hashSource != "auto_js") for (const auto &hash : hashes) encoded.append(encode(hash));
     if (!encoded.isEmpty()) result += "&hashes="+encoded.join('+');
     else if (hashSource == "auto_js" && !vkAccessToken.isEmpty()) result += "&token=" + encode(vkAccessToken);
-    if (version != "2.5.0") result += "&csqtt_version=" + encode(version);
+    // Always: the receiver fills a missing version with its own import default.
+    result += "&csqtt_version=" + encode(version);
     if (!name.isEmpty()) result += "&name="+encode(name);
     return csqttSharePayload(result.mid(8), true);
 }

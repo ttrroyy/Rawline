@@ -567,7 +567,7 @@ func TestDeploymentLinksMatchTheOriginalApps(t *testing.T) {
 		t.Fatalf("qWDTT link %s", qwdtt)
 	}
 	csqtt := deploymentLink(map[string]string{"kind": "csqtt", "name": "My VPS", "host": "203.0.113.5", "peerPort": "46000", "password": "p@ss word", "deviceId": "device"})
-	if csqtt != "csqtt://connect?v=2&host=203.0.113.5&peer=46000&password=p%40ss%20word" {
+	if csqtt != "csqtt://connect?v=2&host=203.0.113.5&peer=46000&password=p%40ss%20word&csqtt_version=2.5.0" {
 		t.Fatalf("CSQTT link %s", csqtt)
 	}
 }

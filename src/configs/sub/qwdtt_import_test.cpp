@@ -1321,7 +1321,34 @@ proxies:
                 check(again.ParseFromLink(o->ExportToLink()), "WDTT Plus link round trip parses");
                 b = again.ExportToJson(); a.remove("device_id"); b.remove("device_id");
                 check(a == b, "WDTT Plus link round trip keeps every field");
-                check(!o->ExportToLink().contains("turn_sni") && !o->ExportToLink().contains("&workers="), "a plain WDTT Plus profile keeps the original link");
+                {
+                    // The receiver's own import defaults fill only what a link leaves out, so a shared profile names everything.
+                    namespace RID = Configs::RelayImportDefaults;
+                    auto *repo = Configs::dataManager->settingsRepo.get();
+                    const auto saved = repo->relay_import_defaults;
+                    RID::Store("wdttplus", {{"tcp_only", true}, {"vkcalls_preflight", false}, {"fingerprint", "chrome"}, {"rt_masque", true}, {"workers", 72}});
+                    RID::Store("csqtt", {{"csqtt_version", "2.6.0"}});
+                    {
+                        RID::ImportScope importing;
+                        Configs::wdttplus received;
+                        check(received.ParseFromLink(o->ExportToLink()), "a shared WDTT Plus link parses on a receiver with its own defaults");
+                        auto sent = o->ExportToJson(), got = received.ExportToJson();
+                        for (const auto *key : {"workers", "turn_sni", "fingerprint", "client_ids", "tcp_only", "rt_masque", "rt_masque_server_bootstrap", "vkcalls_preflight"})
+                            check(sent[QString(key)] == got[QString(key)], "the receiver's defaults leave a shared WDTT Plus profile alone");
+                        Configs::csqtt sentCsqtt, gotCsqtt;
+                        check(sentCsqtt.ParseFromJson({{"type", "csqtt"}, {"server", "203.0.113.5"}, {"server_port", 3478}, {"password", "fixture"}, {"csqtt_version", "2.5.0"}})
+                              && gotCsqtt.ParseFromLink(sentCsqtt.ExportToLink()) && gotCsqtt.version == "2.5.0", "a CSQTT link names version 2.5.0 too");
+                    }
+                    repo->relay_import_defaults = saved;
+                    const QString base = "wdtt://connect?v=1&host=192.0.2.5&dtls=56000&wg=56001&local=9000&password=p";
+                    Configs::wdttplus rounded;
+                    check(rounded.ParseFromLink(base + "&workers=17&tcp_only=true&vkcalls_preflight=0&fingerprint=") && rounded.workers == 18 && rounded.tcpOnly
+                          && !rounded.vkCallsPreflight && rounded.fingerprint == "firefox", "WDTT Plus link values are read as on Android");
+                    for (const auto *bad : {"&workers=bad", "&tcp_only=typo", "&vkcalls_preflight=", "&turn_sni=word", "&turn_sni=192.0.2.1"}) {
+                        Configs::wdttplus rejected;
+                        check(!rejected.ParseFromLink(base + bad), "a WDTT Plus link with a wrong value is rejected");
+                    }
+                }
                 Configs::wdttplus tuned, tunedCopy;
                 check(tuned.ParseFromJson(o->ExportToJson()), "WDTT Plus settings fixture parses");
                 tuned.workers = 18; tuned.tcpOnly = true; tuned.turnSni.clear(); tuned.fingerprint = "chrome"; tuned.clientIds = "6287487";

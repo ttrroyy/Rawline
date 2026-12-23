@@ -669,7 +669,8 @@ func (w *deployWriter) flush() {
 // deploymentLink is the link the original apps give for a deployed server. qWDTT:
 // the admin tab's qwdtt://config (name, peer, hashes, workers=18, port=9000, pass;
 // no tunnel mode, so the client's default WG applies). CSQTT: the web panel's
-// csqtt://connect?v=2. Neither names a device: the server is bound to this
+// csqtt://connect?v=2, with the version installed here: a link that names none
+// takes the client's own import default. Neither names a device: the server is bound to this
 // computer's device ID, the one new profiles take.
 func deploymentLink(s map[string]string) string {
 	if s["kind"] == "qwdtt" {
@@ -691,7 +692,8 @@ func deploymentLink(s map[string]string) string {
 			"&hashes=&workers=18&port=9000&pass=" + url.QueryEscape(s["password"])
 	}
 	return "csqtt://connect?v=2&host=" + encodeURIComponent(s["host"]) +
-		"&peer=" + encodeURIComponent(s["peerPort"]) + "&password=" + encodeURIComponent(s["password"])
+		"&peer=" + encodeURIComponent(s["peerPort"]) + "&password=" + encodeURIComponent(s["password"]) +
+		"&csqtt_version=2.5.0"
 }
 
 // encodeURIComponent of the CSQTT web panel.
