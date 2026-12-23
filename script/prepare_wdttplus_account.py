@@ -10,6 +10,12 @@ assert source.count(marker) == 1, "WDTT Plus credential fetcher changed"
 if "rawlineAccountCreds" not in source:
     source = source.replace(marker, marker + "\tif creds, ok, err := rawlineAccountCreds(ctx, link, streamID); ok {\n\t\treturn creds, err\n\t}\n")
     creds.write_text(source, encoding="utf-8", newline="\n")
+# Its proxies were made for one browser and close every connection past the 64th; here a whole device comes through them.
+for name, old, new in (("proxy_server.go", "const proxyMaxClients = 64\n", "const proxyMaxClients = 1024\n"),
+                       ("socks5_server.go", "clientSlots := make(chan struct{}, 64)\n", "clientSlots := make(chan struct{}, 1024)\n")):
+    source = (root / name).read_text(encoding="utf-8")
+    assert source.count(old) + source.count(new) == 1, f"WDTT Plus {name} changed"
+    (root / name).write_text(source.replace(old, new), encoding="utf-8", newline="\n")
 (root / "rawline_account.go").write_text('''package main
 
 import (

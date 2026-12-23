@@ -24,6 +24,8 @@ func TestTransportFailureReasonNamesTheHelpersOwnCause(t *testing.T) {
 		{"FATAL_PROTOCOL: other version", rejectionMessage("protocol"), true},
 		{"FATAL_FREETURN: Cannot initialize FreeTurn relay session", "Ошибка FreeTurn: Cannot initialize FreeTurn relay session", true},
 		{"FATAL_FREETURN: dial 192.0.2.1: secret", "Ошибка FreeTurn. Подробности в журнале", true},
+		{"ERROR Handshake rejected by server: access revoked — not retrying", aivpnRefusal("access revoked"), true},
+		{"Handshake rejected by server: client disabled (reason=3)", "", false},
 		{"SSTP_AUTH_FAILED: bad user", "Сервер SSTP отклонил авторизацию: проверьте имя пользователя и пароль", true},
 		{"SSTP_TLS_FAILED: x509", "Ошибка TLS SSTP: проверьте сертификат сервера и SNI", true},
 		{"FATAL_SSTP: secret host", "Ошибка SSTP. Подробности в журнале", true},

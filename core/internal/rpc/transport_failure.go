@@ -39,7 +39,7 @@ func permanentRefusal(line string) bool {
 		strings.Contains(line, "Пароль CSQTT привязан к другому устройству") ||
 		strings.Contains(line, "Сервер отказал в авторизации CSQTT") ||
 		strings.Contains(line, "Клиент и сервер CSQTT несовместимы") ||
-		strings.Contains(line, "SSTP_AUTH_FAILED")
+		strings.Contains(line, "SSTP_AUTH_FAILED") || aivpnRefused.MatchString(line)
 }
 
 func newTransportFailure() *transportFailure {
@@ -69,6 +69,23 @@ func rejectionMessage(code string) string {
 }
 
 var rejectionCode = regexp.MustCompile(`(?:SERVER_REJECTED_V1\||DENIED:)([a-z_]+)`)
+
+// The AIVPN client writes this and stops for good; a key switched off for a while is asked again and has no such line.
+var aivpnRefused = regexp.MustCompile(`Handshake rejected by server: (.*) — not retrying`)
+
+func aivpnRefusal(reason string) string {
+	switch reason {
+	case "one-time key already used":
+		return "Одноразовый ключ AIVPN уже использован. Получите новый ключ на сервере"
+	case "client expired":
+		return "Срок действия ключа AIVPN истёк. Продлите доступ на сервере"
+	case "access revoked":
+		return "Доступ по этому ключу AIVPN отозван на сервере"
+	case "mTLS certificate rejected":
+		return "Сервер AIVPN не принял сертификат устройства"
+	}
+	return "Сервер AIVPN отказал в доступе"
+}
 
 // The FreeTurn client prints only these fixed sentences.
 var freeTurnFailures = map[string]bool{
@@ -116,6 +133,8 @@ func transportFailureReason(line string) (reason string, final bool) {
 			return "Ошибка FreeTurn: " + text, true
 		}
 		return "Ошибка FreeTurn. Подробности в журнале", true
+	case aivpnRefused.MatchString(line):
+		return aivpnRefusal(aivpnRefused.FindStringSubmatch(line)[1]), true
 	case strings.Contains(line, "SSTP_AUTH_FAILED"):
 		return "Сервер SSTP отклонил авторизацию: проверьте имя пользователя и пароль", true
 	case strings.Contains(line, "SSTP_TLS_FAILED"):
