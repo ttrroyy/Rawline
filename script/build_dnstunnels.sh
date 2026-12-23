@@ -109,6 +109,8 @@ else
     mkdir -p fedarisha-source/main/rawline-s3bypass
     cp script/s3bypass/*.go fedarisha-source/main/rawline-s3bypass/
     pushd fedarisha-source
+    # Upstream pins 3.1.5, see OpenFlux Key above.
+    "$GOCMD" get github.com/pion/dtls/v3@v3.1.14
     CGO_ENABLED=0 "$GOCMD" build -trimpath -ldflags='-s -w -buildid= -checklinkname=0' -o "$DEST/s3bypass$suffix" ./main/rawline-s3bypass
     cp LICENSE "$DEST/Xray-fedarisha-LICENSE"
     printf '%s\n' 'https://github.com/Fedarisha/Xray-core-fedarisha' "Revision: $fedarisha_revision" 'Desktop integration: script/s3bypass in Rawline' > "$DEST/Xray-fedarisha-SOURCE"
