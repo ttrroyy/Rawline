@@ -396,12 +396,28 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: ${{ matrix.target }}
+      # Homebrew hung for two hours installing it on an Intel Mac: the official program instead.
+      - name: Install ccache on macOS
+        if: matrix.launcher == 'ccache' && runner.os == 'macOS'
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 --max-time 120 -o ccache.tar.gz https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+          echo "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72  ccache.tar.gz" | shasum -a 256 -c -
+          tar -xzf ccache.tar.gz
+          ./ccache-4.14.4-darwin/ccache --version
+          echo "$RUNNER_TEMP/ccache-4.14.4-darwin" >> "$GITHUB_PATH"
       - name: Setup compiler cache
         if: matrix.launcher != ''
         id: compiler-cache
         continue-on-error: true
+        timeout-minutes: 10
         uses: hendrikmuhs/ccache-action@v1.2.24
         with:
+          install: ${{ runner.os == 'macOS' && 'no' || 'yes' }}
           key: ${{ matrix.dest_suffix }}-${{ matrix.qt_version }}
           variant: ${{ matrix.launcher }}
           max-size: 500M
