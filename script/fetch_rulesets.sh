@@ -15,6 +15,6 @@ mkdir -p "$DIR"
 for name in "${NAMES[@]}"; do
     url=$(sed -n "s|.*{\"$name\", *\"\([^\"]*\)\"}.*|\1|p" "$LIST")
     [[ -n "$url" ]] || { echo "$name is not in $LIST" >&2; exit 1; }
-    curl -fLsS --retry 3 -o "$DIR/$name.srs" "$url"
+    curl -fLsS --retry 8 --retry-max-time 300 -o "$DIR/$name.srs" "$url"
     [[ "$(head -c 3 "$DIR/$name.srs")" == SRS ]] || { echo "$name from $url is not a binary rule-set" >&2; exit 1; }
 done
