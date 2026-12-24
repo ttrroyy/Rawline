@@ -341,7 +341,7 @@ jobs:
   build-cpp:
     permissions:
       contents: read
-      actions: read
+      actions: write # deletes its previous compiler cache
     needs:
       - test-qwdtt
       - build-go
@@ -639,6 +639,19 @@ jobs:
           name: Rawline-${{ github.sha }}-${{ matrix.dest_suffix }}
           path: artifacts.tgz
           compression-level: 0
+      # Every build saves a compiler cache under a new name. With the previous ones kept, all of them pass GitHub's 10 GB,
+      # which then deletes finished cores and transports too.
+      - name: Drop the compiler cache this build replaces
+        if: matrix.launcher != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --ref "$GITHUB_REF" --key "${{ matrix.launcher }}-${{ matrix.dest_suffix }}-${{ matrix.qt_version }}-" --json id --jq '.[].id' |
+            tr -d '\r' | while read -r id; do gh cache delete "$id" < /dev/null; done
   pack:
     name: Pack ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
