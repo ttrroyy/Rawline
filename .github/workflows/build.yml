@@ -85,6 +85,7 @@ jobs:
         run: cmake -DROOT=${{ github.workspace }} -P cmake/EngineBoundary.cmake
       - name: Check interface fixes stay in place
         run: python3 -m unittest discover -s script -p test_ui_regressions.py
+  # No setup-go cache in this file: it took most of the repository's 10 GB, pushed the compiler caches out and saved no time.
   test-qwdtt:
     name: qWDTT and CSQTT tests (${{ matrix.os }})
     if: inputs.common_run_id == ''
@@ -100,7 +101,7 @@ jobs:
       - uses: actions/setup-go@v7.0.0
         with:
           go-version: "1.27.2"
-          cache-dependency-path: qwdtt/go.sum
+          cache: false
       - name: Test RAW, WG and authenticated SOCKS TCP/UDP
         shell: bash
         working-directory: qwdtt
@@ -166,9 +167,9 @@ jobs:
         env:
           RAWLINE_TEST_FIREFOX: '1'
         run: go test -race ./internal/relay -run TestFirefoxBrowser -count=1
+  # Runs beside the tests; build-cpp waits for both.
   build-go:
     if: inputs.common_run_id == ''
-    needs: test-qwdtt
     permissions:
       contents: read
     strategy:
@@ -197,7 +198,7 @@ jobs:
           - cross_os: darwin
             cross_arch: arm64
             go_version: "1.27.2"
-            runner: macos-15-intel
+            runner: macos-15
           - cross_os: darwinlegacy
             cross_arch: amd64
             go_version: "1.27.2"
@@ -205,11 +206,11 @@ jobs:
           - cross_os: windowslegacy
             cross_arch: amd64
             go_version: "1.27.2"
-            runner: macos-15-intel
+            runner: ubuntu-22.04
           - cross_os: windowslegacy
             cross_arch: 386
             go_version: "1.27.2"
-            runner: macos-15-intel
+            runner: ubuntu-22.04
       fail-fast: false
     runs-on: ${{ matrix.runner }}
     env:
@@ -222,14 +223,13 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: artifacts.tgz
-          key: CommonCache-${{ matrix.cross_os }}-${{ matrix.cross_arch }}-${{ hashFiles('freeturn/**', 'script/build_freeturn.sh', 'script/build_go.sh', 'script/legacy_go_windows_ip_san.patch', 'res/font/FONTS-LICENSE.txt', 'script/build_openflux.sh', 'script/openflux/**', 'script/build_olcrtc.sh', 'script/olcrtc/**', 'script/build_dnstunnels.sh', 'script/openfluxkey/**', 'script/build_wdttplus.sh', 'script/tune_wdttplus_netstack.py', 'script/prepare_wdttplus_account.py', 'script/build_mrtt.sh', 'script/prepare_mrtt.py', 'mrtt/**', 'script/dnstun/**', 'script/masterdns/**', 'script/cottendns/**', 'script/soar/**',  'script/s3bypass/**', 'script/fetch_pinned_source.py', 'transport-sources.lock.json', 'core/**', 'qwdtt/**', 'sstp/**') }}-${{ matrix.go_version }}
+          key: CommonCache-${{ matrix.cross_os }}-${{ matrix.cross_arch }}-${{ hashFiles('freeturn/**', 'script/build_freeturn.sh', 'script/build_go.sh', 'script/legacy_go_windows_ip_san.patch', 'res/font/FONTS-LICENSE.txt', 'script/build_openflux.sh', 'script/openflux/**', 'script/build_olcrtc.sh', 'script/olcrtc/**', 'script/build_dnstunnels.sh', 'script/openfluxkey/**', 'script/build_wdttplus.sh', 'script/tune_wdttplus_netstack.py', 'script/prepare_wdttplus_account.py', 'script/build_mrtt.sh', 'script/prepare_mrtt.py', 'mrtt/**', 'script/dnstun/**', 'script/masterdns/**', 'script/cottendns/**', 'script/soar/**',  'script/s3bypass/**', 'script/fetch_pinned_source.py', 'transport-sources.lock.json', 'core/**', 'qwdtt/**', 'sstp/**') }}-${{ matrix.go_version }}-${{ matrix.runner }}
       - name: Install Golang
         if: steps.cache-common.outputs.cache-hit != 'true'
         uses: actions/setup-go@v7.0.0
         with:
           go-version: ${{ matrix.go_version }}
-          cache-dependency-path: |
-            core/go.sum
+          cache: false
       - name: Install Golang For Legacy OS
         if: steps.cache-common.outputs.cache-hit != 'true' && contains( matrix.cross_os, 'legacy' )
         run: |
@@ -312,8 +312,7 @@ jobs:
         uses: actions/setup-go@v7.0.0
         with:
           go-version: "1.27.2"
-          cache-dependency-path: |
-            core/go.sum
+          cache: false
       - name: Install JDK 17
         uses: actions/setup-java@v6.0.1
         with:
@@ -343,15 +342,16 @@ jobs:
       contents: read
       actions: read
     needs:
+      - test-qwdtt
       - build-go
       - verify-common
       - verify-cpp
-    if: always() && inputs.pack_run_id == '' && (needs.verify-cpp.result == 'success' || needs.verify-cpp.result == 'skipped') && ((needs.build-go.result == 'success' && needs.verify-common.result == 'skipped') || (needs.build-go.result == 'skipped' && needs.verify-common.result == 'success'))
+    if: always() && inputs.pack_run_id == '' && (needs.verify-cpp.result == 'success' || needs.verify-cpp.result == 'skipped') && ((needs.test-qwdtt.result == 'success' && needs.build-go.result == 'success' && needs.verify-common.result == 'skipped') || (needs.build-go.result == 'skipped' && needs.verify-common.result == 'success'))
     strategy:
       matrix:
         include: >-
           ${{ fromJSON(inputs.cpp_run_id != '' &&
-          '[{"platform":"macos-15-intel","qt_version":"6.12.0","target":"arm64","dest_suffix":"darwin-arm64","common":"darwin-arm64"}]' ||
+          '[{"platform":"macos-15","qt_version":"6.12.0","target":"arm64","dest_suffix":"darwin-arm64","common":"darwin-arm64","launcher":"ccache"}]' ||
           '[
           {"platform":"windows-latest","qt_version":"6.12.0","target":"x64","dest_suffix":"windows-amd64","common":"windows-amd64","launcher":"sccache"},
           {"platform":"windows-11-arm","qt_version":"6.12.0","target":"arm64","dest_suffix":"windows-arm64","common":"windows-arm64","launcher":""},
@@ -359,9 +359,9 @@ jobs:
           {"platform":"ubuntu-22.04","qt_version":"6.2.0","target":"x86_64","dest_suffix":"linux-amd64-system-qt","common":"linux-amd64","launcher":"ccache"},
           {"platform":"ubuntu-24.04-arm","qt_version":"6.12.0","target":"aarch64","dest_suffix":"linux-arm64","common":"linux-arm64","launcher":"ccache"},
           {"platform":"ubuntu-22.04-arm","qt_version":"6.2.0","target":"aarch64","dest_suffix":"linux-arm64-system-qt","common":"linux-arm64","launcher":"ccache"},
-          {"platform":"macos-15-intel","qt_version":"6.12.0","target":"x86_64","dest_suffix":"darwin-amd64","common":"darwin-amd64"},
-          {"platform":"macos-15-intel","qt_version":"6.12.0","target":"arm64","dest_suffix":"darwin-arm64","common":"darwin-arm64"},
-          {"platform":"macos-15-intel","qt_version":"6.4.3","target":"x86_64","dest_suffix":"darwinlegacy-amd64","common":"darwinlegacy-amd64"},
+          {"platform":"macos-15-intel","qt_version":"6.12.0","target":"x86_64","dest_suffix":"darwin-amd64","common":"darwin-amd64","launcher":"ccache"},
+          {"platform":"macos-15","qt_version":"6.12.0","target":"arm64","dest_suffix":"darwin-arm64","common":"darwin-arm64","launcher":"ccache"},
+          {"platform":"macos-15-intel","qt_version":"6.4.3","target":"x86_64","dest_suffix":"darwinlegacy-amd64","common":"darwinlegacy-amd64","launcher":"ccache"},
           {"platform":"windows-2022","qt_version":"6.2.13","target":"x64","dest_suffix":"windowslegacy-amd64","common":"windowslegacy-amd64","launcher":"sccache"},
           {"platform":"windows-2022","qt_version":"6.2.13","target":"x86","dest_suffix":"windowslegacy-386","common":"windowslegacy-386","launcher":"sccache"}
           ]') }}
@@ -409,8 +409,15 @@ jobs:
         if: steps.compiler-cache.outcome == 'failure'
         shell: bash
         run: echo "LAUNCHER_ARGS=" >> "$GITHUB_ENV"
+      # Pinned sources, so the finished programs are kept: any change to a revision, patch or script below builds them again.
+      - name: Restore CSQTT, SlipStream and AIVPN programs
+        id: transports
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: csqtt-artifact
+          key: Transports-${{ matrix.platform }}-${{ matrix.target }}-${{ hashFiles('script/build_csqtt.sh', 'script/prepare_csqtt.py', 'script/prepare_csqtt_compat.py', 'script/csqtt_turn_account.py', 'script/build_slipstream.sh', 'script/build_aivpn.sh', 'script/aivpn/*.py', 'script/aivpn/*.rs', 'script/fetch_pinned_source.py', 'transport-sources.lock.json', 'script/check_static_crt.sh') }}
       - name: Install NASM for 32-bit CSQTT cryptography
-        if: runner.os == 'Windows' && matrix.target == 'x86'
+        if: steps.transports.outputs.cache-hit != 'true' && runner.os == 'Windows' && matrix.target == 'x86'
         shell: pwsh
         run: |
           $nasmArchive = Join-Path $env:RUNNER_TEMP 'nasm-3.02-win64.zip'
@@ -422,14 +429,33 @@ jobs:
           if (!(Test-Path (Join-Path $nasmDirectory 'nasm.exe'))) { throw 'NASM executable missing' }
           $nasmDirectory | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build original CSQTT transport
+        if: steps.transports.outputs.cache-hit != 'true'
         shell: bash
         run: bash script/build_csqtt.sh
       - name: Build SlipStream client
+        if: steps.transports.outputs.cache-hit != 'true'
         shell: bash
         run: bash script/build_slipstream.sh
       - name: Build AIVPN client
+        if: steps.transports.outputs.cache-hit != 'true'
         shell: bash
         run: bash script/build_aivpn.sh
+      - name: Check the transport programs are all here
+        shell: bash
+        run: |
+          extension=''
+          if [ "$RUNNER_OS" = Windows ]; then extension=.exe; fi
+          programs="csqtt-transport csqtt-compat csqttr-transport csqtt26-transport aivpn-client"
+          # picoquic has no 32-bit Windows build.
+          if [ "$ARCH" != x86 ]; then programs="$programs slipstream-client"; fi
+          for program in $programs; do test -s "csqtt-artifact/$program$extension"; done
+      - name: Keep the transport programs for the next build
+        if: steps.transports.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: csqtt-artifact
+          key: ${{ steps.transports.outputs.cache-primary-key }}
       - name: Download Artifacts
         uses: actions/download-artifact@v8.0.1
         with:
@@ -815,7 +841,7 @@ jobs:
       - uses: actions/setup-go@v7.0.0
         with:
           go-version: "1.27.2"
-          cache-dependency-path: qwdtt/go.sum
+          cache: false
       - name: Start packaged TARVIS with a local TURN fixture
         shell: pwsh
         working-directory: qwdtt
