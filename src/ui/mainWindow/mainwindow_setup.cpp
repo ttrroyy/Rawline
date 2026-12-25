@@ -1016,12 +1016,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     });
     ui->menuRouting_Menu->addAction(actionRuleTester);
     ui->menuRouting_Menu->addSeparator();
-    // The shown subscription's Happ / Incy routing decides over the client's profiles: it stands chosen above them,
-    // greyed while it is on, and opens its settings, where it is turned off.
+    // The shown subscription's Happ / Incy routing stands above the client's profiles. Off: a click turns it back on.
+    // On: it is the chosen one, a click opens its settings; a client profile picked below turns it off.
     auto* actionProviderRoute = new QAction(ui->menuRouting_Menu);
     actionProviderRoute->setCheckable(true);
     connect(actionProviderRoute, &QAction::triggered, this, [this] {
-        if (const auto group = Configs::dataManager->groupsRepo->CurrentGroup()) editSubscriptionRouting(group->id);
+        const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
+        if (group == nullptr) return;
+        bool fromProvider = false;
+        NewHome::routeText(group, &fromProvider);
+        if (fromProvider) editSubscriptionRouting(group->id);
+        else chooseSubscriptionRouting(group->id);
     });
     ui->menuRouting_Menu->addAction(actionProviderRoute);
 
@@ -1051,32 +1056,20 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
                 action->setData(route->id);
                 action->setProperty("routeProfileId", route->id);
                 action->setCheckable(true);
-                connect(action, &QAction::triggered, this, [=,this]() {
-                    // While the subscription's own routing decides, a client profile says so instead of changing nothing.
-                    bool fromProvider = false;
-                    if (const auto group = Configs::dataManager->groupsRepo->CurrentGroup()) NewHome::routeText(group, &fromProvider);
-                    if (fromProvider) {
-                        action->setChecked(false);
-                        showCornerNotice(tr("The routing of the subscription is in use now"));
-                        return;
-                    }
-                    connection()->chooseRoute(action->data().toInt());
-                });
+                connect(action, &QAction::triggered, this, [this, action] { chooseClientRouting(action->data().toInt()); });
                 ui->menuRouting_Menu->addAction(action);
                 routeActions.append(action);
             }
         }
         const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
         bool fromProvider = false;
-        const auto providerText = group ? NewHome::routeText(group, &fromProvider) : QString();
-        actionProviderRoute->setVisible(fromProvider);
+        if (group) NewHome::routeText(group, &fromProvider);
+        const auto providerText = group ? NewHome::providerRouteText(group) : QString();
+        actionProviderRoute->setVisible(!providerText.isEmpty());
         actionProviderRoute->setText(providerText);
         actionProviderRoute->setChecked(fromProvider);
-        for (auto* action : routeActions) {
+        for (auto* action : routeActions)
             action->setChecked(!fromProvider && Configs::dataManager->settingsRepo->current_route_id == action->data().toInt());
-            // Inactive while the subscription's routing decides; a click on one says why (eventFilter).
-            action->setEnabled(!fromProvider);
-        }
     });
     connect(ui->actionClear_Test_Result, &QAction::triggered, this, [=, this]() { clear_test_results(get_now_selected_list()); });
     const auto stopTestsNow = [this] {

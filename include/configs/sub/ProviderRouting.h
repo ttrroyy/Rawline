@@ -30,7 +30,9 @@ QString GeoUrl(const QJsonObject &document, const QString &kind);
 QString PrepareGeo(const QJsonObject &document, const QString &kind, QString &path, bool force = false);
 // Downloads the Geo files of the imported routing right away and reports the outcome bottom right.
 void PrepareGeoInBackground(const QList<Command> &commands);
-QString ResolveGeo(Configs::RouteProfile &profile, const QJsonObject &document);
+// Points the profile's geosite: / geoip: selectors at the provider's own files. A category or a file that is not there
+// costs only its own rules, never the connection: returns what was left out and why.
+QStringList ResolveGeo(Configs::RouteProfile &profile, QJsonObject &document);
 QString ResolveXrayGeo(const QJsonObject &document, QJsonObject &config, bool cacheOnly = false);
 // [config] without the routing rules and DNS servers that name a geosite: or geoip: category (a server test without the files).
 void DropGeoRules(QJsonObject &config);

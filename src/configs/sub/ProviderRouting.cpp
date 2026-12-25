@@ -420,40 +420,76 @@ void PrepareGeoInBackground(const QList<Command> &commands) {
                                                 : QObject::tr("Geo data was not downloaded: %1").arg(errors.first()));
     });
 }
-QString ResolveGeo(Configs::RouteProfile &profile, const QJsonObject &doc) {
+QStringList ResolveGeo(Configs::RouteProfile &profile, QJsonObject &doc) {
     QMutexLocker lock(&geoMutex);
+    QStringList skipped;
+    // An unavailable database is asked for once; every rule that names it is then left out.
     QMap<QString, QString> sources;
-    for (const auto &rule : profile.Rules)
-        for (auto &selector : rule->rule_set) {
-            const auto kind = selector.section(':', 0, 0);
-            if (kind != "geosite" && kind != "geoip")
-                continue;
-            if (!sources.contains(kind)) {
-                QString source;
-                if (const auto error = download(doc, kind, source, false, true); !error.isEmpty())
-                    return error;
-                sources.insert(kind, source);
+    const auto convert = [&](const QString &selector, QString &target) -> QString {
+        const auto kind = selector.section(':', 0, 0);
+        if (!sources.contains(kind)) {
+            QString source;
+            if (const auto error = download(doc, kind, source, false, true); !error.isEmpty()) {
+                sources.insert(kind, {});
+                return error;
             }
-            const auto source = sources.value(kind);
-            const auto target = QFileInfo(source).absolutePath() + "/" +
-                                digest(GeoUrl(doc, kind) + selector +
-                                       QString::number(QFileInfo(source).lastModified().toMSecsSinceEpoch())) +
-                                ".srs";
-            if (!QFileInfo::exists(target)) {
-                QProcess process;
-                process.start(Configs::FindCoreRealPath(),
-                              {"--convert-geo", source, target, kind, selector.section(':', 1)});
-                if (!process.waitForStarted(10000) || !process.waitForFinished(60000)) {
-                    process.kill();
-                    process.waitForFinished();
-                    return QObject::tr("Geo conversion timed out.");
-                }
-                if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-                    return QString::fromUtf8(process.readAllStandardError());
-            }
-            selector = QUrl::fromLocalFile(target).toString();
+            sources.insert(kind, source);
         }
-    return {};
+        const auto source = sources.value(kind);
+        if (source.isEmpty()) return QObject::tr("No cached Geo database for %1.").arg(kind);
+        target = QFileInfo(source).absolutePath() + "/" +
+                 digest(GeoUrl(doc, kind) + selector + QString::number(QFileInfo(source).lastModified().toMSecsSinceEpoch())) + ".srs";
+        if (QFileInfo::exists(target)) return {};
+        QProcess process;
+        process.start(Configs::FindCoreRealPath(), {"--convert-geo", source, target, kind, selector.section(':', 1)});
+        if (!process.waitForStarted(10000) || !process.waitForFinished(60000)) {
+            process.kill();
+            process.waitForFinished();
+            return QObject::tr("Geo conversion timed out.");
+        }
+        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+            return QString::fromUtf8(process.readAllStandardError()).trimmed();
+        return {};
+    };
+    bool lostProxy = false;
+    QList<std::shared_ptr<Configs::RouteRule>> rules;
+    for (const auto &rule : profile.Rules) {
+        QStringList kept;
+        bool lost = false;
+        for (const auto &selector : rule->rule_set) {
+            if (!selector.startsWith("geosite:") && !selector.startsWith("geoip:")) {
+                kept << selector;
+                continue;
+            }
+            QString target;
+            if (const auto error = convert(selector, target); !error.isEmpty()) {
+                skipped << selector + ": " + error;
+                lost = true;
+                continue;
+            }
+            kept << QUrl::fromLocalFile(target).toString();
+        }
+        if (!lost) {
+            rule->rule_set = kept;
+            rules << rule;
+            continue;
+        }
+        lostProxy = lostProxy || rule->outboundID == Configs::proxyID;
+        // A copy: the rule may belong to a stored profile, which keeps its categories. Without any condition left
+        // the rule would match everything, so it goes.
+        auto rest = std::make_shared<Configs::RouteRule>(*rule);
+        rest->rule_set = kept;
+        if (!rest->domain.isEmpty() || !rest->domain_suffix.isEmpty() || !rest->domain_keyword.isEmpty() ||
+            !rest->domain_regex.isEmpty() || !rest->rule_set.isEmpty() || !rest->ip_cidr.isEmpty())
+            rules << rest;
+    }
+    profile.Rules = rules;
+    // "Only these through the server" without its list would send them past the VPN: everything goes through it instead.
+    if (lostProxy && profile.defaultOutboundID == Configs::directID) {
+        profile.defaultOutboundID = Configs::proxyID;
+        doc["GlobalProxy"] = true;
+    }
+    return skipped;
 }
 void DropGeoRules(QJsonObject &config) {
     const auto drop = [](QJsonObject owner, const QString &key) {

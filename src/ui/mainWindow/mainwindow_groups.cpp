@@ -17,6 +17,7 @@
 #include "include/ui/stats/dialog_endpoint_details.h"
 #include "include/ui/utils/ProfilesTableFilterHeader.h"
 #include "include/ui/widget/NewHome.hpp"
+#include "include/global/RunningProfiles.hpp"
 #include "include/global/Utils.hpp"
 
 void MainWindow::on_tabWidget_currentChanged(int index) {
@@ -90,6 +91,37 @@ void MainWindow::editSubscriptionRouting(int gid) {
     Configs::dataManager->groupsRepo->Save(group);
     const auto running = runningSnapshot();
     MW_dialog_message(MwMessage::GroupsChanged, running && running->gid == group->id ? QStringList{MwArg::RestartProxy} : QStringList{});
+}
+
+void MainWindow::chooseClientRouting(int routeId) {
+    const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
+    bool fromProvider = false;
+    if (group) NewHome::routeText(group, &fromProvider);
+    if (!fromProvider) {
+        connection()->chooseRoute(routeId);
+        return;
+    }
+    // Saved as the user's own choice, so a refresh of the subscription does not turn its routing back on.
+    group->sub_options.provider_routing_enabled = false;
+    group->sub_options.provider_routing_manual = true;
+    // A subscription with a routing profile of its own would keep that one and leave the click without effect.
+    const bool own = Configs::RouteIdFor(group->id) == group->route_id;
+    if (own) group->route_id = routeId;
+    Configs::dataManager->groupsRepo->Save(group);
+    const bool restarted = !own && connection()->chooseRoute(routeId);
+    if (const auto running = runningSnapshot(); !restarted && running && running->gid == group->id)
+        connection()->start(StartRequest{running->id});
+    MW_dialog_message(MwMessage::GroupsChanged, {});
+}
+
+void MainWindow::chooseSubscriptionRouting(int gid) {
+    const auto group = Configs::dataManager->groupsRepo->GetGroup(gid);
+    if (group == nullptr || group->sub_options.provider_routing.isEmpty()) return;
+    group->sub_options.provider_routing_enabled = true;
+    group->sub_options.provider_routing_manual = true;
+    Configs::dataManager->groupsRepo->Save(group);
+    if (const auto running = runningSnapshot(); running && running->gid == gid) connection()->start(StartRequest{running->id});
+    MW_dialog_message(MwMessage::GroupsChanged, {});
 }
 
 void MainWindow::show_group(int gid) {

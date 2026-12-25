@@ -136,13 +136,16 @@ void TrayProfileSelector::rebuild() {
         title = tr("Select Routing");
         ensureRouteCache();
         const int cur = Configs::dataManager->settingsRepo->current_route_id;
-        // While the subscription's routing decides, the client's profiles are shown inactive, as in the main window.
+        // The subscription's own routing stands first, as in the main window; id -1 names it.
         bool fromProvider = false;
-        if (const auto group = Configs::dataManager->groupsRepo->CurrentGroup()) NewHome::routeText(group, &fromProvider);
-        if (fromProvider) title = tr("The routing of the subscription is in use now");
+        if (const auto group = Configs::dataManager->groupsRepo->CurrentGroup()) {
+            NewHome::routeText(group, &fromProvider);
+            if (const auto text = NewHome::providerRouteText(group); !text.isEmpty() && (!searching || text.toLower().contains(q)))
+                entries.append({KindRoute, -1, text, true, fromProvider});
+        }
         for (int i = 0; i < m_routeCache.size(); ++i) {
             if (searching && !m_routeCacheLower[i].contains(q)) continue;
-            entries.append({KindRoute, m_routeCache[i].first, m_routeCache[i].second, !fromProvider,
+            entries.append({KindRoute, m_routeCache[i].first, m_routeCache[i].second, true,
                             !fromProvider && m_routeCache[i].first == cur});
         }
         if (entries.isEmpty())

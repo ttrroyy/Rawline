@@ -251,6 +251,8 @@ class NewHome : public QWidget {
 public:
     // Which routing the group's servers run with, "" for a plain group on the global profile; shared with the routing menu.
     static QString routeText(const std::shared_ptr<Configs::Group> &group, bool *fromProvider);
+    // The subscription's own Happ / Incy routing by name, whether it is on or not; empty when it sent none.
+    static QString providerRouteText(const std::shared_ptr<Configs::Group> &group);
     explicit NewHome(MainWindow *window);
     // Moves the notice and the log, connections, traffic and runtime pages in, or back to the classic window.
     void attach();

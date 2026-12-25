@@ -114,6 +114,10 @@ public:
     // The Happ / Incy routing dialog of a subscription; restarts the connection when it runs one of its servers.
     void editSubscriptionRouting(int gid);
 
+    // One click in the Routing menu: a client profile takes over from the shown subscription's own routing, and back.
+    void chooseClientRouting(int routeId);
+    void chooseSubscriptionRouting(int gid);
+
     void show_group_tab_menu(const QPoint &tabBarPos);
 
     void refresh_groups(int preferredGroupId = -1);

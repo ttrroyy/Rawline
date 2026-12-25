@@ -2918,6 +2918,17 @@ QString NewHome::routeText(const std::shared_ptr<Configs::Group> &group, bool *f
     return group->url.isEmpty() ? QString() : T("Routing: %1").arg(name) + rest;
 }
 
+QString NewHome::providerRouteText(const std::shared_ptr<Configs::Group> &group) {
+    const auto &options = group->sub_options;
+    if (options.routing_provider.isEmpty() || options.provider_routing.isEmpty() || options.provider_routing == "off") {
+        bool on = false;
+        const auto text = routeText(group, &on);
+        return on ? text : QString();
+    }
+    const auto name = QString2QJsonObject(options.provider_routing).value("Name").toString();
+    return T("Provider routing: %1").arg(name.isEmpty() ? options.routing_provider : name);
+}
+
 void NewHome::refreshWarpMark() {
     if (!m_attached) return;
     refreshGroupHeader();

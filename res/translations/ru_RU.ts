@@ -10490,10 +10490,6 @@ Improves hole-punching reliability. Requires IPv4.</source>
         <translation>Название группы</translation>
     </message>
     <message>
-        <source>The routing of the subscription is in use now</source>
-        <translation>Сейчас действует маршрутизация подписки</translation>
-    </message>
-    <message>
         <source>Pin</source>
         <translation>Закрепить</translation>
     </message>
@@ -12561,6 +12557,10 @@ To fix this, share the hotspot from the throne-tun adapter instead of "%1" (Sett
     <message>
         <source>Retrying the subscription request with a compatible User-Agent.</source>
         <translation>Повторяем запрос подписки с совместимым User-Agent.</translation>
+    </message>
+    <message>
+        <source>Routing &quot;%1&quot;: rules without geo data are skipped: %2</source>
+        <translation>Маршрутизация «%1»: правила без гео-данных пропущены: %2</translation>
     </message>
     <message>
         <source>The Happ / Incy routing of &quot;%1&quot; is unavailable (%2) and was turned off; the client&apos;s routing is used.</source>
@@ -16146,10 +16146,6 @@ Remove that endpoint from this routing profile as well?</source>
     <message>
         <source>Routing profiles</source>
         <translation>Профили маршрутизации</translation>
-    </message>
-    <message>
-        <source>The routing of the subscription is in use now</source>
-        <translation>Сейчас действует маршрутизация подписки</translation>
     </message>
     <message>
         <source>Back to groups</source>

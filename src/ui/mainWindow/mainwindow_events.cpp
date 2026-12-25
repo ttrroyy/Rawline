@@ -158,7 +158,10 @@ void MainWindow::openTraySelector(bool routing) {
     TrayProfileSelector::Callbacks cb;
     cb.startProfile = [this](int id) { profile_start(id); };
     cb.stopProfile = [this]() { profile_stop(false, false, true); };
-    cb.chooseRoute = [this](int id) { connection()->chooseRoute(id); };
+    cb.chooseRoute = [this](int id) {
+        if (id >= 0) chooseClientRouting(id);
+        else if (const auto group = Configs::dataManager->groupsRepo->CurrentGroup()) chooseSubscriptionRouting(group->id);
+    };
     cb.isRunning = [this]() { return runningSnapshot() != nullptr; };
     cb.runningId = [this]() {
         const auto running = runningSnapshot();
@@ -237,16 +240,6 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
                 ui->menuRouting_Menu->close();
                 QTimer::singleShot(0, this, [this, id = routeId.toInt()] { openRouteProfileEditor(id); });
             }
-            return true;
-        }
-    }
-    // A disabled routing profile gets no click of its own: say that the subscription's routing is in use.
-    if (type == QEvent::MouseButtonRelease && obj == ui->menuRouting_Menu
-        && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
-        const QAction *action = ui->menuRouting_Menu->actionAt(static_cast<QMouseEvent *>(event)->position().toPoint());
-        if (action != nullptr && !action->isEnabled() && action->property("routeProfileId").isValid()) {
-            ui->menuRouting_Menu->close();
-            showCornerNotice(tr("The routing of the subscription is in use now"));
             return true;
         }
     }

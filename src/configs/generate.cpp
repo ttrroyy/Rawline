@@ -4008,6 +4008,11 @@ namespace Configs {
         ctx.routeId = routeId ? *routeId : RouteIdFor(ent->gid);
         ctx.result->routeId = ctx.routeId;
         const ScopedBuildRoute routeScope(ctx.routeId);
+        const auto resolveGeo = [&ctx](const QString &name) {
+            const auto skipped = Subscription::ProviderRouting::ResolveGeo(*ctx.route, ctx.providerRouting);
+            if (!skipped.isEmpty())
+                MW_show_log(QObject::tr("Routing \"%1\": rules without geo data are skipped: %2").arg(name, skipped.join("; ")));
+        };
         if (const auto group = dataManager->groupsRepo->GetGroup(ent->gid); group && group->sub_options.provider_routing_enabled && !group->sub_options.routing_provider.isEmpty()) {
             const auto &options = group->sub_options;
             if (options.provider_routing == "off") ctx.route = RouteProfile::GetDefaultChain();
@@ -4016,16 +4021,14 @@ namespace Configs {
                 ctx.route = Subscription::ProviderRouting::Profile(ctx.providerRouting, options.routing_provider);
                 if (ent->outbound->IsXrayFullConfig()) {
                     ctx.route = RouteProfile::GetDefaultChain();
-                } else if (ctx.route) ctx.error = Subscription::ProviderRouting::ResolveGeo(*ctx.route, ctx.providerRouting);
-                if (!ctx.route || !ctx.error.isEmpty()) {
+                } else if (ctx.route) resolveGeo(ctx.route->name);
+                if (!ctx.route) {
                     // A provider profile that cannot be used must not cost the connection: the subscription's own
                     // routing goes off and the client's routing takes over, as when it was never enabled.
                     MW_show_log(QObject::tr("The Happ / Incy routing of \"%1\" is unavailable (%2) and was turned off; the client's routing is used.")
-                                    .arg(group->name, ctx.error.isEmpty() ? QStringLiteral("no profile") : ctx.error));
+                                    .arg(group->name, QStringLiteral("no profile")));
                     group->sub_options.provider_routing_enabled = false;
                     dataManager->groupsRepo->Save(group);
-                    ctx.error.clear();
-                    ctx.route = nullptr;
                     ctx.providerRouting = {};
                 }
             }
@@ -4036,8 +4039,7 @@ namespace Configs {
                 ctx.providerRouting = document;
                 // A copy: resolving the Geo categories rewrites the rule-sets.
                 ctx.route = ent->outbound->IsXrayFullConfig() ? RouteProfile::GetDefaultChain() : std::make_shared<RouteProfile>(*current);
-                if (!ent->outbound->IsXrayFullConfig()) ctx.error = Subscription::ProviderRouting::ResolveGeo(*ctx.route, document);
-                if (!ctx.error.isEmpty()) { ctx.result->error = ctx.error; return ctx.result; }
+                if (!ent->outbound->IsXrayFullConfig()) resolveGeo(current->name);
             }
         }
         ctx.result->involvedProfiles = {ent->id};
