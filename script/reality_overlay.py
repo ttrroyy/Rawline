@@ -150,9 +150,9 @@ def legacy_go(go):
 
 
 from patch_govpn import patch_govpn
+from patch_legacy_xray import patch_legacy_xray
 from patch_openconnect import patch_openconnect
 from patch_windows import patch_windows
-from patch_wireguard import patch_wireguard
 
 
 def main():
@@ -189,7 +189,7 @@ def main():
     text = endpoint.read_text(encoding='utf-8')
     for old, new in [
         ('\tonDemand       bool\n', '\tonDemand       bool\n\tdetoured       bool\n'),
-        ('\t\tonDemand:       options.OnDemand,\n', '\t\tonDemand:       options.OnDemand,\n\t\tdetoured:       options.Detour != "",\n'),
+        ('\t\tonDemand:       options.OnDemand,\n', '\t\tonDemand:       options.OnDemand,\n\t\tdetoured:       options.Detour.Tag != "",\n'),
         ('func (w *Endpoint) InterfaceUpdated(ctx context.Context) {\n\tif !w.started.Load() {',
          'func (w *Endpoint) InterfaceUpdated(ctx context.Context) {\n\tif !w.started.Load() || w.detoured {'),
     ]:
@@ -221,12 +221,20 @@ def main():
     replace_once(copy / 'option/rule_set.go', [
         ('type RemoteRuleSet struct {', 'type RemoteRuleSet struct {\n\tRawlineDirectFirst bool `json:"rawline_direct_first,omitempty"`'),
     ])
+    # A list that is gone (404) or out of reach must not cost the desktop its connection: it begins empty, and the
+    # updater asks for it again as soon as the tunnel is up. Android asks its user first, so the core opts in (main.go).
     replace_once(copy / 'route/rule/rule_set_remote.go', [
+        ('import (\n', 'import (\n\t"os"\n'),
+        ('\t\tif err != nil {\n\t\t\treturn E.Cause(err, "initial rule-set: ", s.tag)\n\t\t}\n',
+         '\t\tif err != nil {\n'
+         '\t\t\tif s.ctx.Err() != nil || os.Getenv("RAWLINE_START_WITHOUT_RULE_SETS") != "1" {\n'
+         '\t\t\t\treturn E.Cause(err, "initial rule-set: ", s.tag)\n\t\t\t}\n'
+         '\t\t\ts.logger.Error("rule-set ", s.tag, " is not available, its rules do nothing until it is downloaded: ", err)\n\t\t}\n'),
         ('func (s *RemoteRuleSet) fetch(ctx context.Context, isStart bool) error {', """func (s *RemoteRuleSet) fetch(ctx context.Context, isStart bool) error {
 	if s.options.RemoteOptions.RawlineDirectFirst {
 		manager := service.FromContext[adapter.HTTPClientManager](s.ctx)
 		direct, err := manager.ResolveTransport(s.ctx, s.logger, option.HTTPClientOptions{
-			DialerOptions: option.DialerOptions{Detour: "direct"},
+			DialerOptions: option.DialerOptions{Detour: option.OutboundReference{Tag: "direct"}},
 			DisableEmptyDirectCheck: true,
 		})
 		if err == nil {
@@ -247,11 +255,6 @@ func (s *RemoteRuleSet) fetchUsing(ctx context.Context, client *http.Client) err
          '\tresponse, err := client.Do(request.WithContext(ctx))'),
     ])
     patch_auto_selection(copy)
-    replace_once(copy / 'transport/wireguard/endpoint.go', [
-        ('device.NewDevice(e.options.Context, ', 'device.NewDevice(timersContext(e.options.Context), '),
-    ])
-    for src in Path('testdata/wireguard').glob('*.go'):
-        shutil.copyfile(src, copy / 'transport/wireguard' / src.name)
     replace_once(copy / 'protocol/tun/inbound.go', [
         ('ForwarderBindInterface: C.IsDarwin,',
          'ForwarderBindInterface: C.IsDarwin || (C.IsAndroid && t.platformInterface != nil),'),
@@ -262,14 +265,14 @@ func (s *RemoteRuleSet) fetchUsing(ctx context.Context, client *http.Client) err
         subprocess.check_call([go, 'mod', 'edit', f'-replace={MODULE}=./.rawline/sing-box'])
         patch_govpn(work)
         patch_openconnect(work)
-        patch_wireguard(work)
         patch_windows(work, copy)
         return
     subprocess.check_call([go, 'mod', 'edit', f'-replace={MODULE}={copy.as_posix()}', str(modfile)])
     patch_govpn(work, modfile)
     patch_openconnect(work, modfile)
-    patch_wireguard(work, modfile)
     patch_windows(work, copy, modfile)
+    if legacy:
+        patch_legacy_xray(work, modfile)
     print(' '.join(flags))
 
 

@@ -21,6 +21,14 @@ import (
 	"github.com/sagernet/sing/service"
 )
 
+func references(tags ...string) []option.OutboundReference {
+	members := make([]option.OutboundReference, len(tags))
+	for i, tag := range tags {
+		members[i].Tag = tag
+	}
+	return members
+}
+
 type fixtureOutbound struct{ outbound.Adapter }
 type fixtureManager struct {
 	adapter.OutboundManager
@@ -80,7 +88,7 @@ func TestImmediateSelectionUsesNewSampleBeforeTheRoundEnds(t *testing.T) {
 	second := &fixtureOutbound{outbound.NewAdapter("direct", "second", []string{N.NetworkTCP}, nil)}
 	ctx = service.ContextWith[adapter.OutboundManager](ctx, fixtureManager{members: map[string]adapter.Outbound{"first": first, "second": second}})
 	created, err := New(ctx, nil, log.NewNOPFactory().Logger(), "test", option.AutoSelectorOutboundOptions{
-		Outbounds: []string{"first", "second"},
+		Outbounds: references("first", "second"),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +128,7 @@ func TestFailedDialSwitchesToMeasuredFallback(t *testing.T) {
 			newSelector := func(tag string, outbounds []string, pin string) *Selector {
 				t.Helper()
 				o, err := New(ctx, nil, log.NewNOPFactory().Logger(), tag,
-					option.AutoSelectorOutboundOptions{Outbounds: outbounds, Pinned: pin})
+					option.AutoSelectorOutboundOptions{Outbounds: references(outbounds...), Pinned: option.OutboundReference{Tag: pin}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -183,7 +191,7 @@ func TestPinnedFailureKeepsProbeCompletedDuringDial(t *testing.T) {
 	ctx := service.ContextWithPtr(context.Background(), history)
 	ctx = service.ContextWith[adapter.OutboundManager](ctx, fixtureManager{members: map[string]adapter.Outbound{"first": first, "second": second}})
 	o, err := New(ctx, nil, log.NewNOPFactory().Logger(), "test",
-		option.AutoSelectorOutboundOptions{Outbounds: []string{"first", "second"}, Pinned: "first"})
+		option.AutoSelectorOutboundOptions{Outbounds: references("first", "second"), Pinned: option.OutboundReference{Tag: "first"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +229,7 @@ func TestRoutedNestedFailureAndCancellation(t *testing.T) {
 			logger := log.NewNOPFactory().Logger()
 			newGroup := func(tag string, children ...string) *Selector {
 				t.Helper()
-				o, err := New(ctx, nil, logger, tag, option.AutoSelectorOutboundOptions{Outbounds: children, Tolerance: 50})
+				o, err := New(ctx, nil, logger, tag, option.AutoSelectorOutboundOptions{Outbounds: references(children...), Tolerance: 50})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -315,7 +323,7 @@ func TestParentDoesNotDeleteHistoryForPreviouslySelectedChild(t *testing.T) {
 	members := map[string]adapter.Outbound{"c": c}
 	ctx = service.ContextWith[adapter.OutboundManager](ctx, fixtureManager{members: members})
 	o, err := New(ctx, nil, log.NewNOPFactory().Logger(), "p",
-		option.AutoSelectorOutboundOptions{Outbounds: []string{"c"}, Pinned: "c"})
+		option.AutoSelectorOutboundOptions{Outbounds: references("c"), Pinned: option.OutboundReference{Tag: "c"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +347,7 @@ func TestIncumbentToleranceAndManualSelection(t *testing.T) {
 	second := &fixtureOutbound{outbound.NewAdapter("direct", "second", []string{N.NetworkTCP, N.NetworkUDP}, nil)}
 	ctx := service.ContextWithPtr(context.Background(), history)
 	ctx = service.ContextWith[adapter.OutboundManager](ctx, fixtureManager{members: map[string]adapter.Outbound{"first": first, "second": second}})
-	created, err := New(ctx, nil, nil, "test", option.AutoSelectorOutboundOptions{Outbounds: []string{"first", "second"}, Tolerance: 50, Pinned: "outside-the-group"})
+	created, err := New(ctx, nil, nil, "test", option.AutoSelectorOutboundOptions{Outbounds: references("first", "second"), Tolerance: 50, Pinned: option.OutboundReference{Tag: "outside-the-group"}})
 	if err != nil {
 		t.Fatal(err)
 	}

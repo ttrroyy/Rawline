@@ -45,8 +45,9 @@ func New(ctx context.Context, router adapter.Router, logger log.ContextLogger, t
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Contains(options.Outbounds, options.Pinned) {
-		options.Pinned = ""
+	pinned := options.Pinned.Tag
+	if !slices.ContainsFunc(options.Outbounds, func(member option.OutboundReference) bool { return member.Tag == pinned }) {
+		pinned = ""
 	}
 	urlTest := inner.(*group.URLTest)
 	if options.Tolerance == 0 {
@@ -54,7 +55,7 @@ func New(ctx context.Context, router adapter.Router, logger log.ContextLogger, t
 	}
 	return &Selector{singURLTest: urlTest, ctx: ctx,
 		manager: service.FromContext[adapter.OutboundManager](ctx), interval: interval,
-		pinned: options.Pinned, warm: options.Warm, interrupt: options.InterruptExistConnections, connections: interrupt.NewGroup()}, nil
+		pinned: pinned, warm: options.Warm, interrupt: options.InterruptExistConnections, connections: interrupt.NewGroup()}, nil
 }
 
 // Use a distinct embedded field name so URLTest is promoted as a method.

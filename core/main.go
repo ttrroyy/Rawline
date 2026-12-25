@@ -191,6 +191,7 @@ func runAttached(attached elevation.Attached) {
 }
 
 func main() {
+	_ = os.Setenv("RAWLINE_START_WITHOUT_RULE_SETS", "1") // script/reality_overlay.py
 	if len(os.Args) == 3 && os.Args[1] == "--validate-geo" {
 		parentcheck.CheckParentProcess()
 		if err := relay.DropPrivileges(); err != nil {

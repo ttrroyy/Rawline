@@ -157,9 +157,7 @@ jobs:
           # TrustTunnel races QUIC against its HTTP/2 fallback like the official client.
           CGO_ENABLED=0 go test -tags with_quic,with_utls,with_purego github.com/sagernet/sing-box/transport/trusttunnel
           # Paused downloads leave the tunnel to the others (script/patch_windows.py); a WireGuard profile's first DNS server answers first.
-          CGO_ENABLED=0 go test -ldflags=-checklinkname=0 -tags with_quic,with_utls,badlinkname,tfogo_checklinkname0 ./internal/pausedflows ./internal/dnsorder ./internal/openconnectdtls
-          # WireGuard keeps its timers in Doze (core/testdata/wireguard).
-          go test -tags with_gvisor -run TestTimersRunWhileTheDeviceIdles github.com/sagernet/sing-box/transport/wireguard
+          CGO_ENABLED=0 go test -ldflags=-checklinkname=0 -tags with_quic,with_utls,badlinkname,tfogo_checklinkname0 ./internal/pausedflows ./internal/dnsorder ./internal/missinglists ./internal/openconnectdtls
           go vet ./internal/process ./internal/rpc ./internal/relay ./internal/parentcheck ./internal/providergeo
       - name: Test Firefox login browser against a local fixture
         if: runner.os == 'Linux'

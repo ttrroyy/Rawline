@@ -10,7 +10,6 @@ import (
 	"RawlineCore/internal/boxbox"
 	"RawlineCore/internal/torproc"
 
-	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	E "github.com/sagernet/sing/common/exceptions"
@@ -97,7 +96,7 @@ func Create(configContent []byte, onCreated func(*boxbox.Box), adjust ...func(*o
 }
 
 func closeMonitor(ctx context.Context) {
-	time.Sleep(C.FatalStopTimeout)
+	time.Sleep(10 * time.Second)
 	select {
 	case <-ctx.Done():
 		return
