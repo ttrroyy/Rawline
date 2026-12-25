@@ -48,9 +48,14 @@ namespace Configs
         // Xray ignores the top-level mux now and reads the same counts from settings.multiplex of VLESS and VMess.
         const auto mux = [](QJsonObject out) {
             const auto protocol = out.value("protocol").toString().toLower();
-            if ((protocol != "vless" && protocol != "vmess") || !out.contains("mux")) return out;
-            const auto multiplex = xrayMultiplex::FromLegacyMux(out.take("mux").toObject());
+            if (protocol != "vless" && protocol != "vmess") return out;
             auto settings = out.value("settings").toObject();
+            if (settings.value("multiplex").isObject()) {
+                settings["multiplex"] = xrayMultiplex::CurrentMultiplex(settings.value("multiplex").toObject());
+                out["settings"] = settings;
+            }
+            if (!out.contains("mux")) return out;
+            const auto multiplex = xrayMultiplex::FromLegacyMux(out.take("mux").toObject());
             if (multiplex.isEmpty() || settings.contains("multiplex")) return out;
             settings["multiplex"] = multiplex;
             out["settings"] = settings;

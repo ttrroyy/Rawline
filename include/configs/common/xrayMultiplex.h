@@ -70,6 +70,8 @@ namespace Configs {
         bool ParseFromClash(const clash::Proxies& object) override;
         // Xray's own settings.multiplex, where a count of 0 turns that pool off.
         void ParseFromMultiplex(const QJsonObject& object);
+        // Xray 26.12.22 renamed both counts of settings.multiplex and ignores the old names, which would switch Mux off.
+        static QJsonObject CurrentMultiplex(QJsonObject multiplex);
         // The settings.multiplex of an outbound that still carries the old top-level mux.
         static QJsonObject FromLegacyMux(const QJsonObject& mux);
         QString ExportToLink() override;

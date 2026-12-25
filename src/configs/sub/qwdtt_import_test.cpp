@@ -3,6 +3,7 @@
 #include "include/configs/ParseDiagnostics.h"
 #include "include/configs/RelayImportDefaults.h"
 #include "include/configs/common/XrayBalancers.h"
+#include "include/configs/common/xrayMultiplex.h"
 #include <tuple>
 #include "include/configs/outbounds/autoselector.h"
 #include "include/configs/common/xrayStreamSetting.h"
@@ -741,6 +742,18 @@ int TestQwdttImport() {
             const auto stream = first.value("streamSettings").toObject();
             check(!first.isEmpty() && !first.contains("proxySettings") && stream["network"] == "tcp" &&
                   stream["sockopt"].toObject()["dialerProxy"] == "front", "removed proxySettings still dials through its hop");
+        }
+        {
+            // Xray 26.12.22 ignores the counts' old names, which would leave Mux off without a word.
+            using Mux = Configs::xrayMultiplex;
+            const auto legacy = Mux::FromLegacyMux(QJsonObject{{"enabled", true}, {"concurrency", 4}, {"xudpConcurrency", 2}});
+            check(legacy["maxInnerConns"].toInt() == 4 && legacy["xudpMaxInnerConns"].toInt() == 2 && !legacy.contains("concurrency"),
+                  "the old top-level mux reaches Xray under its current names");
+            const auto renamed = Mux::CurrentMultiplex(QJsonObject{{"concurrency", 4}, {"xudpConcurrency", 2}, {"xudpMaxInnerConns", 3}});
+            check(renamed == QJsonObject{{"maxInnerConns", 4}, {"xudpMaxInnerConns", 3}}, "settings.multiplex gets the current names and keeps those it has");
+            Mux read;
+            read.ParseFromMultiplex(QJsonObject{{"maxInnerConns", 6}});
+            check(read.CustomSettings().concurrency == 6, "settings.multiplex is read under its current names");
         }
         {
             const auto chained = parse(R"({"outbounds":[{"protocol":"trojan","tag":"exit","settings":{"address":"example.net","port":443,"password":"p"},"proxySettings":{"tag":"front"}},{"protocol":"socks","tag":"front","settings":{"address":"example.org","port":1080}}]})");

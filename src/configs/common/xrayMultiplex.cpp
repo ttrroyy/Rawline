@@ -71,9 +71,10 @@ namespace Configs {
 
     void xrayMultiplex::ParseFromMultiplex(const QJsonObject &object) {
         XrayMuxSettings settings;
-        const int tcp = readMultiplexCount(object, "concurrency");
+        const auto renamed = CurrentMultiplex(object);
+        const int tcp = readMultiplexCount(renamed, "maxInnerConns");
         settings.concurrency = tcp > 0 ? tcp : -1;
-        settings.xudp_concurrency = readMultiplexCount(object, "xudpConcurrency");
+        settings.xudp_concurrency = readMultiplexCount(renamed, "xudpMaxInnerConns");
         settings.max_connections = readMultiplexCount(object, "maxConnections");
         if (object.contains("xudpProxyUDP443")) {
             const auto value = object["xudpProxyUDP443"].toString();
@@ -86,6 +87,15 @@ namespace Configs {
         // Every field is set, so neither the preset nor the legacy xudp default can fill one in.
         if (enabled) SetCustomSettings(settings);
         else ClearOwnSettings();
+    }
+
+    QJsonObject xrayMultiplex::CurrentMultiplex(QJsonObject multiplex) {
+        for (const auto& [old, now] : {std::pair{"concurrency", "maxInnerConns"}, std::pair{"xudpConcurrency", "xudpMaxInnerConns"}}) {
+            if (!multiplex.contains(QLatin1String(old))) continue;
+            const auto value = multiplex.take(QLatin1String(old));
+            if (!multiplex.contains(QLatin1String(now))) multiplex[QLatin1String(now)] = value;
+        }
+        return multiplex;
     }
 
     QJsonObject xrayMultiplex::FromLegacyMux(const QJsonObject &mux) {
@@ -212,8 +222,8 @@ namespace Configs {
         const int udp = xudp_concurrency >= 0 ? xudp_concurrency : tcp > 0 ? 1 : 0;
         if (tcp == 0 && udp == 0) return {};
         QJsonObject object;
-        if (tcp > 0) object["concurrency"] = tcp;
-        if (udp > 0) object["xudpConcurrency"] = udp;
+        if (tcp > 0) object["maxInnerConns"] = tcp;
+        if (udp > 0) object["xudpMaxInnerConns"] = udp;
         if (max_connections > 0) object["maxConnections"] = max_connections;
         if (!xudp_proxy_udp443.isEmpty()) object["xudpProxyUDP443"] = xudp_proxy_udp443;
         return object;

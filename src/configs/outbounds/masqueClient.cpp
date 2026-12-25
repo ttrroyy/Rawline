@@ -230,6 +230,8 @@ namespace Configs {
             if (masqueClientKeep("http2_connect_mode", value, Validation::Rules::OneOf(kMasqueClientConnectModes))) http2_connect_mode = value;
         }
         if (object.contains("capsule_include_context_id")) capsule_include_context_id = object["capsule_include_context_id"].toBool(true);
+        // Its name since sing-box 1.15.0-beta.5.
+        if (object.contains("disable_capsule_context_id")) capsule_include_context_id = !object["disable_capsule_context_id"].toBool();
         // Listable: the core accepts a bare string as well as an array.
         if (object.contains("address")) address = masque::HostPrefixed(JsonStringList(object["address"], "address"));
         if (ParseDiag::Active()) {
@@ -377,7 +379,7 @@ namespace Configs {
         if (version != 0) object["version"] = version;
         if (disable_version_fallback) object["disable_version_fallback"] = true;
         if (!http2_connect_mode.isEmpty()) object["http2_connect_mode"] = http2_connect_mode;
-        if (!capsule_include_context_id) object["capsule_include_context_id"] = false;
+        if (!capsule_include_context_id) object["disable_capsule_context_id"] = true;
         if (!address.isEmpty()) object["address"] = QListStr2QJsonArray(address);
         if (mtu > 0) object["mtu"] = mtu;
         // TLS::Build fails only on REALITY, which is dropped here.
