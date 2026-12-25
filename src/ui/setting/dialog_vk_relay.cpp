@@ -1660,7 +1660,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     auto *accountLayout = new QVBoxLayout(accountPage);
     auto *labTop = new QHBoxLayout;
     accountLayout->addLayout(labTop);
-    auto *labHint = new QLabel(RuText("Добавленные аккаунты, через которые профили берут TURN. Новый аккаунт добавляется в настройках самого профиля: «Добавить TURN аккаунт»."), accountPage);
+    auto *labHint = new QLabel(RuText("Аккаунты, через которые профили берут TURN. Добавить аккаунт можно здесь и в настройках самого профиля, он появится в обоих местах."), accountPage);
     labHint->setWordWrap(true);
     labTop->addWidget(labHint, 1);
     auto *accountList = new QListWidget(accountPage);
@@ -1668,6 +1668,9 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     accountLayout->addWidget(accountList, 1);
     auto *accountButtons = new QHBoxLayout;
     accountLayout->addLayout(accountButtons);
+    auto *addAccount = new QPushButton(RuText("Добавить TURN аккаунт"), accountPage);
+    addAccount->setObjectName("accountLabAdd");
+    accountButtons->addWidget(addAccount);
     auto *relink = new QPushButton(RuText("Войти заново"), accountPage);
     auto *unlink = new QPushButton(RuText("Отвязать"), accountPage);
     for (auto *button : {relink, unlink}) accountButtons->addWidget(button);
@@ -1687,6 +1690,7 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
         const auto account = selectedAccount();
         relink->setEnabled(!account.isEmpty() && !accountTask->running());
         unlink->setEnabled(!account.isEmpty() && !accountTask->running());
+        addAccount->setEnabled(!accountTask->running());
     };
     connect(accountList, &QListWidget::currentItemChanged, this, selectionChanged);
     const auto loginHandler = [=](const QJsonObject &event) {
@@ -1725,6 +1729,14 @@ DialogVKRelay::DialogVKRelay(QWidget *parent) : QDialog(parent) {
     };
     (*reloadAccounts)();
     const auto maxTheme = [this] { return palette().window().color().lightness() < 128 ? "dark" : "light"; };
+    connect(addAccount, &QPushButton::clicked, this, [=, this] {
+        if (accountTask->running()) return;
+        QString title;
+        const auto slot = addTurnAccount(this, &title);
+        if (slot.isEmpty()) return;
+        status->setText(slot == "teams" ? RuText("VK Teams работает без входа, добавлять его не нужно.") : RuText("Аккаунт привязан"));
+        if (slot != "teams") (*reloadAccounts)();
+    });
     connect(relink, &QPushButton::clicked, this, [=, this] {
         const auto account = selectedAccount();
         if (account.isEmpty()) return;
