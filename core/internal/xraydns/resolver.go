@@ -16,7 +16,7 @@ import (
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/service"
 	"github.com/xtls/xray-core/common/net"
-	dnsfeature "github.com/xtls/xray-core/features/dns"
+	dnsfeature "github.com/xtls/xray-core/app/dns/types"
 )
 
 // Matches tags::dnsDirect in the config builder (src/configs/generate.cpp).
@@ -38,22 +38,22 @@ func New(provider BoxProvider) dnsfeature.Client {
 	return &resolver{provider: provider}
 }
 
-func (*resolver) Type() interface{} { return dnsfeature.ClientType() }
-func (*resolver) Start() error      { return nil }
-func (*resolver) Close() error      { return nil }
-
-func (r *resolver) LookupIP(domain string, option dnsfeature.IPOption) ([]net.IP, uint32, error) {
+func (r *resolver) LookupIP(dialCtx context.Context, domain string, option dnsfeature.IPOption) ([]net.IP, uint32, error) {
 	if !option.IPv4Enable && !option.IPv6Enable {
 		// Answering would defeat the dialer's own fallback pass.
 		return nil, 0, dnsfeature.ErrEmptyResponse
 	}
-	ctx := r.awaitBox()
+	ctx := r.awaitBox(dialCtx)
 	if ctx == nil {
 		return nil, 0, E.New("rawline-dns: sing-box instance is not up yet")
 	}
-	if err := ctx.Err(); err != nil {
+	if err := E.Errors(ctx.Err(), dialCtx.Err()); err != nil {
 		return nil, 0, err
 	}
+	// The dial ends with its Xray instance, and so must a query that is still out for it.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(dialCtx, cancel)()
 	router := service.FromContext[adapter.DNSRouter](ctx)
 	if router == nil {
 		return nil, 0, E.New("rawline-dns: sing-box DNS router is not registered")
@@ -74,16 +74,16 @@ func (r *resolver) LookupIP(domain string, option dnsfeature.IPOption) ([]net.IP
 		// Unmap: net.IPAddress expects 4 bytes for a v4 answer.
 		ips = append(ips, net.IP(address.Unmap().AsSlice()))
 	}
-	// LookupForIPWithClient discards the TTL and sing-box owns the cache.
+	// The dialer discards the TTL and sing-box owns the cache.
 	return ips, 0, nil
 }
 
 // Xray starts before the box it resolves through and a balancer's first health check dials at once: failing that
 // lookup left the balancer without a live outbound until its next round.
-func (r *resolver) awaitBox() context.Context {
+func (r *resolver) awaitBox(dialCtx context.Context) context.Context {
 	deadline := time.Now().Add(lookupTimeout)
 	for {
-		if ctx := r.provider(); ctx != nil || !time.Now().Before(deadline) {
+		if ctx := r.provider(); ctx != nil || dialCtx.Err() != nil || !time.Now().Before(deadline) {
 			return ctx
 		}
 		time.Sleep(25 * time.Millisecond)

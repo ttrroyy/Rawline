@@ -2,7 +2,6 @@ package xray
 
 import (
 	"bytes"
-	"context"
 
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/infra/conf/serial"
@@ -24,34 +23,9 @@ func buildConfig(config string) (*core.Config, error) {
 	return conf.Build()
 }
 
-// Closing a probe closes this feature too, which ends the probe's lifetime: its pending dials abort and its sockets close.
-type probeLifetime context.CancelFunc
-
-func (probeLifetime) Type() interface{} { return (*probeLifetime)(nil) }
-func (probeLifetime) Start() error      { return nil }
-func (l probeLifetime) Close() error {
-	l()
-	return nil
-}
-
-// CreateXrayProbe is for tests only: closing the instance also stops whatever it is still dialing.
+// CreateXrayProbe is for tests only. Closing an instance ends its context, which also stops whatever it is still dialing.
 func CreateXrayProbe(config string) (*core.Instance, error) {
-	b, err := buildConfig(config)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	instance, err := core.NewProbe(ctx, b)
-	if err != nil {
-		cancel()
-		return nil, err
-	}
-	if err = instance.AddFeature(probeLifetime(cancel)); err != nil {
-		cancel()
-		_ = instance.Close()
-		return nil, err
-	}
-	return instance, nil
+	return CreateXrayInstance(config)
 }
 
 // RestartInstance starts a fresh instance from config in place of running and returns whichever one serves afterwards.

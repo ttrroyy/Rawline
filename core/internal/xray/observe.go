@@ -6,7 +6,6 @@ import (
 
 	"github.com/xtls/xray-core/app/observatory"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/extension"
 )
 
 // ObservationTimeout bounds the wait for a balancer's first health check in a probe.
@@ -18,8 +17,8 @@ func AwaitObservations(ctx context.Context, instances []*core.Instance, timeout 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	for _, instance := range instances {
-		observer, ok := instance.GetFeature(extension.ObservatoryType()).(extension.Observatory)
-		if !ok {
+		observer := instance.Observatory
+		if observer == nil {
 			continue
 		}
 		for !hasLiveOutbound(ctx, observer) {
@@ -32,7 +31,7 @@ func AwaitObservations(ctx context.Context, instances []*core.Instance, timeout 
 	}
 }
 
-func hasLiveOutbound(ctx context.Context, observer extension.Observatory) bool {
+func hasLiveOutbound(ctx context.Context, observer observatory.Observatory) bool {
 	message, err := observer.GetObservation(ctx)
 	if err != nil {
 		return false
