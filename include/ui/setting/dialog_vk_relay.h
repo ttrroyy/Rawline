@@ -39,16 +39,21 @@ QString RelayProfileAccount(const QString &type, const QString &server, int port
 // The choice stored for this very profile (server, port and secret), without the older server-wide one; false when none.
 bool RelayProfileAccountChosen(const QString &type, const QString &server, int port, const QString &secret, QString *slot);
 void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot, const QString &secret = {});
-// The "Аккаунт VK" row of a relay profile editor, shown and saved for the profile's server.
+// The TURN source row of a relay profile editor, shown and saved for the profile's server.
 class QComboBox;
+class QPushButton;
 class QFormLayout;
 void RelayHideField(QFormLayout *form, QWidget *field);
 QComboBox *RelayAccountPicker(QWidget *parent);
+// "Добавить TURN аккаунт": finds the service by its name or link, signs in and chooses the new account in the picker.
+QPushButton *RelayAddAccountButton(QComboBox *picker);
 // With a secret the choice belongs to that profile alone; an older choice for the whole server is read as its default.
 void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret = {});
 void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret = {});
 // The turn_account of a launch, or empty when the profile works by hashes.
 QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider = QStringLiteral("vk"), const QString &secret = {}, QString *call = nullptr);
+// The profile's TURN source of any service; {"provider": "teams"} for guest calls, also when nothing is bound or chosen.
+QJsonObject RelayTurnSource(const QString &type, const QString &server, int port, const QString &secret, bool preferTeams, QString *error, QString *call = nullptr);
 // The bound MAX account: {token, group}; an error when none is bound.
 QJsonObject RelayMaxAccount(QString *error);
 bool ConfirmMaxRisk(QWidget *parent);

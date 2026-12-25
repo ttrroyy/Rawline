@@ -41,9 +41,8 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     qobject_cast<QStandardItemModel *>(hashSource->model())->item(1)->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
     hashSource->setToolTip(RuText("«Созданные в клиенте» берёт хеши, созданные в этом клиенте через привязку VK, и при нехватке создаёт новые. «Авто JS» использует токен этой же привязки или токен из ссылки."));
     auto *accountPicker = RelayAccountPicker(this);
-    accountPicker->addItem(RuText("VK Teams (без аккаунта)"), QStringLiteral("teams"));
-    accountPicker->setEnabled(true);
     form->addRow(RuText("Источник TURN"), accountPicker);
+    form->addRow(QString(), RelayAddAccountButton(accountPicker));
     form->addRow(RuText("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, 6);

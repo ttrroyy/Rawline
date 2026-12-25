@@ -247,7 +247,15 @@ QString mrtt::Prepare() {
     QJsonObject config{{"backend", "mrtt"}, {"peer", endpoint(server, server_port)}, {"password", password}, {"device_id", RelayDeviceID()},
         {"turn_transport", turnTransport}, {"native_srtp", srtpMode}, {"custom_turn_ips", customTurnIps}, {"diag_key", diagKey}};
     int limit = MaxWorkers;
-    if (provider == "teams") {
+    // Nothing bound and nothing chosen: guest calls, as in the other relay profiles.
+    const auto noAccount = [this] {
+        if (RelayProfileAccount("mrtt", server, server_port, password).startsWith(provider == "max" ? "max" : "account")) return false;
+        QString unread;
+        for (const auto &entry : RelayAccounts(&unread))
+            if (entry.toObject()["provider"] == provider && entry.toObject()["linked"].toBool()) return false;
+        return unread.isEmpty();
+    };
+    if (provider == "teams" || (!(useServer && HasServerBinding()) && noAccount())) {
         config["teams"] = true;
     } else if (useServer && HasServerBinding()) {
         QString error;

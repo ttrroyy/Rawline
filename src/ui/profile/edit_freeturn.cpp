@@ -2,6 +2,7 @@
 #include "include/ui/profile/edit_freeturn.h"
 #include "include/configs/outbounds/freeturn.h"
 #include <QFormLayout>
+#include <QPushButton>
 #include <QStandardItemModel>
 #include "include/global/Configs.hpp"
 #include "include/ui/setting/dialog_vk_relay.h"
@@ -15,7 +16,7 @@ void pick(QComboBox *box, const QString &value) { if (const int index = box->fin
 }
 EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     form = new QFormLayout(this);
-    provider = combo(this, {{"vk", RuText("Через TURN звонка VK")}, {"direct", RuText("Напрямую к серверу")}});
+    provider = combo(this, {{"vk", RuText("Через TURN звонка")}, {"direct", RuText("Напрямую к серверу")}});
     tunnelMode = combo(this, {{"udp", RuText("UDP: встроенный WireGuard")}, {"tcp", RuText("TCP: первое звено цепочки")}});
     tunnelMode->setToolTip(RuText("В режиме TCP сервер пересылает потоки своему Xray: поставьте этот профиль первым звеном цепочки перед профилем VLESS и т.п."));
     relayTransport = combo(this, {{"tcp", "TCP/TLS"}, {"udp", "UDP"}});
@@ -30,13 +31,10 @@ EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     bond = new QCheckBox(RuText("Объединять сессии (bond)"), this);
     manualCaptcha = new QCheckBox(RuText("Ручная капча"), this);
     form->addRow(RuText("Источник потоков"), provider);
-    // FreeTurn 5 joins calls from a signed-in account only: there is no hash mode and no captcha.
+    // FreeTurn 5 has no hash mode and no captcha: its TURN is an account's or that of guest calls.
     auto *account = RelayAccountPicker(this);
-    if (const int hashes = account->findData(QStringLiteral("hashes")); hashes >= 0) account->removeItem(hashes);
-    if (account->count() == 0) account->addItem(RuText("Привяжите аккаунт VK в лаборатории аккаунтов"), QString());
-    account->addItem(RuText("VK Teams (без аккаунта)"), QStringLiteral("teams"));
-    account->setEnabled(true);
     form->addRow(RuText("Источник TURN"), account);
+    form->addRow(QString(), RelayAddAccountButton(account));
     setHashCount(6);
     form->addRow(RuText("Конфигурация WireGuard или AmneziaWG (пусто: свой VPN-профиль в цепочке)"), wgConfig);
     form->addRow(RuText("Режим"), tunnelMode);
@@ -60,7 +58,7 @@ void EditFreeTurn::setHashCount(int count) {
         auto *field = new QLineEdit(this);
         field->setPlaceholderText(QStringLiteral("https://vk.com/call/join/…"));
         // After the last field already there, so a longer list keeps its order.
-        int row = 2;
+        int row = 3;
         if (!hashes.isEmpty()) { QFormLayout::ItemRole role; form->getWidgetPosition(hashes.last(), &row, &role); ++row; }
         form->insertRow(row, RuText("Ссылка на звонок VK %1").arg(hashes.size() + 1), field);
         hashes << field;
@@ -74,8 +72,9 @@ void EditFreeTurn::updateSource() {
         if (auto *label = form->labelForField(field)) label->setVisible(on);
     };
     for (auto *field : hashes) show(field, calls);
-    // Direct to the server takes no VK account either.
+    // Direct to the server takes no account either.
     if (auto *account = findChild<QComboBox *>("relayAccountPicker")) show(account, calls);
+    if (auto *add = findChild<QPushButton *>("relayAddAccount")) show(add, calls);
 }
 void EditFreeTurn::onStart(std::shared_ptr<Configs::Profile> profile) {
     ent = std::move(profile); const auto *o = dynamic_cast<Configs::freeturn *>(ent->outbound.get()); if (!o) return;

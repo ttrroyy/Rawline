@@ -210,19 +210,21 @@ QString csqtt::Prepare() {
     QString chosen;
     if (ownToken || ownHashes) RelayProfileAccountChosen("csqtt", server, server_port, password, &chosen);
     else chosen = RelayProfileAccount("csqtt", server, server_port, password, preferTeams ? "teams" : "");
-    const bool teams = chosen == "teams";
-    const bool useOwn = !teams && (ownToken || ownHashes) && (chosen.isEmpty() || chosen == "hashes");
+    const bool useOwn = (ownToken || ownHashes) && (chosen.isEmpty() || chosen == "hashes");
     QString effectiveToken;
-    if (teams) {
-        // No VK account: the bridge serves TURN from VK Teams guest calls.
-    } else if (useOwn) {
+    // TURN that the bridge serves: VK Teams guest calls or an account of another service.
+    QJsonObject bridgeAccount;
+    if (useOwn) {
         effectiveToken = ownToken ? vkAccessToken.trimmed() : QString();
     } else {
         QString accountError;
-        const auto turnAccount = RelayTurnAccount("csqtt", server, server_port, &accountError, QStringLiteral("vk"), password);
+        const auto source = RelayTurnSource("csqtt", server, server_port, password, preferTeams, &accountError);
         if (!accountError.isEmpty()) return accountError;
-        effectiveToken = turnAccount["token"].toString();
-        if (effectiveToken.isEmpty()) return RuText("CSQTT: привяжите аккаунт VK в лаборатории аккаунтов");
+        // A VK account joins through the client's own Auto JS.
+        if (source["provider"] == "vk") {
+            effectiveToken = source["token"].toString();
+            if (effectiveToken.isEmpty()) return RuText("CSQTT: войдите в аккаунт VK заново в лаборатории аккаунтов");
+        } else bridgeAccount = source;
     }
     workers = NormalizeWorkers(workers, 0);
     if (server.isEmpty() || server_port < 1 || server_port > 65535) return QObject::tr("CSQTT: invalid server address or port");
@@ -240,13 +242,13 @@ QString csqtt::Prepare() {
     socksAddress = "127.0.0.1"; socksPort = tcp.serverPort(); bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const auto endpoint = [](const QString &host, int port) { return (host.contains(':') ? "["+host+"]" : host)+":"+QString::number(port); };
     auto config = ExportToJson();
-    if (teams) {
+    if (!bridgeAccount.isEmpty()) {
         // The transport takes TURN from the bridge (csqtt_turn_account.py); its one "hash" only names the call set.
         config["hashes"] = QJsonArray{QStringLiteral("rawlinevkteamsguest")};
         config["hash_source"] = "manual";
         config["vk_anon_path"] = "vkcalls";
         config.remove("vk_access_token");
-        config["turn_account"] = QJsonObject{{"provider", "teams"}};
+        config["turn_account"] = bridgeAccount;
     } else if (useOwn && ownHashes) {
         // The profile's own call hashes; the bridge joins them without a token.
         QJsonArray own;

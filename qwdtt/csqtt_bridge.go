@@ -81,9 +81,9 @@ func readCSQTTConfig(path string) (*bridgeConfig, error) {
 	if c.ProtocolVariant != "" && c.ProtocolVariant != "legacy" && c.ProtocolVariant != "compat" && c.ProtocolVariant != "csqttr" && c.ProtocolVariant != "csqtt26" {
 		return nil, errors.New("invalid CSQTT version")
 	}
-	// VK Teams: the transport takes TURN from this bridge (serveAccountTURN), its hash is only a placeholder.
-	if c.TurnAccount != nil && (!c.TurnAccount.valid() || c.TurnAccount.Provider != "teams" || automaticJS) {
-		return nil, errors.New("invalid CSQTT VK Teams mode")
+	// Any TURN source: the transport takes TURN from this bridge (serveAccountTURN), its hash is only a placeholder.
+	if c.TurnAccount != nil && (!c.TurnAccount.valid() || automaticJS) {
+		return nil, errors.New("invalid CSQTT TURN account")
 	}
 	return &c, nil
 }

@@ -721,6 +721,7 @@ set(PROJECT_SOURCES
         src/configs/outbounds/chain.cpp
         src/configs/outbounds/custom.cpp
         include/configs/common/XrayBalancers.h
+        include/configs/common/TurnServices.h
         src/configs/common/XrayBalancers.cpp
         include/configs/generate.h
         src/configs/generate.cpp

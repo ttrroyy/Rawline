@@ -127,16 +127,19 @@ QString freeturn::ExportToLink() {
 QString freeturn::Prepare() {
     if (const auto error = Validate(); !error.isEmpty()) return error;
     QStringList calls = linkList();
-    // FreeTurn 5 joins calls only from a signed-in account: the profile's lab account, by default the first VK.
+    // FreeTurn 5 joins VK calls only from a signed-in account; TURN of any other service comes from Rawline's helper.
     QString vkToken;
-    const bool teams = provider != "direct" && RelayProfileAccount("freeturn", server, server_port, {}, preferTeams ? "teams" : "") == "teams";
-    if (provider != "direct" && !teams) {
-        QString error;
-        QString accountCall;
-        vkToken = RelayTurnAccount("freeturn", server, server_port, &error, "vk", {}, calls.isEmpty() ? &accountCall : nullptr)["token"].toString();
+    QJsonObject source;
+    if (provider != "direct") {
+        QString error, accountCall;
+        source = RelayTurnSource("freeturn", server, server_port, {}, preferTeams, &error, calls.isEmpty() ? &accountCall : nullptr);
+        if (source["provider"] == "vk") vkToken = source["token"].toString();
         if (!accountCall.isEmpty()) calls << CallLink(accountCall);
-        if (vkToken.isEmpty()) return error.isEmpty() ? RuText("FreeTurn: привяжите аккаунт VK в лаборатории аккаунтов") : "FreeTurn: " + error;
+        if (!error.isEmpty()) return "FreeTurn: " + error;
+        if (source.isEmpty() || (source["provider"] == "vk" && vkToken.isEmpty())) return RuText("FreeTurn: войдите в аккаунт VK заново в лаборатории аккаунтов");
     }
+    const bool teams = source["provider"] == "teams";
+    const bool helper = !source.isEmpty() && source["provider"] != "vk";
     const bool tcp = tunnelMode == "tcp";
     // Without a built-in tunnel the relay is a plain forward for a VPN profile in the chain, as for the original's external client.
     const bool tunnel = !tcp && !wgConfig.isEmpty();
@@ -157,8 +160,8 @@ QString freeturn::Prepare() {
     bridgeAuth = QUuid::createUuid().toString(QUuid::WithoutBraces);
     QJsonArray linksArray, dnsArray;
     for (const auto &item : calls) linksArray.append(item);
-    // VK Teams makes its own calls: the link only satisfies the relay's config check.
-    if (linksArray.isEmpty()) linksArray.append(teams ? QStringLiteral("vkteams") : QString());
+    // The helper makes its own calls: the link only satisfies the relay's config check.
+    if (linksArray.isEmpty()) linksArray.append(helper ? QStringLiteral("vkteams") : QString());
     for (const auto &item : dnsServers.split(',', Qt::SkipEmptyParts)) dnsArray.append(item.trimmed());
     const bool obf = obfProfile != "none";
     // config.ClientJSON of the core: its decoder refuses unknown fields.
@@ -178,6 +181,7 @@ QString freeturn::Prepare() {
     QJsonObject config{{"core", core}, {"state_dir", state}, {"backend", "freeturn"}, {"peer", hostPort(server, server_port)},
         {"device_id", QString::fromLatin1(QCryptographicHash::hash((server + QChar(0) + clientId + QChar(0) + links).toUtf8(), QCryptographicHash::Sha256).toHex())},
         {"socks", "127.0.0.1:" + QString::number(socksPort)}, {"socks_user", bridgeAuth}, {"socks_pass", bridgeAuth}, {"vk_token", vkToken}, {"teams", teams}};
+    if (helper && !teams) config["turn_account"] = source;
     extraCoreConf = QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
     extraCoreArgs = "--rawline-config %s"; noLogs = true;
     return {};

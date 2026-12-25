@@ -225,10 +225,10 @@ QString wdttplus::Prepare() {
         return {};
     }
     hashes = qwdtt::NormalizeHashes(hashes);
-    const bool teams = RelayProfileAccount("wdttplus", server, server_port, password, preferTeams ? "teams" : "") == "teams";
     QString accountError;
-    const auto turnAccount = teams ? QJsonObject{} : RelayTurnAccount("wdttplus", server, server_port, &accountError, "vk", password);
+    const auto turnAccount = RelayTurnSource("wdttplus", server, server_port, password, preferTeams, &accountError);
     if (!accountError.isEmpty()) return accountError;
+    const bool teams = turnAccount["provider"] == "teams";
     workers = NormalizeWorkers(workers, maxWorkers);
     if (server.isEmpty() || !wdttValidPort(server_port)) return RuText("TARVIS (WDTT Plus): неверный адрес или порт сервера");
     if (password.isEmpty() || (password + deviceID).contains(QRegularExpression("[\\r\\n]"))) return RuText("TARVIS (WDTT Plus): неверный пароль подключения");

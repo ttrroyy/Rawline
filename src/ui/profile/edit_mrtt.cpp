@@ -7,26 +7,16 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
-#include <QSignalBlocker>
+#include <QPushButton>
 
 // MRTT 1.3 as the app shows a profile: the service, whose account gives TURN, the workers.
 EditMRTT::EditMRTT(QWidget *parent) : QWidget(parent) {
     form = new QFormLayout(this);
     password = new QLineEdit(this);
     form->addRow(tr("Password"), password);
-    provider = new QComboBox(this);
-    provider->setObjectName("mrttProvider");
-    provider->addItem("VK", "vk"); provider->addItem("MAX", "max");
-    provider->addItem(RuText("VK Teams (без аккаунта)"), "teams");
-    form->addRow(RuText("Сервис"), provider);
-    source = new QComboBox(this);
-    source->setObjectName("mrttSource");
-    source->addItem(RuText("Аккаунт сервера"), true);
-    source->addItem(RuText("Свой аккаунт"), false);
-    form->addRow(RuText("Источник TURN"), source);
-    account = new QComboBox(this);
-    account->setObjectName("mrttAccount");
-    form->addRow(RuText("Аккаунт"), account);
+    account = RelayAccountPicker(this);
+    form->addRow(RuText("Источник TURN"), account);
+    form->addRow(QString(), RelayAddAccountButton(account));
     modeHint = new QLabel(this);
     modeHint->setWordWrap(true);
     form->addRow(modeHint);
@@ -41,48 +31,20 @@ EditMRTT::EditMRTT(QWidget *parent) : QWidget(parent) {
     form->addRow("SRTP", srtp);
     customTurnIps = new QLineEdit(this);
     form->addRow(RuText("Собственные IP TURN"), customTurnIps);
-    connect(provider, &QComboBox::activated, this, [this] {
-        if (provider->currentData() == "max" && !ConfirmMaxRisk(this)) provider->setCurrentIndex(0);
+    connect(account, &QComboBox::activated, this, [this] {
+        const auto source = account->currentData().toString();
+        if ((source == "server:max" || source.startsWith("max")) && !ConfirmMaxRisk(this)) account->setCurrentIndex(qMax(0, account->findData(QString())));
     });
-    connect(provider, &QComboBox::currentIndexChanged, this, [this] { fillAccounts(); updateMode(); });
-    connect(source, &QComboBox::currentIndexChanged, this, [this] { updateMode(); });
-}
-
-void EditMRTT::showRow(QWidget *field, bool visible) {
-    field->setVisible(visible);
-    if (auto *label = form->labelForField(field)) label->setVisible(visible);
-}
-
-// The lab's accounts of the chosen service; none chosen is the first one, as in the other relay profiles.
-void EditMRTT::fillAccounts() {
-    const auto wanted = provider->currentData().toString();
-    const auto chosen = account->currentData().toString();
-    const QSignalBlocker blocker(account);
-    account->clear();
-    QString ignored;
-    for (const auto &entry : RelayAccounts(&ignored)) {
-        const auto item = entry.toObject();
-        if (item["provider"] != wanted || !item["linked"].toBool()) continue;
-        if (account->count() == 0) account->addItem(RuText("Первый аккаунт %1 (по умолчанию)").arg(wanted.toUpper()), QString());
-        account->addItem(item["name"].toString(), item["id"].toString());
-    }
-    if (account->count() == 0) account->addItem(RuText("Нет привязанных аккаунтов %1").arg(wanted.toUpper()), QString());
-    account->setCurrentIndex(qMax(0, account->findData(chosen)));
+    connect(account, &QComboBox::currentIndexChanged, this, [this] { updateMode(); });
 }
 
 void EditMRTT::updateMode() {
-    auto *o = ent ? dynamic_cast<Configs::mrtt *>(ent->outbound.get()) : nullptr;
-    const bool teams = provider->currentData().toString() == "teams";
-    const bool serverAvailable = !teams && o && o->HasServerBinding();
-    showRow(source, serverAvailable);
-    const bool server = serverAvailable && source->currentData().toBool();
-    showRow(account, !server && !teams);
-    const auto name = provider->currentData().toString().toUpper();
-    if (teams) modeHint->setText(RuText("Гостевой вход в VK Teams. Аккаунт VK не используется."));
-    else if (server) modeHint->setText(RuText("Звонок создаёт аккаунт %1 владельца сервера. TURN приходит через MDTT или HTTPS, свой аккаунт не нужен.").arg(name));
-    else if (account->currentData().toString().isEmpty() && account->count() == 1 && account->itemText(0).startsWith(RuText("Нет привязанных аккаунтов %1").section(QLatin1Char('%'), 0, 0)))
-        modeHint->setText(RuText("Профиль сохранится, но для подключения привяжите аккаунт %1 в лаборатории аккаунтов.").arg(name));
-    else modeHint->setText(RuText("Звонок создаёт ваш аккаунт %1 из лаборатории аккаунтов, без анонимного входа.").arg(name));
+    const auto source = account->currentData().toString();
+    if (source.startsWith("server:"))
+        modeHint->setText(RuText("Звонок создаёт аккаунт владельца сервера. TURN приходит через MDTT или HTTPS, свой аккаунт не нужен."));
+    else if (source == "teams") modeHint->setText(RuText("Гостевые звонки VK Teams, вход не нужен."));
+    else if (source.isEmpty()) modeHint->setText(RuText("Без выбранного аккаунта работают гостевые звонки VK Teams или первый добавленный аккаунт."));
+    else modeHint->setText(RuText("Звонок создаёт выбранный аккаунт."));
 }
 
 void EditMRTT::onStart(std::shared_ptr<Configs::Profile> profile) {
@@ -90,13 +52,22 @@ void EditMRTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     auto *o = dynamic_cast<Configs::mrtt *>(ent->outbound.get());
     if (!o) return;
     password->setText(o->password);
-    {
-        const QSignalBlocker blocker(provider);
-        provider->setCurrentIndex(qMax(0, provider->findData(o->provider)));
+    // The server's account of each service the profile has a binding for, before the client's own accounts.
+    int at = 0;
+    for (const auto &service : {QStringLiteral("vk"), QStringLiteral("max")}) {
+        QString ignored;
+        if (o->HasServerBinding() && !o->ServerBinding(service, &ignored).isEmpty())
+            account->insertItem(at++, RuText("Аккаунт сервера") + " (" + service.toUpper() + ")", "server:" + service);
     }
-    source->setCurrentIndex(o->useServer ? 0 : 1);
-    fillAccounts();
-    account->setCurrentIndex(qMax(0, account->findData(RelayProfileAccount("mrtt", o->server, o->server_port, o->password))));
+    auto source = o->provider == "teams" ? QStringLiteral("teams")
+                  : o->useServer && o->HasServerBinding() ? "server:" + o->provider
+                  : RelayProfileAccount("mrtt", o->server, o->server_port, o->password);
+    // An account of another service than the profile's counts as none chosen; the first one of its service is taken.
+    if (o->provider == "max" && !source.startsWith("max") && !source.startsWith("server:"))
+        for (int i = account->count() - 1; i >= 0; --i)
+            if (account->itemData(i).toString().startsWith("max")) source = account->itemData(i).toString();
+    if (account->findData(source) < 0) source.clear();
+    account->setCurrentIndex(qMax(0, account->findData(source)));
     workers->setValue(o->workers);
     transport->setCurrentIndex(qMax(0, transport->findData(o->turnTransport)));
     srtp->setCurrentIndex(qMax(0, srtp->findData(o->srtpMode)));
@@ -114,12 +85,17 @@ bool EditMRTT::onEnd() {
     if (!portOK || p < 1 || p > 65535) return invalid(tr("Server port must be between 1 and 65535."));
     if (!Configs::mrtt::ValidPassword(password->text())) return invalid(RuText("Пароль: без «|» и управляющих символов, не длиннее 256 байт."));
     o->password = password->text();
-    o->provider = provider->currentData().toString();
-    o->useServer = source->currentData().toBool();
+    const auto source = account->currentData().toString();
+    const bool server = source.startsWith("server:");
+    if (server) o->provider = source.mid(7);
+    else if (source == "teams") o->provider = source;
+    else if (source.startsWith("max")) o->provider = "max";
+    else if (!source.isEmpty() || o->provider == "teams") o->provider = "vk";
+    if (server || o->HasServerBinding()) o->useServer = server;
     o->workers = workers->value();
     o->turnTransport = transport->currentData().toString();
     o->srtpMode = srtp->currentData().toString();
     o->customTurnIps = customTurnIps->text().trimmed();
-    if (o->provider != "teams" && !(o->useServer && o->HasServerBinding())) RelaySetProfileAccount("mrtt", get_edit_text_serverAddress().trimmed(), p, account->currentData().toString(), o->password);
+    if (!server && source != "teams") RelaySetProfileAccount("mrtt", get_edit_text_serverAddress().trimmed(), p, source, o->password);
     return true;
 }

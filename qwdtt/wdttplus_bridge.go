@@ -84,8 +84,8 @@ func readWdttPlusConfig(path string) (*wdttPlusConfig, error) {
 		return nil, errors.New("invalid WDTT Plus credentials")
 	}
 	if c.TurnAccount != nil {
-		if !c.TurnAccount.valid() || c.TurnAccount.Provider != "vk" {
-			return nil, errors.New("invalid bound VK account")
+		if !c.TurnAccount.valid() {
+			return nil, errors.New("invalid bound account")
 		}
 		if len(c.Hashes) == 0 {
 			c.Hashes = accountGroups(min(c.Workers, 36))

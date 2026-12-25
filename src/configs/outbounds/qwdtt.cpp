@@ -227,10 +227,10 @@ QString qwdtt::Prepare() {
 }
 
 QString qwdtt::PrepareWithAccount(const QString &accountType) {
-    const bool teams = RelayProfileAccount(accountType, server, server_port, password, preferTeams ? "teams" : "") == "teams";
     QString accountError;
-    const auto turnAccount = teams ? QJsonObject{} : RelayTurnAccount(accountType, server, server_port, &accountError, "vk", password);
+    const auto turnAccount = RelayTurnSource(accountType, server, server_port, password, preferTeams, &accountError);
     if (!accountError.isEmpty()) return accountError;
+    const bool teams = turnAccount["provider"] == "teams";
     workers = NormalizeWorkers(workers, MaxHashes);
     if (server.isEmpty() || !validPort(server_port) || !validPort(rawPort) || !validPort(directPort)) return QObject::tr("qWDTT: invalid server address or port");
     if (!diagKey.isEmpty() && QByteArray::fromBase64(diagKey.toLatin1(), QByteArray::Base64UrlEncoding | QByteArray::AbortOnBase64DecodingErrors).size() != 32)

@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestTeamsTurnAccountNeedsNoAccount(t *testing.T) {
 	if !(&turnAccount{Provider: "teams"}).valid() {
@@ -14,10 +19,32 @@ func TestTeamsTurnAccountNeedsNoAccount(t *testing.T) {
 	}
 }
 
-func TestCSQTTTeamsNeedsTheTeamsProvider(t *testing.T) {
-	c := &bridgeConfig{TurnAccount: &turnAccount{Provider: "vk", Token: "vk1.secret", DeviceID: "device"}}
-	if c.TurnAccount.valid() && c.TurnAccount.Provider == "teams" {
-		t.Fatal("only VK Teams goes through the CSQTT bridge's TURN helper")
+// Every protocol takes TURN of every service: the bridges look at the account, not at whose it is.
+func TestBridgesTakeAnyTurnAccount(t *testing.T) {
+	accounts := map[string]string{
+		"teams": `{"provider":"teams"}`,
+		"vk":    `{"provider":"vk","token":"secret","device_id":"device"}`,
+		"max":   `{"provider":"max","token":"secret","device_id":"device","group_id":"-1"}`,
+		"":      `{"provider":"vk"}`,
+		"other": `{"provider":"other","token":"secret","device_id":"device"}`,
+	}
+	const csqtt = `{"backend":"csqtt","peer":"127.0.0.1:46000","password":"p","device_id":"d","hashes":["rawlinevkteamsguest"],"hash_source":"manual","vk_anon_path":"vkcalls","captcha_mode":"auto","obfs":"audio","workers":10,"listen":"127.0.0.1:1","socks":"127.0.0.1:2","socks_user":"u","socks_pass":"p","turn_account":%s}`
+	const wdtt = `{"backend":"wdttplus","peer":"127.0.0.1:56000","password":"p","device_id":"d","hashes":[],"workers":9,"captcha_mode":"auto","listen":"127.0.0.1:1","socks":"127.0.0.1:2","socks_user":"u","socks_pass":"p","turn_account":%s}`
+	for name, account := range accounts {
+		want := name != "" && name != "other"
+		path := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(path, []byte(fmt.Sprintf(csqtt, account)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readCSQTTConfig(path); (err == nil) != want {
+			t.Errorf("CSQTT with %q: %v", name, err)
+		}
+		if err := os.WriteFile(path, []byte(fmt.Sprintf(wdtt, account)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readWdttPlusConfig(path); (err == nil) != want {
+			t.Errorf("WDTT Plus with %q: %v", name, err)
+		}
 	}
 }
 

@@ -1,4 +1,5 @@
 #include "include/configs/sub/warp.h"
+#include "include/configs/common/TurnServices.h"
 #include "include/configs/ParseDiagnostics.h"
 #include "include/configs/RelayImportDefaults.h"
 #include "include/configs/common/XrayBalancers.h"
@@ -892,6 +893,27 @@ int TestQwdttImport() {
         check(PR::ResolveXrayGeo(PR::SourceDocument(geoOptions), missing).contains("MISSING") && missing == beforeMissing, "missing category reports a useful error without corrupting the config");
     }
     {
+        // Geo data that is not there costs only its own rules, and never sends the server's sites past the VPN.
+        namespace PR = Subscription::ProviderRouting;
+        const auto rulesOf = [](bool globalProxy, QJsonObject &document) {
+            document = QJsonObject{{"Name", "Provider"}, {"GlobalProxy", globalProxy}, {"Geositeurl", "ftp://no.invalid/a"}, {"Geoipurl", "ftp://no.invalid/b"},
+                                   {"BlockSites", QJsonArray{"geosite:MISSING"}}, {"DirectSites", QJsonArray{"geosite:MISSING", "domain:example.com"}},
+                                   {"ProxyIp", QJsonArray{"geoip:MISSING"}}};
+            return PR::Profile(document, "Happ");
+        };
+        QJsonObject document;
+        const auto open = rulesOf(true, document);
+        const auto own = std::count_if(open->Rules.begin(), open->Rules.end(), [](const auto &rule) { return !rule->rule_set.isEmpty(); });
+        const auto before = open->Rules.size();
+        const auto skipped = PR::ResolveGeo(*open, document);
+        check(own == 3 && skipped.size() == 3 && open->Rules.size() == before - 2 && open->defaultOutboundID == Configs::proxyID, "rules left without conditions are dropped");
+        check(std::any_of(open->Rules.begin(), open->Rules.end(), [](const auto &rule) { return rule->domain_suffix == QStringList{"example.com"} && rule->rule_set.isEmpty() && rule->outboundID == Configs::directID; }),
+              "the rest of a rule stays without its geo category");
+        const auto closed = rulesOf(false, document);
+        PR::ResolveGeo(*closed, document);
+        check(closed->defaultOutboundID == Configs::proxyID && document["GlobalProxy"].toBool(), "a lost list of the server's sites sends everything through the server");
+    }
+    {
         // A server test without the provider's geo files keeps everything but the rules that need them.
         auto config = QJsonDocument::fromJson(R"({"routing":{"rules":[{"domain":["geosite:ru"],"outboundTag":"direct"},{"ip":["!geoip:ru"]},{"domain":["example.com"],"outboundTag":"block"}]},"dns":{"servers":[{"address":"1.1.1.1","domains":["geosite:ru"]},"8.8.8.8"]},"outbounds":[{"tag":"proxy"}]})").object();
         Subscription::ProviderRouting::DropGeoRules(config);
@@ -1547,6 +1569,19 @@ proxies:
     QString missingAccount;
     check(RelayTurnAccount("qwdtt", "203.0.113.10", 56000, &missingAccount).isEmpty() &&
           !missingAccount.isEmpty(), "missing VK account is rejected");
+    {
+        // No account bound and none chosen: guest calls. A chosen account that is gone is an error, never another service.
+        QString error;
+        check(RelayTurnSource("qwdtt", "203.0.113.10", 56000, {}, false, &error)["provider"] == "teams" && error.isEmpty(), "guest calls without an account");
+        const auto previous = Configs::dataManager->settingsRepo->vk_account_selection;
+        RelaySetProfileAccount("csqtt", "203.0.113.10", 46000, "max-2", "p");
+        check(RelayTurnSource("csqtt", "203.0.113.10", 46000, "p", true, &error).isEmpty() && !error.isEmpty(), "an unbound chosen account is not replaced");
+        Configs::dataManager->settingsRepo->vk_account_selection = previous;
+        const auto ids = [](const QString &typed) { QStringList found; for (const auto &s : Configs::TurnServices::Find(typed)) found << s.id; return found.join(','); };
+        check(ids("").isEmpty() && ids("vk") == "teams,vk" && ids("Teams") == "teams" && ids("https://teams.vk.com/room") == "teams" &&
+              ids("vk.com/call/join/x") == "vk" && ids("https://web.max.ru") == "max" && ids("evilvk.com").isEmpty() && ids("zoom").isEmpty(),
+              "TURN services are found by name and link");
+    }
     relayImportFixture = 2;
     auto tests = Configs::BuildTestConfig(testProfiles);
     check(tests->error.isEmpty() && tests->fullConfigs.size() == 1 && tests->qwdttConfigs.size() == 1, "qWDTT test config uses a session-owned bridge");
@@ -2231,6 +2266,10 @@ proxies:
                     "routing":{"balancers":[{"tag":"best","selector":["proxy"],"strategy":{"type":"leastPing"}}],"rules":[{"type":"field","network":"tcp,udp","balancerTag":"best"}]}})").object();
                 const auto servers = Configs::XrayBalancers::Split(automatic);
                 check(servers.size() == 2 && servers[0].name.contains("proxy-1") && !servers[0].whole && servers[1].config["protocol"] == "trojan", "an Xray balancer splits into its servers");
+                Configs::Custom shown;
+                shown.type = Configs::Custom::CustomXrayFullConfig;
+                shown.config = QString::fromUtf8(QJsonDocument(automatic).toJson());
+                check(shown.DisplayType() == "Xray" && shown.DisplayAddress().endsWith(": 2"), "an auto-select is shown as one, not as its first server");
                 Configs::XrayBalancers::Prepare(automatic);
                 check(automatic.contains("observatory") && automatic["routing"].toObject()["balancers"].toArray().first().toObject()["fallbackTag"] == "proxy-1",
                       "a balancer without checks gets them and falls back to a server, not to the direct outbound");
