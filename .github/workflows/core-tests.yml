@@ -1,0 +1,60 @@
+name: Core tests
+# The whole core suite, which build.yml runs only in part, and Xray on the Go of the Windows 7 and macOS 10.15 builds.
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths: ['core/**', 'script/reality_overlay.py', 'script/patch_*.py', '.github/workflows/core-tests.yml']
+permissions:
+  contents: read
+concurrency:
+  group: core-tests-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CGO_ENABLED: '0'
+  TAGS: with_gvisor,with_clash_api,with_quic,with_wireguard,with_utls,with_dhcp,with_tailscale,with_openvpn,with_openconnect,badlinkname,tfogo_checklinkname0
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        go: [current, legacy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: "1.27.2"
+          cache: false
+      - uses: arduino/setup-protoc@v3
+        with:
+          version: "31.1"
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate the RPC code
+        working-directory: core
+        run: |
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+          protoc -I gen --go_out=gen --go-grpc_out=gen gen/libcore.proto
+      - name: Vet and test the whole core
+        if: matrix.go == 'current'
+        working-directory: core
+        run: |
+          # The IPsec test binds UDP 500 and 4500.
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+          GOFLAGS=$(python3 ../script/reality_overlay.py)
+          export GOFLAGS
+          go vet -tags "$TAGS,with_purego,with_naive_outbound" ./...
+          go test -vet=off -count=1 -ldflags=-checklinkname=0 -tags "$TAGS,with_purego,with_naive_outbound" ./...
+      - name: Test Xray on Go 1.26
+        if: matrix.go == 'legacy'
+        working-directory: core
+        run: |
+          mkdir -p "$RUNNER_TEMP/legacy"
+          curl -fL --retry 8 --retry-all-errors --retry-max-time 300 "https://github.com/MetaCubeX/go/releases/download/build/go1.26.linux-amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP/legacy"
+          export GOCMD="$RUNNER_TEMP/legacy/go/bin/go" GOTOOLCHAIN=local
+          "$GOCMD" version
+          GOFLAGS=$(python3 ../script/reality_overlay.py)
+          export GOFLAGS
+          "$GOCMD" test -vet=off -count=1 -ldflags=-checklinkname=0 -tags "$TAGS" ./internal/xray ./internal/rpc ./internal/xraydns github.com/xtls/xray-core/transport/internet/reality github.com/xtls/xray-core/infra/conf
