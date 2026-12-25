@@ -34,7 +34,7 @@ qsizetype keyStart(const QString &text, qsizetype at) {
     }
     return first;
 }
-// A whole number of a VP8 option that fits in 32 bits, as the pinned olcRTC link package reads it (af62c022):
+// A whole number of a VP8 option that fits in 32 bits, as the pinned olcRTC link package reads it (e46307ce):
 // anything else, an overflow included, is no value and leaves the choice to the other name.
 std::optional<qint64> vp8Number(const QJsonValue &raw) {
     if (raw.isUndefined() || raw.isNull()) return std::nullopt;
@@ -109,15 +109,17 @@ bool olcrtc::ParseFromLink(const QString &link) {
     o["transport"] = aliases.value(spec, spec); return ParseFromJson(o);
 }
 QString olcrtc::Validate() const {
-    if (!QStringList{"jitsi", "telemost", "wbstream", "vkcalls", "vkteams", "mtslink", "dion", "salutejazz", "max", "ktalk"}.contains(provider)) return RuText("olcRTC: неизвестный сервис");
+    if (!QStringList{"jitsi", "telemost", "wbstream", "vkcalls", "vkteams", "mtslink", "dion", "salutejazz", "max", "ktalk", "bitrix24"}.contains(provider)) return RuText("olcRTC: неизвестный сервис");
     if ((provider == "vkcalls" || provider == "vkteams" || provider == "mtslink" || provider == "dion") && transport != "vp8channel") return RuText("VK Calls / VK Teams / MTS Link / DION: требуется VP8");
-    if ((provider == "salutejazz" || provider == "max" || provider == "ktalk") && transport != "datachannel") return RuText("SaluteJazz / MAX / Kontur Talk: требуется DataChannel");
+    if ((provider == "salutejazz" || provider == "max" || provider == "ktalk" || provider == "bitrix24") && transport != "datachannel") return RuText("SaluteJazz / MAX / Kontur Talk / Bitrix24: требуется DataChannel");
     if (provider == "max" && token.trimmed().isEmpty()) return RuText("MAX: требуется токен звонков");
     if (!QStringList{"datachannel", "vp8channel", "seichannel", "videochannel"}.contains(transport)) return RuText("olcRTC: неизвестный транспорт");
     if (provider == "telemost" && (transport == "datachannel" || transport == "seichannel")) return RuText("Телемост не поддерживает этот транспорт");
     if (provider == "wbstream" && transport == "datachannel" && token.isEmpty()) return RuText("WB Stream DataChannel требует токен с правами публикации");
     if (room.trimmed().isEmpty() || room.contains('\n') || room.contains('\r')) return RuText("Укажите комнату olcRTC");
     if (provider == "jitsi") { const QUrl u(isUrl(room) ? room : "https://" + room); if (!u.isValid() || u.scheme() != "https" || u.host().isEmpty() || u.path().size() < 2 || !u.userInfo().isEmpty()) return RuText("Укажите ссылку Jitsi вида https://сервер/комната"); }
+    // As upstream auth/bitrix24 ParseRoom reads it: <portal>/<conference> or the whole conference link.
+    if (provider == "bitrix24" && !QRegularExpression(QStringLiteral("^(https://)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.bitrix24\\.(ru|by|kz|com|de|eu|es|fr|it|pl|uk|in|com\\.br|com\\.tr)/(video/)?[A-Za-z0-9]{4,32}/?([?#].*)?$"), QRegularExpression::CaseInsensitiveOption).match(room.trimmed()).hasMatch()) return RuText("Укажите ссылку на видеоконференцию Bitrix24");
     if (!QRegularExpression("^[0-9a-fA-F]{64}$").match(key).hasMatch()) return RuText("Ключ olcRTC должен содержать 64 шестнадцатеричных символа");
     const QUrl resolver("tcp://" + dns); if (resolver.host().isEmpty() || resolver.port() < 1 || resolver.port() > 65535 || !resolver.userInfo().isEmpty() || !resolver.path().isEmpty()) return RuText("DNS: укажите адрес и порт");
     const QMap<QString, QPair<int,int>> limits{{"vp8-fps", {1,120}}, {"vp8-batch", {1,64}}, {"fps", {1,120}}, {"batch", {1,64}}, {"frag", {1,65535}}, {"ack-ms", {1,60000}}, {"video-w", {1,4096}}, {"video-h", {1,4096}}, {"video-fps", {1,120}}, {"video-qr-size", {0,65535}}, {"video-tile-module", {1,270}}, {"video-tile-rs", {0,200}}};
