@@ -9,6 +9,7 @@
 
 #include "include/configs/sub/GroupUpdater.hpp"
 #include "include/database/GroupsRepo.h"
+#include "include/engine/connection/ConnectionManager.h"
 #include "include/engine/services/GroupService.h"
 #include "include/ui/group/dialog_edit_group.h"
 #include "include/ui/group/dialog_provider_routing.h"
