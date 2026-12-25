@@ -166,6 +166,26 @@ namespace Configs::XrayBalancers {
         return out;
     }
 
+    QList<QJsonObject> Pool(const QJsonObject &config) {
+        const auto list = balancers(config);
+        if (list.isEmpty()) return {};
+        const auto outbounds = objects(config["outbounds"]);
+        for (const auto &rule : objects(config["routing"].toObject()["rules"])) {
+            if (!catchAll(rule)) continue;
+            for (const auto &balancer : list) {
+                if (balancer["tag"].toString().isEmpty() || balancer["tag"] != rule["balancerTag"]) continue;
+                const auto selectors = strings(balancer["selector"]);
+                QList<QJsonObject> out;
+                for (const auto &outbound : outbounds)
+                    if (!isInfra(outbound) && std::any_of(selectors.begin(), selectors.end(), [&](const QString &s) { return outbound["tag"].toString().startsWith(s); })) out << outbound;
+                return out;
+            }
+            // Without an inbound condition this rule already takes everything, so a later balancer gets nothing.
+            if (!rule.contains("inboundTag")) return {};
+        }
+        return {};
+    }
+
     QJsonObject Chain(const QJsonObject &generated, const QJsonObject &user, const QString &nextTag) {
         auto config = user;
         auto provided = objects(config["outbounds"]);

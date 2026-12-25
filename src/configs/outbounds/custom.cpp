@@ -5,6 +5,8 @@
 #include "include/configs/common/XrayBalancers.h"
 #include "include/configs/common/xrayMultiplex.h"
 #include "include/configs/outbounds/xrayVless.h"
+#include "include/global/RuText.h"
+#include <QSet>
 #include "include/global/Utils.hpp"
 
 #include <QCoreApplication>
@@ -714,6 +716,12 @@ namespace Configs
     }
 
     QString Custom::DisplayXrayType() const {
+        if (type == CustomXrayFullConfig) {
+            QSet<QString> protocols;
+            for (const auto &server : XrayBalancers::Pool(QString2QJsonObject(config))) protocols << server["protocol"].toString();
+            // An auto-select over servers of different protocols has no single one to name.
+            if (protocols.size() > 1) return "Xray";
+        }
         auto protocol = DisplayXrayOutbound()["protocol"].toString();
         if (protocol.isEmpty()) return "Custom Xray Config";
         if (protocol == "vless") return "VLESS";
@@ -830,6 +838,11 @@ namespace Configs
         if (type == CustomFullConfig) {
             const auto obj = DisplaySingBoxOutbound();
             return ::DisplayAddress(obj["server"].toString(), obj["server_port"].toInt());
+        }
+        if (type == CustomXrayFullConfig) {
+            // One server's address would pass an auto-select off as that server.
+            if (const auto pool = XrayBalancers::Pool(QString2QJsonObject(config)); pool.size() > 1)
+                return RuText("Автовыбор · серверов: %1").arg(pool.size());
         }
         if (type == CustomXrayOutbound || type == CustomXrayFullConfig) {
             const auto outbound = type == CustomXrayOutbound ? QString2QJsonObject(config) : DisplayXrayOutbound();

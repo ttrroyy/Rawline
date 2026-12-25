@@ -23,6 +23,9 @@ namespace Configs::XrayBalancers {
     // The servers of a config with balancers, one by one; empty when it has none.
     QList<Server> Split(const QJsonObject &config);
 
+    // The servers the balancer of the main traffic chooses from; empty when that traffic goes to one outbound.
+    QList<QJsonObject> Pool(const QJsonObject &config);
+
     // Joins the app's chain (generated: its bridges and hops) and a full config that is one of its hops into one Xray
     // config. The hop itself is a loopback outbound of generated (Hop) that enters the provider's routing through the
     // bridge tag; its servers dial through the hop nextTag when there is one.
