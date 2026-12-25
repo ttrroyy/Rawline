@@ -40,14 +40,24 @@ const (
 
 type object = map[string]any
 
+// freePort returns a port free for both TCP and UDP: Windows keeps ranges of UDP ports to itself.
 func freePort(t *testing.T) int {
 	t.Helper()
-	tcp, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	var udpErr error
+	for range 100 {
+		tcp, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tcp.Close() // Held until a port is found, so that the next attempt gets another one.
+		var udp net.PacketConn
+		if udp, udpErr = net.ListenPacket("udp", tcp.Addr().String()); udpErr == nil {
+			udp.Close()
+			return tcp.Addr().(*net.TCPAddr).Port
+		}
 	}
-	defer tcp.Close()
-	return tcp.Addr().(*net.TCPAddr).Port
+	t.Fatal(udpErr)
+	return 0
 }
 
 func startBox(t *testing.T, config object) {
