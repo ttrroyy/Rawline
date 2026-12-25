@@ -51,6 +51,7 @@ namespace
         if (member.state == "dead") return QObject::tr("Failing");
         if (member.state == "cooldown") return QObject::tr("Paused");
         if (member.state == "suspect") return QObject::tr("Suspect");
+        if (member.isStalled()) return QObject::tr("Stalls");
         return member.state;
     }
 
@@ -59,7 +60,7 @@ namespace
         if (member.state == "ok") return 0;
         if (member.state == "degraded") return 1;
         if (member.state == "untested") return 2;
-        if (member.state == "suspect") return 3;
+        if (member.state == "suspect" || member.isStalled()) return 3;
         if (member.state == "cooldown") return 4;
         return 5; // dead
     }
@@ -136,6 +137,7 @@ namespace
             if (remainingMs > 0) return QObject::tr("real connections failing — retried in %1s").arg((remainingMs + 999) / 1000);
             return QObject::tr("real connections failing — retried soon");
         }
+        if (member.isStalled()) return QObject::tr("froze while loading data — checked again later");
         if (member.state == "cooldown") {
             const auto secs = (member.cooldownUntilMs - QDateTime::currentMSecsSinceEpoch()) / 1000;
             if (secs > 0) return QObject::tr("failed to connect, retrying in %1s").arg(secs);

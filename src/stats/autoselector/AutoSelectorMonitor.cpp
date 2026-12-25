@@ -347,8 +347,8 @@ namespace Stats
                     next.selectedProfileID = entry.profileID;
                 }
                 if (entry.pinned) next.pinnedName = entry.name;
-                // "untested" has not failed, only not been reached; "suspect" passes the probes a re-rank would repeat.
-                if (entry.isUsable() || entry.state == "untested" || entry.isSuspect()) usable++;
+                // "untested" has not failed, only not been reached; "suspect" and "stalled" pass the probes a re-rank would repeat.
+                if (entry.isUsable() || entry.state == "untested" || entry.isSuspect() || entry.isStalled()) usable++;
                 next.members.append(entry);
             }
         }

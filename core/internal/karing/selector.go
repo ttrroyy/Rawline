@@ -29,8 +29,8 @@ func Register(registry *outbound.Registry) {
 }
 
 func New(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.AutoSelectorOutboundOptions) (adapter.Outbound, error) {
-	// Explicit priority, balancing and passive routing keep their existing semantics.
-	if options.Strategy == group.StrategyPriority || options.Balance || options.Passive != nil && options.Passive.Enabled {
+	// Explicit priority, balancing, passive routing and the stall check keep their existing semantics.
+	if options.Strategy == group.StrategyPriority || options.Balance || options.StallCheck || options.Passive != nil && options.Passive.Enabled {
 		return group.NewAutoSelector(ctx, router, logger, tag, options)
 	}
 	interval := time.Duration(options.Interval)

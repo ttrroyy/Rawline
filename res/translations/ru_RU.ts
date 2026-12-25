@@ -7273,6 +7273,14 @@ In priority order: try the tiers below from the top. The selector stays on the h
         <source>How long a website keeps using the profile that last worked for it, and keeps avoiding a profile that failed it.</source>
         <translation>Сколько сайт продолжает использовать профиль, который последним у него работал, и избегать того, что его подвёл.</translation>
     </message>
+    <message>
+        <source>Drop servers that stall</source>
+        <translation>Отсеивать зависающие серверы</translation>
+    </message>
+    <message>
+        <source>Some networks let a server send only its first kilobytes and then freeze the connection, which a latency check does not notice. On: the selector also loads up to 32 KB through the profiles it may use, one at a time, and sets aside those that freeze: for 5 minutes, then 30 minutes, then 3 hours. The profile in use is checked again about every 5 minutes. This takes a little traffic.</source>
+        <translation>Некоторые сети пропускают от сервера только первые килобайты, а потом соединение замирает, и проверка задержки этого не видит. Включено: автовыбор ещё загружает до 32 КБ через профили, которые может использовать, по одному, и откладывает зависшие: на 5 минут, затем на 30 минут, затем на 3 часа. Рабочий профиль проверяется снова примерно раз в 5 минут. Это тратит немного трафика.</translation>
+    </message>
 </context>
 <context>
     <name>EditChain</name>
@@ -14276,6 +14284,14 @@ Release note:
     <message>
         <source>real connections failing — retried soon</source>
         <translation>реальные соединения падают — скоро повтор</translation>
+    </message>
+    <message>
+        <source>Stalls</source>
+        <translation>Зависает</translation>
+    </message>
+    <message>
+        <source>froze while loading data — checked again later</source>
+        <translation>завис при загрузке данных — проверим позже</translation>
     </message>
     <message>
         <source>Tor is enabled but not downloaded yet. Open Routing Settings &gt; Tor and press OK to download it.</source>

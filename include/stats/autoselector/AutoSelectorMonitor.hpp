@@ -52,10 +52,12 @@ namespace Stats
         [[nodiscard]] bool isUsable() const { return state == "ok" || state == "degraded"; }
         // Passes its probes, but recent real connections mostly fail.
         [[nodiscard]] bool isSuspect() const { return state == "suspect"; }
+        // Passes its probes, but froze while loading data.
+        [[nodiscard]] bool isStalled() const { return state == "stalled"; }
 
         [[nodiscard]] bool hasProblem() const
         {
-            return state == "dead" || state == "cooldown" || state == "degraded" || state == "suspect";
+            return state == "dead" || state == "cooldown" || state == "degraded" || state == "suspect" || isStalled();
         }
     };
 

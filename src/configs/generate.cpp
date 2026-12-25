@@ -2905,6 +2905,7 @@ namespace Configs {
                 groupObject["failback_delay"] = Int2String(selector->failbackDelaySec) + "s";
                 if (selector->failbackInterrupt) groupObject["failback_interrupt"] = true;
             }
+            if (selector->stallCheck) groupObject["stall_check"] = true;
             if (selector->passive)
                 groupObject["passive"] = QJsonObject{{"enabled", true}, {"site_memory", Int2String(selector->siteMemoryMins) + "m"}};
             ctx.outbounds.append(groupObject);

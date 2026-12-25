@@ -75,6 +75,9 @@ namespace Configs
         // How long a site sticks to the member that last answered it, and avoids one that failed it.
         int siteMemoryMins = 60;
 
+        // Also load a little data through the members: some networks freeze a connection after its first kilobytes.
+        bool stallCheck = false;
+
         [[nodiscard]] bool Prioritized() const { return strategy == "priority"; }
 
         // Index tiers.size() names the members that match no tier.
@@ -149,6 +152,7 @@ namespace Configs
             if (object.contains("failback_delay_sec")) failbackDelaySec = object["failback_delay_sec"].toInt(60);
             if (object.contains("failback_interrupt")) failbackInterrupt = object["failback_interrupt"].toBool(false);
             if (object.contains("passive")) passive = object["passive"].toBool(false);
+            if (object.contains("stall_check")) stallCheck = object["stall_check"].toBool(false);
             if (object.contains("site_memory_mins")) siteMemoryMins = object["site_memory_mins"].toInt(60);
             if (object.contains("pool")) pool = QJsonArray2QListInt(object["pool"].toArray());
             if (object.contains("pool_ranked_at")) poolRankedAt = static_cast<qint64>(object["pool_ranked_at"].toDouble());
@@ -196,6 +200,7 @@ namespace Configs
             object["failback_delay_sec"] = failbackDelaySec;
             object["failback_interrupt"] = failbackInterrupt;
             object["passive"] = passive;
+            object["stall_check"] = stallCheck;
             object["site_memory_mins"] = siteMemoryMins;
             object["pool"] =QListInt2QJsonArray(pool);
             object["pool_ranked_at"] = static_cast<double>(poolRankedAt);

@@ -386,3 +386,19 @@ func TestIncumbentToleranceAndManualSelection(t *testing.T) {
 		t.Fatalf("status: %+v", status)
 	}
 }
+
+// Only the core's own selector has the stall check, so the switch must not be lost on the URL-test one.
+func TestStallCheckUsesTheCoreSelector(t *testing.T) {
+	first := &fixtureOutbound{outbound.NewAdapter("direct", "first", []string{N.NetworkTCP}, nil)}
+	ctx := service.ContextWithPtr(context.Background(), urltest.NewHistoryStorage())
+	ctx = service.ContextWith[adapter.OutboundManager](ctx, fixtureManager{members: map[string]adapter.Outbound{"first": first}})
+	for _, stallCheck := range []bool{false, true} {
+		created, err := New(ctx, nil, log.NewNOPFactory().Logger(), "test", option.AutoSelectorOutboundOptions{Outbounds: references("first"), StallCheck: stallCheck})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, core := created.(*group.AutoSelector); core != stallCheck {
+			t.Fatalf("stall check %v: got %T", stallCheck, created)
+		}
+	}
+}

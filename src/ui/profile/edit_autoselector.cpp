@@ -244,6 +244,7 @@ void EditAutoSelector::onStart(std::shared_ptr<Configs::Profile> _ent) {
     ui->failback_delay->setValue(outbound->failbackDelaySec);
     ui->failback_interrupt->setChecked(outbound->failbackInterrupt);
     ui->passive->setChecked(outbound->passive);
+    ui->stall_check->setChecked(outbound->stallCheck);
     ui->site_memory->setValue(outbound->siteMemoryMins);
 
     m_loading = false;
@@ -304,6 +305,7 @@ bool EditAutoSelector::onEnd() {
     outbound->failbackDelaySec = ui->failback_delay->value();
     outbound->failbackInterrupt = ui->failback_interrupt->isChecked();
     outbound->passive = ui->passive->isChecked();
+    outbound->stallCheck = ui->stall_check->isChecked();
     outbound->siteMemoryMins = ui->site_memory->value();
     // The cross-field rules have passed, so this only clamps what the spin boxes cannot produce.
     outbound->Normalize();

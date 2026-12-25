@@ -818,6 +818,16 @@ In priority order: try the tiers below from the top. The selector stays on the h
             </property>
            </widget>
           </item>
+          <item row="9" column="1">
+           <widget class="QCheckBox" name="stall_check">
+            <property name="text">
+             <string>Drop servers that stall</string>
+            </property>
+            <property name="toolTip">
+             <string>Some networks let a server send only its first kilobytes and then freeze the connection, which a latency check does not notice. On: the selector also loads up to 32 KB through the profiles it may use, one at a time, and sets aside those that freeze: for 5 minutes, then 30 minutes, then 3 hours. The profile in use is checked again about every 5 minutes. This takes a little traffic.</string>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>
@@ -991,6 +1001,7 @@ In priority order: try the tiers below from the top. The selector stays on the h
   <tabstop>failback_interrupt</tabstop>
   <tabstop>passive</tabstop>
   <tabstop>site_memory</tabstop>
+  <tabstop>stall_check</tabstop>
   <tabstop>balance_mode</tabstop>
   <tabstop>balance_interval</tabstop>
   <tabstop>test_url</tabstop>
