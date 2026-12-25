@@ -3,10 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +18,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -35,6 +41,7 @@ type turnAccount struct {
 	UserAgent      map[string]string `json:"user_agent,omitempty"`
 	GroupID        string            `json:"group_id,omitempty"`
 	ConversationID string            `json:"conversation_id,omitempty"`
+	Renewal        *acctRenewal      `json:"renewal,omitempty"`
 }
 
 var acctConversationID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -76,6 +83,7 @@ var acctMAXWebAgent = map[string]any{
 }
 
 var errAcctCallGone = errors.New("provider call no longer exists")
+var errAcctMAXRefused = errors.New("MAX refused the session; bind the account again")
 
 type turnLease struct {
 	User, Pass string
@@ -454,11 +462,171 @@ func acctCallID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", id[0:4], id[4:6], id[6:8], id[8:10], id[10:])
 }
 
-// maxCallToken signs in as web.max.ru does: INIT (6) with the web profile, LOGIN (19), then the call token (158).
+// acctRenewal is where a MAX session renewed by its LOGIN waits for the app's account store, encrypted with a key only
+// that store and this helper hold. Without it the renewed token would end with the helper and the binding would go stale.
+type acctRenewal struct {
+	Path string `json:"path"`
+	Key  string `json:"key"`
+}
+
+// acctRenewed is the file's content: the newest token and the SHA-256 of those it replaced, by which the store and
+// other helpers of the same account tell that it continues their own.
+type acctRenewed struct {
+	Token    string   `json:"token"`
+	Replaced []string `json:"replaced"`
+}
+
+const acctRenewalAAD = "rawline-max-session"
+
+func acctTokenHash(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func (r *acctRenewed) replaces(token string) bool { return r.has(acctTokenHash(token)) }
+
+func (r *acctRenewed) has(hash string) bool {
+	for _, old := range r.Replaced {
+		if old == hash {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *acctRenewal) cipher() (cipher.AEAD, error) {
+	key, err := base64.StdEncoding.DecodeString(r.Key)
+	if err != nil || len(key) != 32 || !filepath.IsAbs(r.Path) {
+		return nil, errors.New("invalid renewal store")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
+}
+
+func (r *acctRenewal) read() (acctRenewed, error) {
+	var renewed acctRenewed
+	box, err := r.cipher()
+	if err != nil {
+		return renewed, err
+	}
+	data, err := os.ReadFile(r.Path)
+	if err != nil {
+		return renewed, err
+	}
+	if len(data) < box.NonceSize() {
+		return renewed, errors.New("damaged renewal store")
+	}
+	if data, err = box.Open(nil, data[:box.NonceSize()], data[box.NonceSize():], []byte(acctRenewalAAD)); err != nil {
+		return renewed, err
+	}
+	err = json.Unmarshal(data, &renewed)
+	return renewed, err
+}
+
+func (r *acctRenewal) save(old, next string) error {
+	box, err := r.cipher()
+	if err != nil {
+		return err
+	}
+	renewed := acctRenewed{Token: next}
+	add := func(hash string) {
+		if hash != acctTokenHash(next) && !renewed.has(hash) {
+			renewed.Replaced = append(renewed.Replaced, hash)
+		}
+	}
+	// Another helper of this account may have renewed it too: whoever holds either token goes on with this one.
+	if earlier, err := r.read(); err == nil && (earlier.Token == old || earlier.replaces(old)) {
+		for _, hash := range earlier.Replaced {
+			add(hash)
+		}
+		add(acctTokenHash(earlier.Token))
+	}
+	add(acctTokenHash(old))
+	if extra := len(renewed.Replaced) - 512; extra > 0 {
+		renewed.Replaced = renewed.Replaced[extra:]
+	}
+	plain, err := json.Marshal(renewed)
+	if err != nil {
+		return err
+	}
+	nonce := make([]byte, box.NonceSize())
+	if _, err = rand.Read(nonce); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(r.Path), ".renewed-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(box.Seal(nonce, nonce, plain, []byte(acctRenewalAAD)))
+	if err == nil {
+		err = file.Sync()
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), r.Path)
+}
+
+// adoptRenewed goes on with the session another helper of this account renewed since ours was given out.
+func (l *accountLeaser) adoptRenewed() bool {
+	if l.account.Renewal == nil {
+		return false
+	}
+	renewed, err := l.account.Renewal.read()
+	if err != nil || renewed.Token == "" || renewed.Token == l.account.Token || !renewed.replaces(l.account.Token) {
+		return false
+	}
+	l.account.Token = renewed.Token
+	return true
+}
+
+// acctMAXProfile is the web client profile of INIT: the browser the session was made in, when the binding names it.
+func acctMAXProfile(bound map[string]string) map[string]any {
+	profile := make(map[string]any, len(acctMAXWebAgent))
+	for key, value := range acctMAXWebAgent {
+		profile[key] = value
+	}
+	// The version stays ours: the one kept at the binding only gets older.
+	for _, key := range []string{"osVersion", "deviceName", "headerUserAgent", "locale", "deviceLocale", "screen", "timezone"} {
+		if value := bound[key]; value != "" && len(value) <= 512 && !strings.ContainsAny(value, "\r\n\x00") {
+			profile[key] = value
+		}
+	}
+	return profile
+}
+
+// maxCallToken signs in with the newest session of the account and asks for its call token.
 func (l *accountLeaser) maxCallToken(ctx context.Context) (string, error) {
+	l.adoptRenewed()
+	token, err := l.maxSignIn(ctx)
+	if errors.Is(err, errAcctMAXRefused) && l.account.Renewal != nil {
+		// Another helper may be renewing the session at this very moment: its token is there shortly.
+		select {
+		case <-ctx.Done():
+			return "", err
+		case <-time.After(time.Second):
+		}
+		if l.adoptRenewed() {
+			token, err = l.maxSignIn(ctx)
+		}
+	}
+	return token, err
+}
+
+// maxSignIn does as web.max.ru: INIT (6) with the web profile, LOGIN (19), then the call token (158).
+func (l *accountLeaser) maxSignIn(ctx context.Context) (string, error) {
+	profile := acctMAXProfile(l.account.UserAgent)
+	agent, _ := profile["headerUserAgent"].(string)
 	options := &websocket.DialOptions{HTTPClient: l.http, HTTPHeader: http.Header{}}
 	options.HTTPHeader.Set("Origin", acctMAXOrigin)
-	options.HTTPHeader.Set("User-Agent", acctMAXAgent)
+	options.HTTPHeader.Set("User-Agent", agent)
 	conn, _, err := websocket.Dial(ctx, l.socket, options)
 	if err != nil {
 		return "", fmt.Errorf("MAX is unreachable: %w", err)
@@ -466,7 +634,7 @@ func (l *accountLeaser) maxCallToken(ctx context.Context) (string, error) {
 	defer conn.CloseNow()
 	conn.SetReadLimit(acctDecodedLimit)
 	session := &acctMAXSession{conn: websocket.NetConn(ctx, conn, websocket.MessageBinary)}
-	if _, err := session.exchange(6, map[string]any{"deviceId": l.account.DeviceID, "userAgent": acctMAXWebAgent,
+	if _, err := session.exchange(6, map[string]any{"deviceId": l.account.DeviceID, "userAgent": profile,
 		"clientSessionId": time.Now().UnixMilli()}); err != nil {
 		return "", fmt.Errorf("MAX INIT: %w", err)
 	}
@@ -477,12 +645,15 @@ func (l *accountLeaser) maxCallToken(ctx context.Context) (string, error) {
 	}
 	attrs, _ := response["tokenAttrs"].(map[string]any)
 	loginAttrs, _ := attrs["LOGIN"].(map[string]any)
-	next, _ := loginAttrs["token"].(string)
-	if next == "" {
-		next, _ = response["token"].(string)
-	}
-	if next != "" {
-		// shortcut: the rotated session lives for this bridge only, the bound one stays valid; persist it if MAX starts revoking.
+	if next, _ := loginAttrs["token"].(string); next != "" {
+		// Saved before anything else can fail: MAX has already moved the session to it.
+		if next != l.account.Token && l.account.Renewal != nil {
+			if err := l.account.Renewal.save(l.account.Token, next); err != nil {
+				fmt.Println("[TURN] MAX: the renewed session was not saved")
+			}
+		}
+		l.account.Token = next
+	} else if next, _ := response["token"].(string); next != "" {
 		l.account.Token = next
 	}
 	response, err = session.exchange(158, map[string]any{})
@@ -539,7 +710,7 @@ func (s *acctMAXSession) exchange(op uint16, request map[string]any) (map[string
 			if name, _ := refusal["error"].(string); name != "" && !strings.HasPrefix(name, "login.") {
 				return nil, fmt.Errorf("MAX refused opcode %d: %s", op, name)
 			}
-			return nil, errors.New("MAX refused the session; bind the account again")
+			return nil, errAcctMAXRefused
 		}
 	}
 	return nil, errors.New("MAX did not answer")

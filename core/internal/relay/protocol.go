@@ -126,7 +126,7 @@ func Run(input io.Reader, output io.Writer) (err error) {
 	case "secret-set":
 		err = secureSet(r.ID, r.Value)
 	case "secret-delete":
-		if strings.HasPrefix(r.ID, "account") {
+		if accountSlot.MatchString(r.ID) {
 			unlock, e := vaultLock(p.ctx, r.ID)
 			if e != nil {
 				return e
@@ -136,6 +136,10 @@ func Run(input io.Reader, output io.Writer) (err error) {
 		err = secureDelete(r.ID)
 		if err == keyring.ErrNotFound {
 			err = nil
+		}
+		if err == nil && strings.HasPrefix(r.ID, "max") {
+			maxKey = r.ID
+			dropMaxRenewals()
 		}
 	case "deploy", "uninstall":
 		err = p.deploy(r)

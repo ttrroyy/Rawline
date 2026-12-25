@@ -359,6 +359,9 @@ systemctl is-active --quiet mrtt`
 // MAX binds the session to the device only; the agent is the desktop web client's.
 func mrttServerAccount(turn map[string]any) map[string]any {
 	if turn["provider"] == "max" {
+		if agent, ok := turn["user_agent"].(map[string]string); ok {
+			return map[string]any{"transport": "web", "token": turn["token"], "device_id": turn["device_id"], "group_id": turn["group_id"], "user_agent": agent}
+		}
 		return map[string]any{"transport": "web", "token": turn["token"], "device_id": turn["device_id"], "group_id": turn["group_id"],
 			"user_agent": map[string]string{"deviceType": "WEB", "pushDeviceType": "WEBPUSH", "appVersion": "26.12.1", "deviceName": "Chrome",
 				"osVersion": "Windows", "locale": "ru", "deviceLocale": "ru", "timezone": "Europe/Moscow", "screen": "1080x1920 1.0x",

@@ -60,14 +60,22 @@ func accountsList() (map[string]any, error) {
 // accountTurn is the turn_account of a launch config: the bound account, as MRTT 1.3 imports it on a server.
 func (p *protocol) accountTurn(isMax bool) (map[string]any, error) {
 	if isMax {
-		a, e := readMaxAccount()
-		if e != nil || a.Token == "" {
+		if a, e := readMaxAccount(); e != nil || a.Token == "" {
 			return nil, fmt.Errorf("Аккаунт MAX не привязан")
+		}
+		a, renewal, e := maxForUse(p.ctx)
+		if e != nil {
+			return nil, e
 		}
 		if a.DeviceID == "" {
 			return nil, fmt.Errorf("Привяжите аккаунт MAX заново: нужна сессия нового входа")
 		}
-		return map[string]any{"provider": "max", "token": a.Token, "device_id": a.DeviceID, "group_id": a.Group}, nil
+		turn := map[string]any{"provider": "max", "token": a.Token, "device_id": a.DeviceID, "group_id": a.Group,
+			"renewal": map[string]string{"path": renewal, "key": a.RenewKey}}
+		if len(a.UserAgent) > 0 {
+			turn["user_agent"] = a.UserAgent
+		}
+		return turn, nil
 	}
 	unlock, e := vaultLock(p.ctx, accountKey)
 	if e != nil {

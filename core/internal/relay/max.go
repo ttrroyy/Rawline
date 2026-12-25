@@ -28,6 +28,10 @@ type maxAccount struct {
 	Auth string `json:"auth"`
 	// The web session's device: MAX gives the call token only to the device the token was issued to.
 	DeviceID string `json:"device_id,omitempty"`
+	// The browser of the sign-in, as web.max.ru reports it: the helper signs in as that same one.
+	UserAgent map[string]string `json:"user_agent,omitempty"`
+	// The key of the file where the TURN helper leaves a session MAX renewed (max_renewal.go).
+	RenewKey string `json:"renew_key,omitempty"`
 }
 
 var maxGroupID = regexp.MustCompile(`^-?[0-9]{1,64}$`)
@@ -84,7 +88,9 @@ const maxReadPage = `(function() {
             var v = parse(localStorage.getItem(k)); found.push(v); found = found.concat(fields(v)); });
         Object.keys(localStorage).forEach(function(k) { if (k.indexOf('__oneme_') === 0) found = found.concat(fields(parse(localStorage.getItem(k)))); });
         var device = found.filter(function(v) { return typeof v === 'string' && /^\S{4,128}$/.test(v); })[0] || '';
-        return JSON.stringify({url: location.href, token: typeof token === 'string' ? token : '', auth: raw || '', device: device, ready: ready});
+        return JSON.stringify({url: location.href, token: typeof token === 'string' ? token : '', auth: raw || '', device: device, ready: ready,
+            agent: navigator.userAgent, locale: (navigator.language || 'ru').slice(0, 2), screen: screen.width + 'x' + screen.height + ' ' + devicePixelRatio + 'x',
+            zone: Intl.DateTimeFormat().resolvedOptions().timeZone || ''});
     } catch (e) { return ''; }
 })()`
 
@@ -134,6 +140,7 @@ func (p *protocol) maxLogin(r Request) error {
 		return fmt.Errorf("Некорректный ID группы MAX")
 	}
 	previous, _ := readMaxAccount()
+	previous.adoptRenewed()
 	dir, e := os.MkdirTemp("", "rawline-max-")
 	if e != nil {
 		return e
@@ -192,6 +199,8 @@ func (p *protocol) maxLogin(r Request) error {
 	}
 	dark := r.Value == "dark"
 	restored, targetOpened, tokenSeen := false, false, false
+	// The stored session is open in this window: what the page renews in it belongs to the binding even without a new one.
+	continues := false
 	for ctx.Err() == nil {
 		time.Sleep(1500 * time.Millisecond)
 		answer, e := c.evaluate(maxReadPage)
@@ -208,6 +217,10 @@ func (p *protocol) maxLogin(r Request) error {
 			Auth   string `json:"auth"`
 			Device string `json:"device"`
 			Ready  bool   `json:"ready"`
+			Agent  string `json:"agent"`
+			Locale string `json:"locale"`
+			Screen string `json:"screen"`
+			Zone   string `json:"zone"`
 		}
 		if json.Unmarshal([]byte(answer), &page) != nil || !maxURL(page.URL) {
 			continue
@@ -218,8 +231,14 @@ func (p *protocol) maxLogin(r Request) error {
 			if page.Auth == "" && previous.Auth != "" {
 				text, _ := json.Marshal(previous.Auth)
 				_, _ = c.evaluate("localStorage.setItem('__oneme_auth', " + string(text) + "); location.reload(); ''")
+				continues = true
 				continue
 			}
+		}
+		if !validMaxToken(page.Token) {
+			continues = false
+		} else if continues && page.Token != previous.Token && page.Device != "" && p.keepMaxSession(previous.Token, page.Token, page.Auth, page.Device) == nil {
+			previous.Token = page.Token
 		}
 		if !page.Ready || !validMaxToken(page.Token) {
 			continue
@@ -244,8 +263,8 @@ func (p *protocol) maxLogin(r Request) error {
 			continue
 		}
 		p.emit("progress", "Токен получен. Группа найдена — сохраняем привязку…", nil)
-		encoded, _ := json.Marshal(maxAccount{Token: page.Token, Group: group, Auth: page.Auth, DeviceID: page.Device})
-		if e = secureSet(maxKey, string(encoded)); e != nil {
+		if e = p.bindMax(maxAccount{Token: page.Token, Group: group, Auth: page.Auth, DeviceID: page.Device,
+			UserAgent: maxUserAgent(page.Agent, page.Locale, page.Screen, page.Zone)}); e != nil {
 			return fmt.Errorf("Не удалось сохранить привязку. Попробуйте ещё раз.")
 		}
 		p.emit("result", "", map[string]any{"linked": true, "group": group})

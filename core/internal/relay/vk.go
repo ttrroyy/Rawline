@@ -43,6 +43,8 @@ type account struct {
 	RetryAfter int64             `json:"retryAfter"`
 	// The device of the account's own calls (auth.anonymLogin with the call token), kept so VK sees one device.
 	DeviceID string `json:"deviceId,omitempty"`
+	// The OAuth token VK gave without an end date: it serves when the session of the cookies is over.
+	LongToken string `json:"longToken,omitempty"`
 }
 type browserCookie struct {
 	Name     string  `json:"name"`
@@ -61,6 +63,10 @@ func readAccount() (account, error) {
 	}
 	var a account
 	e = json.Unmarshal([]byte(value), &a)
+	if a.Expires > time.Now().Add(vkLongLife).Unix() {
+		// Earlier versions used such a token for a year without a check, also after VK had revoked it.
+		a.LongToken, a.Expires = a.Token, 0
+	}
 	return a, e
 }
 func saveAccount(a account) error {
@@ -77,6 +83,63 @@ func trustedVK(raw string) bool {
 	}
 	host := strings.ToLower(u.Hostname())
 	return host == "vk.com" || strings.HasSuffix(host, ".vk.com") || host == "vk.ru" || strings.HasSuffix(host, ".vk.ru")
+}
+
+// vkLongLife tells an OAuth token VK gave for good from one of a day; vkTokenUse is how long any token serves unchecked.
+const vkLongLife, vkTokenUse = 25 * time.Hour, 30 * time.Minute
+
+func (a *account) take(token account) {
+	if token.Expires > time.Now().Add(vkLongLife).Unix() {
+		a.LongToken = token.Token
+	}
+	a.Token, a.Expires = token.Token, min(token.Expires, time.Now().Add(vkTokenUse).Unix())
+}
+
+// renewCookies keeps what VK changed in the session, as a browser does: the old values stop working sooner or later.
+// remixsid itself is never dropped here, so a refusal cannot unlink the account.
+func (a *account) renewCookies(response *http.Response) {
+	if response.Request == nil || !trustedVK(response.Request.URL.String()) {
+		return
+	}
+	host := strings.ToLower(response.Request.URL.Hostname())
+	for _, c := range response.Cookies() {
+		domain := host
+		if named := strings.ToLower(strings.TrimPrefix(c.Domain, ".")); named != "" {
+			if (host != named && !strings.HasSuffix(host, "."+named)) || !trustedVK("https://"+named+"/") {
+				continue
+			}
+			domain = "." + named
+		}
+		path := c.Path
+		if path == "" {
+			path = "/"
+		}
+		over := c.MaxAge < 0 || (c.MaxAge == 0 && !c.Expires.IsZero() && !c.Expires.After(time.Now()))
+		if c.Name == "remixsid" && (over || c.Value == "" || c.Value == "DELETED") {
+			continue
+		}
+		next := browserCookie{Name: c.Name, Value: c.Value, Domain: domain, Path: path, Secure: c.Secure, HTTPOnly: c.HttpOnly}
+		if c.MaxAge > 0 {
+			next.Expires = float64(time.Now().Unix() + int64(c.MaxAge))
+		} else if !c.Expires.IsZero() {
+			next.Expires = float64(c.Expires.Unix())
+		}
+		// A new slice: a copy of the account keeps its own cookies.
+		kept := make([]browserCookie, 0, len(a.Cookies)+1)
+		for _, old := range a.Cookies {
+			oldPath := old.Path
+			if oldPath == "" {
+				oldPath = "/"
+			}
+			if old.Name != c.Name || !strings.EqualFold(old.Domain, domain) || oldPath != path {
+				kept = append(kept, old)
+			}
+		}
+		if !over {
+			kept = append(kept, next)
+		}
+		a.Cookies = kept
+	}
 }
 
 var locationPattern = regexp.MustCompile(`location\.href\s*=\s*["']([^"']+)["']`)
@@ -137,10 +200,11 @@ func webToken(ctx context.Context, a *account) error {
 		}
 		e = json.NewDecoder(io.LimitReader(response.Body, 1024*1024)).Decode(&data)
 		response.Body.Close()
+		a.renewCookies(response)
 		if e == nil && data.Data.AccessToken != "" {
 			a.Token = data.Data.AccessToken
 			// The app keeps this token for 30 minutes and then asks again.
-			a.Expires = time.Now().Add(30 * time.Minute).Unix()
+			a.Expires = time.Now().Add(vkTokenUse).Unix()
 			if id := strings.Trim(string(data.Data.UserID), `"`); id != "" && id != "0" && id != "null" {
 				a.User = id
 			}
@@ -150,15 +214,41 @@ func webToken(ctx context.Context, a *account) error {
 	return fmt.Errorf("VK не выдал веб-токен")
 }
 
-// The token for calls: the web token first, then the OAuth chain of client 6287487, as proxy-turn-vk-android.
+// The token for calls: the web token first, then the OAuth chain of client 6287487, as proxy-turn-vk-android, and
+// last the token VK gave without an end date.
 func refreshToken(ctx context.Context, a *account) error {
+	e := errors.New("Сначала войдите в аккаунт VK")
+	if vkCookieHeader(a.Cookies) != "" {
+		if webToken(ctx, a) == nil {
+			return nil
+		}
+		e = oauthRefresh(ctx, a)
+	}
+	var limited vkError
+	if e == nil || errors.As(e, &limited) || ctx.Err() != nil || !longToken(ctx, a) {
+		return e
+	}
+	return nil
+}
+
+// longToken returns to the token without an end date. VK is asked first: a revoked one must lead to a new sign-in.
+func longToken(ctx context.Context, a *account) bool {
+	if a.LongToken == "" {
+		return false
+	}
+	if _, e := vkAPI(ctx, a.LongToken, "users.get"); e != nil {
+		var refused vkError
+		if errors.As(e, &refused) && (refused.Code == 5 || refused.Code == 27 || refused.Code == 28) {
+			a.LongToken = ""
+		}
+		return false
+	}
+	a.Token, a.Expires = a.LongToken, time.Now().Add(vkTokenUse).Unix()
+	return true
+}
+
+func oauthRefresh(ctx context.Context, a *account) error {
 	cookies := vkCookieHeader(a.Cookies)
-	if cookies == "" {
-		return fmt.Errorf("Сначала войдите в аккаунт VK")
-	}
-	if webToken(ctx, a) == nil {
-		return nil
-	}
 	bytes := make([]byte, 24)
 	if _, e := rand.Read(bytes); e != nil {
 		return e
@@ -196,6 +286,7 @@ func oauthChain(ctx context.Context, a *account, cookies, host, state string) er
 		for _, cookie := range response.Cookies() {
 			cookies = withCookie(cookies, cookie.Name, cookie.Value)
 		}
+		a.renewCookies(response)
 		body, e := io.ReadAll(io.LimitReader(response.Body, 2*1024*1024))
 		response.Body.Close()
 		if response.StatusCode == http.StatusTooManyRequests {
@@ -225,8 +316,7 @@ func oauthChain(ctx context.Context, a *account, cookies, host, state string) er
 				}
 				a.User = updated.User
 			}
-			a.Token = updated.Token
-			a.Expires = updated.Expires
+			a.take(updated)
 			return nil
 		}
 		current = target.String()
@@ -623,7 +713,8 @@ func (p *protocol) login(r Request) error {
 			if err == nil {
 				for _, page := range pages {
 					if a, ok := oauthToken(page.URL, state); ok {
-						saved.Token, saved.User, saved.Expires = a.Token, a.User, a.Expires
+						saved.User = a.User
+						saved.take(a)
 						linked = true
 						break
 					}
@@ -674,7 +765,8 @@ func (p *protocol) login(r Request) error {
 			return context.Canceled
 		}
 		if a, ok := oauthToken(location, state); ok {
-			saved.Token, saved.User, saved.Expires = a.Token, a.User, a.Expires
+			saved.User = a.User
+			saved.take(a)
 			linked = true
 			break
 		}
@@ -702,6 +794,15 @@ func (p *protocol) login(r Request) error {
 					saved.Cookies = cookies.Cookies
 					saved.UserAgent, _ = c.evaluate("navigator.userAgent")
 					if refreshToken(ctx, &saved) == nil {
+						// While the sign-in is fresh, VK may also give a token without an end date; no matter if not.
+						if saved.LongToken == "" {
+							spare := saved
+							quick, stop := context.WithTimeout(ctx, 15*time.Second)
+							if oauthRefresh(quick, &spare) == nil && spare.LongToken != "" && spare.User == saved.User {
+								saved.LongToken, saved.Cookies = spare.LongToken, spare.Cookies
+							}
+							stop()
+						}
 						linked = true
 						break
 					}
@@ -748,6 +849,9 @@ func (p *protocol) login(r Request) error {
 		saved.Hashes = old.Hashes
 		saved.DeviceID = old.DeviceID
 		saved.RetryAfter = old.RetryAfter
+		if saved.LongToken == "" {
+			saved.LongToken = old.LongToken
+		}
 	}
 	if saved.DeviceID == "" {
 		saved.DeviceID = newDeviceID()
