@@ -53,6 +53,10 @@ const wdttPlusTestUnit = "# Managed by WDTT Plus Android deploy\n# WDTT deploy c
 	"ExecStartPre=-/usr/bin/env bash -c \"ip link del wdtt0\"\n" +
 	"ExecStart=/usr/local/bin/wdtt-server -listen 0.0.0.0:56000 -wg-port 56001 -config-dir /etc/wdtt -wg-backend auto\n"
 
+// The unit deploy.sh writes from version 22 on: nothing in it names wdtt0 (RawlineMobile#47).
+const wdttPlusNewUnit = "# Managed by WDTT Plus Android deploy\n# WDTT deploy compatibility: 1\n[Unit]\nDescription=TARVIS Server\n[Service]\n" +
+	"ExecStart=/usr/local/bin/wdtt-server -listen 0.0.0.0:56000 -wg-port 56001 -config-dir /etc/wdtt -wg-backend auto -manage-input\n"
+
 const wdttPlusTestDB = `{"main_password":"old-password","passwords":{},"devices":{}}`
 
 func wdttPlusKeptData(t *testing.T, root string) {
@@ -112,6 +116,7 @@ func TestWdttPlusScenariosPassDeployScript(t *testing.T) {
 	}{
 		{"clean server", func(*testing.T, string) {}, wdttPlusNoInstall},
 		{"installed", func(t *testing.T, root string) { wdttPlusInstalled(t, root, wdttPlusTestUnit) }, wdttPlusAndroidDeploy},
+		{"installed by version 22 or later", func(t *testing.T, root string) { wdttPlusInstalled(t, root, wdttPlusNewUnit) }, wdttPlusAndroidDeploy},
 		{"installed after a failed start", func(t *testing.T, root string) {
 			wdttPlusInstalled(t, root, wdttPlusTestUnit)
 			wdttPlusWrite(t, root, "etc/wdtt/.android-deploy-preserved", "Preserved by WDTT Plus Android deploy\n", 0o600)
@@ -189,6 +194,10 @@ func TestWdttPlusRefusedOwners(t *testing.T) {
 			wdttPlusInstalled(t, root, "# Managed by WDTT Plus standalone server installer\n"+wdttPlusTestUnit)
 			wdttPlusWrite(t, root, "var/lib/wdtt-server-installer/ownership", "Managed by WDTT Plus standalone server installer\n", 0o600)
 		}, wdttPlusStandalone, false},
+		{"installer transaction in progress", func(t *testing.T, root string) {
+			wdttPlusInstalled(t, root, wdttPlusNewUnit)
+			wdttPlusWrite(t, root, "var/lib/wdtt-server-installer/transaction", "install\n", 0o600)
+		}, wdttPlusUnknown, false},
 		{"service without server", func(t *testing.T, root string) {
 			wdttPlusKeptData(t, root)
 			wdttPlusWrite(t, root, "etc/systemd/system/wdtt.service", wdttPlusTestUnit, 0o644)
