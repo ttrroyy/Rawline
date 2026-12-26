@@ -19,7 +19,7 @@ public:
     QString Prepare();
     static bool SupportsUDP(const QString &provider, const QString &transport) {
         return transport == "vp8channel" ||
-            (transport == "datachannel" && (provider == "wbstream" || provider == "salutejazz"));
+            (transport == "datachannel" && (provider == "wbstream" || provider == "salutejazz" || provider == "bitrix24"));
     }
     bool SupportsUDP() const { return SupportsUDP(provider, transport); }
     BuildResult Build() override {
