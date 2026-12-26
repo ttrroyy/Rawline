@@ -345,6 +345,8 @@ int TestQwdttImport() {
             server->outbound->name = "plain hop";
             Configs::dataManager->profilesRepo->Save(server);
             check(Configs::dataManager->profilesRepo->AddProfile(selector, warp->gid), "the auto selection fixture is saved");
+            // No core runs here: members of an auto selection get the local checks only.
+            const Configs::ScopedOfflineValidation offline;
             const auto pooled = Configs::BuildSingBoxConfig(selector);
             check(pooled->error.isEmpty() && count(pooled->coreConfig) == 1, "the common WARP is no member of an auto selection behind it");
             auto route = std::make_shared<Configs::RouteProfile>();
