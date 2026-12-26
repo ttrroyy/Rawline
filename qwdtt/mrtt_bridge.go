@@ -382,7 +382,11 @@ func runMRTTBridge(path string) error {
 	}()
 	configs := make(chan string, 1)
 	scanDone := make(chan struct{})
-	go func() { defer close(scanDone); scanMRTTOutput(ctx, c, reader, configs, send, cancel); _, _ = io.Copy(io.Discard, reader) }()
+	go func() {
+		defer close(scanDone)
+		scanMRTTOutput(ctx, c, reader, configs, send, cancel)
+		_, _ = io.Copy(io.Discard, reader)
+	}()
 	defer func() { cancel(); reader.Close(); <-scanDone }()
 	if err = command.Start(); err != nil {
 		return errors.New("cannot start bundled MRTT transport")

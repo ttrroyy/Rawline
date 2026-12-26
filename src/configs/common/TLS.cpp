@@ -612,9 +612,9 @@ namespace Configs {
             certificate_sha256 = certificateSha256FromPcs(query.queryItemValue("pinSHA256", QUrl::FullyDecoded), "pinSHA256");
         }
         if (query.hasQueryItem("tls_certificate_public_key_sha256")) certificate_public_key_sha256 = CertificatePinsFromHex(tlsLinkList(query.queryItemValue("tls_certificate_public_key_sha256", QUrl::FullyDecoded)));
-        if (query.hasQueryItem("tls_client_certificate")) client_certificate = query.queryItemValue("tls_client_certificate", QUrl::FullyDecoded).split(",");
+        if (query.hasQueryItem("tls_client_certificate")) client_certificate = TlsCertificatesFromLink(query.queryItemValue("tls_client_certificate", QUrl::FullyDecoded));
         if (query.hasQueryItem("tls_client_certificate_path")) client_certificate_path = query.queryItemValue("tls_client_certificate_path");
-        if (query.hasQueryItem("tls_client_key")) client_key = query.queryItemValue("tls_client_key", QUrl::FullyDecoded).split(",");
+        if (query.hasQueryItem("tls_client_key")) client_key = TlsCertificatesFromLink(query.queryItemValue("tls_client_key", QUrl::FullyDecoded));
         if (query.hasQueryItem("tls_client_key_path")) client_key_path = query.queryItemValue("tls_client_key_path");
         // sing-box 1.15 names the method instead: segment, disorder (its variant) or record.
         const auto fragmentText = query.queryItemValue("tls_fragment");

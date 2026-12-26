@@ -47,9 +47,14 @@ namespace Configs
     // Pins pasted as hex SHA-256 (as openssl prints them, colons allowed) in the base64 form sing-box takes; others unchanged.
     QStringList CertificatePinsFromHex(const QStringList& pins);
 
-    // A link's PEM certificates. Other apps write the marker's space as '+', which stays a '+' in the base64 itself.
+    // A link's PEM blocks. Other apps write the markers' spaces as '+', which stays a '+' in the base64 itself.
     inline QStringList TlsCertificatesFromLink(QString text) {
-        text.replace("BEGIN+CERTIFICATE", "BEGIN CERTIFICATE").replace("END+CERTIFICATE", "END CERTIFICATE");
+        for (const auto* marker : {"CERTIFICATE", "PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"}) {
+            for (const auto* edge : {"BEGIN ", "END "}) {
+                const auto line = QString::fromLatin1(edge) + QString::fromLatin1(marker);
+                text.replace("-----" + QString(line).replace(' ', '+') + "-----", "-----" + line + "-----");
+            }
+        }
         return text.split(",", Qt::SkipEmptyParts);
     }
 
