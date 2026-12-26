@@ -1473,7 +1473,7 @@ var exitRaw = [...]string{
         ExecStart=$THREEPROXY_BIN /etc/wdtt/3proxy.cfg
         ExecStartPost=/usr/local/lib/wdtt/local-proxy-firewall up
         ExecStopPost=/usr/local/lib/wdtt/local-proxy-firewall down
-        ExecReload=/bin/kill -HUP $MAINPID
+        ExecReload=/bin/kill -HUP \$MAINPID
         Restart=on-failure
 
         [Install]
