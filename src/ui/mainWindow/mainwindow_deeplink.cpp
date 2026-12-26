@@ -1,5 +1,6 @@
 #include "include/configs/sub/ProviderRouting.h"
 #include "include/ui/mainwindow.h"
+#include "include/ui/setting/WarpPage.h"
 
 #include <algorithm>
 #include <utility>
@@ -393,10 +394,12 @@ void MainWindow::dialog_message_impl(MwMessage cmd, const QStringList &args) {
         break;
     case MwMessage::ProfileChanged:
         refresh_proxy_list({}, true);
+        if (warpPage != nullptr && warpPage->isVisible()) warpPage->refresh();
         if (changed(MwArg::RestartProxy)) connection()->noteRestartNeeded(Engine::RestartReason::Profile);
         break;
     case MwMessage::GroupsChanged:
         refresh_groups();
+        if (warpPage != nullptr && warpPage->isVisible()) warpPage->refresh();
         profilesTableModel->invalidateAddresses();
         if (changed(MwArg::RestartProxy)) connection()->noteRestartNeeded(Engine::RestartReason::Group);
         break;

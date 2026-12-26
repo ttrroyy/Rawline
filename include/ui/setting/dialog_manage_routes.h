@@ -71,27 +71,6 @@ private:
 
     void show_dns_object_editor();
 
-    void generate_warp_config();
-
-    void generate_amnezia_packets();
-
-    // WARP identities of their own, kept as ordinary profiles for chains and routing rules.
-    void setup_warp_profiles();
-    void reload_warp_profiles();
-    void create_warp_profile();
-    void edit_warp_profile();
-    void delete_warp_profiles();
-
-    QListWidget *warpProfiles = nullptr;
-    QPushButton *warpProfileCreate = nullptr;
-    QPushButton *warpProfileEdit = nullptr;
-    QPushButton *warpProfileFind = nullptr;
-    QPushButton *warpProfileDelete = nullptr;
-
-    QStringList warpAmneziaPackets;
-    QString warpAmneziaError;
-    bool warpAmneziaPending = false;
-
     struct DnsAdvancedDraft {
         int cache_capacity;
         bool disable_cache;

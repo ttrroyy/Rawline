@@ -5,6 +5,8 @@
 #include "include/configs/generate.h"
 #include "include/configs/sub/warp.h"
 #include "include/database/DatabaseManager.h"
+#include "include/database/ProfilesRepo.h"
+#include "include/database/entities/Profile.h"
 #include "include/engine/EditLocks.h"
 #include "include/engine/ThreadCheck.h"
 #include "include/global/Utils.hpp"
@@ -41,12 +43,26 @@ namespace Engine::WarpService {
                 if (mode == QLatin1String("amnezia")) settings->warp_amnezia_packets = packets;
             }
             settings->warp_mode = mode;
+            settings->warp_profile = -1;
             settings->Save();
         }
     } // namespace
 
     Status Current() {
         const auto &settings = Configs::dataManager->settingsRepo;
+        if (settings->warp_profile >= 0) {
+            const auto ent = Configs::dataManager->profilesRepo->GetProfile(settings->warp_profile);
+            const bool usable = ent != nullptr && ent->outbound != nullptr && Configs::WarpReady();
+            return Status{
+                .enabled = settings->enable_warp,
+                .mode = Configs::WarpModeInUse(),
+                .configured = usable,
+                .endpoint = usable ? ent->outbound->DisplayAddress() : QString(),
+                .addresses = {},
+                .termsAccepted = settings->warp_tos_accepted,
+                .registering = warpServiceRegistering,
+            };
+        }
         const bool masque = settings->warp_mode == QLatin1String("masque");
         return Status{
             .enabled = settings->enable_warp,
@@ -73,10 +89,11 @@ namespace Engine::WarpService {
         const bool wasEnabled = settings->enable_warp;
         const bool enabled = change.enabled.value_or(wasEnabled);
         const QString mode = change.mode.value_or(settings->warp_mode);
-        if (enabled == wasEnabled && mode == settings->warp_mode) return std::nullopt;
-        // The dialog writes every warp_* field back on OK.
+        // An explicit mode asks for the built-in identity of that mode instead of the chosen profile.
+        const int profile = change.mode ? -1 : settings->warp_profile;
+        if (enabled == wasEnabled && mode == settings->warp_mode && profile == settings->warp_profile) return std::nullopt;
         if (IsBeingEdited(EditTarget::Routes)) return warpServiceEditing();
-        if (enabled && !Configs::WarpConfigured(mode)) {
+        if (enabled && !(profile >= 0 ? Configs::WarpReady() : Configs::WarpConfigured(mode))) {
             return ServiceError{409, QStringLiteral("warp_not_configured"),
                                 QStringLiteral("WARP has no device for the %1 mode yet; register one first").arg(mode)};
         }
@@ -88,6 +105,7 @@ namespace Engine::WarpService {
         settings->enable_warp = enabled;
         if (enabled) settings->enable_tor = false;
         settings->warp_mode = mode;
+        settings->warp_profile = profile;
         settings->Save();
         // Tor outranks WARP, so WARP changes under a Tor that stays on change nothing.
         result->restartNeeded = torWas ? enabled : wasEnabled || enabled;

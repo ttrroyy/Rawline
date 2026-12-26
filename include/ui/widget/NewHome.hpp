@@ -260,6 +260,9 @@ public:
     bool attached() const { return m_attached; }
     void groupChanged();
     void refreshWarpMark();
+
+    // Opens the tab of a page of the lower panel; nothing while the classic interface is on.
+    void showPage(const QWidget *page);
     void refresh();
     void arrange() { setArranging(true); }
     // The smallest window the arrangement fits in, without the side room that centering adds.

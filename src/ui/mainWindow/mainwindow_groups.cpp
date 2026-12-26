@@ -224,9 +224,13 @@ void MainWindow::show_group_tab_menu(const QPoint &p) {
         return;
     }
 
-    // The actions run inside menu.exec(), whose event loop may let the API add or delete groups: each resolves the id again.
     const int clickedGid = ui->tabWidget->tabBar()->tabData(clickedIndex).toInt();
     ui->tabWidget->setCurrentIndex(clickedIndex);
+    show_group_menu(clickedGid, ui->tabWidget->tabBar()->mapToGlobal(p));
+}
+
+void MainWindow::show_group_menu(int clickedGid, const QPoint &globalPos) {
+    // The actions run inside menu.exec(), whose event loop may let the API add or delete groups: each resolves the id again.
     QMenu menu(this);
 
     const auto clickedGroup = Configs::dataManager->groupsRepo->GetGroup(clickedGid);
@@ -276,11 +280,11 @@ void MainWindow::show_group_tab_menu(const QPoint &p) {
         connect(menu.addAction(tr("Speed Test selected Group")), &QAction::triggered, this, [=,this]{
             if (const auto group = Configs::dataManager->groupsRepo->GetGroup(clickedGid)) tests()->runSpeedTests(group->Profiles());
         });
-        // Clean up acts on the current group; setCurrentIndex above already switched to the clicked one.
+        // Clean up acts on the current group, which the callers already made the clicked one.
         menu.addSeparator();
         menu.addMenu(ui->menu_clean_up);
     }
-    menu.exec(ui->tabWidget->tabBar()->mapToGlobal(p));
+    menu.exec(globalPos);
 }
 
 void MainWindow::delete_group(int gid, const QString &title) {

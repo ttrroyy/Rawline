@@ -8,13 +8,9 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include "include/database/GroupsRepo.h"
-#include <QCompleter>
 #include <QListWidget>
 #include "include/database/ProfilesRepo.h"
 #include "include/engine/EngineEvents.h"
-#include "include/global/RuText.h"
-#include "include/ui/profile/dialog_edit_profile.h"
-#include "include/ui/scanner/dialog_warp_finder.h"
 
 #include <QClipboard>
 
@@ -46,7 +42,6 @@
 #include <srslist.h>
 
 #include "include/configs/generate.h"
-#include "include/configs/sub/warp.h"
 #include "include/configs/sub/RouteUpdater.hpp"
 
 #include "include/database/GroupsRepo.h"
@@ -57,31 +52,7 @@
 #include "include/ui/utils/UiMode.h"
 
 namespace {
-    // Mirrors the core's warp defaultAPIHosts.
-    QStringList defaultWarpApiHosts() {
-        return {QStringLiteral("api.cloudflareclient.com"), QStringLiteral("api.devices.cloudflare.com")};
-    }
-
     constexpr int manageRoutesDefaultCacheCapacity = 65536;
-
-    // The same trimming as the core's warp normalizeHosts.
-    QString normalizeWarpApiHost(const QString &line) {
-        static const QRegularExpression pathStart("[/?#]");
-        QString host = line.trimmed().toLower();
-        if (host.startsWith("https://")) host.remove(0, 8);
-        else if (host.startsWith("http://")) host.remove(0, 7);
-        if (const auto end = host.indexOf(pathStart); end >= 0) host.truncate(end);
-        return host;
-    }
-
-    QStringList normalizeWarpApiHosts(const QString &text) {
-        QStringList hosts;
-        for (const auto &line : text.split('\n')) {
-            const auto host = normalizeWarpApiHost(line);
-            if (!host.isEmpty() && !hosts.contains(host)) hosts << host;
-        }
-        return hosts;
-    }
 
     // Names and notes from shared or fetched profiles must not render as rich text.
     void manageRoutesPlainBox(QWidget *parent, QMessageBox::Icon icon, const QString &title, const QString &text, const QString &details = {}) {
@@ -104,25 +75,6 @@ namespace {
         if (!Configs::ParseDnsAddress(text, &parsed, &why)) return why;
         if (parsed.type == "local" || parsed.type == "dhcp" || Validation::Ip(parsed.server).isEmpty()) return {};
         return DialogManageRoutes::tr("Use an IP address, for example 223.5.5.5 or tls://1.1.1.1: this server resolves the names of the others.");
-    }
-
-    QString manageRoutesReservedProblem(const QString &text) {
-        const auto items = Validation::Items(text, Validation::Split::Comma);
-        if (items.isEmpty()) return {};
-        const bool bytes = items.size() == 3 && std::all_of(items.begin(), items.end(), [](const QString &item) {
-            return Validation::Int(item, 0, 255).isEmpty();
-        });
-        return bytes ? QString() : DialogManageRoutes::tr("Use three numbers from 0 to 255, for example 12,34,56.");
-    }
-
-    // The core takes interface addresses as prefixes only.
-    QStringList manageRoutesWithPrefix(QStringList addresses) {
-        for (auto &address : addresses) {
-            // Unchecked while WARP is off, so only a real address gets a prefix.
-            if (address.contains('/') || !Validation::Ip(address).isEmpty()) continue;
-            address += Validation::Ip(address, Validation::Family::V4).isEmpty() ? "/32" : "/128";
-        }
-        return addresses;
     }
 
     // ParsePredefinedDNS's grammar: it hands the core the address as QHostAddress normalises it, zone dropped.
@@ -162,107 +114,6 @@ namespace {
         return {};
     }
 
-    void editWarpApiHosts(QWidget *parent) {
-        auto w = new QDialog(parent);
-        w->setWindowTitle(DialogManageRoutes::tr("WARP Registration Domains"));
-        w->setWindowModality(Qt::ApplicationModal);
-
-        auto layout = new QVBoxLayout(w);
-
-        auto hint = new QLabel(DialogManageRoutes::tr("One domain per line. They are tried in order and the first one that accepts the registration is used. "
-                                                      "Leave empty to use %1.").arg(defaultWarpApiHosts().join(", ")), w);
-        hint->setWordWrap(true);
-        layout->addWidget(hint);
-
-        const auto &saved = Configs::dataManager->settingsRepo->warp_api_hosts;
-        auto tEdit = new QPlainTextEdit(w);
-        tEdit->setPlainText((saved.isEmpty() ? defaultWarpApiHosts() : saved).join('\n'));
-        layout->addWidget(tEdit);
-
-        auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Horizontal, w);
-        layout->addWidget(buttons);
-
-        auto popupForm = new Validation::Form(w);
-        popupForm->attachStatus(buttons);
-        popupForm->bindLines(tEdit, [](const QString &line) {
-            const auto host = normalizeWarpApiHost(line);
-            if (host.isEmpty()) return QString();
-            // The core requests "https://" + host, where a bare IPv6 address reads as host:port.
-            if (host.count(':') > 1 && !host.startsWith('['))
-                return DialogManageRoutes::tr("Put an IPv6 address in brackets, for example [2606:4700::1].");
-            return Validation::HostPort(host, false);
-        }).label(w->windowTitle());
-        popupForm->markAll();
-
-        QObject::connect(buttons, &QDialogButtonBox::accepted, w, [=] {
-            if (!popupForm->validateAll()) return;
-            auto hosts = normalizeWarpApiHosts(tEdit->toPlainText());
-            // Saving the defaults verbatim would freeze them and miss later changes to the built-in list.
-            if (hosts == defaultWarpApiHosts()) hosts.clear();
-            Configs::dataManager->settingsRepo->warp_api_hosts = hosts;
-            Configs::dataManager->settingsRepo->Save();
-            w->accept();
-        });
-        QObject::connect(buttons, &QDialogButtonBox::rejected, w, &QDialog::reject);
-
-        w->resize(w->sizeHint().boundedTo(parent->screen()->availableGeometry().size()));
-        w->exec();
-        w->deleteLater();
-    }
-
-    void editWarpAdvanced(QWidget *parent) {
-        auto w = new QDialog(parent);
-        w->setWindowTitle(DialogManageRoutes::tr("Advanced WARP Settings"));
-        w->setWindowModality(Qt::ApplicationModal);
-
-        auto *settings = Configs::dataManager->settingsRepo.get();
-        auto layout = new QVBoxLayout(w);
-
-        auto registration = new QGroupBox(DialogManageRoutes::tr("Registration"), w);
-        auto registrationForm = new QFormLayout(registration);
-        auto hint = new QLabel(DialogManageRoutes::tr("Applies only when registration connects directly, not through a running profile."),
-                               registration);
-        hint->setWordWrap(true);
-        registrationForm->addRow(hint);
-        auto fragment = new QCheckBox(DialogManageRoutes::tr("Fragment TLS"), registration);
-        fragment->setChecked(settings->warp_api_tls_fragment);
-        registrationForm->addRow(fragment);
-        auto recordFragment = new QCheckBox(DialogManageRoutes::tr("Record fragment"), registration);
-        recordFragment->setChecked(settings->warp_api_tls_record_fragment);
-        registrationForm->addRow(recordFragment);
-        auto fallbackDelay = new QLineEdit(settings->warp_api_tls_fragment_fallback_delay, registration);
-        fallbackDelay->setPlaceholderText(QStringLiteral("500ms"));
-        registrationForm->addRow(DialogManageRoutes::tr("Fallback delay"), fallbackDelay);
-        const auto syncFallbackDelay = [=] {
-            fallbackDelay->setEnabled(fragment->isChecked());
-            if (auto *label = registrationForm->labelForField(fallbackDelay)) label->setEnabled(fragment->isChecked());
-        };
-        QObject::connect(fragment, &QCheckBox::toggled, w, syncFallbackDelay);
-        syncFallbackDelay();
-        layout->addWidget(registration);
-
-        auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Horizontal, w);
-        layout->addWidget(buttons);
-
-        auto popupForm = new Validation::Form(w);
-        popupForm->attachStatus(buttons);
-        popupForm->bind(fallbackDelay, Validation::Rules::Duration());
-        popupForm->markAll();
-
-        QObject::connect(buttons, &QDialogButtonBox::accepted, w, [=] {
-            if (!popupForm->validateAll()) return;
-            settings->warp_api_tls_fragment = fragment->isChecked();
-            settings->warp_api_tls_record_fragment = recordFragment->isChecked();
-            settings->warp_api_tls_fragment_fallback_delay = fallbackDelay->text().trimmed();
-            settings->Save();
-            w->accept();
-        });
-        QObject::connect(buttons, &QDialogButtonBox::rejected, w, &QDialog::reject);
-
-        w->resize(w->sizeHint().boundedTo(parent->screen()->availableGeometry().size()));
-        w->exec();
-        w->deleteLater();
-    }
 }
 
 void DialogManageRoutes::reloadProfileItems() {
@@ -726,32 +577,6 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
         on_import_route_clicked();
     });
 
-    ui->enable_warp->setChecked(Configs::dataManager->settingsRepo->enable_warp && !Configs::dataManager->settingsRepo->enable_tor);
-    ui->warp_mode->setCurrentIndex(Configs::dataManager->settingsRepo->warp_mode == "masque" ? 1 : Configs::dataManager->settingsRepo->warp_mode == "amnezia" ? 2 : 0);
-    ui->warp_private_key->setText(Configs::dataManager->settingsRepo->warp_private_key);
-    ui->warp_public_key->setText(Configs::dataManager->settingsRepo->warp_public_key);
-    ui->warp_ifc_addrs->setText(Configs::dataManager->settingsRepo->warp_ifc_addrs.join(","));
-    ui->warp_ep->setText(Configs::dataManager->settingsRepo->warp_ep);
-    ui->warp_reserved->setText(Configs::dataManager->settingsRepo->warp_reserved.join(","));
-    ui->warp_masque_ep->setText(Configs::dataManager->settingsRepo->warp_masque_ep);
-    ui->warp_masque_private_key->setText(Configs::dataManager->settingsRepo->warp_masque_private_key);
-    ui->warp_masque_peer_public_key->setText(Configs::dataManager->settingsRepo->warp_masque_peer_public_key);
-    ui->warp_masque_ifc_addrs->setText(Configs::dataManager->settingsRepo->warp_masque_ifc_addrs.join(","));
-    ui->warp_masque_sni->setText(Configs::dataManager->settingsRepo->warp_masque_sni);
-    ui->warp_masque_http_mode->setCurrentIndex(std::clamp(Configs::dataManager->settingsRepo->warp_masque_http_mode, 0, 2));
-    warpAmneziaPackets = Configs::dataManager->settingsRepo->warp_amnezia_packets;
-    auto showWarpMode = [this](int index) {
-        UiMode::SetVisible(ui->warp_wg_box, index != 1);
-        UiMode::SetVisible(ui->warp_masque_box, index == 1);
-        if (index == 2 && warpAmneziaPackets.isEmpty()) generate_amnezia_packets();
-    };
-    showWarpMode(ui->warp_mode->currentIndex());
-    connect(ui->warp_mode, &QComboBox::currentIndexChanged, this, showWarpMode);
-    connect(ui->warp_autogen, &QPushButton::clicked, this, &DialogManageRoutes::generate_warp_config);
-    connect(ui->warp_api_hosts_btn, &QPushButton::clicked, this, [this] { editWarpApiHosts(this); });
-    connect(ui->warp_advanced_btn, &QPushButton::clicked, this, [this] { editWarpAdvanced(this); });
-    setup_warp_profiles();
-
     ui->enable_tor->setChecked(Configs::dataManager->settingsRepo->enable_tor);
     const auto showTorStatus = [this] {
         const bool installed = Engine::AssetUpdates::TorInstalled();
@@ -759,13 +584,7 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
         ui->tor_status->setVisible(installed || ui->enable_tor->isChecked());
     };
     showTorStatus();
-    connect(ui->enable_tor, &QCheckBox::toggled, this, [this, showTorStatus](bool on) {
-        if (on) ui->enable_warp->setChecked(false);
-        showTorStatus();
-    });
-    connect(ui->enable_warp, &QCheckBox::toggled, this, [this](bool on) {
-        if (on) ui->enable_tor->setChecked(false);
-    });
+    connect(ui->enable_tor, &QCheckBox::toggled, this, showTorStatus);
 
     // A custom DNS object greys out the DNS fields, so Simple mode keeps its switch beside them while it is on.
     if (ui->use_dns_object->isChecked()) {
@@ -788,330 +607,11 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
         return QString();
     }, nullptr, Validation::Severity::Error, tr("DNS Object"));
 
-    // The fields the build refuses to start without while WARP is on; it ignores them all while WARP is off.
-    const auto warpField = [this](Validation::Rule rule) -> Validation::Rule {
-        return [this, rule = std::move(rule)](const QString &text) {
-            if (text.isEmpty()) return tr("Required while WARP is on: click Generate Warp Config, or fill it in.");
-            return rule ? rule(text) : QString();
-        };
-    };
-    const auto warpOn = [this] { return ui->enable_warp->isChecked(); };
-    const auto addresses = Validation::Rules::List(Validation::Split::Comma, Validation::Rules::Cidr(Validation::Family::Any, true));
-    form->bind(ui->warp_ep, warpField(Validation::Rules::HostPort(false))).when(warpOn);
-    form->bind(ui->warp_private_key, warpField(Validation::Rules::Base64Key(32))).when(warpOn);
-    form->bind(ui->warp_public_key, warpField(Validation::Rules::Base64Key(32))).when(warpOn);
-    form->bind(ui->warp_ifc_addrs, warpField(addresses)).when(warpOn);
-    form->bind(ui->warp_reserved, manageRoutesReservedProblem).when(warpOn);
-    form->bind(ui->warp_masque_ep, warpField(Validation::Rules::HostPort(false))).when(warpOn);
-    form->bind(ui->warp_masque_private_key, warpField({})).when(warpOn);
-    form->bind(ui->warp_masque_peer_public_key, warpField({})).when(warpOn);
-    form->bind(ui->warp_masque_ifc_addrs, warpField(addresses)).when(warpOn);
-    const QList<QWidget *> warpFields = {ui->warp_ep, ui->warp_private_key, ui->warp_public_key, ui->warp_ifc_addrs, ui->warp_reserved,
-                                         ui->warp_masque_ep, ui->warp_masque_private_key, ui->warp_masque_peer_public_key, ui->warp_masque_ifc_addrs};
-    const auto revalidateWarp = [this, warpFields] {
-        for (auto *field : warpFields) form->revalidate(field);
-    };
-    connect(ui->enable_warp, &QCheckBox::toggled, form, revalidateWarp);
-    connect(ui->warp_mode, &QComboBox::currentIndexChanged, form, revalidateWarp);
-    // Simple mode hides the fields above, and hidden fields are not validated.
-    form->addRule({ui->enable_warp, ui->warp_mode}, [this] {
-        if (!UiMode::Simple() || !ui->enable_warp->isChecked()) return QString();
-        const QList<QLineEdit *> fields = ui->warp_mode->currentIndex() == 1
-            ? QList<QLineEdit *>{ui->warp_masque_ep, ui->warp_masque_private_key, ui->warp_masque_peer_public_key, ui->warp_masque_ifc_addrs}
-            : QList<QLineEdit *>{ui->warp_ep, ui->warp_private_key, ui->warp_public_key, ui->warp_ifc_addrs};
-        const bool missing = std::any_of(fields.cbegin(), fields.cend(), [](const QLineEdit *edit) { return edit->text().trimmed().isEmpty(); });
-        return missing ? tr("WARP has no config yet: click Generate Warp Config.") : QString();
-    }, nullptr, Validation::Severity::Error, ui->enable_warp->text());
-    form->addRule({ui->enable_warp, ui->warp_mode}, [this] {
-        if (!ui->enable_warp->isChecked() || ui->warp_mode->currentIndex() != 2 || !warpAmneziaPackets.isEmpty()) return QString();
-        if (warpAmneziaPending) return tr("Generating the AmneziaWG QUIC signature...");
-        return warpAmneziaError.isEmpty() ? tr("AmneziaWG has no QUIC signature yet: click Generate Warp Config.") : warpAmneziaError;
-    }, nullptr, Validation::Severity::Error, ui->warp_mode_l->text());
     form->markAll();
 
     ADD_ASTERISK(this)
     // Frozen .ui geometry clips this dialog once a translation outgrows it.
     resize(sizeHint().expandedTo(size()).boundedTo(screen()->availableGeometry().size()));
-}
-
-void DialogManageRoutes::generate_warp_config() {
-    if (!Configs_network::ConfirmWarpTerms(this)) return;
-
-    const bool masque = ui->warp_mode->currentIndex() == 1;
-    const bool amnezia = ui->warp_mode->currentIndex() == 2;
-    const auto originalText = ui->warp_autogen->text();
-    ui->warp_autogen->setEnabled(false);
-    ui->warp_autogen->setText(tr("Generating config..."));
-
-    QPointer<DialogManageRoutes> self(this);
-    runOnNewThread([self, masque, amnezia, originalText] {
-        QString error;
-        QString packetError;
-        const auto conf = Configs_network::RegisterWarp(masque ? "masque" : "wireguard", &error);
-        const auto packets = conf && amnezia ? Configs_network::GenerateWarpCamouflage(packetError) : QStringList();
-        runOnUiThread([self, masque, amnezia, originalText, conf, error, packets, packetError] {
-            if (self == nullptr) return;
-            auto *dialog = self.data();
-            if (!conf) {
-                dialog->ui->warp_autogen->setText(originalText);
-                dialog->ui->warp_autogen->setEnabled(true);
-                MessageBoxWarning(tr("Failed to generate warp config"), error);
-                return;
-            }
-            if (amnezia) {
-                if (packetError.isEmpty()) dialog->warpAmneziaPackets = packets;
-                dialog->warpAmneziaError = packetError;
-            }
-            QStringList addrs;
-            if (!conf->ipv4.isEmpty()) addrs << conf->ipv4 + "/32";
-            if (!conf->ipv6.isEmpty()) addrs << conf->ipv6 + "/128";
-            if (masque) {
-                dialog->ui->warp_masque_private_key->setText(conf->privateKey);
-                dialog->ui->warp_masque_peer_public_key->setText(conf->peerPublicKey);
-                dialog->ui->warp_masque_ep->setText(conf->endpoint);
-                dialog->ui->warp_masque_ifc_addrs->setText(addrs.join(","));
-            } else {
-                dialog->ui->warp_private_key->setText(conf->privateKey);
-                dialog->ui->warp_public_key->setText(conf->peerPublicKey);
-                dialog->ui->warp_ep->setText(conf->endpoint);
-                dialog->ui->warp_ifc_addrs->setText(addrs.join(","));
-                dialog->ui->warp_reserved->setText(QListInt2QListString(conf->reserved).join(","));
-            }
-            dialog->form->refresh();
-            if (!packetError.isEmpty()) {
-                dialog->ui->warp_autogen->setText(originalText);
-                dialog->ui->warp_autogen->setEnabled(true);
-                MessageBoxWarning(tr("Failed to generate warp config"), packetError);
-                return;
-            }
-            dialog->ui->warp_autogen->setText(tr("Success!"));
-            setTimeout([dialog, originalText] {
-                dialog->ui->warp_autogen->setText(originalText);
-                dialog->ui->warp_autogen->setEnabled(true);
-            }, dialog, 2000);
-        });
-    });
-}
-
-void DialogManageRoutes::generate_amnezia_packets() {
-    if (warpAmneziaPending) return;
-    warpAmneziaPending = true;
-    QPointer<DialogManageRoutes> self(this);
-    runOnNewThread([self] {
-        QString error;
-        const auto packets = Configs_network::GenerateWarpCamouflage(error);
-        runOnUiThread([self, packets, error] {
-            if (self == nullptr) return;
-            auto *dialog = self.data();
-            dialog->warpAmneziaPending = false;
-            if (error.isEmpty()) dialog->warpAmneziaPackets = packets;
-            dialog->warpAmneziaError = error;
-            dialog->form->refresh();
-        });
-    });
-}
-
-void DialogManageRoutes::setup_warp_profiles() {
-    auto *box = new QGroupBox(RuText("Отдельные WARP"), this);
-    auto *layout = new QVBoxLayout(box);
-    auto *hint = new QLabel(RuText("У каждого своя регистрация в Cloudflare. Это обычные профили в группе, которую вы выберете: "
-                                   "их можно ставить в цепочки и в правила маршрутизации."), box);
-    hint->setWordWrap(true);
-    layout->addWidget(hint);
-    warpProfiles = new QListWidget(box);
-    warpProfiles->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    warpProfiles->setMinimumHeight(110);
-    layout->addWidget(warpProfiles);
-    auto *buttons = new QHBoxLayout();
-    warpProfileCreate = new QPushButton(RuText("Создать WARP"), box);
-    warpProfileEdit = new QPushButton(RuText("Изменить"), box);
-    warpProfileFind = new QPushButton(RuText("Найти адрес"), box);
-    warpProfileFind->setToolTip(RuText("Подбирает адрес Cloudflare, который работает в вашей сети."));
-    warpProfileDelete = new QPushButton(RuText("Удалить"), box);
-    buttons->addWidget(warpProfileCreate);
-    buttons->addWidget(warpProfileEdit);
-    buttons->addWidget(warpProfileFind);
-    buttons->addWidget(warpProfileDelete);
-    buttons->addStretch();
-    layout->addLayout(buttons);
-    ui->verticalLayout_8->insertWidget(ui->verticalLayout_8->indexOf(ui->warp_autogen_row) + 1, box);
-
-    const auto update = [this] {
-        const auto count = warpProfiles->selectedItems().size();
-        warpProfileEdit->setEnabled(count == 1);
-        warpProfileFind->setEnabled(count == 1);
-        warpProfileDelete->setEnabled(count > 0);
-    };
-    warpProfileCreate->setObjectName(QStringLiteral("warpProfileCreate"));
-    connect(warpProfiles, &QListWidget::itemSelectionChanged, this, update);
-    connect(warpProfiles, &QListWidget::itemActivated, this, [this] { edit_warp_profile(); });
-    connect(warpProfileCreate, &QPushButton::clicked, this, &DialogManageRoutes::create_warp_profile);
-    connect(warpProfileEdit, &QPushButton::clicked, this, &DialogManageRoutes::edit_warp_profile);
-    connect(warpProfileFind, &QPushButton::clicked, this, [this] {
-        const auto items = warpProfiles->selectedItems();
-        if (items.size() != 1) return;
-        DialogWarpFinder::Open(items.first()->data(Qt::UserRole).toInt(), this, [self = QPointer<DialogManageRoutes>(this)] {
-            if (self) self->reload_warp_profiles();
-        });
-    });
-    connect(warpProfileDelete, &QPushButton::clicked, this, &DialogManageRoutes::delete_warp_profiles);
-    reload_warp_profiles();
-    update();
-}
-
-void DialogManageRoutes::reload_warp_profiles() {
-    warpProfiles->clear();
-    const auto &repo = Configs::dataManager->profilesRepo;
-    for (const int id : repo->GetProfileIdsByType("wireguard") + repo->GetProfileIdsByType("masque")) {
-        const auto ent = repo->GetProfile(id);
-        if (ent == nullptr || !Configs_network::IsWarpProfile(*ent)) continue;
-        const auto *wireguard = ent->Wireguard();
-        const auto mode = wireguard == nullptr ? QStringLiteral("MASQUE")
-            : wireguard->enable_amnezia ? QStringLiteral("AmneziaWG") : QStringLiteral("WireGuard");
-        auto *item = new QListWidgetItem(QStringLiteral("%1  ·  %2  ·  %3").arg(ent->outbound->name, mode, ent->outbound->DisplayAddress()), warpProfiles);
-        item->setData(Qt::UserRole, id);
-        item->setSizeHint(QSize(1, warpProfiles->fontMetrics().height() + 10));
-    }
-}
-
-void DialogManageRoutes::create_warp_profile() {
-    QDialog dialog(this);
-    dialog.setWindowTitle(RuText("Создать WARP"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *fields = new QFormLayout();
-    layout->addLayout(fields);
-
-    QStringList taken;
-    for (int i = 0; i < warpProfiles->count(); ++i) taken << warpProfiles->item(i)->text().section(QStringLiteral("  ·  "), 0, 0);
-    int number = 1;
-    while (taken.contains(QStringLiteral("WARP %1").arg(number))) ++number;
-    auto *name = new QLineEdit(QStringLiteral("WARP %1").arg(number), &dialog);
-    fields->addRow(RuText("Название"), name);
-
-    auto *mode = new QComboBox(&dialog);
-    mode->addItem(QStringLiteral("WARP WireGuard"), QStringLiteral("wireguard"));
-    mode->addItem(QStringLiteral("WARP AmneziaWG"), QStringLiteral("amnezia"));
-    mode->addItem(QStringLiteral("WARP MASQUE"), QStringLiteral("masque"));
-    mode->setCurrentIndex(std::max(0, mode->findData(Configs::dataManager->settingsRepo->warp_mode)));
-    fields->addRow(RuText("Вид WARP"), mode);
-
-    auto *place = new QComboBox(&dialog);
-    const auto &allGroups = Configs::dataManager->groupsRepo;
-    int warpGroup = -1;
-    for (const int id : allGroups->GetGroupsTabOrder()) {
-        const auto candidate = allGroups->GetGroup(id);
-        if (candidate == nullptr || candidate->archive) continue;
-        if (warpGroup < 0 && candidate->url.isEmpty() && candidate->name == QLatin1String("WARP")) warpGroup = id;
-        place->addItem(candidate->name, id);
-    }
-    if (warpGroup < 0) place->insertItem(0, RuText("Новая группа WARP"), -1);
-    place->setCurrentIndex(std::max(0, place->findData(warpGroup)));
-    place->setToolTip(RuText("Можно выбрать и подписку: при её обновлении WARP останется в группе."));
-    fields->addRow(RuText("Группа"), place);
-
-    auto *server = new QComboBox(&dialog);
-    server->setEditable(true);
-    server->setInsertPolicy(QComboBox::NoInsert);
-    server->addItem(RuText("Не нужен"), -1);
-    for (const auto &[id, title] : Configs::dataManager->profilesRepo->GetAllProfileIDNameMapped()) server->addItem(title, id);
-    server->completer()->setCompletionMode(QCompleter::PopupCompletion);
-    server->completer()->setFilterMode(Qt::MatchContains);
-    server->setToolTip(RuText("Рядом появится готовая цепочка: сначала этот сервер, затем новый WARP."));
-    fields->addRow(RuText("Цепочка через сервер"), server);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) return;
-
-    const auto title = name->text().trimmed().isEmpty() ? QStringLiteral("WARP %1").arg(number) : name->text().trimmed();
-    const auto kind = mode->currentData().toString();
-    const int groupId = place->currentData().toInt();
-    // A typed text that is no profile's name leaves the old index behind.
-    const int serverIndex = server->findText(server->currentText(), Qt::MatchExactly | Qt::MatchCaseSensitive);
-    if (serverIndex < 0) {
-        MessageBoxWarning(RuText("Создать WARP"), RuText("Такого сервера нет в списке."));
-        return;
-    }
-    const int serverId = (server->itemText(server->currentIndex()) == server->currentText() ? server->currentData() : server->itemData(serverIndex)).toInt();
-    if (serverId >= 0) {
-        const auto ent = Configs::dataManager->profilesRepo->GetProfile(serverId);
-        if (ent == nullptr || ent->type == "chain" || ent->type == "autoselector") {
-            MessageBoxWarning(RuText("Создать WARP"), RuText("Для цепочки выберите обычный сервер, а не цепочку или автовыбор."));
-            return;
-        }
-    }
-    if (!Configs_network::ConfirmWarpTerms(this)) return;
-
-    warpProfileCreate->setEnabled(false);
-    warpProfileCreate->setText(tr("Generating config..."));
-    QPointer<DialogManageRoutes> self(this);
-    runOnNewThread([self, title, kind, serverId, groupId] {
-        QString error;
-        const auto identity = Configs_network::RegisterWarp(kind == QLatin1String("masque") ? "masque" : "wireguard", &error);
-        const auto packets = identity && kind == QLatin1String("amnezia") ? Configs_network::GenerateWarpCamouflage(error) : QStringList();
-        runOnUiThread([self, title, kind, serverId, groupId, identity, packets, error] {
-            if (self == nullptr) return;
-            auto *dialog = self.data();
-            dialog->warpProfileCreate->setEnabled(true);
-            dialog->warpProfileCreate->setText(RuText("Создать WARP"));
-            auto profile = identity != nullptr && error.isEmpty() ? Configs_network::MakeWarpProfile(kind, title, *identity, packets) : nullptr;
-            if (profile == nullptr) {
-                MessageBoxWarning(tr("Failed to generate warp config"), error);
-                return;
-            }
-
-            const auto &groups = Configs::dataManager->groupsRepo;
-            // Null for a new group, and for one deleted while Cloudflare was answering.
-            auto group = groupId >= 0 ? groups->GetGroup(groupId) : nullptr;
-            if (group == nullptr) {
-                group = Configs::GroupsRepo::NewGroup();
-                group->name = QStringLiteral("WARP");
-                if (!groups->AddGroup(group)) {
-                    MessageBoxWarning(RuText("Создать WARP"), RuText("Не удалось сохранить профиль."));
-                    return;
-                }
-                Engine::EngineEvents::GroupCreated(group->id);
-            }
-            if (!Configs::dataManager->profilesRepo->AddProfile(profile, group->id)) {
-                MessageBoxWarning(RuText("Создать WARP"), RuText("Не удалось сохранить профиль."));
-                return;
-            }
-            Configs_network::KeepOnUpdate(profile->id);
-            if (serverId >= 0) {
-                const auto server = Configs::dataManager->profilesRepo->GetProfile(serverId);
-                auto chain = Configs::ProfilesRepo::NewProfile("chain");
-                if (server != nullptr && chain->Chain() != nullptr) {
-                    chain->outbound->name = server->outbound->name + QStringLiteral(" + ") + title;
-                    chain->Chain()->list = {serverId, profile->id};
-                    if (Configs::dataManager->profilesRepo->AddProfile(chain, group->id)) Configs_network::KeepOnUpdate(chain->id);
-                }
-            }
-            MW_dialog_message(MwMessage::ProfileChanged, {});
-            dialog->reload_warp_profiles();
-        });
-    });
-}
-
-void DialogManageRoutes::edit_warp_profile() {
-    const auto items = warpProfiles->selectedItems();
-    if (items.size() != 1) return;
-    DialogEditProfile editor("", items.first()->data(Qt::UserRole).toInt(), this);
-    editor.exec();
-    reload_warp_profiles();
-}
-
-void DialogManageRoutes::delete_warp_profiles() {
-    QList<int> ids;
-    for (const auto *item : warpProfiles->selectedItems()) ids << item->data(Qt::UserRole).toInt();
-    if (ids.isEmpty()) return;
-    if (QMessageBox::question(this, RuText("Удалить"), RuText("Удалить выбранные WARP? Цепочки и правила, где они используются, перестанут работать.")) !=
-        QMessageBox::Yes)
-        return;
-    Configs::dataManager->profilesRepo->BatchDeleteProfiles(ids, true);
-    MW_dialog_message(MwMessage::ProfileChanged, {});
-    reload_warp_profiles();
 }
 
 void DialogManageRoutes::updateCurrentRouteProfile(int idx) {
@@ -1178,30 +678,12 @@ void DialogManageRoutes::accept() {
     Configs::dataManager->routesRepo->UpdateRouteProfiles(chainList, removedIds);
     Configs::dataManager->settingsRepo->current_route_id = currentRoute->id;
 
-    Configs::dataManager->settingsRepo->enable_warp = ui->enable_warp->isChecked();
     const bool torWanted = ui->enable_tor->isChecked();
     const bool torMissing = torWanted && !Engine::AssetUpdates::TorInstalled();
     // Switched on only once downloaded: a restart without the binary would drop the proxy the download runs through.
     Configs::dataManager->settingsRepo->enable_tor = torWanted && !torMissing;
-    Configs::dataManager->settingsRepo->warp_ep = ui->warp_ep->text().trimmed();
-    Configs::dataManager->settingsRepo->warp_ifc_addrs = manageRoutesWithPrefix(SplitAndTrim(ui->warp_ifc_addrs->text(), ",", false));
-    Configs::dataManager->settingsRepo->warp_private_key = ui->warp_private_key->text().trimmed();
-    Configs::dataManager->settingsRepo->warp_public_key = ui->warp_public_key->text().trimmed();
-    Configs::dataManager->settingsRepo->warp_reserved = SplitAndTrim(ui->warp_reserved->text(), ",", false);
-    Configs::dataManager->settingsRepo->warp_mode = ui->warp_mode->currentIndex() == 1 ? "masque"
-        : ui->warp_mode->currentIndex() == 2 ? "amnezia" : "wireguard";
-    Configs::dataManager->settingsRepo->warp_amnezia_packets = warpAmneziaPackets;
-    Configs::dataManager->settingsRepo->warp_masque_ep = ui->warp_masque_ep->text().trimmed();
-    Configs::dataManager->settingsRepo->warp_masque_private_key = ui->warp_masque_private_key->text().trimmed();
-    Configs::dataManager->settingsRepo->warp_masque_peer_public_key = ui->warp_masque_peer_public_key->text().trimmed();
-    Configs::dataManager->settingsRepo->warp_masque_ifc_addrs = manageRoutesWithPrefix(SplitAndTrim(ui->warp_masque_ifc_addrs->text(), ",", false));
-    Configs::dataManager->settingsRepo->warp_masque_sni = ui->warp_masque_sni->text().trimmed();
-    Configs::dataManager->settingsRepo->warp_masque_http_mode = ui->warp_masque_http_mode->currentIndex();
-    if (Configs::dataManager->settingsRepo->enable_warp && Configs::dataManager->settingsRepo->WarpConfigMissing()) {
-        Configs::dataManager->settingsRepo->enable_warp = false;
-        ui->enable_warp->setChecked(false);
-        MessageBoxWarning(tr("Enable Warp"), tr("Generate the WARP config in Routing Settings before enabling it."));
-    }
+    // WARP and Tor both wrap the exit; WARP has its own page.
+    if (Configs::dataManager->settingsRepo->enable_tor) Configs::dataManager->settingsRepo->enable_warp = false;
 
     MW_dialog_message(MwMessage::UpdateSettings, {MwArg::Route});
 

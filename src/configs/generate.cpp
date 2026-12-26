@@ -898,25 +898,27 @@ namespace Configs {
         // Tor outranks WARP; either one wraps the selected server and takes the "proxy" tag.
         bool torExit() { return dataManager->settingsRepo->enable_tor; }
 
-        bool exitWrapperOn() { return torExit() || dataManager->settingsRepo->enable_warp; }
+        QList<int> unwrapChain(int entID);
 
-        std::shared_ptr<Profile> getWarpProfile() {
+        // A server that already leaves through the chosen WARP is not wrapped in it again: one identity cannot carry itself.
+        bool exitWrapperOn(const std::shared_ptr<Profile> &ent) {
             const auto &settings = *dataManager->settingsRepo;
-            if (torExit()) {
-                auto torProfile = std::make_shared<Profile>();
-                torProfile->type = "tor";
-                torProfile->name = "Tor";
-                torProfile->id = warpProfileID;
-                torProfile->outbound = std::make_shared<tor>();
-                torProfile->outbound->name = "Tor";
-                return torProfile;
-            }
+            if (torExit() || !settings.enable_warp) return torExit();
+            if (settings.warp_profile < 0 || ent == nullptr) return true;
+            const auto group = dataManager->groupsRepo->GetGroup(ent->gid);
+            return !unwrapChain(ent->id).contains(settings.warp_profile) &&
+                   (group == nullptr || (group->landing_proxy_id != settings.warp_profile && group->front_proxy_id != settings.warp_profile));
+        }
 
+        std::shared_ptr<Profile> scanDeepClone(const std::shared_ptr<Profile> &base);
+
+        std::shared_ptr<Profile> builtinWarpProfile(const QString &mode) {
+            const auto &settings = *dataManager->settingsRepo;
             auto warpProfile = std::make_shared<Profile>();
             warpProfile->name = "warp";
             warpProfile->id = warpProfileID;
 
-            if (settings.warp_mode == "masque") {
+            if (mode == "masque") {
                 warpProfile->type = "masque";
                 auto outbound = std::make_shared<masque>();
                 outbound->name = "warp";
@@ -956,12 +958,36 @@ namespace Configs {
             outbound->peer = peer;
             outbound->mtu = 1280;
 
-            if (settings.warp_mode == "amnezia") {
+            if (mode == "amnezia") {
                 Configs_network::ApplyWarpCamouflage(*outbound, settings.warp_amnezia_packets);
             }
 
             warpProfile->outbound = outbound;
             return warpProfile;
+        }
+
+        std::shared_ptr<Profile> getWarpProfile() {
+            const auto &settings = *dataManager->settingsRepo;
+            if (torExit()) {
+                auto torProfile = std::make_shared<Profile>();
+                torProfile->type = "tor";
+                torProfile->name = "Tor";
+                torProfile->id = warpProfileID;
+                torProfile->outbound = std::make_shared<tor>();
+                torProfile->outbound->name = "Tor";
+                return torProfile;
+            }
+
+            // The chosen profile, its own address override included; a deleted one is refused before the build.
+            if (settings.warp_profile >= 0) {
+                if (const auto chosen = scanDeepClone(getProfile(settings.warp_profile)); chosen != nullptr) {
+                    chosen->id = warpProfileID;
+                    chosen->name = "warp";
+                    chosen->outbound->name = "warp";
+                    return chosen;
+                }
+            }
+            return builtinWarpProfile(settings.warp_mode);
         }
 
         // ------------------------------------------------------- prerequisites
@@ -977,8 +1003,6 @@ namespace Configs {
                 return firstEnt;
             return nullptr;
         }
-
-        QList<int> unwrapChain(int entID);
 
         QJsonArray transportProcessPaths(const BuildConfigResult &result) {
             auto paths = extraCoreProcessPaths(result.extraCoreData->path);
@@ -1024,8 +1048,8 @@ namespace Configs {
                     ctx.error = QObject::tr("Tor is enabled but not downloaded yet. Open Routing Settings > Tor and press OK to download it.");
                     return;
                 }
-            } else if (settings.enable_warp && !WarpConfigured(settings.warp_mode)) {
-                ctx.error = "Warp is enabled but its config has not been generated. Please generate the Warp config first in Routing Settings.";
+            } else if (settings.enable_warp && !WarpReady()) {
+                ctx.error = RuText("Включён «Весь трафик через WARP», но сам WARP не выбран или удалён. Откройте вкладку WARP и добавьте или выберите его.");
                 return;
             }
 
@@ -1033,7 +1057,7 @@ namespace Configs {
             auto neededRuleSets = routeChain->get_used_rule_sets();
             preReqs.routing.outboundMap[-1] = tags::proxy;
             preReqs.routing.outboundMap[-2] = tags::direct;
-            preReqs.routing.outboundMap[warpBypassID] = exitWrapperOn() ? tags::warpBypass : tags::proxy;
+            preReqs.routing.outboundMap[warpBypassID] = exitWrapperOn(ctx.ent) ? tags::warpBypass : tags::proxy;
             int suffix = 0;
             if (proxyPathUsesXray(ctx.ent)) ctx.proxyUsesXray = true;
             for (const auto &item: *neededOutbounds) {
@@ -3008,7 +3032,7 @@ namespace Configs {
                 ctx.error = "No group found for ent, data is corrupted";
                 return;
             }
-            const bool warpWrap = exitWrapperOn();
+            const bool warpWrap = exitWrapperOn(ctx.ent);
             if (ctx.ent->type == "autoselector")
             {
                 // With warp in front every member sits behind the single "proxy"-tagged warp outbound, so the group takes warp-bypass.
@@ -3389,11 +3413,11 @@ namespace Configs {
             const QString finalTag = routeChain->isRaw
                 ? (rawRouteObj.contains("final") ? rawRouteObj.value("final").toString() : QString(tags::proxy))
                 : defOut == blockID       ? QString(tags::direct)
-                : defOut == warpBypassID  ? QString(exitWrapperOn() ? tags::warpBypass : tags::proxy)
+                : defOut == warpBypassID  ? QString(exitWrapperOn(ctx.ent) ? tags::warpBypass : tags::proxy)
                                           : outboundIDToString(defOut);
 
             // The router loads uncached sets before the MASQUE endpoint starts.
-            if (settings.enable_warp && settings.warp_mode == "masque" && finalTag == tags::proxy &&
+            if (!torExit() && exitWrapperOn(ctx.ent) && WarpModeInUse() == "masque" && finalTag == tags::proxy &&
                 !rawRouteObj.contains("default_http_client")) {
                 for (qsizetype i = 0; i < ruleSetArray.size(); ++i) {
                     auto ruleSet = ruleSetArray.at(i).toObject();
@@ -3734,6 +3758,7 @@ namespace Configs {
         // Far below every sentinel id (-1, warpProfileID), so a clone never resolves to one.
         constexpr int kScanSyntheticIdBase = -1000000;
         constexpr int kChainStepSyntheticIdBase = -2000000;
+        constexpr int kWarpCheckSyntheticIdBase = -3000000;
 
         bool isVpnEndpointType(const QString &type) {
             return type == "openvpn" || type == "openconnect";
@@ -4809,6 +4834,46 @@ namespace Configs {
         return out;
     }
 
+    ScanTestBuild BuildWarpCheckConfig(const std::shared_ptr<Profile> &warp, int serverId)
+    {
+        const GenerateEndpointScope endpointScope;
+        ScanTestBuild out;
+        auto hop = scanDeepClone(warp);
+        if (hop == nullptr) {
+            out.error = QObject::tr("The WARP profile could not be built");
+            return out;
+        }
+        hop->id = kWarpCheckSyntheticIdBase;
+        auto item = hop;
+        QHash<int, std::shared_ptr<Profile>> overrides{{hop->id, hop}};
+        if (serverId >= 0) {
+            const auto server = getProfile(serverId);
+            if (server == nullptr || server->outbound == nullptr) {
+                out.error = QObject::tr("The profile no longer exists");
+                return out;
+            }
+            item = ProfilesRepo::NewProfile("chain");
+            if (item == nullptr || item->Chain() == nullptr) {
+                out.error = QObject::tr("The WARP profile could not be built");
+                return out;
+            }
+            item->id = kWarpCheckSyntheticIdBase - 1;
+            item->gid = server->gid;
+            item->Chain()->list = {serverId, hop->id};
+            overrides.insert(item->id, item);
+        }
+
+        const ScopedProfileOverrides scoped(&overrides);
+        if (classifyTestCandidate(item).kind == testCandidate::Skip) {
+            out.unsupported << 0;
+            return out;
+        }
+        out.build = buildTestConfigImpl({item}, {.chainPrefix = QStringLiteral("warpcheck"), .validate = false, .groupHops = false});
+        out.error = out.build->error;
+        for (const auto &tag : out.build->outboundTags) out.tag2target.insert(tag, 0);
+        return out;
+    }
+
     ChainStepTestBuild BuildChainStepTestConfig(const QList<int> &hops, int gid)
     {
         const GenerateEndpointScope endpointScope;
@@ -4920,5 +4985,29 @@ namespace Configs {
                !settings.warp_ep.isEmpty() &&
                !settings.warp_ifc_addrs.isEmpty() &&
                !(mode == "amnezia" && settings.warp_amnezia_packets.isEmpty());
+    }
+
+    QString WarpModeInUse()
+    {
+        const auto &settings = *dataManager->settingsRepo;
+        if (settings.warp_profile < 0) return settings.warp_mode;
+        const auto profile = dataManager->profilesRepo->GetProfile(settings.warp_profile);
+        if (profile == nullptr || !Configs_network::IsWarpProfile(*profile)) return {};
+        const auto *wireguard = profile->Wireguard();
+        return wireguard == nullptr ? QStringLiteral("masque")
+             : wireguard->enable_amnezia ? QStringLiteral("amnezia") : QStringLiteral("wireguard");
+    }
+
+    bool WarpReady()
+    {
+        const auto &settings = *dataManager->settingsRepo;
+        return settings.warp_profile >= 0 ? !WarpModeInUse().isEmpty() : WarpConfigured(settings.warp_mode);
+    }
+
+    std::shared_ptr<Profile> BuiltinWarpProfile(const QString &mode)
+    {
+        auto profile = builtinWarpProfile(mode);
+        profile->id = -1;
+        return profile;
     }
 }

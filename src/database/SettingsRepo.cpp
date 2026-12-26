@@ -211,6 +211,7 @@ namespace Configs {
             {"h2_max_concurrent_streams", &h2_max_concurrent_streams},
             {"quic_initial_packet_size", &quic_initial_packet_size},
             {"warp_masque_http_mode",  &warp_masque_http_mode},
+            {"warp_profile",           &warp_profile},
         };
 
         stringMap = {

@@ -256,6 +256,43 @@ int TestQwdttImport() {
         check(restored.ParseFromLink(profile.ExportToLink()) && restored.password == profile.password && restored.hashes == profile.hashes,
               "legacy WDTT sharing preserves password delimiters and percent escapes");
     }
+    {
+        // All traffic through a chosen WARP profile instead of the built-in identity.
+        auto &s = *Configs::dataManager->settingsRepo;
+        const auto saved = std::tuple{s.enable_warp, s.warp_mode, s.warp_profile, s.warp_private_key, s.warp_masque_private_key};
+        const auto restore = qScopeGuard([&s, saved] { std::tie(s.enable_warp, s.warp_mode, s.warp_profile, s.warp_private_key, s.warp_masque_private_key) = saved; });
+        s.warp_private_key.clear();
+        s.warp_masque_private_key.clear();
+        s.warp_mode = "wireguard";
+        s.warp_profile = -1;
+        check(!Configs::WarpReady(), "no WARP is ready without an identity and a chosen profile");
+        auto server = Configs::ProfilesRepo::NewProfile("socks");
+        server->outbound->ParseFromJson(QJsonObject{{"type", "socks"}, {"server", "192.0.2.8"}, {"server_port", 1080}});
+        auto warp = Configs::ProfilesRepo::NewProfile("wireguard");
+        check(warp->outbound->ParseFromJson(QJsonObject{{"type", "wireguard"}, {"address", QJsonArray{"172.16.0.2/32"}},
+            {"private_key", "cHJpdmF0ZS1rZXktb2YtdGhpcnR5LXR3by1ieXRlcyE="},
+            {"peers", QJsonArray{QJsonObject{{"address", "192.0.2.201"}, {"port", 2408}, {"allowed_ips", QJsonArray{"0.0.0.0/0", "::/0"}},
+                {"public_key", "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="}}}}}), "the WARP profile fixture parses");
+        warp->outbound->name = "chosen warp";
+        check(Configs::dataManager->profilesRepo->AddProfile(warp, Configs::dataManager->groupsRepo->GetAllGroupIds().value(0, -1)), "the WARP profile fixture is saved");
+        server->gid = warp->gid;
+        s.warp_profile = warp->id;
+        s.enable_warp = true;
+        check(Configs::WarpReady() && Configs::WarpModeInUse() != "masque", "a chosen WARP profile is ready without the built-in identity");
+        const auto count = [](const QJsonObject &config) {
+            int endpoints = 0;
+            for (const auto &item : config["endpoints"].toArray())
+                if (item.toObject()["peers"].toArray().first().toObject()["address"] == "192.0.2.201") ++endpoints;
+            return endpoints;
+        };
+        const auto behind = Configs::BuildSingBoxConfig(server);
+        check(behind->error.isEmpty() && count(behind->coreConfig) == 1, "all traffic leaves through the chosen WARP profile");
+        const auto itself = Configs::BuildSingBoxConfig(warp);
+        check(itself->error.isEmpty() && count(itself->coreConfig) == 1, "the chosen WARP is not put behind itself");
+        QList<int> ids{warp->id};
+        Configs::dataManager->profilesRepo->BatchDeleteProfiles(ids);
+        check(!Configs::WarpReady() && !Configs::BuildSingBoxConfig(server)->error.isEmpty(), "a deleted WARP stops the start with an explanation");
+    }
     const auto checkWarp = [&](const std::shared_ptr<Configs::Profile> &profile, bool tcpOnly) {
         auto &s = *Configs::dataManager->settingsRepo;
         const auto saved = std::tuple{s.enable_warp, s.adblock_enable, s.warp_mode, s.warp_masque_http_mode,

@@ -120,6 +120,14 @@ public:
 
     void show_group_tab_menu(const QPoint &tabBarPos);
 
+    // The menu of a group's tab, also of its heading in the new interface.
+    void show_group_menu(int gid, const QPoint &globalPos);
+
+    // All traffic through WARP: the quick switch and the WARP tab. Reconnects.
+    void setWarpEnabled(bool enabled);
+
+    void openWarpPage();
+
     void refresh_groups(int preferredGroupId = -1);
 
     void updateTabToolTip(int gid);
@@ -317,6 +325,7 @@ private:
     QAction *m_trafficStatsChartAction = nullptr;
     using LiveRates = Engine::LiveRates;
     class RuntimeStatsWidget *runtimeStatsWidget = nullptr;
+    class WarpPage *warpPage = nullptr;
     std::atomic<qint64> lastUpdatedMs = QDateTime::currentMSecsSinceEpoch();
     DataViewHtmlGenerator dataViewHtmlGenerator_;
 

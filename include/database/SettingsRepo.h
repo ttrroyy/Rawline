@@ -331,6 +331,7 @@ namespace Configs {
         QStringList warp_reserved = {};
         bool warp_tos_accepted = false;
         QStringList warp_kept_profiles = {}; // ids made in the WARP window; a subscription update leaves them in its group
+        int warp_profile = -1; // the profile all traffic leaves through with enable_warp; -1 = the built-in identity below
         QString warp_mode = "wireguard"; // "wireguard", "amnezia", or "masque"
         QStringList warp_amnezia_packets = {}; // AmneziaWG I1-I5, generated with the identity so config builds need no RPC
         QString warp_masque_private_key = "";

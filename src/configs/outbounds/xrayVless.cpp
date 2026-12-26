@@ -5,6 +5,7 @@
 
 #include "include/configs/ParseDiagnostics.h"
 #include "include/configs/common/utils.h"
+#include "include/configs/generate.h"
 #include "include/configs/outbounds/custom.h"
 #include "include/global/Configs.hpp"
 #include "include/global/Utils.hpp"
@@ -266,7 +267,7 @@ namespace Configs {
         if (!flow.isEmpty() && flow != "none") {
             // MASQUE WARP speaks QUIC to UDP/443, which XTLS Vision refuses unless told otherwise.
             const auto *repo = dataManager ? dataManager->settingsRepo.get() : nullptr;
-            settings["flow"] = flow == "xtls-rprx-vision" && repo && repo->enable_warp && repo->warp_mode == "masque" ? flow + "-udp443" : flow;
+            settings["flow"] = flow == "xtls-rprx-vision" && repo && repo->enable_warp && WarpModeInUse() == "masque" ? flow + "-udp443" : flow;
         }
         const auto network = NormalizeXrayNetwork(streamSetting->network);
         // Xray multiplexes XDRIVE even without settings.multiplex; Keep Default sends the preset there.

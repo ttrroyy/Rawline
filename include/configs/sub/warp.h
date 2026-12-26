@@ -25,6 +25,33 @@ namespace Configs_network {
     // An ordinary WireGuard, AmneziaWG or MASQUE profile with an identity of its own; not saved yet. mode is a warp_mode.
     std::shared_ptr<Configs::Profile> MakeWarpProfile(const QString &mode, const QString &name, const WarpIdentity &identity,
                                                       const QStringList &packets);
+    struct WarpCheck {
+        // The server runs in a program of its own: a test box cannot start it.
+        bool unsupported = false;
+        int latencyMs = -1;
+        // Cloudflare's data center, e.g. "FRA"; empty when unknown.
+        QString node;
+        QString error;
+        [[nodiscard]] bool connected() const { return latencyMs >= 0 && error.isEmpty(); }
+    };
+    // Opens a real page through the WARP, directly (serverId -1) or behind the saved server. Blocking; never call on the UI thread.
+    WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId);
+
+    struct WarpDraft {
+        // What was built last; null when Cloudflare registered nothing. Not saved.
+        std::shared_ptr<Configs::Profile> profile;
+        WarpCheck check;
+        // Why it cannot be added, in plain words, and what the core said about it.
+        QString reason;
+        QString details;
+        [[nodiscard]] bool ready() const { return profile != nullptr && reason.isEmpty(); }
+    };
+    // Registers a WARP and connects through it before anything is saved. mode is a warp_mode, or "auto": the first of
+    // WireGuard, AmneziaWG and MASQUE that connects. identities keeps registrations (by tunnel type) between tries.
+    // Blocking; never call on the UI thread. progress runs on the calling thread.
+    WarpDraft PrepareWarp(const QString &mode, const QString &name, int serverId, QHash<QString, std::shared_ptr<WarpIdentity>> &identities,
+                          const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled);
+
     // Whether the profile is a WARP one, wherever it came from.
     bool IsWarpProfile(const Configs::Profile &profile);
     // Whether a connection to this profile passes WARP: the profile itself, a hop of its chain or its group's front or exit server.

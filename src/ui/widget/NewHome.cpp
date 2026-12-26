@@ -2553,7 +2553,7 @@ void NewHome::buildBody(QVBoxLayout *body) {
     tabs->setContentsMargins(0, 0, 0, 0);
     tabs->setSpacing(6);
     QStringList titles{T("Servers")};
-    const QStringList icons{"subscriptions", "logs", "link", "chart", "speedtest"};
+    const QStringList icons{"subscriptions", "logs", "link", "chart", "speedtest", "cloud"};
     for (int i = 0; i < mw->ui->stats_widget->count(); ++i) titles << mw->ui->stats_widget->tabText(i).remove(QLatin1Char('&'));
     for (int i = 0; i < titles.size(); ++i) {
         auto *tab = new NewTile(NewTile::Tab);
@@ -2852,6 +2852,10 @@ void NewHome::selectTab(int index, bool animated) {
         m_syncingTabs = false;
     }
     if (animated && changed) NewStyle::rise(m_pages->currentWidget(), 12, 220);
+}
+
+void NewHome::showPage(const QWidget *page) {
+    if (m_attached) selectTab(mw->ui->stats_widget->indexOf(page) + 1);
 }
 
 void NewHome::groupChanged() {
@@ -3770,6 +3774,12 @@ bool NewHome::eventFilter(QObject *watched, QEvent *event) {
         return event->isAccepted();
     }
     const bool subscription = watched == m_chip || watched == m_groupHeading || watched == m_groupName || watched == m_groupDate;
+    if ((subscription || watched == m_subscriptionHeader) && event->type() == QEvent::ContextMenu) {
+        const QPoint position = static_cast<QContextMenuEvent *>(event)->globalPos();
+        // The menu runs its own event loop, so it opens after this event.
+        QTimer::singleShot(0, this, [this, position] { mw->show_group_menu(Configs::dataManager->settingsRepo->current_group, position); });
+        return true;
+    }
     if (subscription && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonRelease)) {
         auto *mouse = static_cast<QMouseEvent *>(event);
         const QPoint point = mouse->globalPosition().toPoint();

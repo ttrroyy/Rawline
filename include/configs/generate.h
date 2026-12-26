@@ -126,6 +126,13 @@ namespace Configs
     // The stored identity of the built-in WARP's mode ("wireguard", "amnezia" or "masque") is complete enough to build.
     bool WarpConfigured(const QString &mode);
 
+    // The WARP behind enable_warp: the profile chosen in warp_profile, else the built-in identity of warp_mode.
+    // "wireguard", "amnezia" or "masque"; empty when the chosen profile is gone.
+    QString WarpModeInUse();
+    bool WarpReady();
+    // The built-in identity of the settings as a profile that is not saved.
+    std::shared_ptr<Profile> BuiltinWarpProfile(const QString &mode);
+
     struct PredefinedDNSEntry {
         QString domain;
         QStringList v4;
@@ -204,6 +211,10 @@ namespace Configs
         QStringList vpnEndpointTags;
         QList<int> unsupported;
     };
+
+    // One probe through a WARP that is not saved yet, dialed directly (serverId -1) or behind a saved server. unsupported is
+    // filled when that server runs in a program of its own, which a test box cannot start.
+    ScanTestBuild BuildWarpCheckConfig(const std::shared_ptr<Profile> &warp, int serverId);
 
     // Keeps the original domain as SNI/Host; nullptr when the type has no single dialable server.
     std::shared_ptr<Profile> CloneProfileWithServer(const std::shared_ptr<Profile> &base, const QString &address, int port);

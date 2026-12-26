@@ -127,6 +127,119 @@ namespace Configs_network {
         return profile;
     }
 
+    WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId) {
+        WarpCheck check;
+        const auto build = Configs::BuildWarpCheckConfig(profile, serverId);
+        if (!build.unsupported.isEmpty()) {
+            check.unsupported = true;
+            return check;
+        }
+        if (!build.error.isEmpty() || build.build == nullptr || build.build->outboundTags.isEmpty()) {
+            check.error = build.error.isEmpty() ? QObject::tr("The WARP profile could not be built") : build.error;
+            return check;
+        }
+
+        libcore::ScanURLTestRequest request;
+        request.session_id = QStringLiteral("warp-check-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)).toStdString();
+        request.warm_latency = false;
+        request.trace_colo = true;
+        libcore::TestReq test;
+        for (const auto &tag : build.build->outboundTags) {
+            test.outbound_tags.push_back(tag.toStdString());
+            request.target_labels.push_back(std::string("WARP"));
+        }
+        const auto &settings = Configs::dataManager->settingsRepo;
+        const int requestMs = std::max(settings->url_test_timeout_ms, 8000);
+        test.config = QJsonObject2QString(build.build->coreConfig, false).toStdString();
+        test.use_default_outbound = false;
+        if (build.build->isXrayNeeded) test.xray_config = QJsonObject2QString(build.build->xrayConfig, false).toStdString();
+        test.need_xray = build.build->isXrayNeeded;
+        for (const auto &xray : build.build->xrayFullConfigs) test.xray_full_configs.push_back(xray.toStdString());
+        test.xray_outbound_dns_strategy = build.build->xrayDnsStrategy.toStdString();
+        test.url = settings->test_latency_url.toStdString();
+        test.max_concurrency = 1;
+        test.test_timeout_ms = requestMs;
+        request.test = std::move(test);
+
+        // One handshake, one request, one trace, the start of the box and some slack.
+        const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;
+        const int timeout = 2 * requestMs + 45000 + (server != nullptr ? Configs::DnsTunnelStartupAllowanceMs(server) : 0);
+        bool ok = false;
+        QString coreError;
+        const auto response = API::defaultClient->ScanURLTest(&ok, request, &coreError, timeout);
+        if (!ok || response.results.empty()) {
+            check.error = coreError.isEmpty() ? QObject::tr("Failed to reach the core.") : coreError;
+            return check;
+        }
+        const auto &result = response.results.front();
+        check.error = QString::fromStdString(result.error.value());
+        if (check.error.isEmpty()) check.latencyMs = std::max(0, static_cast<int>(result.latency_ms.value()));
+        check.node = QString::fromStdString(result.colo.value());
+        return check;
+    }
+
+    WarpDraft PrepareWarp(const QString &mode, const QString &name, int serverId, QHash<QString, std::shared_ptr<WarpIdentity>> &identities,
+                          const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled) {
+        const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;
+        // A server in a program of its own cannot be tried in advance; MASQUE also passes where only TCP does.
+        const bool separate = server != nullptr && server->outbound != nullptr && server->outbound->IsExtraCore();
+        const QStringList modes = mode != QLatin1String("auto") ? QStringList{mode}
+            : separate ? QStringList{QStringLiteral("masque")}
+                       : QStringList{QStringLiteral("wireguard"), QStringLiteral("amnezia"), QStringLiteral("masque")};
+        const auto serverName = server != nullptr && server->outbound != nullptr ? server->outbound->name : QString();
+        WarpDraft draft;
+        QStringList details;
+        for (const auto &kind : modes) {
+            if (cancelled()) return draft;
+            const auto title = kind == QLatin1String("masque") ? QStringLiteral("MASQUE")
+                : kind == QLatin1String("amnezia") ? QStringLiteral("AmneziaWG") : QStringLiteral("WireGuard");
+            const auto tunnel = kind == QLatin1String("masque") ? QStringLiteral("masque") : QStringLiteral("wireguard");
+            QString error;
+            if (!identities.contains(tunnel)) {
+                progress(RuText("Регистрирую WARP в Cloudflare…"));
+                if (const auto identity = RegisterWarp(tunnel, &error); identity != nullptr) identities.insert(tunnel, identity);
+            }
+            const auto identity = identities.value(tunnel);
+            if (identity == nullptr) {
+                details << QStringLiteral("%1: %2").arg(title, error);
+                // Without one registration the next kind has nothing to go on either.
+                if (draft.profile == nullptr) break;
+                continue;
+            }
+            const auto packets = kind == QLatin1String("amnezia") ? GenerateWarpCamouflage(error) : QStringList();
+            const auto profile = error.isEmpty() ? MakeWarpProfile(kind, name, *identity, packets) : nullptr;
+            if (profile == nullptr) {
+                details << QStringLiteral("%1: %2").arg(title, error);
+                continue;
+            }
+            if (cancelled()) return draft;
+            progress(serverName.isEmpty() ? RuText("Проверяю подключение: %1…").arg(title)
+                                          : RuText("Проверяю подключение через «%2»: %1…").arg(title, serverName));
+            const auto check = CheckWarp(profile, serverId);
+            // The plain WireGuard draft is the one an address search starts from.
+            if (draft.profile == nullptr || check.connected() || check.unsupported) {
+                draft.profile = profile;
+                draft.check = check;
+            }
+            if (check.connected() || check.unsupported) return draft;
+            details << QStringLiteral("%1: %2").arg(title, check.error);
+        }
+        draft.details = details.join('\n');
+        if (draft.profile == nullptr) {
+            draft.reason = identities.isEmpty()
+                ? RuText("Cloudflare не зарегистрировал WARP: его сервер не ответил или отказал. Подключитесь к рабочему серверу и повторите. "
+                         "Если Cloudflare закрыт в вашей сети, включите «Фрагментация TLS» в дополнительных настройках.")
+                : RuText("Не удалось собрать настройки WARP. Повторите ещё раз.");
+        } else if (serverId >= 0) {
+            draft.reason = RuText("Через сервер «%1» WARP не подключается: сервер не работает, не пропускает UDP или закрывает Cloudflare. "
+                                  "Выберите другой сервер или другой вид WARP.").arg(serverName);
+        } else {
+            draft.reason = RuText("Напрямую WARP не подключается: в вашей сети этот адрес Cloudflare не отвечает. "
+                                  "Найдите рабочий адрес или подключайте WARP через свой сервер.");
+        }
+        return draft;
+    }
+
     bool IsWarpProfile(const Configs::Profile &profile) {
         if (profile.outbound == nullptr) return false;
         if (profile.Masque() != nullptr) return true;

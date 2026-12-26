@@ -1,5 +1,7 @@
 #include "include/global/Version.hpp"
 #include "include/ui/mainwindow.h"
+#include "include/ui/setting/WarpPage.h"
+#include "include/ui/widget/NewHome.hpp"
 #include "NkrVersion.h"
 
 #include <QApplication>
@@ -65,6 +67,28 @@ void MainWindow::on_menu_basic_settings_triggered() {
 
 void MainWindow::on_menu_manage_groups_triggered() {
     USE_DIALOG(DialogManageGroups)
+}
+
+void MainWindow::setWarpEnabled(bool enabled) {
+    auto &settings = Configs::dataManager->settingsRepo;
+    settings->enable_warp = enabled && Configs::WarpReady();
+    if (settings->enable_warp) settings->enable_tor = false;
+    settings->Save();
+    if (auto *action = findChild<QAction *>("warpStatusAction")) action->setChecked(settings->enable_warp);
+    // The orange cloud beside the server and the routing line.
+    ui->profilesTableView->viewport()->update();
+    if (newHome) { newHome->refreshWarpMark(); }
+    if (warpPage != nullptr) warpPage->refresh();
+    connection()->restartStartedProfile();
+}
+
+void MainWindow::openWarpPage() {
+    ui->stats_widget->setCurrentWidget(warpPage);
+    if (newHome) { newHome->showPage(warpPage); }
+    if (ui->splitter->sizes().value(1) < warpPage->sizeHint().height() / 2) {
+        const auto height = ui->splitter->size().height();
+        ui->splitter->setSizes({height / 3, height - height / 3});
+    }
 }
 
 void MainWindow::on_menu_routing_settings_triggered() {

@@ -596,6 +596,9 @@ set(PROJECT_SOURCES
         src/ui/stats/TrafficChartWidget.cpp
         include/ui/stats/TrafficChartWidget.h
 
+        src/ui/setting/WarpPage.cpp
+        include/ui/setting/WarpPage.h
+
         src/ui/stats/RuntimeStatsWidget.cpp
         include/ui/stats/RuntimeStatsWidget.h
         include/ui/stats/RuntimeStatsWidget.ui

@@ -1,4 +1,6 @@
 #include "include/ui/mainwindow.h"
+#include "include/configs/generate.h"
+#include "include/ui/setting/WarpPage.h"
 #include "NkrVersion.h"
 #include "include/ui/widget/SeasonalDecoration.hpp"
 #include "include/ui/widget/NewHome.hpp"
@@ -256,7 +258,8 @@ void MainWindow::refresh_status(const QString &traffic_update) {
     if (auto *warp = findChild<QAction *>("warpStatusAction"))
         warp->setChecked(settings->enable_warp);
     if (auto *warpButton = findChild<QToolButton *>("warpStatusButton"))
-        warpButton->setVisible(settings->enable_warp || !settings->WarpConfigMissing());
+        warpButton->setVisible(settings->enable_warp || Configs::WarpReady());
+    if (warpPage != nullptr && warpPage->isVisible()) warpPage->refresh();
     const auto running = runningSnapshot();
     QString group_name;
     if (running != nullptr) {

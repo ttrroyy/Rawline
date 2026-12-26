@@ -3,6 +3,7 @@
 #include "include/ui/widget/NewHome.hpp"
 
 #include "include/ui/mainwindow.h"
+#include "include/ui/setting/WarpPage.h"
 #include "include/ui/group/dialog_edit_group.h"
 #include "include/ui/profile/dialog_edit_profile.h"
 #include "include/ui/utils/ProfilesTableModel.h"
@@ -22,6 +23,7 @@
 #include <QApplication>
 #include <QBoxLayout>
 #include <QComboBox>
+#include <QContextMenuEvent>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -558,23 +560,26 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
         })};
         for (const bool create : {false, true}) {
             s << std::pair{create ? QStringLiteral("warp-create") : QStringLiteral("warp-window"), std::function<void()>([mw, create] {
-                QTimer::singleShot(500, qApp, [create] {
-                    for (auto *window : QApplication::topLevelWidgets()) {
-                        auto *button = window->isVisible() ? window->findChild<QPushButton *>(QStringLiteral("warpProfileCreate")) : nullptr;
-                        if (!button) continue;
-                        for (auto *parent = button->parentWidget(); parent; parent = parent->parentWidget()) {
-                            auto *tabs = qobject_cast<QTabWidget *>(parent);
-                            for (int i = 0; tabs && i < tabs->count(); ++i) if (tabs->widget(i)->isAncestorOf(button)) tabs->setCurrentIndex(i);
-                            if (auto *area = qobject_cast<QScrollArea *>(parent)) area->ensureWidgetVisible(button);
-                        }
-                        if (create) button->click();
-                        return;
-                    }
-                    qFatal("The WARP window has no button for a new WARP");
-                });
-                mw->ui->menu_routing_settings->trigger();
+                mw->openWarpPage();
+                QApplication::processEvents();
+                auto *button = mw->warpPage->findChild<QPushButton *>(QStringLiteral("warpProfileCreate"));
+                if (!button || !button->isVisible()) qFatal("The WARP tab has no button for a new WARP");
+                if (mw->warpPage->horizontalScrollBar()->maximum() != 0) qFatal("The WARP tab does not fit the window");
+                if (create) button->click();
             })};
         }
+        s << std::pair{QStringLiteral("group-menu"), std::function<void()>([home, mw] {
+            home()->selectTab(0, false);
+            QApplication::processEvents();
+            auto *name = home()->m_groupName;
+            const QPoint middle = name->rect().center();
+            QContextMenuEvent event(QContextMenuEvent::Mouse, middle, name->mapToGlobal(middle));
+            QApplication::sendEvent(name, &event);
+            QTimer::singleShot(300, mw, [] {
+                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                if (!menu || menu->actions().size() < 5) qFatal("The subscription heading opens no menu");
+            });
+        })};
         s << std::pair{QStringLiteral("profile-edge-fades"), std::function<void()>([home] {
             auto *list = home()->m_list;
             list->setFixedHeight(145);

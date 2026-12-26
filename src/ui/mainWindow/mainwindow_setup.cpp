@@ -8,6 +8,8 @@
 #include <QtMath>
 #include "include/ui/utils/TestResultDelegate.hpp"
 #include "include/ui/mainwindow.h"
+#include "include/ui/setting/WarpPage.h"
+#include "include/global/RuText.h"
 #include "NkrVersion.h"
 
 #include "include/ui/mainWindow/MainWindowInternal.h"
@@ -414,6 +416,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->actionCheck_For_Update->setEnabled(!QStringLiteral(RAWLINE_REPOSITORY).isEmpty());
 
     setupConnectionList();
+    // Before the tab is restored and before the new interface copies the tabs.
+    warpPage = new WarpPage({
+        .setEnabled = [this](bool on) { setWarpEnabled(on); },
+        .restart = [this] { connection()->restartStartedProfile(); },
+        .currentServer = [this] {
+            const auto running = runningSnapshot();
+            return running != nullptr ? running->id : get_profile_to_start();
+        },
+    }, this);
+    ui->stats_widget->addTab(warpPage, QStringLiteral("WARP"));
     ui->stats_widget->tabBar()->setCurrentIndex(Configs::dataManager->settingsRepo->stats_tab);
     connect(ui->stats_widget->tabBar(), &QTabBar::currentChanged, this, [=,this](int index)
     {
@@ -956,27 +968,22 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     warpStatus->setToolButtonStyle(Qt::ToolButtonTextOnly);
     // A quick switch for the WARP exit (Routing > Enable Warp): the running profile's traffic leaves through
     // Cloudflare WARP. Without a generated WARP config it can only refuse, so it shows up once there is one.
-    warpStatus->setToolTip(tr("Exit through Cloudflare WARP after the proxy. Configure it in Routing Settings."));
-    warpStatus->setVisible(Configs::dataManager->settingsRepo->enable_warp || !Configs::dataManager->settingsRepo->WarpConfigMissing());
+    warpStatus->setToolTip(RuText("Весь трафик через WARP: сайты видят адрес Cloudflare. Настраивается на вкладке WARP."));
+    warpStatus->setVisible(Configs::dataManager->settingsRepo->enable_warp || Configs::WarpReady());
     ui->horizontalLayout->insertWidget(2, warpStatus);
     ui->horizontalLayout->setStretch(0, 1);
     connect(actionWarp, &QAction::triggered, this, [=,this](bool checked) {
-        if (checked && Configs::dataManager->settingsRepo->WarpConfigMissing()) {
-            Configs::dataManager->settingsRepo->enable_warp = false;
+        if (checked && !Configs::WarpReady()) {
             actionWarp->setChecked(false);
-            Configs::dataManager->settingsRepo->Save();
-            MessageBoxWarning(tr("Enable Warp"), tr("Generate the WARP config in Routing Settings before enabling it."));
+            openWarpPage();
+            MessageBoxInfo(QStringLiteral("WARP"), RuText("Сначала добавьте WARP: нажмите «Добавить WARP» на этой вкладке."));
             return;
         }
-        Configs::dataManager->settingsRepo->enable_warp = checked;
-        if (checked) Configs::dataManager->settingsRepo->enable_tor = false;
-        actionWarp->setChecked(checked);
-        Configs::dataManager->settingsRepo->Save();
-        // The orange cloud beside the server and the routing line.
-        ui->profilesTableView->viewport()->update();
-        if (newHome) { newHome->refreshWarpMark(); }
-        connection()->restartStartedProfile();
+        setWarpEnabled(checked);
     });
+    auto *actionWarpPage = new QAction(RuText("Настройки WARP"), ui->menuRouting_Menu);
+    actionWarpPage->setObjectName(QStringLiteral("warpPageAction"));
+    connect(actionWarpPage, &QAction::triggered, this, &MainWindow::openWarpPage);
 
     auto* profilesMenu = new QMenu(QObject::tr("Download Profiles"), ui->menuRouting_Menu);
     for (const QString &country : QStringList{"China", "Iran", "Russia"})
@@ -1000,6 +1007,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->menuRouting_Menu->addAction(ui->menu_routing_settings);
     ui->menuRouting_Menu->addAction(actionAdblock);
     ui->menuRouting_Menu->addAction(actionWarp);
+    ui->menuRouting_Menu->addAction(actionWarpPage);
     ui->menuRouting_Menu->addMenu(profilesMenu);
     ui->menuRouting_Menu->addAction(ui->actionUpdate_Rule_Sets);
     auto* actionRuleTester = new QAction(tr("Route path lookup"), ui->menuRouting_Menu);
