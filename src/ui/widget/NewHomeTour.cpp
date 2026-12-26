@@ -169,7 +169,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
     })};
     for (const QString theme : {QString::fromLatin1(NewStyle::OledTheme), QString::fromLatin1(NewStyle::WhiteTheme),
                                 QString::fromLatin1(NewStyle::PastelTheme), QString::fromLatin1(NewStyle::PastelLightTheme),
-                                QString::fromLatin1(NewStyle::GreyTheme)}) {
+                                QString::fromLatin1(NewStyle::GreyTheme), QString::fromLatin1(NewStyle::WinterTheme)}) {
         s << std::pair{QString(), std::function<void()>([tour, mw, theme] {
             tour->theme = theme;
             Configs::dataManager->settingsRepo->theme = theme;

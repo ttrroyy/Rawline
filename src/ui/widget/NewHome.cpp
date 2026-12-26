@@ -887,7 +887,7 @@ void NewStyle::themeFrame(QWidget *window) {
 bool NewStyle::isTheme(const QString &theme) {
     return theme == QLatin1String(OledTheme) || theme == QLatin1String(WhiteTheme) ||
            theme == QLatin1String(PastelTheme) || theme == QLatin1String(PastelLightTheme) ||
-           theme == QLatin1String(GreyTheme);
+           theme == QLatin1String(GreyTheme) || theme == QLatin1String(WinterTheme);
 }
 
 void NewStyle::setTheme(const QString &theme) {
@@ -949,24 +949,29 @@ bool NewStyle::light() { return g_theme == QLatin1String(WhiteTheme) || g_theme 
 bool NewStyle::pastel() { return g_theme == QLatin1String(PastelTheme) || g_theme == QLatin1String(PastelLightTheme); }
 
 static bool greyPalette() { return g_theme == QLatin1String(NewStyle::GreyTheme); }
+static bool winterPalette() { return g_theme == QLatin1String(NewStyle::WinterTheme); }
 
 QColor NewStyle::background() {
     if (greyPalette()) return QColor(35, 37, 41);
+    if (winterPalette()) return QColor(13, 17, 46);
     if (pastel()) return light() ? QColor(255, 228, 214) : QColor(22, 20, 31);
     return light() ? QColor(255, 255, 255) : QColor(0, 0, 0);
 }
 QColor NewStyle::text() {
     if (greyPalette()) return QColor(241, 242, 244);
+    if (winterPalette()) return QColor(244, 246, 255);
     if (pastel()) return light() ? QColor(27, 28, 42) : QColor(244, 242, 250);
     return light() ? QColor(10, 10, 11) : QColor(245, 245, 247);
 }
 QColor NewStyle::muted() {
     if (greyPalette()) return QColor(173, 177, 184);
+    if (winterPalette()) return QColor(160, 166, 200);
     if (pastel()) return light() ? QColor(110, 108, 136) : QColor(176, 170, 198);
     return light() ? QColor(105, 105, 112) : QColor(142, 142, 150);
 }
 QColor NewStyle::solid() {
     if (greyPalette()) return QColor(45, 48, 53);
+    if (winterPalette()) return QColor(29, 32, 64);
     if (pastel()) return light() ? QColor(255, 247, 252) : QColor(36, 31, 51);
     return light() ? QColor(243, 243, 246) : QColor(21, 21, 24);
 }
@@ -1001,6 +1006,7 @@ QFont NewStyle::font(qreal px, int weight) {
 QPalette NewStyle::palette() {
     const QColor bg = background(), ink = text(), dim = muted();
     const QColor highlight = pastel() ? (light() ? blend(solid(), accent(), .15) : QColor(72, 60, 120))
+                                      : winterPalette() ? QColor(55, 59, 98)
                                       : light() ? QColor(222, 222, 228) : QColor(52, 52, 58);
     const QColor link = pastel() ? (light() ? QColor(82, 65, 168) : QColor(170, 158, 255))
                                  : light() ? QColor(30, 100, 200) : QColor(120, 180, 255);
@@ -1049,6 +1055,7 @@ QString NewStyle::styleSheet() {
     const QColor hover = overlay(22), press = overlay(44);
     const QColor tint = withAlpha(accent(), pastel() ? 70 : day ? 30 : 40), tintRim = withAlpha(accent(), pastel() ? 200 : 90);
     const QColor menu = greyPalette() ? withAlpha(solid(), 250)
+        : winterPalette() ? QColor(20, 23, 52, 250)
         : pastel() && !day ? QColor(30, 26, 44, 250)
         : day ? QColor(250, 250, 252, 250) : QColor(14, 14, 16, 250);
     const QString glass = QStringLiteral("qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 %1,stop:1 %2)").arg(rgba(glassTop), rgba(glassBottom));
@@ -1124,6 +1131,16 @@ void NewStyle::paintBackdrop(QPainter &p, const QRect &r) {
         light.setColorAt(0, QColor(185, 190, 200, 16));
         light.setColorAt(1, QColor(185, 190, 200, 0));
         p.fillRect(r, light);
+        return;
+    }
+    if (winterPalette()) {
+        // A clear night: almost black at the top, violet towards the ground.
+        QLinearGradient night(r.topLeft(), r.bottomLeft());
+        night.setColorAt(0, QColor(7, 12, 32));
+        night.setColorAt(.25, QColor(11, 15, 42));
+        night.setColorAt(.55, QColor(14, 19, 49));
+        night.setColorAt(1, QColor(24, 21, 52));
+        p.fillRect(r, night);
         return;
     }
     if (pastel()) {
@@ -1852,6 +1869,7 @@ namespace {
             p.fillRect(rect(), NewStyle::background());
             if (!m_backdrop.isNull()) p.drawPixmap(m_backdropOrigin - mapToGlobal(QPoint()), m_backdrop);
             const QColor veil = greyPalette() ? NewStyle::solid()
+                : winterPalette() ? QColor(20, 23, 52)
                 : NewStyle::pastel() && !NewStyle::light() ? QColor(30, 26, 44)
                 : NewStyle::light() ? QColor(250, 250, 252) : QColor(12, 12, 14);
             p.fillRect(rect(), withAlpha(veil, 200));
@@ -2362,6 +2380,80 @@ void NewProfileList::dropEvent(QDropEvent *event) {
 
 // ---------------------------------------------------------------- the home screen
 
+namespace {
+    // Rawline Winter's snow, over the whole window and out of the way of the mouse. A flake's place follows from the time
+    // alone, so nothing is kept between frames. It stands still while the window is not the one in use.
+    class SnowLayer final : public QWidget {
+    public:
+        explicit SnowLayer(QWidget *parent) : QWidget(parent) {
+            setAttribute(Qt::WA_TransparentForMouseEvents);
+            setFocusPolicy(Qt::NoFocus);
+            m_clock.start();
+            m_timer.setInterval(50);
+            connect(&m_timer, &QTimer::timeout, this, [this] {
+                if (!window()->isActiveWindow()) return;
+                m_time += qMin<qint64>(m_clock.restart(), 100) / 1000.0;
+                QRegion dirty = m_area;
+                m_area = area();
+                update(dirty + m_area);
+            });
+            parent->installEventFilter(this);
+            follow();
+        }
+        void follow() {
+            setGeometry(parentWidget()->rect());
+            setVisible(winterPalette());
+            if (isHidden()) return;
+            raise();
+            m_area = area();
+            update();
+        }
+    protected:
+        bool eventFilter(QObject *, QEvent *event) override {
+            if (event->type() == QEvent::Resize) follow();
+            return false;
+        }
+        void showEvent(QShowEvent *) override { m_timer.start(); }
+        void hideEvent(QHideEvent *) override { m_timer.stop(); }
+        void paintEvent(QPaintEvent *event) override {
+            QPainter p(this);
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(Qt::NoPen);
+            for (int i = 0; i < count(); ++i) {
+                const Flake f = flake(i);
+                if (!event->region().intersects(f.bounds())) continue;
+                p.setBrush(QColor(225, 232, 255, f.alpha));
+                p.drawEllipse(f.at, f.radius, f.radius);
+            }
+        }
+    private:
+        struct Flake {
+            QPointF at;
+            qreal radius;
+            int alpha;
+            QRect bounds() const { return QRectF(at.x() - radius - 1, at.y() - radius - 1, 2 * radius + 2, 2 * radius + 2).toAlignedRect(); }
+        };
+        int count() const { return qBound(16, width() * height() / 18000, 60); }
+        Flake flake(int i) const {
+            // The golden ratio and its kin spread the flakes evenly without a random table.
+            const auto part = [i](qreal step) { return std::fmod((i + 1) * step, 1.0); };
+            const qreal depth = part(.7548776662), radius = .8 + depth * 1.3;
+            const qreal fall = std::fmod(part(.5698402910) * (height() + 12) + m_time * (9 + depth * 20), height() + 12) - 6;
+            const qreal sway = std::sin(m_time * (.25 + part(.4142135624) * .4) + i) * (6 + depth * 10);
+            return {QPointF(part(.6180339887) * width() + sway, fall), radius, 70 + int(depth * 110)};
+        }
+        QRegion area() const {
+            QRegion region;
+            for (int i = 0; i < count(); ++i) region += flake(i).bounds();
+            return region;
+        }
+        QTimer m_timer;
+        QElapsedTimer m_clock;
+        qreal m_time = 0;
+        QRegion m_area;
+    };
+}
+
 NewHome::NewHome(MainWindow *window) : QWidget(nullptr), mw(window) {
     setMouseTracking(true);
     setAttribute(Qt::WA_Hover);
@@ -2411,7 +2503,9 @@ NewHome::NewHome(MainWindow *window) : QWidget(nullptr), mw(window) {
     });
     connect(mw->ui->toolButton_startstop, &StartStopButton::stateChanged, this, &NewHome::refreshConnectionOrb);
     connect(mw->connection(), &Engine::ConnectionManager::busyChanged, this, &NewHome::refreshConnectionOrb);
-    connect(themeManager(), &ThemeManager::themeChanged, this, [this] {
+    auto *snow = new SnowLayer(this);
+    connect(themeManager(), &ThemeManager::themeChanged, this, [this, snow] {
+        snow->follow();
         const auto family = NewStyle::font(14).family();
         for (auto *text : findChildren<QLabel *>()) {
             auto font = text->font();

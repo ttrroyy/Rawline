@@ -37,6 +37,8 @@ namespace NewStyle {
     inline constexpr auto PastelTheme = "NewPastel";
     inline constexpr auto PastelLightTheme = "NewPastelLight";
     inline constexpr auto GreyTheme = "NewGrey";
+    // Night blue with falling snow.
+    inline constexpr auto WinterTheme = "NewWinter";
     bool isTheme(const QString &theme);
     void setTheme(const QString &theme);
     bool active();

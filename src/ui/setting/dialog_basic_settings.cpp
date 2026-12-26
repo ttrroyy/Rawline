@@ -376,6 +376,7 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     ui->theme->insertItem(2, QStringLiteral("Rawline Pastel Dark"), QString::fromLatin1(NewStyle::PastelTheme));
     ui->theme->insertItem(3, QStringLiteral("Rawline Pastel Light"), QString::fromLatin1(NewStyle::PastelLightTheme));
     ui->theme->insertItem(4, QStringLiteral("Rawline Grey"), QString::fromLatin1(NewStyle::GreyTheme));
+    ui->theme->insertItem(5, QStringLiteral("Rawline Winter"), QString::fromLatin1(NewStyle::WinterTheme));
     ui->enable_custom_icon->setChecked(Configs::dataManager->settingsRepo->use_custom_icons);
     ui->follow_status_in_taskbar->setChecked(Configs::dataManager->settingsRepo->follow_status_in_taskbar);
     ui->follow_status_in_taskbar->setEnabled(ui->enable_custom_icon->isChecked());
