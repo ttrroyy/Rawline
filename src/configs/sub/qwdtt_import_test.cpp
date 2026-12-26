@@ -39,6 +39,7 @@
 #include "include/configs/outbounds/s3bypass.h"
 #include "include/configs/outbounds/openfluxkey.h"
 #include "include/configs/generate.h"
+#include "include/configs/AutoSelectorPlan.h"
 #include "include/global/Configs.hpp"
 #include "include/global/Utils.hpp"
 #include "include/database/ProfilesRepo.h"
@@ -349,6 +350,13 @@ int TestQwdttImport() {
             const Configs::ScopedOfflineValidation offline;
             const auto pooled = Configs::BuildSingBoxConfig(selector);
             check(pooled->error.isEmpty() && count(pooled->coreConfig) == 1, "the common WARP is no member of an auto selection behind it");
+            auto *picker = selector->AutoSelector();
+            picker->nameFilter.clear();
+            picker->nameExclude = "WARP";
+            const auto eligible = Configs::AutoSelectorRankingCandidates(selector);
+            check(eligible.contains(server->id) && !eligible.contains(warp->id), "a plain word leaves matching names out of an auto selection");
+            Configs::autoSelector copied;
+            check(copied.ParseFromJson(picker->ExportToJson()) && copied.nameExclude == "WARP", "the excluded names survive export and import");
             auto route = std::make_shared<Configs::RouteProfile>();
             route->name = "WARP rule";
             auto rule = std::make_shared<Configs::RouteRule>();

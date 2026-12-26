@@ -100,6 +100,7 @@ EditAutoSelector::EditAutoSelector(QWidget *parent) : QWidget(parent), ui(new Ui
         refreshPlanSummary();
     });
     connect(ui->name_filter, &QLineEdit::textChanged, this, [this] { refreshPlanSummary(); });
+    connect(ui->name_exclude, &QLineEdit::textChanged, this, [this] { refreshPlanSummary(); });
     connect(ui->country_filter, &QLineEdit::textChanged, this, [this] { refreshPlanSummary(); });
     connect(ui->exclude_unavailable, &QCheckBox::toggled, this, [this] { refreshPlanSummary(); });
     connect(ui->pool_cap, &QSpinBox::valueChanged, this, [this] { refreshPlanSummary(); });
@@ -211,6 +212,7 @@ void EditAutoSelector::onStart(std::shared_ptr<Configs::Profile> _ent) {
     fillGroups(outbound->gids.isEmpty() ? QList<int>{this->ent->gid} : outbound->gids);
 
     ui->name_filter->setText(outbound->nameFilter);
+    ui->name_exclude->setText(outbound->nameExclude);
     ui->country_filter->setText(outbound->countryFilter);
     ui->exclude_unavailable->setChecked(outbound->excludeUnavailable);
     ui->pool_cap->setValue(outbound->poolCap);
@@ -276,6 +278,7 @@ bool EditAutoSelector::onEnd() {
     }
     outbound->gids = gids;
     outbound->nameFilter = ui->name_filter->text().trimmed();
+    outbound->nameExclude = ui->name_exclude->text().trimmed();
     outbound->countryFilter = ui->country_filter->text().trimmed();
     outbound->excludeUnavailable = ui->exclude_unavailable->isChecked();
     outbound->poolCap = ui->pool_cap->value();
@@ -329,6 +332,7 @@ void EditAutoSelector::bindValidation(Validation::Form &form) {
         return checkedGroupIDs().isEmpty() ? tr("Check at least one group for this auto selector to track.") : QString();
     }, this);
     form.bind(ui->name_filter, Rules::Regex(), this);
+    form.bind(ui->name_exclude, Rules::Regex(), this);
     form.bind(ui->country_filter, AutoSelectorCountries, this);
     form.bind(ui->test_url, AutoSelectorUrl, this);
     form.bind(ui->connectivity_url, AutoSelectorUrl, this);
@@ -566,6 +570,7 @@ void EditAutoSelector::refreshPlanSummary() {
     const auto checked = checkedGroupIDs();
     preview->gids = checked.isEmpty() ? checked : checked + m_missingGids;
     preview->nameFilter = ui->name_filter->text().trimmed();
+    preview->nameExclude = ui->name_exclude->text().trimmed();
     preview->countryFilter = ui->country_filter->text().trimmed();
     preview->excludeUnavailable = ui->exclude_unavailable->isChecked();
     preview->poolCap = ui->pool_cap->value();

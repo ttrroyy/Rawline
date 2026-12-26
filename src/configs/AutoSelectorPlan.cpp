@@ -30,6 +30,8 @@ namespace Configs
         {
             QRegularExpression name;
             bool hasName = false;
+            QRegularExpression exclude;
+            bool hasExclude = false;
             QSet<QString> countries;
             // "!RU": removed whether or not includes are given.
             QSet<QString> excludedCountries;
@@ -44,6 +46,10 @@ namespace Configs
                 filters.name = QRegularExpression(selector->nameFilter,
                                                   QRegularExpression::CaseInsensitiveOption);
                 filters.hasName = filters.name.isValid();
+            }
+            if (const auto pattern = selector->nameExclude.trimmed(); !pattern.isEmpty()) {
+                filters.exclude = QRegularExpression(pattern, QRegularExpression::CaseInsensitiveOption);
+                filters.hasExclude = filters.exclude.isValid();
             }
             for (const auto &item : selector->countryFilter.split(',', Qt::SkipEmptyParts)) {
                 auto code = item.trimmed();
@@ -111,6 +117,9 @@ namespace Configs
                 if (QString2QJsonObject(custom->config).isEmpty()) return AutoSelectorSkip::Malformed;
             }
             if (filters.hasName && !filters.name.match(member->outbound->DisplayName()).hasMatch()) {
+                return AutoSelectorSkip::NameFilter;
+            }
+            if (filters.hasExclude && filters.exclude.match(member->outbound->DisplayName()).hasMatch()) {
                 return AutoSelectorSkip::NameFilter;
             }
             if (!filters.countries.isEmpty() || !filters.excludedCountries.isEmpty()) {

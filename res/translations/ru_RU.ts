@@ -6777,11 +6777,21 @@ https://matsuridayo.github.io/n-configuration/#vpn-tun</translation>
     </message>
     <message>
         <source>Optional regular expression, matched anywhere in the profile name and ignoring case. Only profiles whose name matches are used.
-Pick several: germany|nl
-Leave some out: ^(?!.*(germany|🇩🇪)).*$ uses every name that contains neither.</source>
+Pick several: germany|nl</source>
         <translation>Необязательное регулярное выражение; ищется в любом месте названия профиля без учёта регистра. Используются только профили с подходящим названием.
-Выбрать несколько: germany|nl
-Исключить некоторые: ^(?!.*(germany|🇩🇪)).*$ берёт все названия, где нет ни того, ни другого.</translation>
+Выбрать несколько: germany|nl</translation>
+    </message>
+    <message>
+        <source>Leave out names matching</source>
+        <translation>Исключить по названию</translation>
+    </message>
+    <message>
+        <source>e.g. lte, or several: lte|germany</source>
+        <translation>например, lte или несколько: lte|germany</translation>
+    </message>
+    <message>
+        <source>Profiles whose name contains this text are not used; case does not matter. Separate several with |, for example lte|germany. Regular expressions work too.</source>
+        <translation>Профили, в названии которых есть этот текст, не используются, регистр не важен. Несколько вариантов разделяйте знаком |, например lte|germany. Регулярные выражения тоже работают.</translation>
     </message>
     <message>
         <source>The rest will be measured as the selector starts: it runs as soon as enough profiles work, and switches to the full ranking once all are measured.</source>

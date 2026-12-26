@@ -26,6 +26,7 @@ namespace Configs
 
         QList<int> gids; // tracked groups, in the user's order
         QString nameFilter;             // regex over the profile name, empty = all
+        QString nameExclude;            // regex, matching names are left out; the same key as in RawlineMobile
         QString countryFilter;          // comma-separated ISO codes, "!XX" excludes one, empty = all
         bool excludeUnavailable = true;
 
@@ -117,6 +118,7 @@ namespace Configs
                 gids = {gid};
             }
             if (object.contains("name_filter")) nameFilter = object["name_filter"].toString();
+            if (object.contains("name_exclude")) nameExclude = object["name_exclude"].toString();
             if (object.contains("country_filter")) countryFilter = object["country_filter"].toString();
             if (object.contains("exclude_unavailable")) excludeUnavailable = object["exclude_unavailable"].toBool(true);
             if (object.contains("pool_cap")) poolCap = object["pool_cap"].toInt(3000);
@@ -172,6 +174,7 @@ namespace Configs
             object["gids"] = QListInt2QJsonArray(gids);
             object["gid"] = gids.value(0, -1);
             object["name_filter"] = nameFilter;
+            if (!nameExclude.isEmpty()) object["name_exclude"] = nameExclude;
             object["country_filter"] = countryFilter;
             object["exclude_unavailable"] = excludeUnavailable;
             object["pool_cap"] = poolCap;

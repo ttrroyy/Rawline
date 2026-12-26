@@ -107,6 +107,7 @@ namespace Configs
             if (!message.isEmpty()) issues << Validation::Issue{Validation::Severity::Error, field, message, value};
         };
         report("name_filter", Validation::Regex(nameFilter), nameFilter);
+        report("name_exclude", Validation::Regex(nameExclude), nameExclude);
         report("country_filter", Checks::AutoSelectorCountries(countryFilter), countryFilter);
         report("test_url", Checks::AutoSelectorUrl(testURL), testURL);
         report("connectivity_url", Checks::AutoSelectorUrl(connectivityURL), connectivityURL);
