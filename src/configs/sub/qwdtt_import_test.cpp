@@ -1337,6 +1337,16 @@ proxies:
             check(yaml[1]->Masque() && yaml[1]->Masque()->http_version == 3 && yaml[1]->Masque()->disable_version_fallback &&
                 yaml[2]->Masque() && yaml[2]->Masque()->http_version == 2 && yaml[2]->Masque()->tls->server_name == "4pda.to", "Clash MASQUE templates retain HTTP version and SNI");
         }
+        const auto tuicOverStream = parse(R"yaml(proxies:
+- type: tuic
+  name: TUIC
+  server: 192.0.2.1
+  port: 443
+  uuid: 00000000-0000-4000-8000-000000000001
+  password: p
+  udp-over-stream: true
+)yaml");
+        check(tuicOverStream.size() == 1 && tuicOverStream[0]->outbound->ExportToJson()["udp_over_stream"].toBool(), "Clash TUIC keeps udp-over-stream");
         const auto nestedPeers = parse(R"yaml(base: &base
   proxies:
   - type: wireguard

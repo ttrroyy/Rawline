@@ -465,6 +465,7 @@ void from_node(const fkyaml::node& node, Proxies& p) {
     load_opt(node, "disable-sni", p.disable_sni);
     load_opt(node, "congestion-controller", p.congestion_controller);
     load_opt(node, "udp-relay-mode", p.udp_relay_mode);
+    load_opt(node, "udp-over-stream", p.udp_over_stream);
     load_opt(node, "reduce-rtt", p.reduce_rtt);
     load_opt(node, "heartbeat-interval", p.heartbeat_interval);
     load_opt(node, "obfs-password", p.obfs_password);

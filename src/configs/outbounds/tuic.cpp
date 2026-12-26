@@ -108,6 +108,7 @@ namespace Configs {
         password = QString::fromStdString(object.password);
         if (!object.congestion_controller.empty()) congestion_control = tuicImportCongestion(QString::fromStdString(object.congestion_controller));
         if (!object.udp_relay_mode.empty()) udp_relay_mode = tuicImportRelayMode(QString::fromStdString(object.udp_relay_mode));
+        udp_over_stream = object.udp_over_stream;
         zero_rtt_handshake = object.reduce_rtt;
         if (object.heartbeat_interval > 0) heartbeat = QString::number(object.heartbeat_interval) + "ms";
         if (!object.ip.empty()) server = QString::fromStdString(object.ip);

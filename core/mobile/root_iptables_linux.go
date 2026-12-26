@@ -501,7 +501,7 @@ func rootDNSNATRules(c *rootTunConfig, v6, hold bool) [][]string {
 	case c.dnsAllApps || c.tproxyPort != 0 && len(c.captureUIDs) > 0:
 		add(nil, true)
 	case c.tproxyPort == 0:
-		for _, uid := range c.captureUIDs {
+		for _, uid := range rootSubtractUIDRanges(c.captureUIDs, c.excludeUIDs) {
 			add([]string{"-m", "owner", "--uid-owner", uid.String()}, true)
 		}
 	}

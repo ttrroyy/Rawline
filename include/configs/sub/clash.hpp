@@ -247,6 +247,7 @@ struct Proxies {
     MyBool disable_sni;
     std::string congestion_controller;
     std::string udp_relay_mode;
+    MyBool udp_over_stream;
     MyBool reduce_rtt;
     MyInt heartbeat_interval;
     std::string obfs_password;
