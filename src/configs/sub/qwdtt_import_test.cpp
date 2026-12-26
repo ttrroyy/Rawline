@@ -275,7 +275,8 @@ int TestQwdttImport() {
                 {"public_key", "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="}}}}}), "the WARP profile fixture parses");
         warp->outbound->name = "chosen warp";
         check(Configs::dataManager->profilesRepo->AddProfile(warp, Configs::dataManager->groupsRepo->GetAllGroupIds().value(0, -1)), "the WARP profile fixture is saved");
-        server->gid = warp->gid;
+        // A build names its hops by id, so the server has to be a saved one.
+        check(Configs::dataManager->profilesRepo->AddProfile(server, warp->gid), "the server fixture is saved");
         s.warp_profile = warp->id;
         s.enable_warp = true;
         check(Configs::WarpReady() && Configs::WarpModeInUse() != "masque", "a chosen WARP profile is ready without the built-in identity");
@@ -292,6 +293,8 @@ int TestQwdttImport() {
         QList<int> ids{warp->id};
         Configs::dataManager->profilesRepo->BatchDeleteProfiles(ids);
         check(!Configs::WarpReady() && !Configs::BuildSingBoxConfig(server)->error.isEmpty(), "a deleted WARP stops the start with an explanation");
+        ids = {server->id};
+        Configs::dataManager->profilesRepo->BatchDeleteProfiles(ids);
     }
     const auto checkWarp = [&](const std::shared_ptr<Configs::Profile> &profile, bool tcpOnly) {
         auto &s = *Configs::dataManager->settingsRepo;

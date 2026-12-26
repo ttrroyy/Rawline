@@ -544,6 +544,8 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     setWindowTitle(RuText("Добавить WARP"));
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowModality(Qt::WindowModal);
+    // Every hint fits on one line: wrapped ones were cut in the squeezed window.
+    setMinimumWidth(580);
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(warpPageHint(RuText("Rawline зарегистрирует WARP в Cloudflare и откроет через него страницу. "
                                           "Если подключиться не получится, ничего не добавится."), this));
