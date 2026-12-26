@@ -2,6 +2,7 @@ package relay
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -87,6 +88,28 @@ func startFakeSSH(t *testing.T, answer func(string) (string, uint32)) *fakeSSH {
 		}
 	}()
 	return f
+}
+
+// Stopping closes the connection, yet the files with the server's secrets still go.
+func TestRemoveUploadAfterStop(t *testing.T) {
+	f := startFakeSSH(t, func(string) (string, uint32) { return "", 0 })
+	s := validWdttPlusServer()
+	s["host"], s["sshPort"], s["hostKey"] = f.host, f.port, f.fingerprint
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := &protocol{output: json.NewEncoder(io.Discard), ctx: ctx}
+	client, err := p.dial(s, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	_ = client.Wait()
+	p.removeUpload(client, s, "rm -rf /tmp/upload")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.commands) != 1 || !strings.Contains(f.commands[0], "rm -rf /tmp/upload") {
+		t.Fatalf("commands after the stop: %q", f.commands)
+	}
 }
 
 func TestWdttPlusDeployInput(t *testing.T) {

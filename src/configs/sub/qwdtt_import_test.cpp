@@ -397,6 +397,22 @@ int TestQwdttImport() {
             check(shared->error.isEmpty() && count(shared->coreConfig) == 1, "an auto selection and a rule share one WARP tunnel");
             for (const auto &item : shared->coreConfig["outbounds"].toArray())
                 if (item.toObject()["type"] == "auto-selector") check(item.toObject()["outbounds"].toArray().size() == 2, "the shared WARP stays a member");
+            // The same key under another name is the same tunnel.
+            auto twin = Configs::ProfilesRepo::NewProfile("wireguard");
+            twin->outbound->ParseFromJson(warp->outbound->ExportToJson());
+            twin->outbound->name = "twin warp";
+            check(Configs::dataManager->profilesRepo->AddProfile(twin, warp->gid), "the second profile with one WARP key is saved");
+            picker->nameFilter = "^(chosen warp|twin warp|plain hop)$";
+            const auto twins = Configs::BuildSingBoxConfig(selector, route->id);
+            check(twins->error.isEmpty() && count(twins->coreConfig) == 1, "a rule and two members with one WARP key share one tunnel");
+            for (const auto &item : twins->coreConfig["outbounds"].toArray())
+                if (item.toObject()["type"] == "auto-selector") check(item.toObject()["outbounds"].toArray().size() == 2, "the shared path is listed once");
+            s.enable_warp = true;
+            const auto twinBuilt = Configs::BuildSingBoxConfig(twin);
+            check(twinBuilt->error.isEmpty() && count(twinBuilt->coreConfig) == 1, "a profile with the chosen WARP's key is not put behind it");
+            QList<int> twinIds{twin->id};
+            Configs::dataManager->profilesRepo->BatchDeleteProfiles(twinIds);
+            picker->nameFilter = "^(chosen warp|plain hop)$";
             rule->outboundID = chain->id;
             Configs::dataManager->routesRepo->Save(route);
             for (const bool common : {true, false}) {
@@ -1284,6 +1300,27 @@ int TestQwdttImport() {
                 if (type != "qwdtt") { direct.remove("device_id"); linked.remove("device_id"); }
                 check(direct == linked, "native export settings retained identically");
             }
+        }
+        {
+            // A native JSON profile is someone else's too: no programs to start, no ports to open.
+            const QByteArray foreign = R"({"type":"openconnect","server":"vpn.example","server_port":443,"username":"u","password":"p","csd":{"wrapper_path":"/tmp/a"},"hip":{"wrapper_path":"/tmp/b"},"tncc":{"wrapper_path":"/tmp/c"}})";
+            for (const auto &text : QList<QByteArray>{foreign, "[" + foreign + "]", "rawline://add/" + foreign.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)}) {
+                const auto imported = parse(text);
+                check(imported.size() == 1 && imported.first()->type == "openconnect" && !QJsonDocument(imported.first()->outbound->ExportToJson()).toJson().contains("wrapper_path"),
+                      "an imported OpenConnect JSON carries no programs to start");
+            }
+            check(parse(R"({"type":"extracore","name":"x","socks_port":1080,"extra_core_path":"/bin/sh","extra_core_args":"-c id"})").isEmpty()
+                  && parse(R"([{"type":"extracore","socks_port":1080,"extra_core_path":"/bin/sh"}])").isEmpty(), "an import never brings a program to run");
+            const auto dialed = parse(R"([{"protocol":"socks","tag":"exit","settings":{"address":"exit.example","port":1080},"streamSettings":{"sockopt":{"dialerProxy":"entry"}}},{"protocol":"socks","tag":"entry","settings":{"address":"entry.example","port":1080}}])");
+            check(dialed.size() == 1 && dialed.first()->type == "custom" && dialed.first()->Custom()->config.contains("entry.example"), "an Xray list keeps its dialer proxy");
+            // A list of sing-box outbounds keeps its chains.
+            const auto chained = parse(R"([{"type":"socks","tag":"exit","server":"exit.example","server_port":1080,"detour":"entry"},{"type":"socks","tag":"entry","server":"entry.example","server_port":1080}])");
+            check(std::any_of(chained.begin(), chained.end(), [](const auto &item) { return item->type == "chain" && item->Chain()->list.size() == 2; }), "a sing-box list keeps its detour as a chain");
+            QByteArray nested = R"({"type":"socks","server":"deep.example","server_port":1080})";
+            for (int i = 0; i < 3; ++i) nested = R"({"profiles":[)" + nested + "]}";
+            check(parse(nested).size() == 1, "nested wrappers are read");
+            for (int i = 0; i < 40; ++i) nested = R"({"profiles":[)" + nested + "]}";
+            check(parse(nested).isEmpty(), "endless nesting is cut");
         }
         for (const auto &type : {"wireguard", "masque", "masque-client", "openvpn-client", "openconnect"}) {
             const auto own = Configs::ProfilesRepo::NewProfile("custom");

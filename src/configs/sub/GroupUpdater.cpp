@@ -1333,7 +1333,8 @@ namespace Subscription {
         QString routing = routingHeader;
         // "off" means the header carries nothing; the link may then sit in the body instead.
         if (importRoute && (routing.isEmpty() || routing.compare(QLatin1String("off"), Qt::CaseInsensitive) == 0)) {
-            if (const auto shipped = ShippedRoutingLink(payload.body); !shipped.isEmpty()) routing = shipped;
+            // The answer itself: Extract() has already taken the routing links out of the payload.
+            if (const auto shipped = ShippedRoutingLink(body); !shipped.isEmpty()) routing = shipped;
         }
         UpdateOutcome outcome;
         outcome.gid = gid;

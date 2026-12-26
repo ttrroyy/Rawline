@@ -1012,7 +1012,7 @@ namespace Subscription {
 
             void documentBody(std::string_view text, bool needParse, int depth, const QString &overrideName);
             void reportJsonSyntax(std::string_view text, const QJsonParseError &error);
-            void json(const QJsonDocument &doc, std::string_view text);
+            void json(const QJsonDocument &doc, std::string_view text, int depth);
             void singBox(const QJsonDocument &doc, SingBoxSubType type);
             void xray(const QJsonDocument &doc, XraySubType type);
             bool balancerServers(const QJsonObject &cfg);
@@ -1024,7 +1024,7 @@ namespace Subscription {
             void openVpnFile(std::string_view text);
             void openConnectProfile(std::string_view text);
             void link(std::string_view line, int depth, const QString &overrideName);
-            void jsonLink(const QString &str, bool rawlineAdd);
+            void jsonLink(const QString &str, bool rawlineAdd, int depth);
             void vpnLink(const QString &str, int depth);
             void phobosLink(const QString &str);
         };
@@ -1050,7 +1050,7 @@ namespace Subscription {
                 QJsonParseError error{};
                 const auto doc = QJsonDocument::fromJson(QByteArray::fromRawData(text.data(), static_cast<qsizetype>(text.size())), &error);
                 if (error.error == QJsonParseError::NoError) {
-                    json(doc, text);
+                    json(doc, text, depth);
                     return;
                 }
                 // Whole documents only: the per-line split of a broken one would repeat the error for every brace line.
@@ -1127,7 +1127,8 @@ namespace Subscription {
             reportDocument({}, {parserError(message)});
         }
 
-        void Parser::json(const QJsonDocument &doc, std::string_view text) {
+        void Parser::json(const QJsonDocument &doc, std::string_view text, int depth) {
+            if (depth > kMaxDepth) return;
             // Arrays and subscription wrappers share one dispatcher, regardless
             // of whether relay, sing-box and Xray entries are mixed together.
             QJsonArray entries;
@@ -1141,10 +1142,36 @@ namespace Subscription {
                 else if (wrapper && object["servers"].isArray() && !object.contains("version")) { entries = object["servers"].toArray(); list = true; }
             }
             if (list) {
-                for (const auto &value : entries) {
+                // Outbounds that dial through each other are read together, or their chains would be lost.
+                const auto singBoxEntry = [](const QJsonValue &value) {
+                    const auto type = value.toObject()["type"].toString();
+                    return typeForSingBox(type) != nullptr || isSingBoxInfraType(type);
+                };
+                const bool chained = std::any_of(entries.begin(), entries.end(), [&](const QJsonValue &value) {
+                    return singBoxEntry(value) && !singBoxDetour(value.toObject()).isEmpty();
+                });
+                if (chained) {
+                    QJsonArray together, others;
+                    for (const auto &value : std::as_const(entries)) (singBoxEntry(value) ? together : others) << value;
+                    singBox(QJsonDocument(together), SingBoxSubType::outboundJsonArray);
+                    entries = others;
+                }
+                const auto xrayEntry = [](const QJsonValue &value) {
+                    return getXraySubType(QJsonDocument(value.toObject())) == XraySubType::outboundObject;
+                };
+                const bool dialed = std::any_of(entries.begin(), entries.end(), [&](const QJsonValue &value) {
+                    return xrayEntry(value) && !xrayHopTags(value.toObject()).isEmpty();
+                });
+                if (dialed) {
+                    QJsonArray together, others;
+                    for (const auto &value : std::as_const(entries)) (xrayEntry(value) ? together : others) << value;
+                    xray(QJsonDocument(together), XraySubType::outboundJsonArray);
+                    entries = others;
+                }
+                for (const auto &value : std::as_const(entries)) {
                     if (value.isString()) {
                         const auto bytes = value.toString().toUtf8();
-                        document(scan::view(bytes), true, true, 1);
+                        document(scan::view(bytes), true, true, depth + 1);
                         continue;
                     }
                     if (!value.isObject()) continue;
@@ -1153,7 +1180,7 @@ namespace Subscription {
                         xray(QJsonDocument(QJsonArray{value}), XraySubType::configJsonArray);
                     } else {
                         const auto bytes = item.toJson(QJsonDocument::Compact);
-                        json(item, scan::view(bytes));
+                        json(item, scan::view(bytes), depth + 1);
                     }
                 }
                 return;
@@ -1169,9 +1196,17 @@ namespace Subscription {
                 (object.contains("protocol") || object.contains("obfs"))) nativeType = "shadowsocksr";
             if (!nativeType.isEmpty() && (!object.contains("protocol") || nativeType == "shadowsocksr" || nativeType == "ssr") &&
                 !object.contains("outbounds") && !object.contains("endpoints")) {
+                // It names a program of this computer and its arguments.
+                if (nativeType == "extracore") {
+                    report([&] { return namedFileSource(nativeType, object["name"].toString()); }, false, {parserError(Configs::RefusedForeignType(nativeType))});
+                    return;
+                }
                 auto ent = Configs::ProfilesRepo::NewProfile(nativeType);
                 if (!ent->outbound->invalid) {
-                    if (ent->outbound->ParseFromJson(object)) produce(ent);
+                    // Someone else's profile like any other: checked, and without programs to start or ports to open.
+                    Validation::Issues issues;
+                    if (scoped([&] { return ent->outbound->ParseFromJson(object); }, issues))
+                        accept(ent, true, std::move(issues), [&] { return namedFileSource(nativeType, ent->outbound->name); });
                     else log("Invalid " + nativeType + " JSON profile");
                     return;
                 }
@@ -1302,7 +1337,7 @@ namespace Subscription {
                 ent->Custom()->type = Configs::Custom::CustomXrayFullConfig;
                 ent->Custom()->config = QJsonObject2QString(server.config, false);
                 ent->Custom()->name = server.name;
-                produce(ent);
+                accept(ent, true, {}, [&] { return xrayConfigSource(server.name, index); });
             }
             return !servers.isEmpty();
         }
@@ -1338,7 +1373,7 @@ namespace Subscription {
                     ent->Custom()->type = Configs::Custom::CustomXrayFullConfig;
                     ent->Custom()->config = QJsonObject2QString(stored, false);
                     ent->Custom()->name = cfg["remarks"].toString();
-                    produce(ent);
+                    accept(ent, true, {}, [&] { return xrayConfigSource(ent->Custom()->name, 1); });
                     return;
                 }
                 outbounds = doc.object()["outbounds"].toArray();
@@ -1618,11 +1653,11 @@ namespace Subscription {
             if (line.starts_with("//") || line.starts_with("#") || line.size() < 2) return;
 
             if (line.starts_with("json://")) {
-                jsonLink(toQString(line), false);
+                jsonLink(toQString(line), false, depth);
                 return;
             }
             if (scan::startsWithNoCase(line, "rawline://add/") || scan::startsWithNoCase(line, "throne://add/")) {
-                jsonLink(toQString(line), true);
+                jsonLink(toQString(line), true, depth);
                 return;
             }
             if (scan::startsWithNoCase(line, "vpn://")) {
@@ -1687,7 +1722,7 @@ namespace Subscription {
             accept(ent, parsed, std::move(issues), [&] { return linkSource(str, ent->outbound.get()); });
         }
 
-        void Parser::jsonLink(const QString &str, bool rawlineAdd) {
+        void Parser::jsonLink(const QString &str, bool rawlineAdd, int depth) {
             QString type;
             QString name;
             const auto source = [&] {
@@ -1718,7 +1753,7 @@ namespace Subscription {
             }
             // Exactly the same import path as a plain JSON subscription, including
             // full configs, native exports, arrays and mixed profile wrappers.
-            json(document, scan::view(dataBytes));
+            json(document, scan::view(dataBytes), depth + 1);
         }
 
         // A Phobos link is the client's whole .conf in base64url: WireGuard behind the obfuscator, or its SOCKS5 mode.

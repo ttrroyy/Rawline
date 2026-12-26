@@ -901,6 +901,7 @@ namespace Configs {
         bool torExit() { return dataManager->settingsRepo->enable_tor; }
 
         QList<int> unwrapChain(int entID);
+        bool sameTunnel(int first, int second);
 
         // A server that already leaves through the chosen WARP is not wrapped in it again: one identity cannot carry itself.
         bool exitWrapperOn(const std::shared_ptr<Profile> &ent) {
@@ -908,8 +909,9 @@ namespace Configs {
             if (torExit() || !settings.enable_warp) return torExit();
             if (settings.warp_profile < 0 || ent == nullptr) return true;
             const auto group = dataManager->groupsRepo->GetGroup(ent->gid);
-            return !unwrapChain(ent->id).contains(settings.warp_profile) &&
-                   (group == nullptr || (group->landing_proxy_id != settings.warp_profile && group->front_proxy_id != settings.warp_profile));
+            auto hops = unwrapChain(ent->id);
+            if (group != nullptr) hops << group->landing_proxy_id << group->front_proxy_id;
+            return std::none_of(hops.cbegin(), hops.cend(), [&](int hop) { return sameTunnel(hop, settings.warp_profile); });
         }
 
         // The WireGuard or MASQUE server the traffic of ent already leaves through, -1 when it is another kind.
@@ -2830,11 +2832,13 @@ namespace Configs {
                     QString runningTag;
                     const auto &routing = ctx.prerequisites.routing;
                     for (const auto &rule : routing.routeOutboundGroups) {
-                        if (rule.profile == nullptr || rule.hopIDs.first() != hopIDs.first()) continue;
+                        if (rule.profile == nullptr || !sameTunnel(rule.hopIDs.first(), hopIDs.first())) continue;
                         if (const auto it = routing.outboundMap.find(rule.profile->id); it != routing.outboundMap.end()) runningTag = it->second;
                     }
                     if (!runningTag.isEmpty()) {
-                        if (!viaUpstream) planned.append({member, hopIDs, {}, runningTag});
+                        // Members with one WARP key share that path, and a group lists a path once.
+                        const bool listed = std::any_of(planned.cbegin(), planned.cend(), [&](const plannedMember &other) { return other.runningTag == runningTag; });
+                        if (!viaUpstream && !listed) planned.append({member, hopIDs, {}, runningTag});
                         continue;
                     }
                 }

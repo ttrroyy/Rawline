@@ -364,6 +364,13 @@ func (p *protocol) deploy(r Request) error {
 	if e != nil {
 		return e
 	}
+	// Once deploy.sh runs, it takes these files itself.
+	installerStarted := false
+	defer func() {
+		if !installerStarted {
+			p.removeUpload(client, s, asRoot("rm -f /tmp/wdtt-main.password /tmp/wdtt-admin.token /tmp/wdtt-bot.token /tmp/.csqtt-upload-web.env /tmp/.csqtt-upload-overrides.json"))
+		}
+	}()
 	if e = upload("/tmp/deploy.sh", script); e != nil {
 		return e
 	}
@@ -415,6 +422,7 @@ func (p *protocol) deploy(r Request) error {
 		root = asRoot(qwdttGuardedInstall("env "+env+" bash /tmp/deploy.sh install", ""))
 	}
 	p.emit("progress", "Выполнение установщика", 45)
+	installerStarted = true
 	output, e := exec(root)
 	if e != nil {
 		if s["kind"] == "qwdtt" && install {
@@ -543,6 +551,17 @@ func (p *protocol) removeUpload(client *ssh.Client, s map[string]string, command
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cleanup := &protocol{output: json.NewEncoder(io.Discard), ctx: ctx}
+	if p.ctx.Err() == nil {
+		if _, e := cleanup.run(client, s, command, 30*time.Second, false); e == nil {
+			return
+		}
+	}
+	// Stopping closes the connection, so the files are removed over a new one.
+	client, e := cleanup.dial(s, false)
+	if e != nil {
+		return
+	}
+	defer client.Close()
 	_, _ = cleanup.run(client, s, command, 30*time.Second, false)
 }
 
