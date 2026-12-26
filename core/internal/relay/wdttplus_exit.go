@@ -1076,7 +1076,12 @@ func (t exitTarget) runInspection(script string, timeout time.Duration) (string,
 		return "", err
 	}
 	defer c.client.Close()
-	return strings.TrimFunc(c.exec(exitRootCommand(script), timeout), unicode.IsSpace), nil
+	output := strings.TrimFunc(c.exec(exitRootCommand(script), timeout), unicode.IsSpace)
+	// Nothing was read at all: no session, a timeout or a refused sudo. A command that failed halfway still tells a lot.
+	if strings.HasPrefix(output, "error:") || (hasErrorLine(output) && strings.Contains(output, "sudo:")) {
+		return "", errors.New(rootScriptErrorExcerpt(output))
+	}
+	return output, nil
 }
 
 func (t exitTarget) snapshot() (outboundSnapshot, error) {
@@ -1103,7 +1108,7 @@ func (t exitTarget) checkFreeWarp(restart bool) (string, error) {
 	}
 	defer c.client.Close()
 	output := strings.TrimFunc(c.exec(exitRootCommand(checkFreeWarpScript(restart)), 45*time.Second), unicode.IsSpace)
-	if _, ok := markerValue(output, "WDTT_ERROR"); ok {
+	if _, ok := markerValue(output, "WDTT_ERROR"); ok || hasErrorLine(output) {
 		return "", errors.New(rootScriptErrorExcerpt(output))
 	}
 	return output, nil
@@ -1117,6 +1122,9 @@ func (t exitTarget) checkWireGuardExit(mode string) (string, error) {
 	}
 	if marker, ok := markerValue(output, "WDTT_ERROR"); ok {
 		return "", errors.New(marker)
+	}
+	if hasErrorLine(output) {
+		return "", errors.New(rootScriptErrorExcerpt(output))
 	}
 	t.p.emit("progress", "WireGuard-выход проверен.", 100)
 	return output, nil
@@ -1153,6 +1161,10 @@ func (t exitTarget) enableImportedWireGuard(config string) (string, error) {
 	if marker, ok := markerValue(output, "WDTT_ERROR"); ok {
 		return "", errors.New(marker)
 	}
+	// A refused sudo or a lost session leaves no marker, and nothing was applied.
+	if hasErrorLine(output) {
+		return "", errors.New(rootScriptErrorExcerpt(output))
+	}
 	return strings.TrimFunc(output, unicode.IsSpace), nil
 }
 
@@ -1162,6 +1174,8 @@ type foreignServer struct {
 	SSHPort  int    `json:"sshPort"`
 	User     string `json:"user"`
 	Password string `json:"password"`
+	// The key trusted at the first connection of this operation, so a rollback does not ask about it again.
+	hostKey *string
 }
 
 func (f foreignServer) valid() error {
@@ -1180,10 +1194,12 @@ func (f foreignServer) valid() error {
 
 // connectForeign asks the user to trust the second VPS's host key, as the first deploy does.
 func (t exitTarget) connectForeign(f foreignServer) (*exitSSH, error) {
-	client, err := t.p.dial(map[string]string{"host": f.Host, "sshPort": strconv.Itoa(f.SSHPort), "user": f.User, "auth": "password", "sshPassword": f.Password}, true)
+	server := map[string]string{"host": f.Host, "sshPort": strconv.Itoa(f.SSHPort), "user": f.User, "auth": "password", "sshPassword": f.Password, "hostKey": *f.hostKey}
+	client, err := t.p.dial(server, true)
 	if err != nil {
 		return nil, err
 	}
+	*f.hostKey = server["hostKey"]
 	return &exitSSH{t.p, client, f.Password}, nil
 }
 
@@ -1191,6 +1207,7 @@ func (t exitTarget) deleteWireGuardVps(f foreignServer) (string, error) {
 	if err := f.valid(); err != nil {
 		return "", err
 	}
+	f.hostKey = new(string)
 	t.p.emit("progress", "Проверяю SSH-доступ к обоим VPS...", 8)
 	current, err := t.connect()
 	if err != nil {
@@ -1224,6 +1241,7 @@ func (t exitTarget) installWireGuardVps(f foreignServer, wgPort int) (result str
 	if err = f.valid(); err != nil {
 		return "", err
 	}
+	f.hostKey = new(string)
 	if wgPort < 1 || wgPort > 65535 {
 		return "", errors.New("порт WireGuard должен быть от 1 до 65535")
 	}
@@ -1539,7 +1557,7 @@ func (t exitTarget) action(r exitRequest, snapshot outboundSnapshot) (string, er
 			n = 37
 		}
 		output := strings.TrimFunc(c.exec(exitRootCommand(shellScript(outboundShellPrelude(), exitScript(n))), 60*time.Second), unicode.IsSpace)
-		if _, ok := markerValue(output, "WDTT_ERROR"); ok {
+		if _, ok := markerValue(output, "WDTT_ERROR"); ok || hasErrorLine(output) {
 			return "", errors.New(rootScriptErrorExcerpt(output))
 		}
 		return output, nil

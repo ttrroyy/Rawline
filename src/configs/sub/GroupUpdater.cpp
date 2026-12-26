@@ -1676,7 +1676,6 @@ namespace Subscription {
         } else if (surface != Surface::Log && report.hasProblems()) {
             ShowImportReport(reportTitle(surface, group->name), report);
         }
-        if (stoppedRunning != nullptr) reconnectSuccessor(members(), stoppedRunning);
         // Auto selectors resolve members from the group at build time, so a refresh can invalidate an untouched one.
         if (stoppedRunning != nullptr) reconnectSuccessor(members(), stoppedRunning);
         Engine::EngineEvents::SubscriptionGroupChanged(group->id, disturbed);

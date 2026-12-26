@@ -1,5 +1,7 @@
 #include "include/ui/setting/dialog_basic_settings.h"
 
+#include <QHostAddress>
+#include "include/global/RuText.h"
 #include "include/ui/widget/json/JsonEditorDialog.h"
 #include "include/ui/widget/json/SchemaStore.h"
 #include "include/ui/setting/ThemeManager.hpp"
@@ -657,6 +659,15 @@ void DialogBasicSettings::bindValidation() {
     const auto clashLabel = [this](const QLabel *label) { return QStringLiteral("%1 %2").arg(ui->clash_api_box->title(), label->text()); };
     form->bind(ui->core_box_clash_listen_addr, Rules::Host(Empty::Allowed)).label(clashLabel(ui->core_box_clash_listen_addr_l));
     form->bind(ui->core_box_clash_api, Rules::Port(Empty::Allowed)).label(clashLabel(ui->core_box_clash_api_l));
+    // The same limit as for the Rawline API (SettingsRegistry clashExposure): other hosts get in only with a secret.
+    form->bind(ui->core_box_clash_api_secret, [this](const QString &secret) {
+        QString host = ui->core_box_clash_listen_addr->text().trimmed();
+        if (host.startsWith('[') && host.endsWith(']')) host = host.mid(1, host.size() - 2);
+        if (!secret.isEmpty() || ui->core_box_clash_api->text().trimmed().toInt() <= 0 || host.isEmpty() ||
+            host.compare(QLatin1String("localhost"), Qt::CaseInsensitive) == 0 || QHostAddress(host).isLoopback())
+            return QString();
+        return RuText("Задайте секрет: с этим адресом управлять ядром сможет любой в вашей сети.");
+    }).label(QStringLiteral("Clash API"));
     form->bind(ui->core_box_api_port, Rules::Port(Empty::Allowed))
         .label(QStringLiteral("%1 %2").arg(ui->api_service_box->title(), ui->core_box_api_port_l->text()));
 

@@ -546,7 +546,8 @@ func (r *acctRenewal) save(old, next string) error {
 	}
 	add(acctTokenHash(old))
 	if extra := len(renewed.Replaced) - 512; extra > 0 {
-		renewed.Replaced = renewed.Replaced[extra:]
+		// The first one stays: the account storage still holds that token.
+		renewed.Replaced = append(renewed.Replaced[:1:1], renewed.Replaced[extra+1:]...)
 	}
 	plain, err := json.Marshal(renewed)
 	if err != nil {
@@ -645,15 +646,17 @@ func (l *accountLeaser) maxSignIn(ctx context.Context) (string, error) {
 	}
 	attrs, _ := response["tokenAttrs"].(map[string]any)
 	loginAttrs, _ := attrs["LOGIN"].(map[string]any)
-	if next, _ := loginAttrs["token"].(string); next != "" {
+	next, _ := loginAttrs["token"].(string)
+	if next == "" {
+		next, _ = response["token"].(string)
+	}
+	if next != "" {
 		// Saved before anything else can fail: MAX has already moved the session to it.
 		if next != l.account.Token && l.account.Renewal != nil {
 			if err := l.account.Renewal.save(l.account.Token, next); err != nil {
 				fmt.Println("[TURN] MAX: the renewed session was not saved")
 			}
 		}
-		l.account.Token = next
-	} else if next, _ := response["token"].(string); next != "" {
 		l.account.Token = next
 	}
 	response, err = session.exchange(158, map[string]any{})

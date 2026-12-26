@@ -18,6 +18,7 @@
 #include "include/configs/outbounds/tor.h"
 #include "include/global/Configs.hpp"
 
+#include <utility>
 #include <atomic>
 #include <QApplication>
 #include <QFileInfo>
@@ -271,6 +272,7 @@ namespace Configs {
             // The full Xray config that is a hop of the main chain, and the tag its servers dial through ("" = directly).
             QJsonObject chainedFullConfig;
             QString chainedFullConfigNext;
+            bool chainHasFullConfig = false;
             // tag -> "openvpn" | "openconnect".
             QMap<QString, QString> vpnEndpointTags;
             QList<QString> vpnGateTags;
@@ -2360,6 +2362,10 @@ namespace Configs {
                 if (idx == 0) ctx.xrayIngressTags << tag;
                 const auto& ent = ents[idx];
                 if (ent->outbound->IsXrayFullConfig()) {
+                    if (std::exchange(ctx.chainHasFullConfig, true)) {
+                        ctx.error = RuText("В цепочке может быть только один полный конфиг Xray. Оставьте один такой сервер.");
+                        return;
+                    }
                     ctx.chainedFullConfigNext = nextTag;
                     auto hop = XrayBalancers::Hop();
                     hop["tag"] = tag;
@@ -3209,6 +3215,40 @@ namespace Configs {
             return file.isFile() ? file.absoluteFilePath() : QString();
         }
 
+        // A list that is not downloaded yet matches nothing. Where that would send traffic meant for the server past it, the
+        // core lets the list match everything until it has it (script/reality_overlay.py): a rule to a server while the rest
+        // goes direct, or "everything but this list goes direct".
+        void protectPendingRuleSets(QJsonArray &ruleSets, const QJsonArray &rules, const QString &finalTag) {
+            QSet<QString> guarded, plain;
+            const std::function<void(const QJsonObject &, bool, bool)> visit = [&](const QJsonObject &rule, bool direct, bool inverted) {
+                inverted = inverted != rule.value("invert").toBool();
+                for (const auto &nested : rule.value("rules").toArray()) visit(nested.toObject(), direct, inverted);
+                const auto names = rule.value("rule_set");
+                const auto list = names.isArray() ? names.toArray() : names.isString() ? QJsonArray{names} : QJsonArray();
+                for (const auto &name : list) {
+                    if (direct ? inverted : !inverted && finalTag == tags::direct) guarded << name.toString();
+                    else plain << name.toString();
+                }
+            };
+            for (const auto &entry : rules) {
+                const auto rule = entry.toObject();
+                const auto outbound = rule.value("outbound").toString();
+                if (rule.value("action").toString("route") != "route" || outbound.isEmpty()) {
+                    // A reject that matched everything would cut the connection.
+                    visit(rule, true, false);
+                    continue;
+                }
+                visit(rule, outbound == tags::direct || outbound == tags::l3Direct, false);
+            }
+            for (qsizetype i = 0; i < ruleSets.size(); ++i) {
+                auto ruleSet = ruleSets.at(i).toObject();
+                const auto tag = ruleSet["tag"].toString();
+                if (ruleSet["type"] != "remote" || !guarded.contains(tag) || plain.contains(tag)) continue;
+                ruleSet["rawline_match_until_loaded"] = true;
+                ruleSets[i] = ruleSet;
+            }
+        }
+
         QJsonArray buildRuleSetArray(const BuildContext &ctx) {
             QJsonArray ruleSetArray;
             for (const auto &item: ctx.prerequisites.routing.neededRuleSets) {
@@ -3453,6 +3493,8 @@ namespace Configs {
                 }
                 return false;
             };
+            protectPendingRuleSets(ruleSetArray, routeChain->isRaw ? rawRouteObj.value("rules").toArray() : profileRules, finalTag);
+
             QJsonArray vpnAuxRules;
             for (const auto &auxTag : ctx.vpnAuxTags) {
                 if (!routeChain->isRaw && carriesGate(profileRules, auxTag)) continue;

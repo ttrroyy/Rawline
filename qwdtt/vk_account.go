@@ -177,7 +177,7 @@ func handleTurnCredsStdinLine(line string) {
 		return
 	}
 	if payload.User == "" || payload.Pass == "" || len(payload.URLs) == 0 {
-		log.Printf("[VK Auth] TURN_CREDS rejected: empty fields for link %s", link)
+		log.Printf("[VK Auth] TURN_CREDS rejected: empty fields for link %s", shortLink(link))
 		return
 	}
 	injectTurnCreds(link, payload.User, payload.Pass, payload.URLs)
@@ -185,7 +185,7 @@ func handleTurnCredsStdinLine(line string) {
 	payload.URLs = cloneStringSlice(normalized)
 	drainTurnCredsResult()
 	TurnCredsResultChan <- payload
-	log.Printf("[VK Auth] Account TURN creds received for link %s (urls=%d)", link, len(payload.URLs))
+	log.Printf("[VK Auth] Account TURN creds received for link %s (urls=%d)", shortLink(link), len(payload.URLs))
 }
 
 func requestAccountTurnCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {

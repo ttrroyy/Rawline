@@ -194,11 +194,16 @@ namespace Configs::XrayBalancers {
         for (const auto &hop : hops) chainTags << hop["tag"].toString();
         const auto renamed = [](const QString &tag) { return QString(kChainTagPrefix) + tag; };
 
-        // An empty selector means "every outbound"; the chain's own hops are not the provider's servers.
-        QJsonArray servers;
-        for (const auto &outbound : provided) if (!isInfra(outbound)) servers << outbound["tag"].toString();
+        // A selector is a prefix, so an empty or short one would take the chain's own hops too: it becomes the exact
+        // servers of the provider it names.
         const auto narrow = [&](QJsonObject &owner, const QString &key) {
-            for (const auto &selector : strings(owner[key])) if (QString(kChainTagPrefix).startsWith(selector)) { owner[key] = servers; return; }
+            const auto selectors = strings(owner[key]);
+            const auto takes = [&](const QString &tag) { return std::any_of(selectors.begin(), selectors.end(), [&](const QString &s) { return tag.startsWith(s); }); };
+            if (std::none_of(selectors.begin(), selectors.end(), [](const QString &s) { return QString(kChainTagPrefix).startsWith(s); })) return;
+            QJsonArray servers;
+            for (const auto &outbound : provided)
+                if (const auto tag = outbound["tag"].toString(); !isInfra(outbound) && !tag.isEmpty() && takes(tag)) servers << tag;
+            owner[key] = servers;
         };
         auto routing = config["routing"].toObject();
         if (routing.contains("balancers")) {

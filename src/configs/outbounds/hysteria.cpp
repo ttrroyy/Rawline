@@ -672,12 +672,11 @@ namespace Configs {
             if (disable_mtu_discovery) object["disable_mtu_discovery"] = disable_mtu_discovery;
         } else {
             if (!obfs.isEmpty()) {
-                object["obfs"] = QJsonObject{
-                    {"type", obfs_type},
-                    {"password", obfs},
-                    {"min_packet_size", min_packet_size},
-                    {"max_packet_size", max_packet_size},
-                };
+                QJsonObject obfsObject{{"type", obfs_type}, {"password", obfs}};
+                // Only gecko has these; zero means its own default.
+                if (min_packet_size > 0) obfsObject["min_packet_size"] = min_packet_size;
+                if (max_packet_size > 0) obfsObject["max_packet_size"] = max_packet_size;
+                object["obfs"] = obfsObject;
             }
             if (!password.isEmpty()) object["password"] = password;
             if (!hop_interval_max.isEmpty()) object["hop_interval_max"] = hop_interval_max;

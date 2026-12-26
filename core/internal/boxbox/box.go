@@ -402,7 +402,7 @@ func New(options Options) (*Box, error) {
 			return nil, E.Cause(err, "initialize certificate provider[", i, "]")
 		}
 	}
-	outboundManager.Initialize(func() (adapter.Outbound, error) {
+	err = outboundManager.Initialize(func() (adapter.Outbound, error) {
 		return direct.NewOutbound(
 			ctx,
 			router,
@@ -411,7 +411,10 @@ func New(options Options) (*Box, error) {
 			option.DirectOutboundOptions{},
 		)
 	})
-	dnsTransportManager.Initialize(func() (adapter.DNSTransport, error) {
+	if err != nil {
+		return nil, err
+	}
+	err = dnsTransportManager.Initialize(func() (adapter.DNSTransport, error) {
 		return local.NewTransport(
 			ctx,
 			logFactory.NewLogger("dns/local"),
@@ -419,6 +422,9 @@ func New(options Options) (*Box, error) {
 			option.LocalDNSServerOptions{},
 		)
 	})
+	if err != nil {
+		return nil, err
+	}
 	httpClientManager.Initialize(func() (*httpclient.ManagedTransport, error) {
 		deprecated.Report(ctx, deprecated.OptionImplicitDefaultHTTPClient)
 		var httpClientOptions option.HTTPClientOptions
@@ -475,6 +481,9 @@ func New(options Options) (*Box, error) {
 			WriteToSystem: ntpOptions.WriteToSystem,
 		})
 		timeService.TimeService = ntpService
+	}
+	if err = router.ValidateRuleActions(); err != nil {
+		return nil, E.Cause(err, "initialize router")
 	}
 	return &Box{
 		ctx:                 ctx,

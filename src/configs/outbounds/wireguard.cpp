@@ -452,7 +452,14 @@ namespace Configs {
                 auto host = target.left(colon).trimmed();
                 if (host.startsWith('[') && host.endsWith(']')) host = host.mid(1, host.length() - 2);
                 peer->address = server = host;
-                peer->port = server_port = target.mid(colon + 1).toInt();
+                bool portOk = false;
+                const int targetPort = target.mid(colon + 1).trimmed().toInt(&portOk);
+                // An IPv6 address without brackets has no port that could be told apart.
+                if (!portOk || targetPort < 1 || targetPort > 65535 || (host.contains(':') && !target.trimmed().startsWith('['))) {
+                    ParseDiag::Error("target", QCoreApplication::translate("Validation", "Expected an address and a port, such as vpn.example.com:51820 or [2001:db8::1]:51820."));
+                    return false;
+                }
+                peer->port = server_port = targetPort;
             }
             // Without an MTU line run at 1280, as the official WireGuard and AmneziaWG Android apps do; 1420 loses big packets on many paths.
             static const QRegularExpression mtuLine(R"((?im)^\s*MTU\s*=)");
@@ -495,7 +502,6 @@ namespace Configs {
             if (wireguardKeep(key, value, Validation::Rules::Int(0, kWireguardIntMax))) *target = value.toInt();
         }
         if (query.hasQueryItem("use_system_interface")) system = QueryValue(query, "use_system_interface") == "true";
-        if (query.hasQueryItem("workers")) worker_count = QueryValue(query, "workers").toInt();
         if (query.hasQueryItem("udp_timeout")) {
             const auto value = QueryValue(query, "udp_timeout").trimmed();
             if (wireguardKeep("udp_timeout", value, Validation::Rules::Duration())) udp_timeout = value;

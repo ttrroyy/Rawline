@@ -1724,5 +1724,7 @@
 "Проверить и добавить": "Check and add",
 "WARP не добавлен. %1": "WARP not added. %1",
 "Этот сервер работает через отдельную программу, поэтому проверить WARP через него заранее нельзя. Добавить без проверки?": "This server runs in a separate program, so WARP cannot be checked through it in advance. Add it without a check?",
-"Выберите другой сервер.": "Choose another server."
+"Выберите другой сервер.": "Choose another server.",
+"В цепочке может быть только один полный конфиг Xray. Оставьте один такой сервер.": "A chain can hold only one full Xray config. Leave one such server.",
+"Задайте секрет: с этим адресом управлять ядром сможет любой в вашей сети.": "Set a secret: with this address anyone in your network can control the core."
 }

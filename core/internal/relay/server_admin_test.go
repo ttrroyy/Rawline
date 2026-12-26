@@ -93,7 +93,7 @@ func TestWdttPlusAdminInputAndAnswers(t *testing.T) {
 		t.Fatalf("root input %q", input)
 	}
 	s["user"], s["sudoPassword"] = "admin", "sudo-pass"
-	if input = wdttPlusAdminInput(s, []string{"list"}); !strings.HasPrefix(input, "sudo-pass\n{") {
+	if input = wdttPlusAdminInput(s, []string{"list"}); !strings.HasPrefix(input, "sudo-pass\n"+wdttPlusAdminMark+"\n{") {
 		t.Fatalf("sudo goes first: %q", input)
 	}
 	if v, err := wdttPlusAdminAnswer("noise\n{\"ok\":true,\"passwords\":[]}\n"); err != nil || v["ok"] != true {

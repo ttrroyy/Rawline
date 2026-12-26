@@ -284,6 +284,9 @@ func oauthChain(ctx context.Context, a *account, cookies, host, state string) er
 		}
 		// VK sets cookies along its redirects; without them the chain ends at a login form.
 		for _, cookie := range response.Cookies() {
+			if cookie.Name == "remixsid" && (cookie.Value == "" || cookie.Value == "DELETED") {
+				continue
+			}
 			cookies = withCookie(cookies, cookie.Name, cookie.Value)
 		}
 		a.renewCookies(response)
@@ -847,6 +850,7 @@ func (p *protocol) login(r Request) error {
 	}
 	if old, e := readAccount(); e == nil && sameVKAccount(old, saved) {
 		saved.Hashes = old.Hashes
+		saved.CallIDs = old.CallIDs
 		saved.DeviceID = old.DeviceID
 		saved.RetryAfter = old.RetryAfter
 		if saved.LongToken == "" {
@@ -1010,7 +1014,7 @@ func (p *protocol) hashes(r Request) error {
 		}
 		p.emit("progress", fmt.Sprintf("Создано хешей: %d/%d", len(a.Hashes), r.Count), map[string]any{"hashes": a.Hashes})
 	}
-	p.emit("result", "", a.Hashes[:r.Count])
+	p.emit("result", "", map[string]any{"hashes": a.Hashes[:r.Count]})
 	return nil
 }
 

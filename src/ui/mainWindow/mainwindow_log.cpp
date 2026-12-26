@@ -376,8 +376,8 @@ void MainWindow::sendLogs() {
     // Best effort, as the mobile export: identities and secrets go, the story of the connection stays.
     static const QList<std::pair<QRegularExpression, QString>> secrets{
         {QRegularExpression(R"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"), QStringLiteral("<uuid>")},
-        {QRegularExpression(R"((\"(?:password|passwd|secret|token|key|private_key|pre_shared_key|psk|auth|uuid|id)\"\s*:\s*\")[^\"]*)", QRegularExpression::CaseInsensitiveOption), QStringLiteral("\\1<redacted>")},
-        {QRegularExpression(R"(\b((?:password|pass|secret|token|key|pbk|sid|auth)=)[^&\s#]+)", QRegularExpression::CaseInsensitiveOption), QStringLiteral("\\1<redacted>")},
+        {QRegularExpression(R"((\"(?:[a-z0-9]+_)*(?:password|passwd|pass|secret|token|key|psk|auth|uuid|id)\"\s*:\s*\")[^\"]*)", QRegularExpression::CaseInsensitiveOption), QStringLiteral("\\1<redacted>")},
+        {QRegularExpression(R"(\b((?:[a-z0-9]+_)*(?:password|pass|secret|token|key|pbk|sid|auth|device_id)=)[^&\s#]+)", QRegularExpression::CaseInsensitiveOption), QStringLiteral("\\1<redacted>")},
         {QRegularExpression(R"(\b([a-z][a-z0-9+.-]*://)[^@\s/]+@)", QRegularExpression::CaseInsensitiveOption), QStringLiteral("\\1<redacted>@")},
     };
     for (const auto &[pattern, replacement] : secrets) text.replace(pattern, replacement);

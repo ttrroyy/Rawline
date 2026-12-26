@@ -602,6 +602,7 @@ namespace Subscription {
             simpleSettings["id"] = user["id"];
             simpleSettings["encryption"] = user.contains("encryption") ? user["encryption"] : QJsonValue("none");
             simpleSettings["flow"] = user["flow"];
+            if (settings.contains("multiplex")) simpleSettings["multiplex"] = settings["multiplex"];
             QJsonObject normalized = out;
             normalized["settings"] = simpleSettings;
             return normalized;

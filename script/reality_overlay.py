@@ -219,7 +219,7 @@ def main():
     for src in Path('testdata/trusttunnel').glob('race_dial*.go'):
         shutil.copyfile(src, tt / src.name)
     replace_once(copy / 'option/rule_set.go', [
-        ('type RemoteRuleSet struct {', 'type RemoteRuleSet struct {\n\tRawlineDirectFirst bool `json:"rawline_direct_first,omitempty"`'),
+        ('type RemoteRuleSet struct {', 'type RemoteRuleSet struct {\n\tRawlineDirectFirst bool `json:"rawline_direct_first,omitempty"`\n\tRawlineMatchUntilLoaded bool `json:"rawline_match_until_loaded,omitempty"`'),
     ])
     # A list that is gone (404) or out of reach must not cost the desktop its connection: it begins empty, and the
     # updater asks for it again as soon as the tunnel is up. Android asks its user first, so the core opts in (main.go).
@@ -229,7 +229,12 @@ def main():
          '\t\tif err != nil {\n'
          '\t\t\tif s.ctx.Err() != nil || os.Getenv("RAWLINE_START_WITHOUT_RULE_SETS") != "1" {\n'
          '\t\t\t\treturn E.Cause(err, "initial rule-set: ", s.tag)\n\t\t\t}\n'
-         '\t\t\ts.logger.Error("rule-set ", s.tag, " is not available, its rules do nothing until it is downloaded: ", err)\n\t\t}\n'),
+         '\t\t\ts.logger.Error("rule-set ", s.tag, " is not available, its rules do nothing until it is downloaded: ", err)\n'
+         # Marked by generate.cpp where an empty list would let traffic past the server.
+         '\t\t\tif s.options.RemoteOptions.RawlineMatchUntilLoaded {\n'
+         '\t\t\t\tall, ruleErr := NewHeadlessRule(s.ctx, option.HeadlessRule{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultHeadlessRule{Domain: []string{"rawline.invalid"}, Invert: true}})\n'
+         '\t\t\t\tif ruleErr != nil {\n\t\t\t\t\treturn ruleErr\n\t\t\t\t}\n'
+         '\t\t\t\ts.content.Store(&ruleSetContent{rules: []adapter.HeadlessRule{all}})\n\t\t\t}\n\t\t}\n'),
         ('func (s *RemoteRuleSet) fetch(ctx context.Context, isStart bool) error {', """func (s *RemoteRuleSet) fetch(ctx context.Context, isStart bool) error {
 	if s.options.RemoteOptions.RawlineDirectFirst {
 		manager := service.FromContext[adapter.HTTPClientManager](s.ctx)

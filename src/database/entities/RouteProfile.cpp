@@ -1014,7 +1014,7 @@ namespace Configs {
         for (const auto& item: Rules) {
             if (!item->disabled && item->outboundID == directID && item->action == "route") {
                 for (const auto& rset: item->rule_set) {
-                    if (rset.startsWith("geosite-")) res << QString("ruleset:" + rset);
+                    if (const auto tag = get_rule_set_name(rset); tag.startsWith("geosite-")) res << QString("ruleset:" + tag);
                 }
                 for (const auto& domain: item->domain) {
                     res << QString("domain:" + domain);
@@ -1038,7 +1038,7 @@ namespace Configs {
         for (const auto& item: Rules) {
             if (!item->disabled && item->outboundID == proxyID && item->action == "route") {
                 for (const auto& rset: item->rule_set) {
-                    if (rset.startsWith("geosite-")) res << QString("ruleset:" + rset);
+                    if (const auto tag = get_rule_set_name(rset); tag.startsWith("geosite-")) res << QString("ruleset:" + tag);
                 }
                 for (const auto& domain: item->domain) {
                     res << QString("domain:" + domain);

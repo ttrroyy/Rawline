@@ -54,6 +54,12 @@ namespace Configs
         bool IsXray() override {
             if (tls->reality->enabled)
                 return transport->type.isEmpty() || transport->type == "tcp" || transport->type == "grpc";
+            // Xray gets this profile through its link, which has no place for an own CA, a public key pin, a client
+            // certificate or a version limit: dropping one silently would weaken the check of the server.
+            if (!tls->certificate.isEmpty() || !tls->certificate_path.isEmpty() || !tls->certificate_public_key_sha256.isEmpty() ||
+                !tls->client_certificate.isEmpty() || !tls->client_certificate_path.isEmpty() || !tls->client_key.isEmpty() ||
+                !tls->client_key_path.isEmpty() || !tls->min_version.isEmpty() || !tls->max_version.isEmpty())
+                return false;
             return (transport->type == "ws" || transport->type == "grpc") && !tls->insecure;
         }
 

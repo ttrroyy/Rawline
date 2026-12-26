@@ -31,7 +31,9 @@ var adminPinPattern = regexp.MustCompile(`WDTT_ADMIN_PIN\|(sha256/[A-Za-z0-9+/=]
 var dnsListPattern = regexp.MustCompile(`^[0-9a-fA-F:.,]{1,255}$`)
 
 func uploadFile(files *sftp.Client, path string, data []byte) error {
-	f, e := files.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
+	// The names in /tmp are known in advance: whatever another user of the server put there is not written through.
+	_ = files.Remove(path)
+	f, e := files.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 	if e != nil {
 		return e
 	}

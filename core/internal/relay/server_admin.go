@@ -194,9 +194,22 @@ func wdttPlusAdminInput(s map[string]string, args []string) string {
 		if password == "" {
 			password = s["sshPassword"]
 		}
-		input = password + "\n"
+		input = password + "\n" + wdttPlusAdminMark + "\n"
 	}
 	return input + string(request) + "\n"
+}
+
+const wdttPlusAdminMark = "__WDTT_REQUEST__"
+
+// wdttPlusAdminScript drops the password line when sudo did not ask for it, as mrttRoot does.
+func wdttPlusAdminScript(s map[string]string) string {
+	if s["user"] == "root" {
+		return wdttPlusAdminCommand
+	}
+	return "bash -c " + quote(`IFS= read -r line || exit 97
+if [[ $line != `+wdttPlusAdminMark+` ]]; then IFS= read -r line || exit 97; fi
+[[ $line == `+wdttPlusAdminMark+` ]] || exit 97
+exec `+wdttPlusAdminCommand)
 }
 
 // wdttPlusAdminAnswer reads the server's last JSON line and its verdict.
@@ -256,12 +269,15 @@ func (p *protocol) wdttPlusAdmin(s map[string]string, raw string) (any, error) {
 	if call.Timeout > 0 && call.Timeout <= 600 {
 		timeout = time.Duration(call.Timeout) * time.Second
 	}
+	if strings.ContainsAny(s["sudoPassword"]+s["sshPassword"], "\r\n\x00") {
+		return nil, errors.New("Проверьте пароль sudo")
+	}
 	client, err := p.dial(s, false)
 	if err != nil {
 		return nil, err
 	}
 	defer client.Close()
-	output, err := p.runInput(client, asRootStdin(wdttPlusAdminCommand)+" 2>&1", wdttPlusAdminInput(s, call.Args), timeout)
+	output, err := p.runInput(client, asRootStdin(wdttPlusAdminScript(s))+" 2>&1", wdttPlusAdminInput(s, call.Args), timeout)
 	if p.ctx.Err() != nil {
 		return nil, p.ctx.Err()
 	}

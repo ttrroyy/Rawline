@@ -295,7 +295,8 @@ void Apply(Configs::SubscriptionOptions &options, const QList<Command> &commands
             profiles.append(doc);
         if (selected.isEmpty() || (firstImport && command.activate && !options.provider_routing_manual)) {
             selected = doc;
-            options.provider_routing_enabled = true;
+            // The user's own choice of routing stays, also when no provider profile was left to choose.
+            if (!options.provider_routing_manual) options.provider_routing_enabled = true;
         }
     }
     options.provider_routing_profiles = QJsonDocument(profiles).toJson(QJsonDocument::Compact);
@@ -437,7 +438,8 @@ QStringList ResolveGeo(Configs::RouteProfile &profile, QJsonObject &doc) {
         }
         const auto source = sources.value(kind);
         if (source.isEmpty()) return QObject::tr("No cached Geo database for %1.").arg(kind);
-        target = QFileInfo(source).absolutePath() + "/" +
+        // The kind in the name tells the DNS rules which lists hold sites (RouteProfile::get_proxy_sites).
+        target = QFileInfo(source).absolutePath() + "/" + kind + "-provider-" +
                  digest(GeoUrl(doc, kind) + selector + QString::number(QFileInfo(source).lastModified().toMSecsSinceEpoch())) + ".srs";
         if (QFileInfo::exists(target)) return {};
         QProcess process;
@@ -474,7 +476,11 @@ QStringList ResolveGeo(Configs::RouteProfile &profile, QJsonObject &doc) {
             rules << rule;
             continue;
         }
-        lostProxy = lostProxy || rule->outboundID == Configs::proxyID;
+        // Any server counts, not only the main one; so does "everything but this list goes direct", whose rest is unknown now.
+        const bool route = rule->action == "route";
+        lostProxy = lostProxy || (route && (rule->outboundID == Configs::directID ? rule->invert
+                                                                               : rule->outboundID != Configs::blockID));
+        if (rule->invert) continue;
         // A copy: the rule may belong to a stored profile, which keeps its categories. Without any condition left
         // the rule would match everything, so it goes.
         auto rest = std::make_shared<Configs::RouteRule>(*rule);

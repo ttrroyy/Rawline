@@ -440,7 +440,7 @@ namespace Configs {
 
         if (query.hasQueryItem("ech_enabled")) enabled = query.queryItemValue("ech_enabled") == "true";
         if (query.hasQueryItem("ech_config")) {
-            config = NormalizeConfig(query.queryItemValue("ech_config").split(",", Qt::SkipEmptyParts));
+            config = NormalizeConfig(query.queryItemValue("ech_config", QUrl::FullyDecoded).split(",", Qt::SkipEmptyParts));
         }
         if (query.hasQueryItem("ech_config_path")) config_path = query.queryItemValue("ech_config_path");
         if (query.hasQueryItem("ech_server_name")) serverName = query.queryItemValue("ech_server_name");
@@ -604,17 +604,17 @@ namespace Configs {
         if (query.hasQueryItem("tls_cipher_suites")) cipher_suites = ImportTlsCipherSuites(splitCipherSuites(query.queryItemValue("tls_cipher_suites", QUrl::FullyDecoded)), "tls_cipher_suites");
         if (query.hasQueryItem("cs")) cipher_suites = ImportTlsCipherSuites(splitCipherSuites(query.queryItemValue("cs", QUrl::FullyDecoded)), "cs");
         if (query.hasQueryItem("tls_curve_preferences")) curve_preferences = tlsKnownCurves(query.queryItemValue("tls_curve_preferences").split(","), "tls_curve_preferences");
-        if (query.hasQueryItem("tls_certificate")) certificate = query.queryItemValue("tls_certificate").split(",");
+        if (query.hasQueryItem("tls_certificate")) certificate = query.queryItemValue("tls_certificate", QUrl::FullyDecoded).split(",");
         if (query.hasQueryItem("tls_certificate_path")) certificate_path = query.queryItemValue("tls_certificate_path");
         if (query.hasQueryItem("pcs")) certificate_sha256 = certificateSha256FromPcs(query.queryItemValue("pcs", QUrl::FullyDecoded), "pcs");
         // Hysteria accepts additional pin encodings through its own parser.
         else if (query.hasQueryItem("pinSHA256") && !QStringList{"hysteria", "hysteria2", "hy2"}.contains(url.scheme().toLower())) {
             certificate_sha256 = certificateSha256FromPcs(query.queryItemValue("pinSHA256", QUrl::FullyDecoded), "pinSHA256");
         }
-        if (query.hasQueryItem("tls_certificate_public_key_sha256")) certificate_public_key_sha256 = tlsLinkList(query.queryItemValue("tls_certificate_public_key_sha256"));
-        if (query.hasQueryItem("tls_client_certificate")) client_certificate = query.queryItemValue("tls_client_certificate").split(",");
+        if (query.hasQueryItem("tls_certificate_public_key_sha256")) certificate_public_key_sha256 = CertificatePinsFromHex(tlsLinkList(query.queryItemValue("tls_certificate_public_key_sha256", QUrl::FullyDecoded)));
+        if (query.hasQueryItem("tls_client_certificate")) client_certificate = query.queryItemValue("tls_client_certificate", QUrl::FullyDecoded).split(",");
         if (query.hasQueryItem("tls_client_certificate_path")) client_certificate_path = query.queryItemValue("tls_client_certificate_path");
-        if (query.hasQueryItem("tls_client_key")) client_key = query.queryItemValue("tls_client_key").split(",");
+        if (query.hasQueryItem("tls_client_key")) client_key = query.queryItemValue("tls_client_key", QUrl::FullyDecoded).split(",");
         if (query.hasQueryItem("tls_client_key_path")) client_key_path = query.queryItemValue("tls_client_key_path");
         // sing-box 1.15 names the method instead: segment, disorder (its variant) or record.
         const auto fragmentText = query.queryItemValue("tls_fragment");
