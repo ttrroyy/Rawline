@@ -1486,7 +1486,7 @@ namespace Configs {
         if (!url.isValid()) return false;
         auto query = QUrlQuery(url.query());
 
-        if (query.hasQueryItem("host")) host = query.queryItemValue("host");
+        if (query.hasQueryItem("host")) host = query.queryItemValue("host", QUrl::FullyDecoded);
         if (query.hasQueryItem("path")) path = query.queryItemValue("path", QUrl::FullyDecoded);
         if (query.hasQueryItem("mode")) mode = query.queryItemValue("mode");
         if (query.hasQueryItem("extra")) {
@@ -1663,7 +1663,7 @@ namespace Configs {
         auto url = QUrl(link);
         if (!url.isValid()) return false;
         auto query = QUrlQuery(url.query());
-        if (query.hasQueryItem("host")) host = query.queryItemValue("host");
+        if (query.hasQueryItem("host")) host = query.queryItemValue("host", QUrl::FullyDecoded);
         if (query.hasQueryItem("path")) path = query.queryItemValue("path", QUrl::FullyDecoded);
         ReadQueryInt(query, "ed", ed);
         if (query.hasQueryItem("headers")) headers = linkHeaders(query);
@@ -1737,7 +1737,7 @@ namespace Configs {
         auto url = QUrl(link);
         if (!url.isValid()) return false;
         auto query = QUrlQuery(url.query());
-        if (query.hasQueryItem("host")) host = query.queryItemValue("host");
+        if (query.hasQueryItem("host")) host = query.queryItemValue("host", QUrl::FullyDecoded);
         if (query.hasQueryItem("path")) path = query.queryItemValue("path", QUrl::FullyDecoded);
         ReadQueryInt(query, "ed", ed);
         if (query.hasQueryItem("headers")) headers = linkHeaders(query);

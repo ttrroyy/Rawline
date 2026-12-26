@@ -1064,6 +1064,11 @@ namespace Configs {
             if (proxyPathUsesXray(ctx.ent)) ctx.proxyUsesXray = true;
             for (const auto &item: *neededOutbounds) {
                 if (item < 0) continue;
+                // One identity cannot run twice: a rule to the WARP that already carries everything takes that path.
+                if (!torExit() && exitWrapperOn(ctx.ent) && item == dataManager->settingsRepo->warp_profile) {
+                    preReqs.routing.outboundMap[item] = tags::proxy;
+                    continue;
+                }
                 auto neededEnt = getProfile(item);
                 if (neededEnt == nullptr) {
                     ctx.error = "The routing profile is referencing outbounds that no longer exist, consider revising your settings";
