@@ -34,6 +34,8 @@ import (
 const (
 	rootTProxyType      = "root_tproxy"
 	rootTProxyReplyIdle = time.Minute
+	// Reply sockets kept at once.
+	rootTProxyReplyLimit = 512
 )
 
 func registerRootTProxy(registry *inbound.Registry, platform PlatformInterface) {
@@ -376,6 +378,9 @@ func (r *rootTProxyReplies) get(destination netip.AddrPort) (*net.UDPConn, error
 	if r.entries == nil {
 		r.entries = make(map[netip.AddrPort]*rootTProxyReply)
 	}
+	if len(r.entries) >= rootTProxyReplyLimit {
+		r.dropOldest()
+	}
 	entry = &rootTProxyReply{ready: make(chan struct{}), lastUsed: time.Now()}
 	r.entries[destination] = entry
 	if r.timer == nil {
@@ -396,6 +401,29 @@ func (r *rootTProxyReplies) get(destination netip.AddrPort) (*net.UDPConn, error
 	close(entry.ready)
 	r.access.Unlock()
 	return conn, err
+}
+
+// dropOldest closes the socket unused for the longest, under access: a peer-to-peer app talks to thousands of addresses,
+// and the process has a limited number of descriptors.
+func (r *rootTProxyReplies) dropOldest() {
+	var oldest *rootTProxyReply
+	var key netip.AddrPort
+	for destination, entry := range r.entries {
+		select {
+		case <-entry.ready:
+			if oldest == nil || entry.lastUsed.Before(oldest.lastUsed) {
+				oldest, key = entry, destination
+			}
+		default:
+		}
+	}
+	if oldest == nil {
+		return
+	}
+	if oldest.conn != nil {
+		oldest.conn.Close()
+	}
+	delete(r.entries, key)
 }
 
 func (r *rootTProxyReplies) expire() {

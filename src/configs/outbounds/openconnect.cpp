@@ -777,6 +777,7 @@ namespace Configs {
     {
         // The core still checks a pinned fingerprint when insecure is set.
         if (tls->insecure && tls->peer_fingerprint.isEmpty()) return {QObject::tr("Insecure TLS"), {}, SecurityLevel::Weak};
+        if (allow_insecure_crypto) return {QObject::tr("TLS"), {}, SecurityLevel::Weak};
         return {QObject::tr("TLS"), {}, SecurityLevel::Secure};
     }
 

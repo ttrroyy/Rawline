@@ -921,6 +921,19 @@ namespace Configs {
             return hop != nullptr && (hop->Wireguard() != nullptr || hop->Masque() != nullptr) ? exit : -1;
         }
 
+        // One tunnel under two ids: Cloudflare keeps a single session for a WARP key, whatever profile holds it.
+        bool sameTunnel(int first, int second) {
+            if (first < 0 || second < 0) return false;
+            if (first == second) return true;
+            const auto warpKey = [](int id) {
+                const auto ent = getProfile(id);
+                if (ent == nullptr || !Configs_network::IsWarpProfile(*ent)) return QString();
+                return ent->Masque() != nullptr ? ent->Masque()->private_key : ent->Wireguard()->private_key;
+            };
+            const auto key = warpKey(first);
+            return !key.isEmpty() && key == warpKey(second);
+        }
+
         std::shared_ptr<Profile> scanDeepClone(const std::shared_ptr<Profile> &base);
 
         std::shared_ptr<Profile> builtinWarpProfile(const QString &mode) {
@@ -1071,11 +1084,12 @@ namespace Configs {
             preReqs.routing.outboundMap[warpBypassID] = exitWrapperOn(ctx.ent) ? tags::warpBypass : tags::proxy;
             int suffix = 0;
             if (proxyPathUsesXray(ctx.ent)) ctx.proxyUsesXray = true;
-            const int tunnelExit = exitWrapperOn(ctx.ent) ? -1 : tunnelExitOf(ctx.ent);
+            const int tunnelExit = !exitWrapperOn(ctx.ent) ? tunnelExitOf(ctx.ent) : torExit() ? -1 : settings.warp_profile;
             for (const auto &item: *neededOutbounds) {
                 if (item < 0) continue;
                 // One identity cannot run twice: a rule to the WARP that already carries everything takes that path.
-                if (item == tunnelExit || (!torExit() && exitWrapperOn(ctx.ent) && item == dataManager->settingsRepo->warp_profile)) {
+                // So does a rule to a chain that ends in it.
+                if (item == tunnelExit || sameTunnel(tunnelExitOf(getProfile(item)), tunnelExit)) {
                     preReqs.routing.outboundMap[item] = tags::proxy;
                     continue;
                 }
@@ -2007,7 +2021,7 @@ namespace Configs {
                 }
                 for (const auto &range : excludedRanges) routeExcludeAddrs << range;
                 // An IPv4-only Tun's strict route rejects every IPv6 flow, [::1] included; the static exclusion is checked first.
-                if (ctx.os == Linux && settings.vpn_strict_route && !settings.vpn_ipv6) routeExcludeAddrs << "::1/128";
+                if (ctx.os == Linux && settings.vpn_strict_route && (!settings.vpn_ipv6 || ctx.qwdttIPv4Only)) routeExcludeAddrs << "::1/128";
                 inboundObj["route_exclude_address"] = routeExcludeAddrs;
                 if (!routeExcludeSets.isEmpty()) inboundObj["route_exclude_address_set"] = routeExcludeSets;
                 inbounds += inboundObj;
@@ -2787,6 +2801,7 @@ namespace Configs {
                 std::shared_ptr<Profile> ent;
                 QList<int> hopIDs;
                 memberBridges bridges;
+                QString runningTag;
             };
             QList<plannedMember> planned;
             int bridgeCount = 0;
@@ -2809,7 +2824,20 @@ namespace Configs {
                 if (group != nullptr && group->landing_proxy_id >= 0) hopIDs.append(group->landing_proxy_id);
                 hopIDs.append(id);
                 if (group != nullptr && group->front_proxy_id >= 0) hopIDs.append(group->front_proxy_id);
-                if (commonWarp >= 0 && hopIDs.contains(commonWarp)) continue;
+                if (commonWarp >= 0 && std::any_of(hopIDs.begin(), hopIDs.end(), [commonWarp](int hop) { return sameTunnel(hop, commonWarp); })) continue;
+                // A rule already runs this WireGuard or MASQUE server, and one identity cannot run twice: the group takes that path.
+                if (const auto exit = getProfile(hopIDs.first()); exit != nullptr && (exit->Wireguard() != nullptr || exit->Masque() != nullptr)) {
+                    QString runningTag;
+                    const auto &routing = ctx.prerequisites.routing;
+                    for (const auto &rule : routing.routeOutboundGroups) {
+                        if (rule.profile == nullptr || rule.hopIDs.first() != hopIDs.first()) continue;
+                        if (const auto it = routing.outboundMap.find(rule.profile->id); it != routing.outboundMap.end()) runningTag = it->second;
+                    }
+                    if (!runningTag.isEmpty()) {
+                        if (!viaUpstream) planned.append({member, hopIDs, {}, runningTag});
+                        continue;
+                    }
+                }
                 if (viaUpstream && !fitsBeforeUpstream(hopIDs))
                 {
                     unfitForUpstream++;
@@ -2822,7 +2850,7 @@ namespace Configs {
                 }
                 const auto bridges = bridgesFor(hopIDs, viaUpstream);
                 bridgeCount += bridges.count();
-                planned.append({member, hopIDs, bridges});
+                planned.append({member, hopIDs, bridges, {}});
             }
             if (unfitForUpstream > 0)
                 MW_show_log(QObject::tr("[Auto selector] Left out %n profile(s) that cannot be reached through the hops in front of the selector "
@@ -2838,13 +2866,13 @@ namespace Configs {
             QJsonArray memberTags;
             QList<QJsonArray> tierTags(selector->Prioritized() ? selector->tiers.size() : 0);
             int idx = 0;
-            for (const auto &[member, hopIDs, bridges] : planned)
+            for (const auto &[member, hopIDs, bridges, runningTag] : planned)
             {
                 const int singToXrayPort = bridges.singToXray ? bridgePorts[portIdx++] : -1;
                 const int xrayToSingPort = bridges.xrayToSing ? bridgePorts[portIdx++] : -1;
                 const int xrayFullConfigPort = bridges.xrayFullConfig ? bridgePorts[portIdx++] : -1;
 
-                const auto tag = buildOutboundChain(ctx, {
+                const auto tag = !runningTag.isEmpty() ? runningTag : buildOutboundChain(ctx, {
                     .hopIDs = hopIDs,
                     .prefix = hopTag(tags::poolChainPrefix, idx),
                     .singToXrayPort = singToXrayPort,
@@ -2887,7 +2915,8 @@ namespace Configs {
                         });
                     }
                 }
-                if (!ctx.result->chainGroups.isEmpty())
+                // A rule's own path counts its traffic itself.
+                if (runningTag.isEmpty() && !ctx.result->chainGroups.isEmpty())
                     ctx.result->chainGroups.last().profiles << selectorEnt << req.credited;
                 idx++;
             }

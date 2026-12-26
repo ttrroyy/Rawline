@@ -98,7 +98,7 @@ QString SystemProxy_Recover(const QString &host, int port, const QString &) {
         const QString text = file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
         const auto address = (host.contains(':') ? QString("[%1]").arg(host) : host) + " " + portText;
         static const QRegularExpression manual("^ProxyType=1\\s*$", QRegularExpression::MultilineOption);
-        if (text.contains(manual) && text.contains("socksProxy=socks://" + address)) {
+        if (text.contains(manual) && text.contains(QRegularExpression("socksProxy=socks://" + QRegularExpression::escape(address) + "(?!\\d)"))) {
             runSettingsTool(errors, tools.kwriteconfig, kioslavercArgs("ProxyType", "0"));
             runSettingsTool(errors, "dbus-send", kReparseKio);
         }

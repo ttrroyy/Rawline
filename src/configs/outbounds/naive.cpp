@@ -131,7 +131,7 @@ namespace Configs {
 
         tls->enabled = true;
         if (query.hasQueryItem("sni")) tls->server_name = query.queryItemValue("sni");
-        if (query.hasQueryItem("tls_certificate")) tls->certificate = query.queryItemValue("tls_certificate", QUrl::FullyDecoded).split(",", Qt::SkipEmptyParts);
+        if (query.hasQueryItem("tls_certificate")) tls->certificate = TlsCertificatesFromLink(query.queryItemValue("tls_certificate", QUrl::FullyDecoded));
         if (query.hasQueryItem("tls_certificate_path")) tls->certificate_path = query.queryItemValue("tls_certificate_path", QUrl::FullyDecoded);
         if (query.hasQueryItem("tls_fragment")) {
             tls->fragment = query.queryItemValue("tls_fragment") == "true";

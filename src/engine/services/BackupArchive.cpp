@@ -229,6 +229,7 @@ namespace Engine::BackupArchive {
         static const QStringList keys = {
             QStringLiteral("webdav_server"), QStringLiteral("webdav_user"), QStringLiteral("webdav_pass"), QStringLiteral("webdav_path"),
             QStringLiteral("webdav_use_proxy"), QStringLiteral("device_id"), QStringLiteral("device_name"),
+            QStringLiteral("remote_api_key"),
         };
         return keys;
     }

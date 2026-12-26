@@ -503,6 +503,8 @@ jobs:
         run: |
           curl -fL --retry 8 --retry-all-errors --retry-max-time 300 -o qt.7z https://github.com/throneproj/buildqt/releases/download/Qt_${{ matrix.qt_version }}/Qt_${{ matrix.qt_version }}_${{ matrix.target }}.7z
           curl -fL --retry 8 --retry-all-errors --retry-max-time 300 -o openssl.7z https://github.com/throneproj/env_windows_legacy/releases/download/latest/openssl_${{ matrix.target }}.7z
+          # The checksums GitHub publishes for these files; a new Qt version needs its own line.
+          sha256sum -c --ignore-missing --strict <<< "$(grep -E " (${{ matrix.qt_version }}_${{ matrix.target }}|openssl_${{ matrix.target }}) " script/win_qt.sha256 | awk '{ print $1 "  " $3 }')"
       - name: Windows - Generate MakeFile and Build
         shell: bash
         if: contains( matrix.platform, 'windows' )

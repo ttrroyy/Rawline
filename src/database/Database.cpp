@@ -321,31 +321,26 @@ namespace Configs {
             if (i > 0) sql += ",";
             sql += "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
         }
-        try {
-            SQLite::Statement stmt(db, sql);
-            int idx = 1;
-            for (const auto& r : rows) {
-                stmt.bind(idx++, r.id);
-                stmt.bind(idx++, r.type);
-                stmt.bind(idx++, r.name);
-                stmt.bind(idx++, r.gid);
-                stmt.bind(idx++, r.latency);
-                stmt.bind(idx++, static_cast<int64_t>(r.latency_at));
-                stmt.bind(idx++, r.dl_speed);
-                stmt.bind(idx++, r.ul_speed);
-                stmt.bind(idx++, r.test_country);
-                stmt.bind(idx++, r.ip_out);
-                stmt.bind(idx++, r.outbound_json);
-                stmt.bind(idx++, static_cast<int64_t>(r.traffic_dl));
-                stmt.bind(idx++, static_cast<int64_t>(r.traffic_up));
-                stmt.bind(idx++, r.endpoint_json);
-                stmt.bind(idx++, r.service_checks);
-            }
-            stmt.exec();
-            maybeCheckpoint(static_cast<int>(rows.size()));
-        } catch (std::exception& e) {
-            NotifyError("execBatchReplaceProfiles", e);
+        SQLite::Statement stmt(db, sql);
+        int idx = 1;
+        for (const auto& r : rows) {
+            stmt.bind(idx++, r.id);
+            stmt.bind(idx++, r.type);
+            stmt.bind(idx++, r.name);
+            stmt.bind(idx++, r.gid);
+            stmt.bind(idx++, r.latency);
+            stmt.bind(idx++, static_cast<int64_t>(r.latency_at));
+            stmt.bind(idx++, r.dl_speed);
+            stmt.bind(idx++, r.ul_speed);
+            stmt.bind(idx++, r.test_country);
+            stmt.bind(idx++, r.ip_out);
+            stmt.bind(idx++, r.outbound_json);
+            stmt.bind(idx++, static_cast<int64_t>(r.traffic_dl));
+            stmt.bind(idx++, static_cast<int64_t>(r.traffic_up));
+            stmt.bind(idx++, r.endpoint_json);
+            stmt.bind(idx++, r.service_checks);
         }
+        stmt.exec();
     }
 
     void Database::backupTo(const std::string& destPath) {
@@ -552,6 +547,7 @@ namespace Configs {
             keepHostId(profilesReplaced, QStringLiteral("remember_id"));
             keepHostId(profilesReplaced, QStringLiteral("warp_profile"));
             keepHostId(profilesReplaced, QStringLiteral("warp_kept_profiles"));
+            keepHostId(profilesReplaced, QStringLiteral("pinned_profiles"));
             keepHostId(groupsReplaced, QStringLiteral("current_group"));
             keepHostId(routesReplaced, QStringLiteral("current_route_id"));
 
@@ -582,6 +578,7 @@ namespace Configs {
                 }
                 // Ids of this host's own profiles would shield unrelated restored ones from a subscription update.
                 if (profilesReplaced && keptHere("warp_kept_profiles")) db.exec("DELETE FROM main.settings WHERE key = 'warp_kept_profiles'");
+                if (profilesReplaced && keptHere("pinned_profiles")) db.exec("DELETE FROM main.settings WHERE key = 'pinned_profiles'");
                 // Missing rows are written too: SettingsRepo would load hard defaults that need not resolve.
                 const auto currentGroup = databaseSettingId(db, "current_group");
                 const bool groupStale = groupsReplaced && keptHere("current_group");

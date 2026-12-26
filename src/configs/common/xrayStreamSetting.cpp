@@ -2021,7 +2021,8 @@ namespace Configs {
             xrayStreamStripDialerKeys(sockopt);
         }
 
-        if (object.contains("method")) network = object.value("method").toString();
+        // An empty or null "method" is no choice, as in Xray itself.
+        if (const auto method = object.value("method").toString(); !method.isEmpty()) network = method;
         else if (object.contains("network")) network = object.value("network").toString();
         network = NormalizeXrayNetwork(network);
         if (!Configs::XrayNetworks.contains(network)) return false;
@@ -2074,8 +2075,7 @@ namespace Configs {
     }
 
     bool xrayStreamSetting::ParseFromClash(const clash::Proxies& object) {
-        if (!object.network.empty()) network = QString::fromStdString(object.network);
-        if (network == "tcp") network = "raw";
+        if (!object.network.empty()) network = NormalizeXrayNetwork(QString::fromStdString(object.network));
         if (network != "raw" && network != "ws" && network != "grpc" && network != "xhttp") return false;
         if (object.tls) {
             if (object.reality_opts.public_key.empty()) {

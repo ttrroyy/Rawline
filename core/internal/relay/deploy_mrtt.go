@@ -219,7 +219,7 @@ func (p *protocol) deployMRTT(client *ssh.Client, s map[string]string, install b
 	if e != nil || !regexp.MustCompile(`^/tmp/mrtt-deploy\.[A-Za-z0-9]{8}$`).MatchString(dir) {
 		return fmt.Errorf("Не удалось создать временную папку на VPS")
 	}
-	defer func() { _, _ = p.run(client, s, asRoot("rm -rf "+quote(dir)), 30*time.Second, false) }()
+	defer p.removeUpload(client, s, asRoot("rm -rf "+quote(dir)))
 	files, e := sftp.NewClient(client)
 	if e != nil {
 		return e

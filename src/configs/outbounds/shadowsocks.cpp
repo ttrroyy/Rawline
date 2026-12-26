@@ -158,7 +158,8 @@ namespace Configs {
         plugin_opts = pluginSpec.contains(';') ? SubStrAfter(pluginSpec, ";").trimmed() : QString();
         if (query.hasQueryItem("plugin-opts")) plugin_opts = query.queryItemValue("plugin-opts", QUrl::FullyDecoded).trimmed();
         if (query.hasQueryItem("uot")) uot = query.queryItemValue("uot") == "true" || query.queryItemValue("uot").toInt() > 0;
-        multiplex->ParseFromLink(link);
+        // Not the link itself: in the v2rayN form everything after the scheme is base64.
+        multiplex->ParseFromLink(url.toString());
 
         return !server.isEmpty();
     }

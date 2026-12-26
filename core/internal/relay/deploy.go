@@ -538,6 +538,14 @@ func (p *protocol) run(client *ssh.Client, s map[string]string, command string, 
 	return p.execute(client, command, input, timeout, console)
 }
 
+// removeUpload deletes an installation's files with its secrets from the server, also after the user stopped it.
+func (p *protocol) removeUpload(client *ssh.Client, s map[string]string, command string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cleanup := &protocol{output: json.NewEncoder(io.Discard), ctx: ctx}
+	_, _ = cleanup.run(client, s, command, 30*time.Second, false)
+}
+
 // runInput executes one command quietly with exactly the given stdin.
 func (p *protocol) runInput(client *ssh.Client, command, input string, timeout time.Duration) (string, error) {
 	return p.execute(client, command, input, timeout, nil)
@@ -678,7 +686,8 @@ func deploymentLink(s map[string]string) string {
 	if s["kind"] == "qwdtt" {
 		name := s["name"]
 		if name == "" {
-			name = s["password"]
+			// Not the password, as the original does: the name is shown in the list.
+			name = "qWDTT " + s["host"]
 		}
 		ports := ""
 		if s["rawPort"] != "" {

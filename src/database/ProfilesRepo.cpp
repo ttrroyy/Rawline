@@ -702,11 +702,11 @@ namespace Configs {
             }
             QMutexLocker locker(&mutex);
             const auto skipped = std::erase_if(rows, [this](const ProfileInsertRow& row) { return tombstones.contains(row.id); });
-            db.execBatchReplaceProfiles(rows);
+            const bool saved = rows.empty() || db.execBatchReplaceProfiles(rows);
             for (const auto& p : valid) {
                 if (!tombstones.contains(p->id)) identityMap[p->id] = std::weak_ptr<Profile>(p);
             }
-            if (!rows.empty()) ++revision;
+            if (saved && !rows.empty()) ++revision;
             locker.unlock();
             if (skipped > 0) LOG_DEBUG(QString("SaveBatch skipped %1 deleted profiles").arg(skipped));
         });

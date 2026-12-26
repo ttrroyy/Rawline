@@ -303,12 +303,11 @@ namespace Configs {
             return true;
         }
 
-        void execBatchReplaceProfiles(const std::vector<ProfileInsertRow>& rows) {
-            try {
-                execBatchReplaceProfiles0(rows);
-            } catch (std::exception& e) {
-                NotifyError("execBatchReplaceProfiles", e);
-            }
+        // All rows or none; false after an error.
+        bool execBatchReplaceProfiles(const std::vector<ProfileInsertRow>& rows) {
+            if (!transaction("execBatchReplaceProfiles", [&] { execBatchReplaceProfiles0(rows); return true; })) return false;
+            maybeCheckpoint(static_cast<int>(rows.size()));
+            return true;
         }
 
         // Throws std::exception on failure. Caller must delete destPath if it already exists.

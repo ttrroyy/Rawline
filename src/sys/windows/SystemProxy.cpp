@@ -1,6 +1,7 @@
 #include "include/sys/SystemProxy.hpp"
 
 #include <QMutex>
+#include <QRegularExpression>
 #include <QStringList>
 
 #include <map>
@@ -119,6 +120,8 @@ QString SystemProxy_State() {
 QString SystemProxy_Recover(const QString &host, int port, const QString &state) {
     QMutexLocker lock(&proxyMutex);
     const QString address = QStringLiteral("%1:%2").arg(host.contains(':') ? QString("[%1]").arg(host) : host).arg(port);
+    // Whole: port 208 is not 2080.
+    const QRegularExpression ownAddress(QRegularExpression::escape(address) + QStringLiteral("(?!\\d)"));
     QStringList errors;
     bool changed = false;
     for (const auto &line : state.split('\n')) {
@@ -135,7 +138,7 @@ QString SystemProxy_Recover(const QString &host, int port, const QString &state)
         const QString server = current[1].Value.pszValue != nullptr ? QString::fromWCharArray(current[1].Value.pszValue) : QString();
         if (current[1].Value.pszValue != nullptr) GlobalFree(current[1].Value.pszValue);
         // Changed since by the user or another program: theirs to keep.
-        if (!(current[0].Value.dwValue & PROXY_TYPE_PROXY) || !server.contains(address)) continue;
+        if (!(current[0].Value.dwValue & PROXY_TYPE_PROXY) || !server.contains(ownAddress)) continue;
         INTERNET_PER_CONN_OPTIONW option{};
         option.dwOption = INTERNET_PER_CONN_FLAGS;
         option.Value.dwValue = PROXY_TYPE_DIRECT | (line.left(separator).toUInt() & (PROXY_TYPE_AUTO_DETECT | PROXY_TYPE_AUTO_PROXY_URL));

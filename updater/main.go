@@ -16,8 +16,14 @@ import (
 const maxUnpacked = 4 << 30
 
 func userData(name string) bool {
-	name = strings.ToLower(name)
-	return name == "config" || name == "profiles" || strings.HasSuffix(name, ".db")
+	// Windows drops trailing dots and spaces.
+	name = strings.TrimRight(strings.ToLower(name), ". ")
+	for _, suffix := range []string{".db", ".db-wal", ".db-shm", ".db-journal"} {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	return name == "config" || name == "profiles" || name == "system_proxy.json"
 }
 
 func extract(archive, stage string) error {
@@ -32,7 +38,7 @@ func extract(archive, stage string) error {
 		if f.Name == "Rawline/" {
 			continue
 		}
-		if name == f.Name || strings.Contains(name, "\\") || filepath.IsAbs(name) || filepath.Clean(name) == ".." || strings.HasPrefix(filepath.Clean(name), ".."+string(filepath.Separator)) || f.Mode()&os.ModeSymlink != 0 {
+		if name == f.Name || strings.ContainsAny(name, "\\:") || filepath.IsAbs(name) || filepath.Clean(name) == ".." || strings.HasPrefix(filepath.Clean(name), ".."+string(filepath.Separator)) || f.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("invalid archive entry %q", f.Name)
 		}
 		target := filepath.Join(stage, name)
@@ -112,6 +118,7 @@ func update() error {
 	}
 	entries, err := os.ReadDir(stage)
 	if err != nil {
+		os.Remove(backup)
 		return err
 	}
 	var installed, saved []string

@@ -1164,6 +1164,7 @@ namespace Subscription {
             if (nativeType == "wdtt") nativeType = "qwdtt";
             if (nativeType == "hysteria2") nativeType = "hysteria";
             if (nativeType == "ssr") nativeType = "shadowsocksr";
+            if (nativeType == "openvpn-client") nativeType = "openvpn";
             if (nativeType.isEmpty() && object.contains("server") && object.contains("method") &&
                 (object.contains("protocol") || object.contains("obfs"))) nativeType = "shadowsocksr";
             if (!nativeType.isEmpty() && (!object.contains("protocol") || nativeType == "shadowsocksr" || nativeType == "ssr") &&

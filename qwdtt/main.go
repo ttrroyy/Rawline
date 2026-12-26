@@ -189,6 +189,8 @@ func main() {
 
 	// STDIN для PAUSE/RESUME/STOP и CAPTCHA_RESULT
 	go func() {
+		// The launcher keeps the pipe open; it closes when the app is gone.
+		defer cancel()
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
@@ -476,7 +478,7 @@ func main() {
 	}
 	log.Printf("[КЛИЕНТ] WRAP: %s", wrapStatus)
 	log.Printf("[WRAP] Ключ выведен из пароля, режим RTP AEAD активен")
-	log.Printf("[КЛИЕНТ] Device ID: %s", *deviceID)
+	log.Printf("[КЛИЕНТ] Device ID задан: %t", *deviceID != "")
 	log.Printf("[КЛИЕНТ] Captcha: %s", captchaStatus)
 	log.Println("[КЛИЕНТ] ═══════════════════════════════════════")
 
@@ -528,7 +530,7 @@ func main() {
 			if strings.HasPrefix(rawConf, "RAWCONF:") {
 				parts := strings.Split(strings.TrimPrefix(rawConf, "RAWCONF:"), "|")
 				if len(parts) != 3 {
-					log.Printf("[RAW] Некорректный RAWCONF: %q", rawConf)
+					log.Printf("[RAW] Некорректный RAWCONF: полей %d вместо 3", len(parts))
 					return
 				}
 				ip, dnsCSV, mtuStr := parts[0], parts[1], parts[2]

@@ -1,3 +1,4 @@
 *.sh text eol=lf
 script/legacy_go_windows_ip_san.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab
 core/sing-box-urltest.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab
+*.sha256 text eol=lf

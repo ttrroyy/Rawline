@@ -933,6 +933,7 @@ namespace Configs {
         if (mode == "static_key") return {QObject::tr("Static Key"), {}, SecurityLevel::Weak};
         auto pinned = !tls->certificate.isEmpty() || !tls->certificate_path.isEmpty() || !tls->peer_fingerprint.isEmpty();
         if (!pinned) return {QObject::tr("Unverified TLS"), {}, SecurityLevel::Weak};
+        if (tls->certificate_profile == "insecure") return {QObject::tr("TLS"), {}, SecurityLevel::Weak};
         return {QObject::tr("TLS"), {}, SecurityLevel::Secure};
     }
 

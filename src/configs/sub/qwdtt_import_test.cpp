@@ -307,6 +307,23 @@ int TestQwdttImport() {
         check(!trojan.IsXray(), "Trojan keeps TLS limits Xray would drop");
     }
     {
+        Configs::shadowsocks packed;
+        const auto body = QByteArray("aes-256-gcm:fixture@192.0.2.4:8388?mux=true").toBase64();
+        check(packed.ParseFromLink("ss://" + QString::fromLatin1(body)) && packed.multiplex->enabled, "a fully encoded Shadowsocks link keeps its multiplexing");
+        Configs::TLS tls;
+        tls.enabled = true;
+        tls.reality->enabled = false;
+        tls.reality->public_key = "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0";
+        check(tls.Build().object["utls"].toObject()["enabled"].toBool(), "REALITY turned on by its key alone gets uTLS");
+        check(Configs::TlsCertificatesFromLink("-----BEGIN+CERTIFICATE-----\nAA+B\n-----END+CERTIFICATE-----") ==
+              QStringList{"-----BEGIN CERTIFICATE-----\nAA+B\n-----END CERTIFICATE-----"}, "a certificate marker written with plus signs is restored");
+        Configs::wireguard amnezia;
+        amnezia.ParseFromJson(QJsonObject{{"type", "wireguard"}, {"amnezia_wg", QJsonObject{{"h1", 4294967295.0}, {"h2", "5-9"}, {"rekey_after_time", 120}}}});
+        check(amnezia.h1 == "4294967295" && amnezia.h2 == "5-9" && amnezia.rekey_after_time == "120", "numeric AmneziaWG headers keep their value");
+        Configs::xrayStreamSetting stream;
+        check(stream.ParseFromJson(QJsonObject{{"method", QJsonValue::Null}, {"network", "ws"}}) && stream.network == "ws", "an empty Xray method leaves the network");
+    }
+    {
         // All traffic through a chosen WARP profile instead of the built-in identity.
         auto &s = *Configs::dataManager->settingsRepo;
         const auto saved = std::tuple{s.enable_warp, s.warp_mode, s.warp_profile, s.warp_private_key, s.warp_masque_private_key};
@@ -369,8 +386,28 @@ int TestQwdttImport() {
                 const auto ruled = Configs::BuildSingBoxConfig(warp, route->id);
                 check(ruled->error.isEmpty() && count(ruled->coreConfig) == 1, "a rule to the WARP in use opens no second tunnel with its identity");
             }
+            // The same WARP behind another server, and as a member of a running auto selection.
+            auto chain = Configs::ProfilesRepo::NewProfile("chain");
+            chain->Chain()->list = {server->id, warp->id};
+            check(Configs::dataManager->profilesRepo->AddProfile(chain, warp->gid), "the WARP chain fixture is saved");
+            picker->nameExclude.clear();
+            picker->nameFilter = "^(chosen warp|plain hop)$";
+            s.enable_warp = false;
+            const auto shared = Configs::BuildSingBoxConfig(selector, route->id);
+            check(shared->error.isEmpty() && count(shared->coreConfig) == 1, "an auto selection and a rule share one WARP tunnel");
+            for (const auto &item : shared->coreConfig["outbounds"].toArray())
+                if (item.toObject()["type"] == "auto-selector") check(item.toObject()["outbounds"].toArray().size() == 2, "the shared WARP stays a member");
+            rule->outboundID = chain->id;
+            Configs::dataManager->routesRepo->Save(route);
+            for (const bool common : {true, false}) {
+                s.enable_warp = common;
+                const auto chained = Configs::BuildSingBoxConfig(warp, route->id);
+                check(chained->error.isEmpty() && count(chained->coreConfig) == 1, "a rule to a chain ending in the WARP in use opens no second tunnel");
+            }
             s.enable_warp = true;
             Configs::dataManager->routesRepo->DeleteRouteProfile(route->id);
+            QList<int> chainIds{chain->id};
+            Configs::dataManager->profilesRepo->BatchDeleteProfiles(chainIds);
             QList<int> selectorIds{selector->id};
             Configs::dataManager->profilesRepo->BatchDeleteProfiles(selectorIds);
         }

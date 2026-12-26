@@ -175,7 +175,7 @@ func runCSQTTBridge(path string) error {
 	send := func(line string) { inputMu.Lock(); defer inputMu.Unlock(); _, _ = io.WriteString(input, line+"\n") }
 	configs := make(chan string, 1)
 	scanDone := make(chan struct{})
-	go func() { defer close(scanDone); scanCSQTTOutput(ctx, c, reader, configs, send, cancel) }()
+	go func() { defer close(scanDone); scanCSQTTOutput(ctx, c, reader, configs, send, cancel); _, _ = io.Copy(io.Discard, reader) }()
 	defer func() { cancel(); reader.Close(); <-scanDone }()
 	if err = command.Start(); err != nil {
 		return errors.New("cannot start bundled CSQTT transport")

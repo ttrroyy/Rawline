@@ -462,7 +462,7 @@ namespace Configs {
                 peer->port = server_port = targetPort;
             }
             // Without an MTU line run at 1280, as the official WireGuard and AmneziaWG Android apps do; 1420 loses big packets on many paths.
-            static const QRegularExpression mtuLine(R"((?im)^\s*MTU\s*=)");
+            static const QRegularExpression mtuLine(R"((?im)^\s*MTU\s*=\s*\d)");
             if (!mtuLine.match(link).hasMatch()) mtu = 1280;
             FixAddress();
             wireguardDropBadAddresses(address);
@@ -949,10 +949,10 @@ namespace Configs {
         if (object.contains("s2")) s2 = object["s2"].toInt();
         if (object.contains("s3")) s3 = object["s3"].toInt();
         if (object.contains("s4")) s4 = object["s4"].toInt();
-        if (object.contains("h1")) h1 = object["h1"].toString().trimmed();
-        if (object.contains("h2")) h2 = object["h2"].toString().trimmed();
-        if (object.contains("h3")) h3 = object["h3"].toString().trimmed();
-        if (object.contains("h4")) h4 = object["h4"].toString().trimmed();
+        if (object.contains("h1")) h1 = AmneziaRangeFromJson(object["h1"]).trimmed();
+        if (object.contains("h2")) h2 = AmneziaRangeFromJson(object["h2"]).trimmed();
+        if (object.contains("h3")) h3 = AmneziaRangeFromJson(object["h3"]).trimmed();
+        if (object.contains("h4")) h4 = AmneziaRangeFromJson(object["h4"]).trimmed();
         if (object.contains("i1")) i1 = object["i1"].toString();
         if (object.contains("i2")) i2 = object["i2"].toString();
         if (object.contains("i3")) i3 = object["i3"].toString();
@@ -971,7 +971,7 @@ namespace Configs {
 
     // Ranges are written as strings, but sing-box also accepts a bare number.
     QString wireguard::AmneziaRangeFromJson(const QJsonValue& value) {
-        return value.isString() ? value.toString() : Int2String(value.toInt());
+        return value.isDouble() ? QString::number(value.toInteger()) : value.toString();
     }
 
     void wireguard::FixAddress() {

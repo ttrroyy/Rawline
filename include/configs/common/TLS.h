@@ -47,6 +47,12 @@ namespace Configs
     // Pins pasted as hex SHA-256 (as openssl prints them, colons allowed) in the base64 form sing-box takes; others unchanged.
     QStringList CertificatePinsFromHex(const QStringList& pins);
 
+    // A link's PEM certificates. Other apps write the marker's space as '+', which stays a '+' in the base64 itself.
+    inline QStringList TlsCertificatesFromLink(QString text) {
+        text.replace("BEGIN+CERTIFICATE", "BEGIN CERTIFICATE").replace("END+CERTIFICATE", "END CERTIFICATE");
+        return text.split(",", Qt::SkipEmptyParts);
+    }
+
     // Import sanitizers: a value sing-box would refuse is dropped with a Warning under `field`.
     // The fingerprint as given, lower-cased when only its case was wrong, else empty.
     QString ImportTlsFingerprint(const QString& raw, const QString& field);

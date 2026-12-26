@@ -67,6 +67,7 @@ fi
 if [ ! -e "$ownership" ] && [ ! -L "$ownership" ] &&
    [ ! -e "$transaction" ] && [ ! -L "$transaction" ] &&
    ! grep -q '^# WDTT deploy compatibility:' "$unit" 2>/dev/null &&
+   ! grep -Fqx "# $marker" "$unit" 2>/dev/null &&
    [ -f "$unit" ] && [ ! -L "$unit" ] &&
    [ -f "$binary" ] && [ ! -L "$binary" ] && [ -x "$binary" ] &&
    [ -d "$config" ] && [ ! -L "$config" ] &&
@@ -410,7 +411,7 @@ func (p *protocol) deployWdttPlus(client *ssh.Client, s map[string]string, insta
 	if !wdttPlusStaging.MatchString(staging) {
 		return fmt.Errorf("Не удалось подготовить временный каталог")
 	}
-	defer exec("rm -rf " + quote(staging))
+	defer p.removeUpload(client, s, asRoot("rm -rf "+quote(staging)))
 	if _, e = exec("chmod 700 " + quote(staging)); e != nil {
 		return e
 	}
