@@ -1,11 +1,13 @@
 #include <include/configs/sub/warp.h>
 #include <include/api/RPC.h>
+#include <include/configs/common/DnsTunnel.h>
 #include <include/configs/generate.h>
 #include <include/database/GroupsRepo.h>
 #include <include/database/ProfilesRepo.h>
 #include <include/database/RoutesRepo.h>
 #include <include/global/Configs.hpp>
 #include <include/global/HTTPRequestHelper.hpp>
+#include <include/global/RuText.h>
 #include <include/global/RunningProfiles.hpp>
 #include <include/global/LocalNetwork.hpp>
 #include <QMessageBox>
