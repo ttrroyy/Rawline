@@ -52,6 +52,27 @@ QString SystemProxy_Apply(const QString &host, int port, const QString &) {
     return errors.join("; ");
 }
 
+QString SystemProxy_State() { return {}; }
+
+QString SystemProxy_Recover(const QString &host, int port, const QString &) {
+    QMutexLocker lock(&proxyMutex);
+    QString error;
+    const auto services = enabledServices(error);
+    if (!error.isEmpty()) return error;
+    QStringList errors;
+    for (const auto &service : services) {
+        for (const QString kind : {"webproxy", "securewebproxy", "socksfirewallproxy"}) {
+            QByteArray output;
+            if (!networksetup({"-get" + kind, service}, &output).isEmpty()) continue;
+            const auto lines = QString::fromUtf8(output).split('\n');
+            // Changed since by the user or another program: theirs to keep.
+            if (!lines.contains("Enabled: Yes") || !lines.contains("Server: " + host) || !lines.contains("Port: " + QString::number(port))) continue;
+            if (auto e = networksetup({"-set" + kind + "state", service, "off"}); !e.isEmpty()) errors << e;
+        }
+    }
+    return errors.join("; ");
+}
+
 QString SystemProxy_Clear() {
     QMutexLocker lock(&proxyMutex);
     if (!proxyApplied) return {};

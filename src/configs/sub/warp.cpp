@@ -129,7 +129,19 @@ namespace Configs_network {
         return profile;
     }
 
-    WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId) {
+    QString NewWarpCheckSession() {
+        return QStringLiteral("warp-check-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    }
+
+    void CancelWarpCheck(const QString &sessionId) {
+        if (sessionId.isEmpty()) return;
+        runOnNewThread([sessionId] {
+            bool ok = false;
+            if (API::defaultClient != nullptr) API::defaultClient->StopScan(&ok, sessionId);
+        });
+    }
+
+    WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId, const QString &sessionId) {
         WarpCheck check;
         const auto build = Configs::BuildWarpCheckConfig(profile, serverId);
         if (!build.unsupported.isEmpty()) {
@@ -142,7 +154,7 @@ namespace Configs_network {
         }
 
         libcore::ScanURLTestRequest request;
-        request.session_id = QStringLiteral("warp-check-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)).toStdString();
+        request.session_id = sessionId.toStdString();
         request.warm_latency = false;
         request.trace_colo = true;
         libcore::TestReq test;
@@ -181,7 +193,8 @@ namespace Configs_network {
     }
 
     WarpDraft PrepareWarp(const QString &mode, const QString &name, int serverId, QHash<QString, std::shared_ptr<WarpIdentity>> &identities,
-                          const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled) {
+                          const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled,
+                          const QString &sessionId) {
         const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;
         // A server in a program of its own cannot be tried in advance; MASQUE also passes where only TCP does.
         const bool separate = server != nullptr && server->outbound != nullptr && server->outbound->IsExtraCore();
@@ -217,7 +230,7 @@ namespace Configs_network {
             if (cancelled()) return draft;
             progress(serverName.isEmpty() ? RuText("Проверяю подключение: %1…").arg(title)
                                           : RuText("Проверяю подключение через «%2»: %1…").arg(title, serverName));
-            const auto check = CheckWarp(profile, serverId);
+            const auto check = CheckWarp(profile, serverId, sessionId);
             // The plain WireGuard draft is the one an address search starts from.
             if (draft.profile == nullptr || check.connected() || check.unsupported) {
                 draft.profile = profile;

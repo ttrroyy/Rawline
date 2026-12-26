@@ -45,6 +45,11 @@ namespace Configs
             // WebSocket and HTTPUpgrade, which Xray's REALITY does not carry.
             if (tls->reality->enabled)
                 return transport->type.isEmpty() || transport->type == "tcp" || transport->type == "grpc";
+            // As for VLESS: the link Xray gets has no place for an own CA, a public key pin, a client certificate or a version limit.
+            if (!tls->certificate.isEmpty() || !tls->certificate_path.isEmpty() || !tls->certificate_public_key_sha256.isEmpty() ||
+                !tls->client_certificate.isEmpty() || !tls->client_certificate_path.isEmpty() || !tls->client_key.isEmpty() ||
+                !tls->client_key_path.isEmpty() || !tls->min_version.isEmpty() || !tls->max_version.isEmpty())
+                return false;
             return (transport->type == "ws" || transport->type == "grpc") && !tls->insecure;
         }
 

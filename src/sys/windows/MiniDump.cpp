@@ -229,7 +229,14 @@ static void WriteCrashArtifacts(EXCEPTION_POINTERS *pException) {
               st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
 
     bool dumpWritten = false;
-    HMODULE dllHandle = LoadLibrary(_T("DBGHELP.DLL"));
+    // The system's own copy: a bare name would also be looked up in the current directory.
+    wchar_t dllPath[MAX_PATH];
+    const UINT dllDirLength = GetSystemDirectoryW(dllPath, MAX_PATH);
+    HMODULE dllHandle = nullptr;
+    if (dllDirLength > 0 && dllDirLength < MAX_PATH - 16) {
+        lstrcatW(dllPath, L"\\dbghelp.dll");
+        dllHandle = LoadLibraryW(dllPath);
+    }
     if (dllHandle != nullptr) {
         MINIDUMPWRITEDUMP dump = (MINIDUMPWRITEDUMP) GetProcAddress(dllHandle, "MiniDumpWriteDump");
         if (dump != nullptr) {

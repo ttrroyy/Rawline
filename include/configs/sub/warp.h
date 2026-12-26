@@ -35,7 +35,11 @@ namespace Configs_network {
         [[nodiscard]] bool connected() const { return latencyMs >= 0 && error.isEmpty(); }
     };
     // Opens a real page through the WARP, directly (serverId -1) or behind the saved server. Blocking; never call on the UI thread.
-    WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId);
+    // sessionId names the check for CancelWarpCheck; a name that was cancelled once answers no more.
+    WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId, const QString &sessionId);
+    QString NewWarpCheckSession();
+    // Ends the checks of the session, running or still to come. Returns at once.
+    void CancelWarpCheck(const QString &sessionId);
 
     struct WarpDraft {
         // What was built last; null when Cloudflare registered nothing. Not saved.
@@ -50,7 +54,8 @@ namespace Configs_network {
     // WireGuard, AmneziaWG and MASQUE that connects. identities keeps registrations (by tunnel type) between tries.
     // Blocking; never call on the UI thread. progress runs on the calling thread.
     WarpDraft PrepareWarp(const QString &mode, const QString &name, int serverId, QHash<QString, std::shared_ptr<WarpIdentity>> &identities,
-                          const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled);
+                          const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled,
+                          const QString &sessionId);
 
     // Whether the profile is a WARP one, wherever it came from.
     bool IsWarpProfile(const Configs::Profile &profile);

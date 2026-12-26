@@ -378,7 +378,14 @@ namespace Configs {
         for (int i = 0; i < n; ++i) {
             rows.push_back(profileToInsertRow(toAdd[i].get(), toAdd[i]->id, toAdd[i]->gid));
         }
-        db.execBatchInsertProfiles(rows);
+        if (!db.execBatchInsertProfiles(rows)) {
+            for (const auto& profile : toAdd) {
+                identityMap.erase(profile->id);
+                profile->id = -1;
+                if (profile->outbound) profile->outbound->profile_id = -1;
+            }
+            return false;
+        }
         ++revision;
 
         QList<int> profileIDs;

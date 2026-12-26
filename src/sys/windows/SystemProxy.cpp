@@ -109,6 +109,47 @@ QString SystemProxy_Apply(const QString &host, int port, const QString &windowsF
     return errors.join("; ");
 }
 
+QString SystemProxy_State() {
+    QMutexLocker lock(&proxyMutex);
+    QStringList lines;
+    for (const auto &[connection, flags] : proxiedConnections) lines << QString::number(flags) + '|' + QString::fromStdWString(connection);
+    return lines.join('\n');
+}
+
+QString SystemProxy_Recover(const QString &host, int port, const QString &state) {
+    QMutexLocker lock(&proxyMutex);
+    const QString address = QStringLiteral("%1:%2").arg(host.contains(':') ? QString("[%1]").arg(host) : host).arg(port);
+    QStringList errors;
+    bool changed = false;
+    for (const auto &line : state.split('\n')) {
+        const auto separator = line.indexOf('|');
+        if (separator <= 0) continue;
+        const auto connection = line.mid(separator + 1).toStdWString();
+        std::wstring name = connection;
+        INTERNET_PER_CONN_OPTIONW current[2]{};
+        current[0].dwOption = INTERNET_PER_CONN_FLAGS;
+        current[1].dwOption = INTERNET_PER_CONN_PROXY_SERVER;
+        auto list = connectionOptionList(name, current, 2);
+        DWORD size = sizeof(list);
+        if (!InternetQueryOptionW(nullptr, INTERNET_OPTION_PER_CONNECTION_OPTION, &list, &size)) continue;
+        const QString server = current[1].Value.pszValue != nullptr ? QString::fromWCharArray(current[1].Value.pszValue) : QString();
+        if (current[1].Value.pszValue != nullptr) GlobalFree(current[1].Value.pszValue);
+        // Changed since by the user or another program: theirs to keep.
+        if (!(current[0].Value.dwValue & PROXY_TYPE_PROXY) || !server.contains(address)) continue;
+        INTERNET_PER_CONN_OPTIONW option{};
+        option.dwOption = INTERNET_PER_CONN_FLAGS;
+        option.Value.dwValue = PROXY_TYPE_DIRECT | (line.left(separator).toUInt() & (PROXY_TYPE_AUTO_DETECT | PROXY_TYPE_AUTO_PROXY_URL));
+        if (setConnectionOptions(connection, &option, 1)) {
+            changed = true;
+        } else {
+            const auto code = GetLastError();
+            errors << QString("%1: InternetSetOption failed (%2)").arg(connectionLabel(connection)).arg(code);
+        }
+    }
+    if (changed) announceProxyChange();
+    return errors.join("; ");
+}
+
 QString SystemProxy_Clear() {
     QMutexLocker lock(&proxyMutex);
     if (proxiedConnections.empty()) return {};

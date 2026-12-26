@@ -91,6 +91,8 @@ namespace Engine {
 
         // Any thread. Queued on one worker thread in call order; wait spins a nested loop until this change ran.
         void applySystemProxy(bool enable, bool wait = false);
+        // Once at startup, before any profile: switches off a system proxy a run that died left set.
+        void recoverSystemProxy();
 
         bool ensureTunPrivileges(bool interactive);
 

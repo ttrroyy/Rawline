@@ -912,6 +912,15 @@ namespace Configs {
                    (group == nullptr || (group->landing_proxy_id != settings.warp_profile && group->front_proxy_id != settings.warp_profile));
         }
 
+        // The WireGuard or MASQUE server the traffic of ent already leaves through, -1 when it is another kind.
+        int tunnelExitOf(const std::shared_ptr<Profile> &ent) {
+            if (ent == nullptr) return -1;
+            const auto group = dataManager->groupsRepo->GetGroup(ent->gid);
+            const int exit = group != nullptr && group->landing_proxy_id >= 0 ? group->landing_proxy_id : unwrapChain(ent->id).value(0, -1);
+            const auto hop = exit >= 0 ? getProfile(exit) : nullptr;
+            return hop != nullptr && (hop->Wireguard() != nullptr || hop->Masque() != nullptr) ? exit : -1;
+        }
+
         std::shared_ptr<Profile> scanDeepClone(const std::shared_ptr<Profile> &base);
 
         std::shared_ptr<Profile> builtinWarpProfile(const QString &mode) {
@@ -1062,10 +1071,11 @@ namespace Configs {
             preReqs.routing.outboundMap[warpBypassID] = exitWrapperOn(ctx.ent) ? tags::warpBypass : tags::proxy;
             int suffix = 0;
             if (proxyPathUsesXray(ctx.ent)) ctx.proxyUsesXray = true;
+            const int tunnelExit = exitWrapperOn(ctx.ent) ? -1 : tunnelExitOf(ctx.ent);
             for (const auto &item: *neededOutbounds) {
                 if (item < 0) continue;
                 // One identity cannot run twice: a rule to the WARP that already carries everything takes that path.
-                if (!torExit() && exitWrapperOn(ctx.ent) && item == dataManager->settingsRepo->warp_profile) {
+                if (item == tunnelExit || (!torExit() && exitWrapperOn(ctx.ent) && item == dataManager->settingsRepo->warp_profile)) {
                     preReqs.routing.outboundMap[item] = tags::proxy;
                     continue;
                 }
@@ -2785,6 +2795,8 @@ namespace Configs {
             // A member runs as if started on its own: wrapped in its own group's landing/front.
             QHash<int, std::shared_ptr<Group>> memberGroups;
             int unfitForUpstream = 0;
+            // The WARP all traffic leaves through cannot also be a member: one identity cannot carry itself.
+            const int commonWarp = !torExit() && exitWrapperOn(ctx.ent) ? settings.warp_profile : -1;
             for (int id : plan.build)
             {
                 if (invalid.contains(id)) continue;
@@ -2797,6 +2809,7 @@ namespace Configs {
                 if (group != nullptr && group->landing_proxy_id >= 0) hopIDs.append(group->landing_proxy_id);
                 hopIDs.append(id);
                 if (group != nullptr && group->front_proxy_id >= 0) hopIDs.append(group->front_proxy_id);
+                if (commonWarp >= 0 && hopIDs.contains(commonWarp)) continue;
                 if (viaUpstream && !fitsBeforeUpstream(hopIDs))
                 {
                     unfitForUpstream++;
@@ -3498,7 +3511,9 @@ namespace Configs {
                 }
                 return false;
             };
-            protectPendingRuleSets(ruleSetArray, routeChain->isRaw ? rawRouteObj.value("rules").toArray() : profileRules, finalTag);
+            // With Block as the default nothing leaks past a list that is still loading: the rest is rejected anyway.
+            protectPendingRuleSets(ruleSetArray, routeChain->isRaw ? rawRouteObj.value("rules").toArray() : profileRules,
+                                   !routeChain->isRaw && defOut == blockID ? QString() : finalTag);
 
             QJsonArray vpnAuxRules;
             for (const auto &auxTag : ctx.vpnAuxTags) {
@@ -4055,8 +4070,7 @@ namespace Configs {
             if (custom->type == Custom::CustomFullConfig)
             {
                 res->coreConfig = custom->Build().object;
-                // macOS points the system DNS at the TUN address once the core starts; a custom config
-                // brings its own tun inbound, so read the address from there like the generated one.
+                // A custom config brings its own tun inbound: read the address from there, so the app knows that Tun is on.
                 for (const auto item : res->coreConfig["inbounds"].toArray()) {
                     const auto inbound = item.toObject();
                     if (inbound["type"].toString() != "tun") continue;

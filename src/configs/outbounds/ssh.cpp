@@ -126,15 +126,15 @@ namespace Configs {
         if (query.hasQueryItem("user")) user = query.queryItemValue("user", QUrl::FullyDecoded);
         if (query.hasQueryItem("password")) password = query.queryItemValue("password", QUrl::FullyDecoded);
         
-        QString privateKeyB64 = query.queryItemValue("private_key");
+        QString privateKeyB64 = query.queryItemValue("private_key", QUrl::FullyDecoded);
         if (!privateKeyB64.isEmpty()) {
             private_key = QByteArray::fromBase64(privateKeyB64.toUtf8(), QByteArray::OmitTrailingEquals);
         }
         if (query.hasQueryItem("private_key_path")) private_key_path = query.queryItemValue("private_key_path", QUrl::FullyDecoded);
         if (query.hasQueryItem("private_key_passphrase")) private_key_passphrase = query.queryItemValue("private_key_passphrase", QUrl::FullyDecoded);
         
-        host_key << sshLinkItems(query.queryItemValue("host_key"), "host_key");
-        host_key_algorithms << sshLinkItems(query.queryItemValue("host_key_algorithms"), "host_key_algorithms");
+        host_key << sshLinkItems(query.queryItemValue("host_key", QUrl::FullyDecoded), "host_key");
+        host_key_algorithms << sshLinkItems(query.queryItemValue("host_key_algorithms", QUrl::FullyDecoded), "host_key_algorithms");
 
         if (query.hasQueryItem("client_version")) client_version = query.queryItemValue("client_version", QUrl::FullyDecoded).trimmed();
 

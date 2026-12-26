@@ -306,9 +306,10 @@ namespace Configs {
                 stmt.bind(idx++, r.service_checks);
             }
             stmt.exec();
-            maybeCheckpoint(static_cast<int>(rows.size()));
         } catch (std::exception& e) {
             NotifyError("execBatchInsertProfiles", e);
+            // Aborts the caller's transaction: a part of a subscription is never kept.
+            throw;
         }
     }
 
@@ -549,6 +550,8 @@ namespace Configs {
                 if (!tableReplaced && !settingKeepKeys.contains(key)) settingKeepKeys << key;
             };
             keepHostId(profilesReplaced, QStringLiteral("remember_id"));
+            keepHostId(profilesReplaced, QStringLiteral("warp_profile"));
+            keepHostId(profilesReplaced, QStringLiteral("warp_kept_profiles"));
             keepHostId(groupsReplaced, QStringLiteral("current_group"));
             keepHostId(routesReplaced, QStringLiteral("current_route_id"));
 
@@ -572,6 +575,13 @@ namespace Configs {
                     if ((profilesReplaced && keptHere("remember_id")) || !databaseIdExists(db, "profiles", *rememberId))
                         databaseSetSettingId(db, "remember_id", NoProfileId);
                 }
+                if (const auto warpId = databaseSettingId(db, "warp_profile"); warpId && *warpId >= 0) {
+                    if ((profilesReplaced && keptHere("warp_profile")) || !databaseIdExists(db, "profiles", *warpId)) {
+                        databaseSetSettingId(db, "warp_profile", NoProfileId);
+                    }
+                }
+                // Ids of this host's own profiles would shield unrelated restored ones from a subscription update.
+                if (profilesReplaced && keptHere("warp_kept_profiles")) db.exec("DELETE FROM main.settings WHERE key = 'warp_kept_profiles'");
                 // Missing rows are written too: SettingsRepo would load hard defaults that need not resolve.
                 const auto currentGroup = databaseSettingId(db, "current_group");
                 const bool groupStale = groupsReplaced && keptHere("current_group");

@@ -1012,7 +1012,7 @@ namespace Configs {
     QStringList RouteProfile::get_direct_sites() {
         auto res = QStringList();
         for (const auto& item: Rules) {
-            if (!item->disabled && item->outboundID == directID && item->action == "route") {
+            if (!item->disabled && !item->invert && item->outboundID == directID && item->action == "route") {
                 for (const auto& rset: item->rule_set) {
                     if (const auto tag = get_rule_set_name(rset); tag.startsWith("geosite-")) res << QString("ruleset:" + tag);
                 }
@@ -1036,7 +1036,7 @@ namespace Configs {
     QStringList RouteProfile::get_proxy_sites() {
         auto res = QStringList();
         for (const auto& item: Rules) {
-            if (!item->disabled && item->outboundID == proxyID && item->action == "route") {
+            if (!item->disabled && !item->invert && item->outboundID == proxyID && item->action == "route") {
                 for (const auto& rset: item->rule_set) {
                     if (const auto tag = get_rule_set_name(rset); tag.startsWith("geosite-")) res << QString("ruleset:" + tag);
                 }
@@ -1061,9 +1061,9 @@ namespace Configs {
     {
         auto res = QStringList();
         for (const auto& item: Rules) {
-            if (!item->disabled && item->outboundID == directID && item->action == "route") {
+            if (!item->disabled && !item->invert && item->outboundID == directID && item->action == "route") {
                 for (const auto& rset: item->rule_set) {
-                    if (rset.startsWith("geoip-")) res << QString("ruleset:" + rset);
+                    if (const auto tag = get_rule_set_name(rset); tag.startsWith("geoip-")) res << QString("ruleset:" + tag);
                 }
                 for (const auto& domain: item->ip_cidr) {
                     res << QString("ip:" + domain);

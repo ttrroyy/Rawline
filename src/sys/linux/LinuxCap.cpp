@@ -4,9 +4,9 @@
 #include <QProcess>
 #include <QStandardPaths>
 
-int Linux_Run_Command(const QString &commandName, const QString &args) {
-    auto command = QString("pkexec %1 %2").arg(Linux_FindCapProgsExec(commandName)).arg(args);
-    return system(command.toStdString().c_str());
+int Linux_Run_Command(const QString &commandName, const QStringList &args) {
+    // No shell in between: the path of the core may hold any character.
+    return QProcess::execute(QStringLiteral("pkexec"), QStringList{Linux_FindCapProgsExec(commandName)} + args);
 }
 
 bool Linux_HavePkexec() {

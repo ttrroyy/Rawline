@@ -296,12 +296,11 @@ namespace Configs {
             }
         }
 
-        void execBatchInsertProfiles(const std::vector<ProfileInsertRow>& rows) {
-            try {
-                execBatchInsertProfiles0(rows);
-            } catch (std::exception& e) {
-                NotifyError("execBatchInsertProfiles", e);
-            }
+        // All rows or none; false after an error.
+        bool execBatchInsertProfiles(const std::vector<ProfileInsertRow>& rows) {
+            if (!transaction("execBatchInsertProfiles", [&] { execBatchInsertProfiles0(rows); return true; })) return false;
+            maybeCheckpoint(static_cast<int>(rows.size()));
+            return true;
         }
 
         void execBatchReplaceProfiles(const std::vector<ProfileInsertRow>& rows) {

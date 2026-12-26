@@ -16,6 +16,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QThread>
+#include <QCryptographicHash>
 #include <QUrl>
 #include <array>
 #include <optional>
@@ -412,7 +413,7 @@ void MainWindow::CheckUpdate() {
         return;
     }
 
-    // Releases carry no checksum or signature, so TLS is all that vouches for the download URL and the archive.
+    // TLS vouches for the answer; the archive itself is checked against the SHA-256 GitHub reports for it.
     HttpGetOptions options;
     options.strictTls = true;
     const QString forkRepository = QStringLiteral(RAWLINE_REPOSITORY);
@@ -428,7 +429,7 @@ void MainWindow::CheckUpdate() {
         return;
     }
 
-    QString assets_name, release_download_url, release_url, release_note, note_pre_release;
+    QString assets_name, release_digest, release_download_url, release_url, release_note, note_pre_release;
     QJsonArray array = QString2QJsonArray(resp.data);
     for (const QJsonValue value : array) {
         QJsonObject release = value.toObject();
@@ -442,6 +443,7 @@ void MainWindow::CheckUpdate() {
                 release_note = release["body"].toString();
                 assets_name = asset["name"].toString();
                 release_download_url = asset["browser_download_url"].toString();
+                release_digest = asset["digest"].toString();
                 break;
             }
         }
@@ -483,8 +485,14 @@ void MainWindow::CheckUpdate() {
                     return;
                 }
                 QString errors;
-                if (!release_download_url.isEmpty()) {
-                    auto res = NetworkRequestHelper::DownloadAsset(release_download_url, "Rawline.zip", false, true);
+                if (const QUrl url(release_download_url); url.scheme() != "https" || url.host() != "github.com") {
+                    errors += RuText("Неожиданный адрес обновления: %1").arg(release_download_url);
+                } else {
+                    auto res = NetworkRequestHelper::DownloadAsset(release_download_url, "Rawline.zip", false, true, [release_digest](const QByteArray &body) {
+                        // Releases older than GitHub's checksums have none.
+                        return release_digest.isEmpty() ||
+                               release_digest == "sha256:" + QString::fromLatin1(QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex());
+                    });
                     if (!res.isEmpty()) {
                         errors += res;
                     }

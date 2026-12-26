@@ -1,7 +1,9 @@
 #include "include/sys/SystemProxy.hpp"
 
+#include <QFile>
 #include <QMutex>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QStringList>
 
@@ -67,6 +69,39 @@ QString SystemProxy_Apply(const QString &host, int port, const QString &) {
         runSettingsTool(errors, tools.kwriteconfig, kioslavercArgs("socksProxy", "socks://" + address));
         runSettingsTool(errors, tools.kwriteconfig, kioslavercArgs("ProxyType", "1"));
         runSettingsTool(errors, "dbus-send", kReparseKio);
+    }
+    return errors.join("; ");
+}
+
+QString SystemProxy_State() { return {}; }
+
+QString SystemProxy_Recover(const QString &host, int port, const QString &) {
+    QMutexLocker lock(&proxyMutex);
+    const SettingsTools tools;
+    const auto portText = QString::number(port);
+    QStringList errors;
+    // Only a proxy that still points at us: one changed since by the user or another program is theirs to keep.
+    if (!tools.gsettings.isEmpty()) {
+        const auto read = [&tools](const QString &schema, const QString &key) {
+            QProcess process;
+            process.start(tools.gsettings, {"get", schema, key});
+            if (!process.waitForFinished(10000)) return QString();
+            return QString::fromLocal8Bit(process.readAllStandardOutput()).trimmed().remove('\'');
+        };
+        if (read("org.gnome.system.proxy", "mode") == "manual" && read("org.gnome.system.proxy.socks", "host") == host &&
+            read("org.gnome.system.proxy.socks", "port") == portText) {
+            runSettingsTool(errors, tools.gsettings, {"set", "org.gnome.system.proxy", "mode", "none"});
+        }
+    }
+    if (!tools.kwriteconfig.isEmpty()) {
+        QFile file(kioslavercArgs({}, {})[1]);
+        const QString text = file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        const auto address = (host.contains(':') ? QString("[%1]").arg(host) : host) + " " + portText;
+        static const QRegularExpression manual("^ProxyType=1\\s*$", QRegularExpression::MultilineOption);
+        if (text.contains(manual) && text.contains("socksProxy=socks://" + address)) {
+            runSettingsTool(errors, tools.kwriteconfig, kioslavercArgs("ProxyType", "0"));
+            runSettingsTool(errors, "dbus-send", kReparseKio);
+        }
     }
     return errors.join("; ");
 }

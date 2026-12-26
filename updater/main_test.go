@@ -49,3 +49,26 @@ func TestExtractRelease(t *testing.T) {
 		t.Fatalf("payload: %q, %v", data, err)
 	}
 }
+
+func TestUserDataIsNeverReplaced(t *testing.T) {
+	for _, name := range []string{"config", "Config", "Profiles", "rawline.db", "Rawline.DB"} {
+		if !userData(name) {
+			t.Fatalf("%s is user data", name)
+		}
+	}
+	if userData("Rawline.exe") {
+		t.Fatal("the program is not user data")
+	}
+}
+
+func TestExtractStopsAtLimit(t *testing.T) {
+	z, err := zip.OpenReader(archiveFor(t, "Rawline/file"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	left := int64(3)
+	if err := extractFile(z.File[0], filepath.Join(t.TempDir(), "file"), &left); err == nil {
+		t.Fatal("unpacked past the limit")
+	}
+}

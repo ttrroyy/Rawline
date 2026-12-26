@@ -12,12 +12,21 @@ import (
 	"strings"
 )
 
+// Far above any release, so only a damaged or forged archive meets it.
+const maxUnpacked = 4 << 30
+
+func userData(name string) bool {
+	name = strings.ToLower(name)
+	return name == "config" || name == "profiles" || strings.HasSuffix(name, ".db")
+}
+
 func extract(archive, stage string) error {
 	z, err := zip.OpenReader(archive)
 	if err != nil {
 		return err
 	}
 	defer z.Close()
+	left := int64(maxUnpacked)
 	for _, f := range z.File {
 		name := strings.TrimPrefix(f.Name, "Rawline/")
 		if f.Name == "Rawline/" {
@@ -36,14 +45,14 @@ func extract(archive, stage string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
 			return err
 		}
-		if err := extractFile(f, target); err != nil {
+		if err := extractFile(f, target, &left); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func extractFile(f *zip.File, target string) error {
+func extractFile(f *zip.File, target string, left *int64) error {
 	in, err := f.Open()
 	if err != nil {
 		return err
@@ -57,7 +66,10 @@ func extractFile(f *zip.File, target string) error {
 	if err != nil {
 		return err
 	}
-	_, copyErr := io.Copy(out, in)
+	written, copyErr := io.Copy(out, io.LimitReader(in, *left+1))
+	if *left -= written; copyErr == nil && *left < 0 {
+		copyErr = fmt.Errorf("the archive unpacks to more than %d bytes", int64(maxUnpacked))
+	}
 	closeErr := out.Close()
 	if copyErr != nil {
 		return copyErr
@@ -110,11 +122,13 @@ func update() error {
 		for _, name := range saved {
 			os.Rename(filepath.Join(backup, name), name)
 		}
+		// Only when empty: a file that could not go back stays there.
+		os.Remove(backup)
 	}
 	for _, entry := range entries {
 		name := entry.Name()
 		// Portable user data is never part of a release archive.
-		if name == "config" || name == "profiles" || strings.HasSuffix(name, ".db") {
+		if userData(name) {
 			rollback()
 			return fmt.Errorf("release contains user data")
 		}
@@ -136,6 +150,10 @@ func update() error {
 	}
 	os.RemoveAll(backup)
 	os.Remove("Rawline.zip")
+	// The elevated helper starts the app itself, with the user's own rights (CoreElevation.cpp).
+	if os.Getenv("RAWLINE_UPDATER_NO_START") != "" {
+		return nil
+	}
 	return exec.Command("./" + executable).Start()
 }
 

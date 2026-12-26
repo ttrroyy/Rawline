@@ -704,7 +704,21 @@ func createSecureConfigFile() (*os.File, string, error) {
 
 // Best-effort: every failure returns nil, since on the linked-token path the child is the same user and can already read the file.
 func makeConfigReadable(f *os.File) error {
-	usersSid, err := windows.CreateWellKnownSid(windows.WinBuiltinUsersSid)
+	self, err := selfToken()
+	if err != nil {
+		return nil
+	}
+	defer self.Close()
+	if !self.IsElevated() {
+		return nil
+	}
+	// Only the account the child runs as: the file holds the keys and passwords of a profile.
+	child, _, err := unprivilegedToken(self)
+	if err != nil {
+		return nil
+	}
+	defer child.Close()
+	user, err := child.GetTokenUser()
 	if err != nil {
 		return nil
 	}
@@ -728,8 +742,8 @@ func makeConfigReadable(f *os.File) error {
 		Inheritance:       windows.NO_INHERITANCE,
 		Trustee: windows.TRUSTEE{
 			TrusteeForm:  windows.TRUSTEE_IS_SID,
-			TrusteeType:  windows.TRUSTEE_IS_GROUP,
-			TrusteeValue: windows.TrusteeValueFromSID(usersSid),
+			TrusteeType:  windows.TRUSTEE_IS_USER,
+			TrusteeValue: windows.TrusteeValueFromSID(user.User.Sid),
 		},
 	}}
 	merged, err := windows.ACLFromEntries(entries, dacl)
@@ -738,6 +752,7 @@ func makeConfigReadable(f *os.File) error {
 	}
 	_ = windows.SetSecurityInfo(h, windows.SE_FILE_OBJECT,
 		windows.DACL_SECURITY_INFORMATION, nil, nil, merged, nil)
+	runtime.KeepAlive(user)
 	return nil
 }
 

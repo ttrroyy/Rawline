@@ -113,7 +113,8 @@ func (r *probeRun) dnsTarget(ctx context.Context, target Target) Result {
 	probeCtx, cancel := context.WithTimeout(ctx, r.plan.dns.timeout)
 	defer cancel()
 	if err := r.plan.dns.probe(probeCtx, r.egress, netip.AddrPortFrom(target.Addr.Unmap(), port), &result); err != nil {
-		if result.DNSStage != "" {
+		var staged *dnsStageError
+		if result.DNSStage != "" && !errors.As(err, &staged) {
 			err = &dnsStageError{stage: result.DNSStage, err: err}
 		}
 		return r.fail(ctx, &result, PhaseDNS, display, err)
@@ -549,6 +550,13 @@ func (p *xdnsProber) forwarded(ctx context.Context, exchanger *xdnsExchanger, cl
 		}
 		if err == nil && reply.rcode == dnsmessage.RCodeSuccess {
 			return true, nil
+		}
+		// Only silence or a refusal speaks about the name; a socket that cannot send speaks about the network.
+		if err != nil {
+			var netErr net.Error
+			if !errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &netErr) && netErr.Timeout()) {
+				return false, err
+			}
 		}
 	}
 	return false, nil

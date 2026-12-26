@@ -443,6 +443,33 @@ namespace Sys::CoreElevation {
             return HelperOk;
         }
 
+        // With the token of the user's desktop, not this helper's elevated one; the plain start is the fallback.
+        void coreElevationStartGui(const CoreElevationInstall &install) {
+            STARTUPINFOW startup{};
+            startup.cb = sizeof(startup);
+            PROCESS_INFORMATION process{};
+            const auto path = install.gui.toStdWString();
+            const auto dir = install.dir.toStdWString();
+            bool started = false;
+            DWORD shellPid = 0;
+            GetWindowThreadProcessId(GetShellWindow(), &shellPid);
+            HANDLE shellToken = nullptr, token = nullptr;
+            if (const HANDLE shell = shellPid != 0 ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, shellPid) : nullptr; shell != nullptr) {
+                if (OpenProcessToken(shell, TOKEN_DUPLICATE, &shellToken) &&
+                    DuplicateTokenEx(shellToken, TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID,
+                                     nullptr, SecurityImpersonation, TokenPrimary, &token)) {
+                    started = CreateProcessWithTokenW(token, 0, path.c_str(), nullptr, 0, nullptr, dir.c_str(), &startup, &process);
+                }
+                CloseHandle(shell);
+            }
+            if (token != nullptr) CloseHandle(token);
+            if (shellToken != nullptr) CloseHandle(shellToken);
+            if (!started) started = CreateProcessW(path.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &startup, &process);
+            if (!started) return;
+            CloseHandle(process.hThread);
+            CloseHandle(process.hProcess);
+        }
+
         int coreElevationFinishUpdate(const CoreElevationInstall &install, HANDLE gui, bool granted) {
             if (gui != nullptr) {
                 WaitForSingleObject(gui, kCoreElevationGuiWaitMs);
@@ -455,11 +482,16 @@ namespace Sys::CoreElevation {
             STARTUPINFOW startup{};
             startup.cb = sizeof(startup);
             PROCESS_INFORMATION process{};
+            // The grant below comes first, then the start: the new core has to match it.
+            SetEnvironmentVariableW(L"RAWLINE_UPDATER_NO_START", L"1");
+            bool updated = false;
             // CREATE_NO_WINDOW as QProcess::startDetached from the GUI used, in case the updater is a console program.
             if (CreateProcessW(qUtf16Printable(updater), commandLine.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
                                qUtf16Printable(install.dir), &startup, &process)) {
                 CloseHandle(process.hThread);
-                WaitForSingleObject(process.hProcess, kCoreElevationUpdaterWaitMs);
+                DWORD code = 1;
+                updated = WaitForSingleObject(process.hProcess, kCoreElevationUpdaterWaitMs) == WAIT_OBJECT_0 &&
+                          GetExitCodeProcess(process.hProcess, &code) && code == 0;
                 CloseHandle(process.hProcess);
             } else {
                 result = HelperUpdaterFailed;
@@ -469,6 +501,7 @@ namespace Sys::CoreElevation {
                 const int refreshed = coreElevationGrant(install, QString());
                 if (result == HelperOk) result = refreshed;
             }
+            if (updated) coreElevationStartGui(install);
             // This copy cannot delete its own image and DLLs, so they are renamed aside and go at the next reboot.
             coreElevationRemoveDir(install.updateDir);
             return result;

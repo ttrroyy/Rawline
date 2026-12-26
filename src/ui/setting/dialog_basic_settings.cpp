@@ -664,7 +664,7 @@ void DialogBasicSettings::bindValidation() {
     form->bind(ui->core_box_clash_api_secret, [this](const QString &secret) {
         QString host = ui->core_box_clash_listen_addr->text().trimmed();
         if (host.startsWith('[') && host.endsWith(']')) host = host.mid(1, host.size() - 2);
-        if (!secret.isEmpty() || ui->core_box_clash_api->text().trimmed().toInt() <= 0 || host.isEmpty() ||
+        if (!secret.trimmed().isEmpty() || ui->core_box_clash_api->text().trimmed().toInt() <= 0 || host.isEmpty() ||
             host.compare(QLatin1String("localhost"), Qt::CaseInsensitive) == 0 || QHostAddress(host).isLoopback())
             return QString();
         return RuText("Задайте секрет: с этим адресом управлять ядром сможет любой в вашей сети.");

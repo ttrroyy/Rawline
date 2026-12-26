@@ -238,6 +238,7 @@ namespace Engine {
         m_tests = std::make_unique<TestRunner>(policy(), m_observer.get(), [c = m_connection] { return c->runningSnapshot(); });
         m_autoSelector = std::make_unique<AutoSelectorController>(this, m_tests.get());
         m_connection->attach(m_tests.get(), m_autoSelector.get(), m_vpnAuth);
+        m_connection->recoverSystemProxy();
         // In this order: the traffic and connection loops spawn before the selector monitor, as before.
         connect(m_coreSupervisor, &CoreSupervisor::rpcConnected, m_stats, &StatsService::startLoops);
         connect(m_coreSupervisor, &CoreSupervisor::rpcConnected, m_autoSelector.get(), &AutoSelectorController::startMonitorLoop);

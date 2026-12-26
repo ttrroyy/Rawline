@@ -205,17 +205,17 @@ bool MainWindow::requestCorePrivileges() {
     if (n == QMessageBox::Yes) {
         runOnNewThread([=,this]
         {
-            auto chownArgs = QString("root:root " + Configs::FindCoreRealPath());
+            const QStringList chownArgs{"root:root", Configs::FindCoreRealPath()};
             auto ret = Linux_Run_Command("chown", chownArgs);
             if (ret != 0) {
-                MW_show_log(QString("Failed to run chown %1 code is %2").arg(chownArgs).arg(ret));
+                MW_show_log(QString("Failed to run chown %1 code is %2").arg(chownArgs.join(' ')).arg(ret));
             }
-            auto chmodArgs = QString("u+s " + Configs::FindCoreRealPath());
+            const QStringList chmodArgs{"u+s", Configs::FindCoreRealPath()};
             ret = Linux_Run_Command("chmod", chmodArgs);
             if (ret == 0) {
                 StopVPNProcess();
             } else {
-                MW_show_log(QString("Failed to run chmod %1").arg(chmodArgs));
+                MW_show_log(QString("Failed to run chmod %1").arg(chmodArgs.join(' ')));
             }
         });
         return false;
@@ -276,7 +276,7 @@ bool MainWindow::requestCorePrivileges() {
     auto n = QMessageBox::warning(GetMessageBoxParent(), software_name, tr("Please give the core root privileges"), QMessageBox::Yes | QMessageBox::No);
     if (n == QMessageBox::Yes)
     {
-        auto Command = QString("sudo chown root:wheel '%1' && sudo chmod u+s '%1'").arg(Configs::FindCoreRealPath());
+        auto Command = QString("sudo chown root:wheel '%1' && sudo chmod u+s '%1'").arg(Configs::FindCoreRealPath().replace('\'', QLatin1String("'\\''")));
         auto ret = Mac_Run_Command(Command);
         if (ret == 0) {
             MessageBoxInfo(tr("Requesting permission"), tr("Please Enter your password in the opened terminal, then try again"));

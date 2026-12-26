@@ -442,6 +442,10 @@ void WarpPage::add() {
     dialog->open();
 }
 
+WarpPage::~WarpPage() {
+    if (checking > 0) Configs_network::CancelWarpCheck(checkSession);
+}
+
 void WarpPage::check() {
     const int row = selectedRow();
     const auto profile = row != INT_MIN ? warpPageProfile(row) : nullptr;
@@ -452,13 +456,14 @@ void WarpPage::check() {
     const int serverId = checkServer();
     const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;
     const auto serverName = server != nullptr ? server->outbound->name : QString();
-    runOnNewThread([self = QPointer<WarpPage>(this), profile, row, serverId, serverName] {
-        const auto direct = Configs_network::CheckWarp(profile, -1);
+    checkSession = Configs_network::NewWarpCheckSession();
+    runOnNewThread([self = QPointer<WarpPage>(this), profile, row, serverId, serverName, session = checkSession] {
+        const auto direct = Configs_network::CheckWarp(profile, -1, session);
         auto text = RuText("напрямую: %1").arg(warpPageCheckText(direct));
         QStringList errors;
         if (!direct.error.isEmpty()) errors << direct.error;
         if (serverId >= 0) {
-            const auto behind = Configs_network::CheckWarp(profile, serverId);
+            const auto behind = Configs_network::CheckWarp(profile, serverId, session);
             text += QStringLiteral(" · ") + RuText("через «%1»: %2").arg(serverName, warpPageCheckText(behind));
             if (!behind.error.isEmpty()) errors << behind.error;
         }
@@ -632,6 +637,7 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
 
 WarpAddDialog::~WarpAddDialog() {
     cancelled->store(true);
+    if (progress->isVisibleTo(this)) Configs_network::CancelWarpCheck(checkSession);
 }
 
 QString WarpAddDialog::selectedMode() const {
@@ -680,10 +686,10 @@ void WarpAddDialog::start() {
     status->setToolTip({});
     status->setText(RuText("Регистрирую WARP в Cloudflare…"));
     status->show();
-    runOnNewThread([self = QPointer<WarpAddDialog>(this), choice = choice, identities = identities, cancelled = cancelled] {
+    runOnNewThread([self = QPointer<WarpAddDialog>(this), choice = choice, identities = identities, cancelled = cancelled, session = checkSession] {
         const auto result = Configs_network::PrepareWarp(choice.mode, choice.name, choice.serverId, *identities,
             [self](const QString &text) { runOnUiThread([self, text] { if (self != nullptr) self->status->setText(text); }); },
-            [cancelled] { return cancelled->load(); });
+            [cancelled] { return cancelled->load(); }, session);
         runOnUiThread([self, result, cancelled] { if (self != nullptr && !cancelled->load()) self->finished(result); });
     });
 }

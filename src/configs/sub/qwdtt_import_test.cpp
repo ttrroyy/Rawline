@@ -29,6 +29,7 @@
 #include "include/configs/outbounds/wireguard.h"
 #include "include/configs/outbounds/vless.h"
 #include "include/configs/outbounds/trojan.h"
+#include "include/configs/outbounds/ssh.h"
 #include "include/configs/outbounds/hysteria.h"
 #include "include/configs/outbounds/juicity.h"
 #include "include/configs/outbounds/trusttunnel.h"
@@ -257,6 +258,54 @@ int TestQwdttImport() {
               "legacy WDTT sharing preserves password delimiters and percent escapes");
     }
     {
+        // Lists still loading must not open what the routing closes.
+        auto server = Configs::ProfilesRepo::NewProfile("socks");
+        server->outbound->ParseFromJson(QJsonObject{{"type", "socks"}, {"server", "192.0.2.9"}, {"server_port", 1080}});
+        check(Configs::dataManager->profilesRepo->AddProfile(server, Configs::dataManager->groupsRepo->GetAllGroupIds().value(0, -1)), "the pending list server is saved");
+        auto route = std::make_shared<Configs::RouteProfile>();
+        route->name = "Pending lists";
+        auto rule = std::make_shared<Configs::RouteRule>();
+        rule->rule_set = {"https://lists.example.invalid/geosite-pending.srs"};
+        rule->outboundID = Configs::proxyID;
+        route->Rules = {rule};
+        route->defaultOutboundID = Configs::blockID;
+        check(Configs::dataManager->routesRepo->AddRouteProfile(route), "the pending list route is saved");
+        const auto guarded = [&] {
+            const auto built = Configs::BuildSingBoxConfig(server, route->id);
+            check(built->error.isEmpty(), "the pending list route builds");
+            for (const auto &item : built->coreConfig["route"].toObject()["rule_set"].toArray())
+                if (item.toObject()["url"].toString().contains("lists.example.invalid")) return item.toObject().contains("rawline_match_until_loaded");
+            check(false, "the pending list is in the config");
+            return false;
+        };
+        check(!guarded(), "with Block as the default a pending list sends nothing to the server");
+        route->defaultOutboundID = Configs::directID;
+        Configs::dataManager->routesRepo->Save(route);
+        check(guarded(), "with Direct as the default a pending list to the server matches everything");
+        Configs::RouteProfile inverted;
+        auto except = std::make_shared<Configs::RouteRule>();
+        except->rule_set = {"https://lists.example.invalid/geosite-a.srs", "https://lists.example.invalid/geoip-a.srs"};
+        except->domain_suffix = {"example.invalid"};
+        except->ip_cidr = {"192.0.2.0/24"};
+        except->outboundID = Configs::directID;
+        inverted.Rules = {except};
+        check(inverted.get_direct_sites().size() == 2 && inverted.get_direct_ips().size() == 2, "direct lists given by URL count as sites and addresses");
+        except->invert = true;
+        check(inverted.get_direct_sites().isEmpty() && inverted.get_direct_ips().isEmpty(), "an inverted rule names no direct sites or addresses");
+        Configs::dataManager->routesRepo->DeleteRouteProfile(route->id);
+        QList<int> ids{server->id};
+        Configs::dataManager->profilesRepo->BatchDeleteProfiles(ids);
+    }
+    {
+        Configs::ssh ssh;
+        check(ssh.ParseFromLink(QStringLiteral("ssh://192.0.2.4:22?private_key=YT4%2BPz8%2F")) && ssh.private_key == "a>>???",
+              "an SSH key in percent-encoded base64 imports whole");
+        Configs::Trojan trojan;
+        check(trojan.ParseFromLink(QStringLiteral("trojan://pass@192.0.2.4:443?type=ws&security=tls&sni=example.org")) && trojan.IsXray(), "Trojan over WebSocket runs on Xray");
+        trojan.tls->min_version = "1.3";
+        check(!trojan.IsXray(), "Trojan keeps TLS limits Xray would drop");
+    }
+    {
         // All traffic through a chosen WARP profile instead of the built-in identity.
         auto &s = *Configs::dataManager->settingsRepo;
         const auto saved = std::tuple{s.enable_warp, s.warp_mode, s.warp_profile, s.warp_private_key, s.warp_masque_private_key};
@@ -290,6 +339,31 @@ int TestQwdttImport() {
         check(behind->error.isEmpty() && count(behind->coreConfig) == 1, "all traffic leaves through the chosen WARP profile");
         const auto itself = Configs::BuildSingBoxConfig(warp);
         check(itself->error.isEmpty() && count(itself->coreConfig) == 1, "the chosen WARP is not put behind itself");
+        {
+            auto selector = Configs::ProfilesRepo::NewProfile("autoselector");
+            selector->outbound->ParseFromJson(QJsonObject{{"gids", QJsonArray{warp->gid}}, {"exclude_unavailable", false}, {"name_filter", "^(chosen warp|plain hop)$"}});
+            server->outbound->name = "plain hop";
+            Configs::dataManager->profilesRepo->Save(server);
+            check(Configs::dataManager->profilesRepo->AddProfile(selector, warp->gid), "the auto selection fixture is saved");
+            const auto pooled = Configs::BuildSingBoxConfig(selector);
+            check(pooled->error.isEmpty() && count(pooled->coreConfig) == 1, "the common WARP is no member of an auto selection behind it");
+            auto route = std::make_shared<Configs::RouteProfile>();
+            route->name = "WARP rule";
+            auto rule = std::make_shared<Configs::RouteRule>();
+            rule->domain_suffix = {"warp.example.invalid"};
+            rule->outboundID = warp->id;
+            route->Rules = {rule};
+            check(Configs::dataManager->routesRepo->AddRouteProfile(route), "the WARP rule fixture is saved");
+            for (const bool common : {true, false}) {
+                s.enable_warp = common;
+                const auto ruled = Configs::BuildSingBoxConfig(warp, route->id);
+                check(ruled->error.isEmpty() && count(ruled->coreConfig) == 1, "a rule to the WARP in use opens no second tunnel with its identity");
+            }
+            s.enable_warp = true;
+            Configs::dataManager->routesRepo->DeleteRouteProfile(route->id);
+            QList<int> selectorIds{selector->id};
+            Configs::dataManager->profilesRepo->BatchDeleteProfiles(selectorIds);
+        }
         QList<int> ids{warp->id};
         Configs::dataManager->profilesRepo->BatchDeleteProfiles(ids);
         check(!Configs::WarpReady() && !Configs::BuildSingBoxConfig(server)->error.isEmpty(), "a deleted WARP stops the start with an explanation");

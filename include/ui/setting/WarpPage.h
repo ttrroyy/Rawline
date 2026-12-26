@@ -37,6 +37,7 @@ public:
     };
 
     WarpPage(Host host, QWidget *parent = nullptr);
+    ~WarpPage() override;
 
     // Reads the settings and profiles again.
     void refresh();
@@ -61,6 +62,7 @@ private:
     Host host;
     bool loading = false;
     int checking = 0;
+    QString checkSession;
     // What the last check said, by row id.
     QHash<int, QString> results;
 
@@ -109,6 +111,8 @@ private:
     Choice choice;
     Configs_network::WarpDraft draft;
     std::shared_ptr<std::atomic<bool>> cancelled;
+    // Names the checks of this window, so closing it ends the one in flight.
+    const QString checkSession = Configs_network::NewWarpCheckSession();
     // Registrations made while the dialog is open: another try does not register one more device.
     std::shared_ptr<QHash<QString, std::shared_ptr<Configs_network::WarpIdentity>>> identities;
 

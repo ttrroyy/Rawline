@@ -19,6 +19,10 @@
 #include "include/sys/KillSwitch.hpp"
 #include "include/sys/SystemProxy.hpp"
 
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
 #include <QThread>
 #include <QTimer>
 
@@ -30,6 +34,9 @@ namespace {
     constexpr int kConnectionModesCapsRefreshMs = 1000;
 
     // networksetup and gsettings runs are slow, and profile start/stop call in from their own threads.
+    // Exists while a proxy of ours is set, so the next start can switch off what a crash or a power cut left behind.
+    QString connectionModesProxyMarker() { return Configs::GetBasePath() + QStringLiteral("/system_proxy.json"); }
+
     QThread *connectionModesSystemProxyThread() {
         static auto *thread = [] {
             auto *t = new QThread;
@@ -105,6 +112,19 @@ namespace Engine {
         return QStringLiteral("the core lacks the privileges Tun needs");
     }
 
+    void ConnectionManager::recoverSystemProxy() {
+        if (!m_options.systemProxy) return;
+        runOnThread([] {
+            QFile marker(connectionModesProxyMarker());
+            if (!marker.open(QIODevice::ReadOnly)) return;
+            const auto left = QJsonDocument::fromJson(marker.readAll()).object();
+            marker.close();
+            const auto error = SystemProxy_Recover(left["host"].toString(), left["port"].toInt(), left["state"].toString());
+            if (error.isEmpty()) marker.remove();
+            else MW_show_log(MainWindowTr::tr("System proxy: %1").arg(error));
+        }, connectionModesSystemProxyThread());
+    }
+
     void ConnectionManager::applySystemProxy(bool enable, bool wait) {
         const auto &settings = Configs::dataManager->settingsRepo;
         const auto host = LocalNetwork::InboundConnectHost();
@@ -114,9 +134,15 @@ namespace Engine {
             QString error;
             if (!enable) {
                 error = SystemProxy_Clear();
+                if (error.isEmpty()) QFile::remove(connectionModesProxyMarker());
             } else if (Configs::dataManager->settingsRepo->spmode_system_proxy) {
                 // Rechecked: a profile start can queue this after the box was unchecked.
                 error = SystemProxy_Apply(host, port, format);
+                QSaveFile marker(connectionModesProxyMarker());
+                if (marker.open(QIODevice::WriteOnly)) {
+                    marker.write(QJsonDocument(QJsonObject{{"host", host}, {"port", port}, {"state", SystemProxy_State()}}).toJson(QJsonDocument::Compact));
+                    marker.commit();
+                }
             }
             if (!error.isEmpty()) MW_show_log(MainWindowTr::tr("System proxy: %1").arg(error));
         }, connectionModesSystemProxyThread(), wait);

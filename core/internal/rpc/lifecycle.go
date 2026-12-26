@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"runtime"
+	"strings"
 	"time"
 
 	"RawlineCore/gen"
@@ -118,7 +119,8 @@ func (s *server) Start(ctx context.Context, in *gen.LoadConfigReq) (out *gen.Err
 	}
 
 	// A macOS Tun whose system resolver cannot be pointed at it would start with every lookup scoped past it.
-	systemDNS := runtime.GOOS == "darwin" && in.GetTunIpv4Cidr() != ""
+	// A custom full config without the dns-system inbound has nothing listening there and keeps the system DNS as it is.
+	systemDNS := runtime.GOOS == "darwin" && in.GetTunIpv4Cidr() != "" && strings.Contains(in.GetCoreConfig(), `"`+sysdns.InboundTag+`"`)
 	if systemDNS {
 		if e := sysdns.Prepare(); e != nil {
 			stopSidecars()

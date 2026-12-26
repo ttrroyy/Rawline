@@ -1,5 +1,6 @@
 #include "include/global/RuText.h"
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include "include/engine/connection/ConnectionManager.h"
 #include <QTimer>
 
@@ -548,6 +549,10 @@ namespace Engine {
         const auto id = current->id;
 
         auto profile_stop_stage2 = [=,this](const Engine::SlowOperation &slowStop) {
+            // Also when the core refuses to stop: the app shows the profile as stopped from here on.
+            const auto proxyOff = qScopeGuard([this] {
+                if (Configs::dataManager->settingsRepo->spmode_system_proxy) applySystemProxy(false);
+            });
             if (!skipTests && current->type == "qwdtt" && m_tests->isRunning()) {
                 // Batch URL tests can own qWDTT sidecars even when testingCurrent is false.
                 m_tests->stop();
@@ -571,7 +576,6 @@ namespace Engine {
                     return false;
                 }
             }
-            if (Configs::dataManager->settingsRepo->spmode_system_proxy) applySystemProxy(false);
             return true;
         };
 
