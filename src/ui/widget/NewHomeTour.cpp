@@ -36,6 +36,7 @@
 #include <QMouseEvent>
 #include <QFontMetrics>
 #include <QHeaderView>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include "include/database/GroupsRepo.h"
@@ -102,7 +103,20 @@ namespace {
             run();
             const auto after = captionPixels(hwnd);
             const bool same = !before.isEmpty() && before == after;
-            qWarning("Caption check, %s window, %s: %s", name, action, same ? "unchanged" : "REPAINTED");
+            QString folder;
+            for (const auto &argument : QCoreApplication::arguments())
+                if (argument.startsWith(QLatin1String("--ui-tour="))) folder = argument.mid(10);
+            QFile report(folder + QStringLiteral("/caption-check.txt"));
+            if (report.open(QIODevice::Append | QIODevice::Text))
+                report.write(QByteArray(name) + ", " + action + ": " + (same ? "unchanged" : "REPAINTED") + "\n");
+            if (!same && !before.isEmpty() && before.size() == after.size()) {
+                const auto save = [&](const QByteArray &pixels, const QString &when) {
+                    QImage(reinterpret_cast<const uchar *>(pixels.constData()), int(pixels.size() / 4 / 32), 32, QImage::Format_RGB32)
+                        .save(folder + "/caption-" + QString::fromLatin1(name) + "-" + QString::fromLatin1(action).replace(' ', '-') + when);
+                };
+                save(before, QStringLiteral("-1before.png"));
+                save(after, QStringLiteral("-2after.png"));
+            }
             if (expected && !same) hidden = false;
         };
         wchar_t title[512]{};
