@@ -289,6 +289,23 @@ namespace Configs {
         return object;
     }
 
+    void StripForeignPath(QString &path, const QString &field, Validation::Issues &issues)
+    {
+        if (path.trimmed().isEmpty()) return;
+        issues << Validation::Issue{Validation::Severity::Warning, field,
+                                    QCoreApplication::translate("Validation", "File paths are not imported; paste the certificate or key into the profile instead."), path};
+        path.clear();
+    }
+
+    void outbound::StripForeignState(Validation::Issues &issues)
+    {
+        const auto tls = GetTLS();
+        StripForeignPath(tls->certificate_path, "tls.certificate_path", issues);
+        StripForeignPath(tls->client_certificate_path, "tls.client_certificate_path", issues);
+        StripForeignPath(tls->client_key_path, "tls.client_key_path", issues);
+        StripForeignPath(tls->ech->config_path, "tls.ech.config_path", issues);
+    }
+
     void outbound::Validate(Validation::Issues &issues)
     {
         using Validation::Severity;

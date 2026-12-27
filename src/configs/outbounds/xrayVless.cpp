@@ -307,11 +307,13 @@ namespace Configs {
 
     // The XHTTP download leg is a whole Xray stream kept as written, so it can carry a TLS key log and the source's dialer settings.
     void xrayVless::StripForeignState(Validation::Issues &issues) {
+        outbound::StripForeignState(issues);
         auto &x = *streamSetting->xhttp;
         const QString at = QStringLiteral("streamSettings.xhttpSettings.extra.");
         const auto strip = [&](QJsonObject &download, const QString &downloadAt) {
-            const bool keyLog = StripXrayStreamKeyLog(download, downloadAt, issues);
-            return StripXrayDialerState(download) || keyLog;
+            bool changed = StripXrayStreamKeyLog(download, downloadAt, issues);
+            changed |= StripForeignFilePaths(download, downloadAt, issues);
+            return StripXrayDialerState(download) || changed;
         };
         if (auto download = QString2QJsonObject(x.downloadSettings);
             !download.isEmpty() && strip(download, at + QStringLiteral("downloadSettings."))) {

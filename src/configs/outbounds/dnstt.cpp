@@ -534,6 +534,12 @@ namespace Configs {
         return {QObject::tr("Encrypted"), {}, SecurityLevel::Secure};
     }
 
+    void dnstt::StripForeignState(Validation::Issues& issues)
+    {
+        outbound::StripForeignState(issues);
+        StripForeignPath(ssh_private_key_path, "private_key_path", issues);
+    }
+
     void dnstt::Validate(Validation::Issues& issues)
     {
         outbound::Validate(issues);

@@ -819,6 +819,14 @@ namespace Configs {
 
     void openconnect::StripForeignState(Validation::Issues& issues)
     {
+        outbound::StripForeignState(issues);
+        StripForeignPath(token->secret_path, "token.secret_path", issues);
+        StripForeignPath(tls->certificate_authority_path, "tls.certificate_authority_path", issues);
+        StripForeignPath(tls->client_certificate_path, "tls.client_certificate_path", issues);
+        StripForeignPath(tls->client_key_path, "tls.client_key_path", issues);
+        StripForeignPath(tls->mca_certificate_path, "tls.mca_certificate_path", issues);
+        StripForeignPath(tls->mca_key_path, "tls.mca_key_path", issues);
+        for (const auto& cert : tncc->certificates) StripForeignPath(cert->certificate_path, "tncc.certificates.certificate_path", issues);
         if (otp_profile_id >= 0) {
             otp_profile_id = -1;
             issues << Validation::Issue{Validation::Severity::Warning, "otp_profile_id",

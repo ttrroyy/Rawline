@@ -145,5 +145,7 @@ namespace Configs
     }
 
     // Removes every spelling of masterKeyLog from an Xray stream's TLS and REALITY settings, its xdns resolvers and its XHTTP download legs; true when any went.
+    // Removes, at any depth, the paths of files an outbound would read its certificates and keys from.
+    bool StripForeignFilePaths(QJsonObject &object, const QString &at, Validation::Issues &issues);
     bool StripXrayStreamKeyLog(QJsonObject &stream, const QString &at, Validation::Issues &issues);
 }

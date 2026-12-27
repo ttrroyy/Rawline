@@ -966,6 +966,13 @@ namespace Configs {
 
     void openvpn::StripForeignState(Validation::Issues& issues)
     {
+        outbound::StripForeignState(issues);
+        StripForeignPath(static_key_path, "static_key_path", issues);
+        StripForeignPath(tls->certificate_path, "tls.certificate_path", issues);
+        StripForeignPath(tls->client_certificate_path, "tls.client_certificate_path", issues);
+        StripForeignPath(tls->client_key_path, "tls.client_key_path", issues);
+        StripForeignPath(tls->crl_path, "tls.crl_path", issues);
+        StripForeignPath(tls->control_wrap->key_path, "tls.control_wrap.key_path", issues);
         if (otp_profile_id < 0) return;
         otp_profile_id = -1;
         issues << Validation::Issue{Validation::Severity::Warning, "otp_profile_id",

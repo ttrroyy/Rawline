@@ -51,6 +51,7 @@ namespace Configs
         QString DisplayAddress() override;
         QString DisplayType() override;
         SecurityInfo GetSecurity() override;
+        void StripForeignState(Validation::Issues& issues) override;
         void Validate(Validation::Issues& issues) override;
 
         bool HasServerEndpoint() override { return false; }

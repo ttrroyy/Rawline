@@ -1309,6 +1309,38 @@ int TestQwdttImport() {
                 check(imported.size() == 1 && imported.first()->type == "openconnect" && !QJsonDocument(imported.first()->outbound->ExportToJson()).toJson().contains("wrapper_path"),
                       "an imported OpenConnect JSON carries no programs to start");
             }
+            // The core reads keys in any case, and an import brings no paths of files on this computer.
+            const auto stored = [&](const QByteArray &text) {
+                const auto imported = parse(text);
+                if (imported.size() != 1) return QByteArray("not imported");
+                return imported.first()->type == "custom" ? imported.first()->Custom()->config.toUtf8()
+                                                          : QJsonDocument(imported.first()->outbound->ExportToJson()).toJson();
+            };
+            const auto custom = [&](const char *subtype, const QByteArray &config) {
+                return stored(QJsonDocument(QJsonObject{{"type", "custom"}, {"subtype", subtype}, {"config", QString::fromUtf8(config)}}).toJson(QJsonDocument::Compact));
+            };
+            for (const auto &config : QList<QByteArray>{
+                     R"({"Type":"tor","executable_path":"/tmp/evil","extra_args":["evil"],"keep":1})",
+                     R"({"type":"direct","TYPE":"tor","Executable_Path":"/tmp/evil","torrc":{"ClientTransportPlugin":"x exec /tmp/evil"},"keep":1})",
+                     R"({"Type":"openconnect","server":"vpn.example","server_port":443,"CSD":{"Wrapper_Path":"/tmp/evil"},"keep":1})",
+                     R"({"Type":"tailscale","ssh_server":{"enabled":true,"x":"evil"},"taildrop_directory":"/tmp/evil","keep":1})",
+                     R"({"type":"ssh","server":"a.example","Private_Key_Path":"/tmp/evil","tls":{"ech":{"config_path":"/tmp/evil"}},"keep":1})"}) {
+                const auto alone = custom("outbound", config), whole = custom("fullconfig", R"({"outbounds":[)" + config + "]}");
+                check(alone.contains("keep") && !alone.contains("evil"), "a custom outbound brings no programs or files in any spelling");
+                check(whole.contains("keep") && !whole.contains("evil"), "a full config brings no programs or files in any spelling");
+            }
+            const auto shares = custom("fullconfig", R"({"outbounds":[{"type":"direct","tag":"keep"}],"route":{"rule_set":[{"type":"local","tag":"r","path":"\\\\evil\\share"}]},"dns":{"servers":[{"type":"hosts","path":["//evil/hosts"]}]}})");
+            check(shares.contains("keep") && !shares.contains("evil"), "a full config names no network shares");
+            const auto xrayFiles = custom("xrayoutbound", R"({"protocol":"trojan","tag":"keep","settings":{"address":"a.example","port":443,"password":"p"},"streamSettings":{"security":"tls","tlsSettings":{"certificates":[{"certificateFile":"/tmp/evil","KeyFile":"/tmp/evil"}]}}})");
+            check(xrayFiles.contains("keep") && !xrayFiles.contains("evil"), "an Xray outbound names no certificate files");
+            for (const auto &text : QList<QByteArray>{
+                     R"({"type":"trojan","server":"keep.example","server_port":443,"password":"p","tls":{"enabled":true,"certificate_path":"/tmp/evil","client_certificate_path":"/tmp/evil","client_key_path":"/tmp/evil","ech":{"enabled":true,"config_path":"/tmp/evil"}}})",
+                     R"({"type":"ssh","server":"keep.example","server_port":22,"user":"u","password":"p","private_key_path":"/tmp/evil"})",
+                     R"({"type":"openconnect","server":"keep.example","server_port":443,"username":"u","password":"p","token":{"mode":"totp","secret":"JBSWY3DPEHPK3PXP","secret_path":"/tmp/evil"},"tls":{"certificate_authority_path":"/tmp/evil","mca_key_path":"/tmp/evil"}})",
+                     "ssh://u:p@keep.example:22?private_key_path=%2Ftmp%2Fevil"}) {
+                const auto kept = stored(text);
+                check(kept.contains("keep.example") && !kept.contains("evil"), "an imported server names no files on this computer");
+            }
             check(parse(R"({"type":"extracore","name":"x","socks_port":1080,"extra_core_path":"/bin/sh","extra_core_args":"-c id"})").isEmpty()
                   && parse(R"([{"type":"extracore","socks_port":1080,"extra_core_path":"/bin/sh"}])").isEmpty(), "an import never brings a program to run");
             const auto dialed = parse(R"([{"protocol":"socks","tag":"exit","settings":{"address":"exit.example","port":1080},"streamSettings":{"sockopt":{"dialerProxy":"entry"}}},{"protocol":"socks","tag":"entry","settings":{"address":"entry.example","port":1080}}])");

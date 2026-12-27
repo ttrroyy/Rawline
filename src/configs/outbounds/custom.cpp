@@ -13,6 +13,7 @@
 #include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -376,8 +377,10 @@ namespace Configs
                     o.remove(key);
                 }
             };
-            const auto type = o.value("type").toString();
-            if (type == "tor") {
+            // The core matches keys in any case and may read any of the spellings.
+            QStringList types;
+            for (const auto& key : keysNamed(o, "type")) types << o.value(key).toString();
+            if (types.contains("tor")) {
                 strip("executable_path",
                       QCoreApplication::translate("Validation", "Removed the Tor executable path from the imported configuration; add it back only if you trust that program."),
                       true);
@@ -407,7 +410,8 @@ namespace Configs
                     }
                     if (torrcChanged) o[torrcKey] = torrc;
                 }
-            } else if (type == "openconnect") {
+            }
+            if (types.contains("openconnect")) {
                 for (const auto& section : {QStringLiteral("csd"), QStringLiteral("hip"), QStringLiteral("tncc")}) {
                     for (const auto& sectionKey : keysNamed(o, section)) {
                         auto wrapper = o.value(sectionKey).toObject();
@@ -423,7 +427,8 @@ namespace Configs
                         if (wrapperChanged) o[sectionKey] = wrapper;
                     }
                 }
-            } else if (type == "tailscale") {
+            }
+            if (types.contains("tailscale")) {
                 for (const auto& key : keysNamed(o, "ssh_server")) {
                     const auto ssh = o.value(key);
                     const auto sshObject = ssh.toObject();
@@ -529,6 +534,61 @@ namespace Configs
             return true;
         }
 
+        QJsonValue withoutFilePaths(const QJsonValue& value, const QString& at, bool& removed, Validation::Issues& issues)
+        {
+            if (value.isArray()) {
+                auto items = value.toArray();
+                for (qsizetype i = 0; i < items.size(); ++i) {
+                    if (items.at(i).isObject() || items.at(i).isArray()) items.replace(i, withoutFilePaths(items.at(i), QStringLiteral("%1[%2]").arg(at).arg(i), removed, issues));
+                }
+                return items;
+            }
+            if (!value.isObject()) return value;
+            // Every file sing-box and Xray outbounds read a certificate, key or secret from.
+            static const QStringList names{"certificate_path", "client_certificate_path", "client_key_path", "key_path", "config_path", "private_key_path",
+                                           "static_key_path", "crl_path", "secret_path", "certificate_authority_path", "mca_certificate_path", "mca_key_path",
+                                           "certificate_directory_path", "certificateFile", "keyFile"};
+            auto o = value.toObject();
+            for (const auto& key : o.keys()) {
+                const auto field = at.isEmpty() ? key : at + QLatin1Char('.') + key;
+                const auto inner = o.value(key);
+                if (names.contains(key, Qt::CaseInsensitive)) {
+                    if (isBlank(inner)) continue;
+                    issues << Validation::Issue{Validation::Severity::Warning, field,
+                                                QCoreApplication::translate("Validation", "File paths are not imported; paste the certificate or key into the profile instead."), inner.toString()};
+                    o.remove(key);
+                    removed = true;
+                } else if (inner.isObject() || inner.isArray()) {
+                    o[key] = withoutFilePaths(inner, field, removed, issues);
+                }
+            }
+            return o;
+        }
+
+        // Windows signs in to the server of a network path (\\server\share) with the user's own account.
+        bool isNetworkPath(const QJsonValue& value)
+        {
+            if (value.isArray()) {
+                const auto items = value.toArray();
+                return std::any_of(items.begin(), items.end(), [](const QJsonValue& item) { return isNetworkPath(item); });
+            }
+            const auto path = value.toString().trimmed().replace(u'\\', u'/');
+            return path.startsWith(QLatin1String("//"));
+        }
+
+        bool stripNetworkPath(QJsonObject& o, const QString& at, Validation::Issues& issues)
+        {
+            bool removed = false;
+            for (const auto& key : keysNamed(o, "path")) {
+                if (!isNetworkPath(o.value(key))) continue;
+                issues << Validation::Issue{Validation::Severity::Warning, at + key,
+                                            QCoreApplication::translate("Validation", "File paths are not imported; paste the certificate or key into the profile instead."), o.value(key).toString()};
+                o.remove(key);
+                removed = true;
+            }
+            return removed;
+        }
+
         // Removes what would open a port on this computer or write a file; Rawline runs a full config as it is.
         bool stripSingBoxExposure(QJsonObject& root, Validation::Issues& issues)
         {
@@ -579,6 +639,9 @@ namespace Configs
                 });
                 return changed;
             });
+            const auto networkPaths = [&](QJsonObject& item, const QString& at) { return stripNetworkPath(item, at, issues); };
+            removed |= editObjectNamed(root, "route", {}, [&](QJsonObject& route, const QString& at) { return editListNamed(route, "rule_set", at, networkPaths); });
+            removed |= editObjectNamed(root, "dns", {}, [&](QJsonObject& dns, const QString& at) { return editListNamed(dns, "servers", at, networkPaths); });
             removed |= editListNamed(root, "network_namespaces", {}, [&](QJsonObject& ns, const QString& at) {
                 return stripNamed(ns, "pid_file", at, writesFileMessage(), true, issues);
             });
@@ -768,6 +831,14 @@ namespace Configs
         return firstXrayEgress(outbounds);
     }
 
+    bool StripForeignFilePaths(QJsonObject& object, const QString& at, Validation::Issues& issues)
+    {
+        bool removed = false;
+        const auto cleaned = withoutFilePaths(object, at.endsWith(QLatin1Char('.')) ? at.chopped(1) : at, removed, issues).toObject();
+        if (removed) object = cleaned;
+        return removed;
+    }
+
     bool StripXrayStreamKeyLog(QJsonObject& stream, const QString& at, Validation::Issues& issues)
     {
         return stripXrayKeyLog(stream, at, issues);
@@ -935,6 +1006,7 @@ namespace Configs
             // Build() hands every other subtype to the core as a sing-box outbound.
             removed = stripLaunchers(root, {}, issues);
         }
+        removed |= StripForeignFilePaths(root, {}, issues);
         if (removed) config = QJsonObject2QString(root, false);
     }
 }

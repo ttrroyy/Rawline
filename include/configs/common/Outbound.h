@@ -181,7 +181,7 @@ namespace Configs
         virtual void Validate(Validation::Issues &issues);
 
         // Called on every import, before Validate: drops state that only means something on this installation or would run a program.
-        virtual void StripForeignState(Validation::Issues &issues) {}
+        virtual void StripForeignState(Validation::Issues &issues);
 
         // Base Validate's server checks: types without a server of their own, and inputs (port ranges, realm, server lists) that supply it.
         virtual bool HasServerEndpoint() { return true; }
@@ -213,6 +213,9 @@ namespace Configs
         QJsonObject ExportIdentity() override;
         BuildResult Build() override;
     };
+
+    // An elevated core would read any file it is pointed at, so an import brings only inline certificates and keys.
+    void StripForeignPath(QString &path, const QString &field, Validation::Issues &issues);
 
     // Whether outbound::Build emits the dialer-level ("custom") TLS fragment, which also drops tcp_fast_open.
     bool CustomFragmentApplies(outbound& out);
