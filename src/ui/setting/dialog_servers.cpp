@@ -35,6 +35,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QInputDialog>
+#include <QPointer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
@@ -308,7 +309,10 @@ class QwdttAccess : public ServerScreen {
         layout->addWidget(hint);
         auto *list = new QListWidget(&dialog);
         layout->addWidget(list, 1);
-        const auto fill = [this, list] {
+        // The answers belong to the screen behind, which outlives this dialog: it may be closed before they come.
+        const QPointer<QDialog> open(&dialog);
+        const auto fill = [this, open, list] {
+            if (!open) return;
             list->clear();
             for (auto it = serverAccounts.begin(); it != serverAccounts.end(); ++it) {
                 auto *item = new QListWidgetItem(it.value().toString().toUpper() + " · " + it.key(), list);
@@ -327,8 +331,9 @@ class QwdttAccess : public ServerScreen {
         row->addStretch();
         row->addWidget(close);
         connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
-        connect(upload, &QPushButton::clicked, &dialog, [this, &dialog, fill] {
-            call("accounts-list", {}, [this, &dialog, fill](const QJsonValue &value) {
+        connect(upload, &QPushButton::clicked, &dialog, [this, open, fill] {
+            call("accounts-list", {}, [this, open, fill](const QJsonValue &value) {
+                if (!open || !open->isVisible()) return;
                 QStringList titles, slotIds;
                 for (const auto &entry : value.toObject()["accounts"].toArray()) {
                     const auto account = entry.toObject();
@@ -336,9 +341,9 @@ class QwdttAccess : public ServerScreen {
                     titles << account["provider"].toString().toUpper() + " · " + textOr(account["name"], account["id"].toString());
                     slotIds << account["id"].toString();
                 }
-                if (slotIds.isEmpty()) { QMessageBox::information(&dialog, dialog.windowTitle(), RuText("В лаборатории аккаунтов нет привязанных VK или MAX.")); return; }
+                if (slotIds.isEmpty()) { QMessageBox::information(open, open->windowTitle(), RuText("В лаборатории аккаунтов нет привязанных VK или MAX.")); return; }
                 bool ok = false;
-                const auto chosen = QInputDialog::getItem(&dialog, dialog.windowTitle(), RuText("Аккаунт лаборатории"), titles, 0, false, &ok);
+                const auto chosen = QInputDialog::getItem(open, open->windowTitle(), RuText("Аккаунт лаборатории"), titles, 0, false, &ok);
                 if (!ok) return;
                 mrttCall({{"action", "account-import"}, {"slot", slotIds[titles.indexOf(chosen)]}}, [this, fill](const QJsonValue &id) {
                     status->setText(RuText("Аккаунт %1 сохранён на сервере").arg(id.toString()));
@@ -947,6 +952,7 @@ class MrttMonitoring : public ServerScreen {
 
     static QString rate(double bytes) { return QString::number(bytes * 8 / 1e6, 'f', 1) + " " + RuText("Мбит/с"); }
     static QString uptime(qint64 seconds) {
+        seconds = std::max<qint64>(seconds, 0);
         if (seconds >= 86400) return QStringLiteral("%1 %2 %3 %4").arg(seconds / 86400).arg(RuText("д")).arg(seconds % 86400 / 3600).arg(RuText("ч"));
         if (seconds >= 3600) return QStringLiteral("%1 %2 %3 %4").arg(seconds / 3600).arg(RuText("ч")).arg(seconds % 3600 / 60).arg(RuText("мин"));
         return QStringLiteral("%1 %2").arg(seconds / 60).arg(RuText("мин"));
@@ -989,7 +995,7 @@ class MrttMonitoring : public ServerScreen {
         const auto part = [](double used, double total) { return total > 0 ? used / total : 0.0; };
         const auto load = RuText("ядер: %1 · нагрузка %2").arg(o["cpu_cores"].toInt()).arg(o["load"].toString());
         fill(cpu, rates ? number("cpu_percent") / 100 : 0, (rates ? QString::number(number("cpu_percent"), 'f', 0) + "%" : QStringLiteral("…")) + " · " + load);
-        const double usedMemory = number("mem_total") - number("mem_available"), usedDisk = number("disk_total") - number("disk_free");
+        const double usedMemory = std::max(0.0, number("mem_total") - number("mem_available")), usedDisk = std::max(0.0, number("disk_total") - number("disk_free"));
         fill(memory, part(usedMemory, number("mem_total")), QStringLiteral("%1 / %2").arg(bytesText(usedMemory), bytesText(number("mem_total"))));
         fill(disk, part(usedDisk, number("disk_total")), QStringLiteral("%1 / %2").arg(bytesText(usedDisk), bytesText(number("disk_total"))));
         values["host_uptime"]->setText(uptime(qint64(number("host_uptime"))));

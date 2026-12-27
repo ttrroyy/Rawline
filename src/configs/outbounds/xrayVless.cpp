@@ -306,6 +306,7 @@ namespace Configs {
     }
 
     // The XHTTP download leg is a whole Xray stream kept as written, so it can carry a TLS key log and the source's dialer settings.
+    // Finalmask is kept as written as well, with the certificates of its own TLS.
     void xrayVless::StripForeignState(Validation::Issues &issues) {
         outbound::StripForeignState(issues);
         auto &x = *streamSetting->xhttp;
@@ -324,7 +325,9 @@ namespace Configs {
             auto download = x.rawExtra.value(key).toObject();
             if (strip(download, at + key + QLatin1Char('.'))) x.rawExtra[key] = download;
         }
-        StripXrayFinalmaskKeyLog(streamSetting->finalmask, QStringLiteral("streamSettings.finalmask."), issues);
+        const QString finalmaskAt = QStringLiteral("streamSettings.finalmask.");
+        StripXrayFinalmaskKeyLog(streamSetting->finalmask, finalmaskAt, issues);
+        StripForeignFilePaths(streamSetting->finalmask, finalmaskAt, issues);
     }
 
     void xrayVless::Validate(Validation::Issues &issues) {
