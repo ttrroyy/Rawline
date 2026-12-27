@@ -105,6 +105,17 @@ func maxThemeScript(dark bool) string {
     } catch (e) {} document.documentElement.dataset.colorScheme = scheme; document.documentElement.style.colorScheme = scheme; })()`
 }
 
+// maxGroupHint says in the sign-in window itself what is left to do: the program's window is behind it.
+const maxGroupHint = `(function() { try {
+        var id = 'rawline-hint', bar = document.getElementById(id), ru = /^ru/i.test(navigator.language || 'ru');
+        if (!bar) { bar = document.createElement('div'); bar.id = id; document.body.appendChild(bar); }
+        bar.textContent = ru ? 'Вход выполнен. Откройте любую группу в списке чатов: после этого аккаунт привяжется к Rawline, а окно закроется само.'
+            : 'Signed in. Open any group in the chat list: the account is then linked to Rawline and this window closes by itself.';
+        var look = {position: 'fixed', left: '0', right: '0', bottom: '0', zIndex: '2147483647', padding: '12px 18px', background: '#1f6feb', color: '#fff',
+            font: '600 14px/1.4 system-ui, sans-serif', textAlign: 'center', pointerEvents: 'none'};
+        Object.keys(look).forEach(function(k) { bar.style[k] = look[k]; });
+    } catch (e) {} return ''; })()`
+
 func readMaxAccount() (maxAccount, error) {
 	var a maxAccount
 	raw, e := secureGet(maxKey)
@@ -198,7 +209,7 @@ func (p *protocol) maxLogin(r Request) error {
 		return e
 	}
 	dark := r.Value == "dark"
-	restored, targetOpened, tokenSeen := false, false, false
+	restored, targetOpened, tokenSeen, noDevice := false, false, false, 0
 	// The stored session is open in this window: what the page renews in it belongs to the binding even without a new one.
 	continues := false
 	for ctx.Err() == nil {
@@ -207,6 +218,9 @@ func (p *protocol) maxLogin(r Request) error {
 		if e != nil {
 			if devToolsTimeout(e) {
 				continue
+			}
+			if tokenSeen && ctx.Err() == nil {
+				return fmt.Errorf("Вход в MAX выполнен, но аккаунт не привязан: окно закрыто раньше, чем открыта группа. Войдите ещё раз и откройте любую группу.")
 			}
 			p.emit("cancelled", "", nil)
 			return nil
@@ -260,6 +274,12 @@ func (p *protocol) maxLogin(r Request) error {
 			continue
 		}
 		if group == "" {
+			_, _ = c.evaluate(maxGroupHint)
+			continue
+		}
+		// Without the device the account gives no TURN; the page may write it a moment after the token.
+		if page.Device == "" && noDevice < 10 {
+			noDevice++
 			continue
 		}
 		p.emit("progress", "Токен получен. Группа найдена — сохраняем привязку…", nil)

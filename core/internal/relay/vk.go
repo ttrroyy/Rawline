@@ -613,6 +613,40 @@ func browserPath() string {
 	}
 	return firefoxPath()
 }
+// browserVKSession takes the account from the cookies of the sign-in browser, whatever its page shows: the sign-in may end
+// in another tab, or VK's page may stay where it was.
+func browserVKSession(ctx context.Context, cookies []browserCookie, agent string) (account, bool) {
+	if !hasVKSession(cookies) {
+		return account{}, false
+	}
+	a := account{Cookies: slices.Clone(cookies), UserAgent: agent}
+	return a, webToken(ctx, &a) == nil
+}
+
+func (c *devTools) vkCookies() []browserCookie {
+	result, e := c.call("Network.getCookies", map[string]any{"urls": vkCookieURLs})
+	var data struct {
+		Cookies []browserCookie `json:"cookies"`
+	}
+	if e == nil {
+		_ = json.Unmarshal(result, &data)
+	}
+	return data.Cookies
+}
+
+// addLongToken: while the sign-in is fresh, VK may also give a token without an end date; no matter if not.
+func addLongToken(ctx context.Context, saved *account) {
+	if saved.LongToken != "" {
+		return
+	}
+	spare := *saved
+	quick, stop := context.WithTimeout(ctx, 15*time.Second)
+	defer stop()
+	if oauthRefresh(quick, &spare) == nil && spare.LongToken != "" && spare.User == saved.User {
+		saved.LongToken, saved.Cookies = spare.LongToken, spare.Cookies
+	}
+}
+
 func (p *protocol) login(r Request) error {
 	// As proxy-turn-vk-android: sign in on m.vk.ru, keep the session cookies, take the token from them.
 	bind := r.Operation != "vk-token"
@@ -710,6 +744,8 @@ func (p *protocol) login(r Request) error {
 	}()
 	var saved account
 	linked, typed := false, ""
+	var seen []browserCookie
+	agent, checked := "", time.Now()
 	for ctx.Err() == nil {
 		{
 			pages, err := c.tabs(httpClient, endpoint)
@@ -764,6 +800,14 @@ func (p *protocol) login(r Request) error {
 				conn = c.conn
 				continue
 			}
+			// The window is closed, perhaps because the sign-in was over and the page showed nothing more.
+			if ctx.Err() == nil && hasVKSession(seen) {
+				if a, ok := browserVKSession(ctx, seen, agent); ok {
+					saved, linked = a, true
+					break
+				}
+				return fmt.Errorf("Окно закрыто раньше, чем VK подтвердил вход. Войдите ещё раз и дождитесь, пока окно закроется само.")
+			}
 			p.emit("cancelled", "", nil)
 			return context.Canceled
 		}
@@ -772,6 +816,17 @@ func (p *protocol) login(r Request) error {
 			saved.take(a)
 			linked = true
 			break
+		}
+		if time.Since(checked) > 5*time.Second {
+			if seen = c.vkCookies(); hasVKSession(seen) {
+				agent, _ = c.evaluate("navigator.userAgent")
+				if a, ok := browserVKSession(ctx, seen, agent); ok {
+					addLongToken(ctx, &a)
+					saved, linked = a, true
+					break
+				}
+			}
+			checked = time.Now()
 		}
 		if !authorizing {
 			if trustedVK(location) {
@@ -787,31 +842,20 @@ func (p *protocol) login(r Request) error {
 				}
 				_, _ = c.call("Network.clearBrowserCookies", map[string]any{})
 				_, _ = c.call("Page.navigate", map[string]any{"url": vkLoginRoutes[loginRoute]})
-			} else if result, err := c.call("Network.getCookies", map[string]any{"urls": vkCookieURLs}); err == nil {
-				var cookies struct {
-					Cookies []browserCookie `json:"cookies"`
-				}
-				_ = json.Unmarshal(result, &cookies)
-				if ready, _ := c.evaluate("document.readyState"); ready == "complete" && vkLoginComplete(location, cookies.Cookies) {
+			} else {
+				cookies := c.vkCookies()
+				if ready, _ := c.evaluate("document.readyState"); ready == "complete" && vkLoginComplete(location, cookies) {
 					// Signed in: the session cookies give the token without windows; the OAuth window is the last resort.
-					saved.Cookies = cookies.Cookies
+					saved.Cookies = cookies
 					saved.UserAgent, _ = c.evaluate("navigator.userAgent")
 					if refreshToken(ctx, &saved) == nil {
-						// While the sign-in is fresh, VK may also give a token without an end date; no matter if not.
-						if saved.LongToken == "" {
-							spare := saved
-							quick, stop := context.WithTimeout(ctx, 15*time.Second)
-							if oauthRefresh(quick, &spare) == nil && spare.LongToken != "" && spare.User == saved.User {
-								saved.LongToken, saved.Cookies = spare.LongToken, spare.Cookies
-							}
-							stop()
-						}
+						addLongToken(ctx, &saved)
 						linked = true
 						break
 					}
 					p.emit("progress", "Подтвердите доступ VK в том же окне", nil)
 					authorizeHost = oauthWindowHost(ctx)
-					if _, err = c.call("Page.navigate", map[string]any{"url": oauthURL(authorizeHost, state)}); err == nil {
+					if _, err := c.call("Page.navigate", map[string]any{"url": oauthURL(authorizeHost, state)}); err == nil {
 						authorizing = true
 					}
 				}

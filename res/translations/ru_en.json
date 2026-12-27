@@ -1756,5 +1756,7 @@
 "Добавить как подписку": "Add as a subscription",
 "Дублировать": "Duplicate",
 "Первый аккаунт MAX": "First MAX account",
-"Первый аккаунт MAX (пока нет: VK Teams)": "First MAX account (none yet: VK Teams)"
+"Первый аккаунт MAX (пока нет: VK Teams)": "First MAX account (none yet: VK Teams)",
+"Окно закрыто раньше, чем VK подтвердил вход. Войдите ещё раз и дождитесь, пока окно закроется само.": "The window was closed before VK confirmed the sign-in. Sign in again and wait until the window closes by itself.",
+"Вход в MAX выполнен, но аккаунт не привязан: окно закрыто раньше, чем открыта группа. Войдите ещё раз и откройте любую группу.": "Signed in to MAX, but the account is not linked: the window was closed before a group was opened. Sign in again and open any group."
 }
