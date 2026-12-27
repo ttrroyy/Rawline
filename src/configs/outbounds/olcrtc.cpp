@@ -34,7 +34,7 @@ qsizetype keyStart(const QString &text, qsizetype at) {
     }
     return first;
 }
-// A whole number of a VP8 option that fits in 32 bits, as the pinned olcRTC link package reads it (e46307ce):
+// A whole number of a VP8 option that fits in 32 bits, as the pinned olcRTC link package reads it (v0.21.0):
 // anything else, an overflow included, is no value and leaves the choice to the other name.
 std::optional<qint64> vp8Number(const QJsonValue &raw) {
     if (raw.isUndefined() || raw.isNull()) return std::nullopt;

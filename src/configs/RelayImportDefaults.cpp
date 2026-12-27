@@ -135,7 +135,7 @@ const QList<Protocol> &Protocols() {
         {"olcrtc", "olcRTC", {
             {"dns", QStringLiteral("DNS"), {{"8.8.8.8:53", "Google (8.8.8.8)"}, {"1.1.1.1:53", "Cloudflare (1.1.1.1)"}, {"77.88.8.8:53", RuText("Яндекс (77.88.8.8)")},
                 {"9.9.9.9:53", "Quad9 (9.9.9.9)"}}, "8.8.8.8:53", {}, {}},
-            {"vp8-fps", RuText("VP8: кадров/с"), numberOptions({15, 24, 30, 45, 60, 90, 120}), 30, {}, RuText("Комнаты VK Teams, VK Calls, MTS Link и DION")},
+            {"vp8-fps", RuText("VP8: кадров/с"), numberOptions({15, 24, 30, 45, 60, 90, 120}), 60, {}, RuText("Комнаты VK Teams, VK Calls, MTS Link и DION")},
             {"vp8-batch", RuText("VP8: кадров в пакете"), numberOptions({8, 16, 32, 48, 64}), 64, {}, {}},
             {"fps", RuText("SEI: кадров/с"), numberOptions({15, 24, 30, 45, 60, 90, 120}), 30, {}, {}},
             {"batch", RuText("SEI: кадров в пакете"), numberOptions({8, 16, 32, 48, 64}), 64, {}, {}},

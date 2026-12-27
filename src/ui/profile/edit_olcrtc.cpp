@@ -21,7 +21,7 @@ EditOLCRTC::EditOLCRTC(QWidget *parent) : QWidget(parent) {
         auto *spin = new QSpinBox(this); spin->setRange(min,max); spin->setValue(value); numbers[id]=spin;
         auto *text = new QLabel(label,this); form->addRow(text,spin); fields[id]=text;
     };
-    add("vp8-fps",RuText("VP8: кадров/с"),1,120,30); add("vp8-batch",RuText("VP8: кадров в пакете"),1,64,64);
+    add("vp8-fps",RuText("VP8: кадров/с"),1,120,60); add("vp8-batch",RuText("VP8: кадров в пакете"),1,64,64);
     add("fps",RuText("SEI: кадров/с"),1,120,30); add("batch",RuText("SEI: кадров в пакете"),1,64,64);
     add("frag",RuText("SEI: размер фрагмента"),1,65535,900); add("ack-ms",RuText("SEI: ожидание ACK, мс"),1,60000,2000);
     add("video-w",RuText("Видео: ширина"),1,4096,1080); add("video-h",RuText("Видео: высота"),1,4096,1080);
@@ -79,7 +79,7 @@ bool EditOLCRTC::onEnd() {
     for(auto it=numbers.begin();it!=numbers.end();++it) if(it.value()->isVisibleTo(this))updated.options[it.key()]=it.value()->value();
     if(updated.transport=="videochannel"){ updated.options["video-codec"]=codec->currentText(); updated.options["video-qr-recovery"]=recovery->currentText(); }
     // An option the profile left out stays out while it holds the bridge's value, so a rename does not pin a size.
-    const QMap<QString,QString> bridgeValue{{"vp8-fps","30"},{"vp8-batch","64"},{"fps","30"},{"batch","64"},{"frag","900"},{"ack-ms","2000"},
+    const QMap<QString,QString> bridgeValue{{"vp8-fps","60"},{"vp8-batch","64"},{"fps","30"},{"batch","64"},{"frag","900"},{"ack-ms","2000"},
         {"video-h","1080"},{"video-fps","30"},{"video-qr-size","0"},{"video-tile-module","4"},{"video-tile-rs","0"},{"video-codec","qrcode"},{"video-qr-recovery","low"}};
     for(const auto &k : absent) {
         if(!updated.options.contains(k)) continue;

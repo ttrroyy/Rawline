@@ -2642,7 +2642,7 @@ proxies:
             check(kept["turn_transport"] == "tcp_tls" && kept["obfs"] == "audio", "the profile's own choice survives a subscription update over import defaults");
             // FreeTurn and olcRTC: offered too, a link's own values win, and the bridge's own values are not written.
             RID::Store("freeturn", {{"prefer_teams", true}, {"relay_transport", "udp"}, {"threads", 24}, {"streams_per_cred", 12}, {"dns_mode", "doh"}});
-            RID::Store("olcrtc", {{"dns", "1.1.1.1:53"}, {"vp8-fps", 60}, {"vp8-batch", 64}, {"fps", 30}, {"batch", 64}});
+            RID::Store("olcrtc", {{"dns", "1.1.1.1:53"}, {"vp8-fps", 45}, {"vp8-batch", 64}, {"fps", 30}, {"batch", 64}});
             {
                 RID::ImportScope importing;
                 Configs::freeturn turn;
@@ -2652,7 +2652,7 @@ proxies:
                       "FreeTurn import takes the chosen defaults where its link names nothing");
                 Configs::olcrtc room;
                 check(room.ParseFromLink("olcrtc://vkteams?vp8channel@room#" + QString("ab").repeated(32)) && room.dns == "1.1.1.1:53"
-                      && room.options["vp8-fps"].toString() == "60" && !room.options.contains("vp8-batch"), "olcRTC import takes the chosen DNS and VP8 rate");
+                      && room.options["vp8-fps"].toString() == "45" && !room.options.contains("vp8-batch"), "olcRTC import takes the chosen DNS and VP8 rate");
                 Configs::olcrtc named;
                 check(named.ParseFromLink("olcrtc://vkteams?vp8channel<vp8-fps=25>@room#" + QString("ab").repeated(32)) && named.options["vp8-fps"].toString() == "25",
                       "an olcRTC link's own VP8 rate wins");

@@ -300,6 +300,10 @@ bool DialogRuleTester::buildRequest(libcore::TestRouteRequest &request, QString 
             *error = tr("“%1” is not an IP address.").arg(ip);
             return false;
         }
+        // As the core reads it: ::ffff:1.2.3.4 is 1.2.3.4. Qt also turns "::" into 0.0.0.0, which is another address.
+        bool mapped = false;
+        const auto v4 = address.toIPv4Address(&mapped);
+        if (mapped && address != QHostAddress(QHostAddress::AnyIPv6)) address = QHostAddress(v4);
         ip = address.toString();
         const int version = m_ipVersion->currentData().toInt();
         if (version != 0 && (address.protocol() == QAbstractSocket::IPv6Protocol) != (version == 6)) {
