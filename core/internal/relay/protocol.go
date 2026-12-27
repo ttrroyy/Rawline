@@ -166,6 +166,11 @@ func Run(input io.Reader, output io.Writer) (err error) {
 		if err == nil {
 			p.emit("result", "", value)
 		}
+	case "mrtt-monitoring":
+		for _, k := range []string{"sshPassword", "key", "keyPassword", "sudoPassword", "password", "adminToken"} {
+			p.secrets = append(p.secrets, r.Server[k])
+		}
+		err = p.mrttMonitoring(r.Server)
 	case "provider-decrypt":
 		var decrypted map[string]string
 		decrypted, err = decryptProviderLink(r.Value)

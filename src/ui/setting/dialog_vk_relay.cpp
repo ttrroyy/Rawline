@@ -147,6 +147,7 @@ void RelayTask::start(const QJsonObject &request, Handler callback) {
     process.start();
 }
 void RelayTask::approve(bool accepted) { process.write(accepted ? "approve\n" : "reject\n"); }
+void RelayTask::send(const QByteArray &line) { if (running()) process.write(line + '\n'); }
 void RelayTask::cancel() {
     queue.clear();
     if (running()) {

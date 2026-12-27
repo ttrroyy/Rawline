@@ -13,6 +13,8 @@ class RelayTask : public QObject {
     ~RelayTask() override;
     void start(const QJsonObject &request, Handler handler);
     void approve(bool accepted);
+    // One line for a helper that keeps running, as mrtt-monitoring does.
+    void send(const QByteArray &line);
     void cancel();
     bool running() const;
 

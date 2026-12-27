@@ -12,6 +12,7 @@
 #include <QComboBox>
 #include <QFontDatabase>
 #include <QListWidget>
+#include <QMap>
 #include <QPlainTextEdit>
 #include <QRandomGenerator>
 #include <QSignalBlocker>
@@ -936,6 +937,160 @@ public:
     }
 };
 
+// «Мониторинг и журнал» of an MRTT 2.7 server: its load every three seconds over one SSH connection, and its last log lines.
+class MrttMonitoring : public ServerScreen {
+    QProgressBar *cpu, *memory, *disk;
+    QMap<QString, QLabel *> values;
+    QPlainTextEdit *log;
+    QPushButton *showLog, *copyLog, *again;
+    QDateTime last;
+
+    static QString rate(double bytes) { return QString::number(bytes * 8 / 1e6, 'f', 1) + " " + RuText("Мбит/с"); }
+    static QString uptime(qint64 seconds) {
+        if (seconds >= 86400) return QStringLiteral("%1 %2 %3 %4").arg(seconds / 86400).arg(RuText("д")).arg(seconds % 86400 / 3600).arg(RuText("ч"));
+        if (seconds >= 3600) return QStringLiteral("%1 %2 %3 %4").arg(seconds / 3600).arg(RuText("ч")).arg(seconds % 3600 / 60).arg(RuText("мин"));
+        return QStringLiteral("%1 %2").arg(seconds / 60).arg(RuText("мин"));
+    }
+
+    QProgressBar *usage(QFormLayout *form, const QString &title) {
+        auto *bar = new QProgressBar(this);
+        bar->setRange(0, 100);
+        bar->setFormat(QStringLiteral("…"));
+        form->addRow(title, bar);
+        return bar;
+    }
+    static void fill(QProgressBar *bar, double share, const QString &text) {
+        bar->setValue(int(std::clamp(share, 0.0, 1.0) * 100));
+        bar->setFormat(text);
+        const auto sheet = share >= 0.9 ? QStringLiteral("QProgressBar::chunk { background: #e87870; border-radius: 7px; }") : QString();
+        if (bar->styleSheet() != sheet) bar->setStyleSheet(sheet);
+    }
+    void stats(QVBoxLayout *layout, const QString &title, const QList<std::pair<QString, QString>> &rows) {
+        auto *group = new QGroupBox(title, this);
+        auto *grid = new QGridLayout(group);
+        for (int i = 0; i < rows.size(); ++i) {
+            auto *value = new QLabel(QStringLiteral("…"), group);
+            value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            grid->addWidget(new QLabel(rows[i].second, group), i / 2, i % 2 * 2);
+            grid->addWidget(value, i / 2, i % 2 * 2 + 1);
+            values[rows[i].first] = value;
+        }
+        grid->setColumnStretch(1, 1);
+        grid->setColumnStretch(3, 1);
+        layout->addWidget(group);
+    }
+
+    void render(const QJsonObject &o) {
+        // The server counts the rates between two requests less than a minute apart: the first answer has none.
+        const auto now = QDateTime::currentDateTimeUtc();
+        const bool rates = last.isValid() && last.secsTo(now) < 60;
+        last = now;
+        const auto number = [&o](const char *key) { return o[QLatin1String(key)].toDouble(); };
+        const auto part = [](double used, double total) { return total > 0 ? used / total : 0.0; };
+        const auto load = RuText("ядер: %1 · нагрузка %2").arg(o["cpu_cores"].toInt()).arg(o["load"].toString());
+        fill(cpu, rates ? number("cpu_percent") / 100 : 0, (rates ? QString::number(number("cpu_percent"), 'f', 0) + "%" : QStringLiteral("…")) + " · " + load);
+        const double usedMemory = number("mem_total") - number("mem_available"), usedDisk = number("disk_total") - number("disk_free");
+        fill(memory, part(usedMemory, number("mem_total")), QStringLiteral("%1 / %2").arg(bytesText(usedMemory), bytesText(number("mem_total"))));
+        fill(disk, part(usedDisk, number("disk_total")), QStringLiteral("%1 / %2").arg(bytesText(usedDisk), bytesText(number("disk_total"))));
+        values["host_uptime"]->setText(uptime(qint64(number("host_uptime"))));
+        values["uptime"]->setText(uptime(qint64(number("uptime"))));
+        values["devices"]->setText(QString::number(o["devices"].toInt()));
+        values["connections"]->setText(QString::number(o["connections"].toInt()));
+        values["configs"]->setText(QStringLiteral("%1 / %2").arg(QString::number(o["active_configs"].toInt()), QString::number(o["configs"].toInt())));
+        values["server_memory"]->setText(bytesText(number("server_memory")));
+        for (const auto *key : {"tunnel_down_bps", "tunnel_up_bps", "net_in_bps", "net_out_bps"})
+            values[QLatin1String(key)]->setText(rates ? rate(number(key)) : QStringLiteral("…"));
+        for (const auto *key : {"tunnel_down", "tunnel_up"}) values[QLatin1String(key)]->setText(bytesText(number(key)));
+    }
+
+    void renderLog(const QString &text) {
+        log->setPlainText(text);
+        log->setPlaceholderText(RuText("Журнал пуст"));
+        showLog->setText(RuText("Обновить журнал"));
+        showLog->setEnabled(true);
+        copyLog->setEnabled(!text.isEmpty());
+    }
+
+    void watch() {
+        if (task->running()) return;
+        last = {};
+        status->clear();
+        busy->show();
+        for (auto *widget : actions) widget->setEnabled(false);
+        task->start({{"operation", "mrtt-monitoring"}, {"server", server}}, [this](const QJsonObject &event) {
+            const auto type = event["type"].toString();
+            if (type == "monitoring") {
+                if (busy->isVisible()) {
+                    busy->hide();
+                    showLog->setEnabled(true);
+                }
+                render(event["value"].toObject());
+            } else if (type == "server-log") renderLog(event["value"].toString());
+            else if (type == "error") status->setText(RuText(event["text"].toString()));
+            else if (type == "finished") {
+                busy->hide();
+                showLog->setEnabled(false);
+                again->setEnabled(true);
+            }
+        });
+    }
+
+public:
+    MrttMonitoring(QWidget *parent, const QJsonObject &value, bool live = true) : ServerScreen(parent, value, RuText("Мониторинг и журнал")) {
+        resize(680, 720);
+        auto *layout = new QVBoxLayout(this);
+        layout->addWidget(busy);
+        auto *group = new QGroupBox(RuText("Сервер"), this);
+        auto *form = new QFormLayout(group);
+        cpu = usage(form, RuText("Процессор"));
+        memory = usage(form, RuText("Память"));
+        disk = usage(form, RuText("Диск"));
+        layout->addWidget(group);
+        stats(layout, RuText("Подключения"), {{"devices", RuText("Устройства в сети")}, {"connections", RuText("Потоки клиентов")},
+                                              {"configs", RuText("Действующие конфиги")}, {"server_memory", RuText("Память MRTT")},
+                                              {"host_uptime", RuText("VPS работает")}, {"uptime", RuText("MRTT работает")}});
+        stats(layout, RuText("Трафик"), {{"tunnel_down_bps", RuText("Клиентам")}, {"tunnel_up_bps", RuText("От клиентов")},
+                                         {"net_in_bps", RuText("VPS принимает")}, {"net_out_bps", RuText("VPS отправляет")},
+                                         {"tunnel_down", RuText("Клиентам с запуска")}, {"tunnel_up", RuText("От клиентов с запуска")}});
+        auto *logGroup = new QGroupBox(RuText("Журнал сервера"), this);
+        auto *logLayout = new QVBoxLayout(logGroup);
+        auto *row = new QHBoxLayout;
+        showLog = button(RuText("Показать журнал"), row, [this] {
+            showLog->setEnabled(false);
+            task->send("log");
+        });
+        copyLog = new QPushButton(RuText("Копировать"), this);
+        copyLog->setEnabled(false);
+        connect(copyLog, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(log->toPlainText()); });
+        row->addWidget(copyLog);
+        row->addStretch();
+        logLayout->addLayout(row);
+        log = new QPlainTextEdit(logGroup);
+        log->setReadOnly(true);
+        log->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        log->setPlaceholderText(RuText("Последние строки, новые сверху"));
+        logLayout->addWidget(log, 1);
+        layout->addWidget(logGroup, 1);
+        auto *bottom = new QHBoxLayout;
+        bottom->addWidget(status, 1);
+        again = button(RuText("Обновить"), bottom, [this] { watch(); });
+        layout->addLayout(bottom);
+        if (live) watch();
+    }
+    // The screen of a made-up server for the interface tour: it has no network.
+    void sample() {
+        const QJsonObject o{{"cpu_percent", 37.0}, {"cpu_cores", 2}, {"load", "0.42"}, {"mem_total", 2147483648.0}, {"mem_available", 1181116006.0},
+                            {"disk_total", 32212254720.0}, {"disk_free", 2147483648.0}, {"host_uptime", 1234567}, {"uptime", 98765},
+                            {"server_memory", 48234496}, {"connections", 24}, {"devices", 3}, {"configs", 7}, {"active_configs", 6},
+                            {"tunnel_down_bps", 2650000.0}, {"tunnel_up_bps", 310000.0}, {"net_in_bps", 2990000.0}, {"net_out_bps", 3010000.0},
+                            {"tunnel_down", 53687091200.0}, {"tunnel_up", 4831838208.0}};
+        render(o);
+        render(o);
+        renderLog(QStringLiteral("2026/12/27 12:00:03 [CONN] new device\n2026/12/27 12:00:00 [START] server is ready"));
+        again->setEnabled(false);
+    }
+};
+
 // «Клиенты и сервер» of a WDTT Plus server: its admin interface over SSH, as its app's ServerAdminClient.
 class WdttPlusClients : public ServerScreen {
     QLineEdit *search;
@@ -1369,6 +1524,12 @@ public:
     }
 };
 
+void OpenMrttMonitoringSample(QWidget *parent) {
+    auto *screen = new MrttMonitoring(parent, {{"kind", "mrtt"}, {"name", "Sample"}, {"host", "vpn.example.com"}}, false);
+    screen->sample();
+    screen->open();
+}
+
 void OpenServerMenu(QWidget *parent, const std::function<QJsonObject()> &current, const std::function<void()> &editor) {
     const auto server = current();
     const auto kind = server["kind"].toString();
@@ -1411,6 +1572,11 @@ void OpenServerMenu(QWidget *parent, const std::function<QJsonObject()> &current
             const auto s = current();
             needsInstall(installed(s) && !s["hostKey"].toString().isEmpty() && s["adminPin"].toString().startsWith("sha256/") && !s["adminToken"].toString().isEmpty(),
                          [=] { (new QwdttAccess(parent, s, true))->show(); });
+        });
+        entry(RuText("Мониторинг и журнал"), RuText("Нагрузка VPS, подключения, трафик и последние строки журнала сервера"), [=] {
+            const auto s = current();
+            needsInstall(installed(s) && !s["hostKey"].toString().isEmpty() && s["adminPin"].toString().startsWith("sha256/") && !s["adminToken"].toString().isEmpty(),
+                         [=] { (new MrttMonitoring(parent, s))->show(); });
         });
     } else if (kind == "freeturn") {
         entry(RuText("Клиенты"), RuText("Ссылки и WireGuard для каждого устройства"), [=] {

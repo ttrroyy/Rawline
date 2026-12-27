@@ -11,6 +11,9 @@ class QWidget;
 // current() returns the server as last saved; editor() opens the deploy editor for it.
 void OpenServerMenu(QWidget *parent, const std::function<QJsonObject()> &current, const std::function<void()> &editor);
 
+// The MRTT monitoring screen of a made-up server, for the interface tour.
+void OpenMrttMonitoringSample(QWidget *parent);
+
 namespace ServerLinks {
     // url.QueryEscape of Go: the encoding of the original apps' links.
     QString QueryEscape(const QString &value);

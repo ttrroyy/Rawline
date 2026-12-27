@@ -79,31 +79,46 @@ func (p *protocol) qwdttAdmin(s map[string]string, raw string) (any, error) {
 	return p.adminRequest(s, call, nil)
 }
 
-func (p *protocol) adminRequest(s map[string]string, call qwdttAdminCall, data map[string]any) (any, error) {
+// adminConnect opens the admin API of a deployed server: its client, base address and the function that closes both.
+func (p *protocol) adminConnect(s map[string]string) (*http.Client, string, func(), error) {
 	if s["adminToken"] == "" || !addressPattern.MatchString(s["host"]) {
-		return nil, errors.New("Доступно после установки сервера из приложения")
+		return nil, "", nil, errors.New("Доступно после установки сервера из приложения")
 	}
 	adminPort, err := port(s, "adminPort")
 	if err != nil {
-		return nil, err
+		return nil, "", nil, err
 	}
 	var dial func(ctx context.Context, network, address string) (net.Conn, error)
+	closeTunnel := func() {}
 	if s["kind"] == "mrtt" {
 		// MRTT's API port is often filtered on the way to the VPS: the call goes through SSH to its loopback, still pinned.
 		tunnel, err := p.dial(s, false)
 		if err != nil {
-			return nil, err
+			return nil, "", nil, err
 		}
-		defer tunnel.Close()
+		closeTunnel = func() { tunnel.Close() }
 		dial = func(context.Context, string, string) (net.Conn, error) {
 			return tunnel.Dial("tcp", net.JoinHostPort("127.0.0.1", adminPort))
 		}
 	}
 	client, err := qwdttAdminClient(s["adminPin"], dial)
 	if err != nil {
+		closeTunnel()
+		return nil, "", nil, err
+	}
+	return client, "https://" + net.JoinHostPort(strings.Trim(s["host"], "[]"), adminPort), func() {
+		client.CloseIdleConnections()
+		closeTunnel()
+	}, nil
+}
+
+func (p *protocol) adminRequest(s map[string]string, call qwdttAdminCall, data map[string]any) (any, error) {
+	client, base, closeClient, err := p.adminConnect(s)
+	if err != nil {
 		return nil, err
 	}
-	address := "https://" + net.JoinHostPort(strings.Trim(s["host"], "[]"), adminPort) + call.Path
+	defer closeClient()
+	address := base + call.Path
 	var request *http.Request
 	if data != nil {
 		if s["kind"] != "mrtt" || (call.Path != "/admin/subscriptions" && !mrttProxyPath(call.Path)) {

@@ -9,6 +9,7 @@
 #include "include/ui/utils/ProfilesTableModel.h"
 #include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/setting/dialog_basic_settings.h"
+#include "include/ui/setting/dialog_servers.h"
 #include "include/ui/widget/StartStopButton.hpp"
 #include "include/configs/sub/GroupUpdater.hpp"
 #include "include/configs/sub/warp.h"
@@ -533,6 +534,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->open();
         })};
+        s << std::pair{QStringLiteral("mrtt-monitoring"), std::function<void()>([mw] { OpenMrttMonitoringSample(mw); })};
         s << std::pair{QStringLiteral("warp-finder"), std::function<void()>([mw] {
             const auto &repo = Configs::dataManager->profilesRepo;
             const auto ids = repo->GetProfileIdsByType("wireguard");
