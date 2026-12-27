@@ -303,10 +303,11 @@ namespace {
     }
 
     // DefWindowProc repaints the old native caption over ours when it stores a new title or icon, unless the window
-    // looks hidden to it for that moment.
+    // looks hidden to it for that moment. The main window of Windows 11 keeps WS_CAPTION and needs this just as much:
+    // every change of the connection sets its icon.
     bool setCaptionQuietly(const MSG *msg, qintptr *result) {
         const auto style = GetWindowLongPtrW(msg->hwnd, GWL_STYLE);
-        if (!(style & WS_VISIBLE) || (style & WS_CAPTION) == WS_CAPTION) return false;
+        if (!(style & WS_VISIBLE)) return false;
         SetWindowLongPtrW(msg->hwnd, GWL_STYLE, style & ~LONG_PTR(WS_VISIBLE));
         *result = DefWindowProcW(msg->hwnd, msg->message, msg->wParam, msg->lParam);
         SetWindowLongPtrW(msg->hwnd, GWL_STYLE, style);

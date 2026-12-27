@@ -94,8 +94,8 @@ namespace {
         return pixels;
     }
 
-    // Everything the application does to its window that makes Windows repaint a caption. The last line paints the
-    // system caption on purpose, as 1.2.5 did: it shows that the comparison notices one.
+    // Everything the application does to its window that makes Windows repaint a caption. The last action goes
+    // past our handler, as in 1.2.5: it shows that the comparison notices a system caption.
     bool systemCaptionStaysHidden(HWND hwnd, const char *name) {
         bool hidden = true;
         const auto compare = [&](const char *action, const std::function<void()> &run, bool expected = true) {
@@ -118,6 +118,8 @@ namespace {
                 save(after, QStringLiteral("-2after.png"));
             }
             if (expected && !same) hidden = false;
+            // The next action starts from our own title bar again.
+            if (!same) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
         };
         wchar_t title[512]{};
         GetWindowTextW(hwnd, title, 512);
@@ -125,8 +127,8 @@ namespace {
         compare("title back", [&] { SetWindowTextW(hwnd, title); });
         for (const WPARAM kind : {WPARAM(ICON_SMALL), WPARAM(ICON_BIG)}) {
             const auto icon = SendMessageW(hwnd, WM_GETICON, kind, 0);
-            compare("icon", [&] { SendMessageW(hwnd, WM_SETICON, kind, reinterpret_cast<LPARAM>(LoadIconW(nullptr, IDI_WARNING))); });
-            compare("icon back", [&] { SendMessageW(hwnd, WM_SETICON, kind, icon); });
+            compare(kind == ICON_BIG ? "big icon" : "small icon", [&] { SendMessageW(hwnd, WM_SETICON, kind, reinterpret_cast<LPARAM>(LoadIconW(nullptr, IDI_WARNING))); });
+            compare(kind == ICON_BIG ? "big icon back" : "small icon back", [&] { SendMessageW(hwnd, WM_SETICON, kind, icon); });
         }
         compare("disabled", [&] { EnableWindow(hwnd, FALSE); });
         compare("enabled", [&] { EnableWindow(hwnd, TRUE); });
@@ -137,7 +139,9 @@ namespace {
             compare("menu item on", [&] { EnableMenuItem(menu, SC_CLOSE, MF_BYCOMMAND | MF_ENABLED); });
         }
         compare("frame", [&] { RedrawWindow(hwnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_ERASENOW | RDW_NOCHILDREN); });
-        compare("control", [&] { DefWindowProcW(hwnd, 0x00AE /* WM_NCUAHDRAWCAPTION */, 0x1000 | DC_ACTIVE, 0); }, false);
+        const auto icon = SendMessageW(hwnd, WM_GETICON, ICON_BIG, 0);
+        compare("control", [&] { DefWindowProcW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(LoadIconW(nullptr, IDI_WARNING))); }, false);
+        SendMessageW(hwnd, WM_SETICON, ICON_BIG, icon);
         RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
         return hidden;
     }
