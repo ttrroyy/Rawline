@@ -40,7 +40,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
         ->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
     auto *accountPicker = RelayAccountPicker(this);
     form->addRow(RuText("Источник TURN"), accountPicker);
-    form->addRow(QString(), RelayAddAccountButton(accountPicker));
+    form->addRow(QString(), RelayAddAccountButtons(accountPicker));
     form->addRow(RuText("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, Configs::qwdtt::MaxHashes);
@@ -307,7 +307,7 @@ void EditQWDTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     if (!o)
         return;
     if (auto *picker = findChild<QComboBox *>("relayAccountPicker"))
-        picker->setCurrentIndex(qMax(0, picker->findData(RelayProfileAccount("qwdtt", o->server, o->server_port, o->password, o->preferTeams ? "teams" : ""))));
+        RelaySelectAccount(picker, RelayProfileAccount("qwdtt", o->server, o->server_port, o->password, o->preferTeams ? "teams" : ""));
     mode->setCurrentIndex(o->mode == "wg" ? 1 : 0);
     password->setText(o->password);
     autoHashCount->setValue(o->autoHashCount);

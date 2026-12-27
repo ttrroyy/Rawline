@@ -16,7 +16,7 @@ EditMRTT::EditMRTT(QWidget *parent) : QWidget(parent) {
     form->addRow(tr("Password"), password);
     account = RelayAccountPicker(this);
     form->addRow(RuText("Источник TURN"), account);
-    form->addRow(QString(), RelayAddAccountButton(account));
+    form->addRow(QString(), RelayAddAccountButtons(account));
     modeHint = new QLabel(this);
     modeHint->setWordWrap(true);
     form->addRow(modeHint);
@@ -66,8 +66,9 @@ void EditMRTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     if (o->provider == "max" && !source.startsWith("max") && !source.startsWith("server:"))
         for (int i = account->count() - 1; i >= 0; --i)
             if (account->itemData(i).toString().startsWith("max")) source = account->itemData(i).toString();
-    if (account->findData(source) < 0) source.clear();
-    account->setCurrentIndex(qMax(0, account->findData(source)));
+    // An unlinked account of the profile's service stays named; anything else not in the list counts as none chosen.
+    if (account->findData(source) < 0 && !source.startsWith(o->provider == "max" ? "max" : "account")) source.clear();
+    RelaySelectAccount(account, source);
     workers->setValue(o->workers);
     transport->setCurrentIndex(qMax(0, transport->findData(o->turnTransport)));
     srtp->setCurrentIndex(qMax(0, srtp->findData(o->srtpMode)));

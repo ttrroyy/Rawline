@@ -594,6 +594,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
         for (const auto &[name, a] : {std::pair{"add-input", mw->ui->menu_add_from_input}, std::pair{"manage-groups", mw->ui->menu_manage_groups},
                  std::pair{"new-group", mw->ui->actionAdd_New_Group}, std::pair{"edit-group", mw->ui->actionEdit_Group},
                  std::pair{"routing", mw->ui->menu_routing_settings}, std::pair{"vpn", mw->ui->menu_vpn_settings},
+                 std::pair{"account-lab", mw->ui->menu_account_lab}, std::pair{"relay-modes", mw->ui->menu_relay_modes},
                  std::pair{"vk-relay", mw->ui->menu_vk_relay_settings}, std::pair{"presets", mw->ui->menu_preset_settings},
                  std::pair{"integration", mw->ui->menu_integration_settings}, std::pair{"otp", mw->ui->menu_otp_manager},
                  std::pair{"scanner", mw->ui->menu_scanner}, std::pair{"traffic", mw->ui->actionTraffic_Stats},

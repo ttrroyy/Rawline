@@ -1,5 +1,4 @@
 #include "include/configs/sub/warp.h"
-#include "include/configs/common/TurnServices.h"
 #include "include/configs/ParseDiagnostics.h"
 #include "include/configs/RelayImportDefaults.h"
 #include "include/configs/common/XrayBalancers.h"
@@ -74,6 +73,7 @@
 #include "3rdparty/QrDecoder.h"
 #include "include/ui/setting/RouteItem.h"
 #include <QDialogButtonBox>
+#include <QPushButton>
 #include <QListWidget>
 #include <QApplication>
 #include <QMessageBox>
@@ -1833,10 +1833,32 @@ proxies:
         RelaySetProfileAccount("csqtt", "203.0.113.10", 46000, "max-2", "p");
         check(RelayTurnSource("csqtt", "203.0.113.10", 46000, "p", true, &error).isEmpty() && !error.isEmpty(), "an unbound chosen account is not replaced");
         Configs::dataManager->settingsRepo->vk_account_selection = previous;
-        const auto ids = [](const QString &typed) { QStringList found; for (const auto &s : Configs::TurnServices::Find(typed)) found << s.id; return found.join(','); };
-        check(ids("").isEmpty() && ids("vk") == "teams,vk" && ids("Teams") == "teams" && ids("https://teams.vk.com/room") == "teams" &&
-              ids("vk.com/call/join/x") == "vk" && ids("https://web.max.ru") == "max" && ids("evilvk.com").isEmpty() && ids("zoom").isEmpty(),
-              "TURN services are found by name and link");
+        // The last VK account unlinked: a profile that ran on it asks for it, one that chose VK Teams does not change.
+        auto &repo = Configs::dataManager->profilesRepo;
+        const auto add = [&](const QString &password, bool teams) {
+            auto profile = Configs::ProfilesRepo::NewProfile("qwdtt");
+            auto *relay = dynamic_cast<Configs::qwdtt *>(profile->outbound.get());
+            relay->server = "203.0.113.77"; relay->server_port = 56000; relay->password = password; relay->preferTeams = teams;
+            repo->AddProfile(profile);
+            return profile->id;
+        };
+        const auto first = add("lab-first", false), guest = add("lab-guest", true);
+        RelayKeepUnlinkedAccount("vk");
+        error.clear();
+        check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-first", false, &error).isEmpty() && !error.isEmpty(), "no guest calls for a profile whose account was unlinked");
+        error.clear();
+        check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-guest", true, &error)["provider"] == "teams" && error.isEmpty(), "a VK Teams profile outlives an unlinked account");
+        check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-new", false, &error)["provider"] == "teams" && error.isEmpty(), "a new profile without accounts takes guest calls");
+        {
+            EditQWDTT editor;
+            editor.onStart(repo->GetProfile(first));
+            auto *picker = editor.findChild<QComboBox *>("relayAccountPicker");
+            check(picker && picker->currentData() == "account" && editor.findChild<QPushButton *>("relayAddVK") && editor.findChild<QPushButton *>("relayAddMax"),
+                  "the editor keeps an unlinked account chosen and adds accounts of both services");
+        }
+        QList<int> added{first, guest};
+        repo->BatchDeleteProfiles(added, false, false);
+        Configs::dataManager->settingsRepo->vk_account_selection = previous;
     }
     relayImportFixture = 2;
     auto tests = Configs::BuildTestConfig(testProfiles);

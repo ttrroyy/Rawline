@@ -43,26 +43,57 @@ bool RelayProfileAccountChosen(const QString &type, const QString &server, int p
 void RelaySetProfileAccount(const QString &type, const QString &server, int port, const QString &slot, const QString &secret = {});
 // The TURN source row of a relay profile editor, shown and saved for the profile's server.
 class QComboBox;
-class QPushButton;
 class QFormLayout;
 void RelayHideField(QFormLayout *form, QWidget *field);
 QComboBox *RelayAccountPicker(QWidget *parent);
-// "Добавить TURN аккаунт": finds the service by its name or link, signs in and chooses the new account in the picker.
-QPushButton *RelayAddAccountButton(QComboBox *picker);
+// "Добавить аккаунт VK" and "Добавить аккаунт MAX": sign in and choose the new account in the picker.
+QWidget *RelayAddAccountButtons(QComboBox *picker);
+// Chooses a slot; one whose account is gone stays in the list, named as unlinked.
+void RelaySelectAccount(QComboBox *picker, const QString &slot);
 // With a secret the choice belongs to that profile alone; an older choice for the whole server is read as its default.
 void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret = {});
 void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret = {});
 // The turn_account of a launch, or empty when the profile works by hashes.
 QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider = QStringLiteral("vk"), const QString &secret = {}, QString *call = nullptr);
 // The profile's TURN source of any service; {"provider": "teams"} for guest calls, also when nothing is bound or chosen.
+// A chosen account that was unlinked or signed out is an error, never the guest calls.
 QJsonObject RelayTurnSource(const QString &type, const QString &server, int port, const QString &secret, bool preferTeams, QString *error, QString *call = nullptr);
 // The bound MAX account: {token, group}; an error when none is bound.
 QJsonObject RelayMaxAccount(QString *error);
 bool ConfirmMaxRisk(QWidget *parent);
 bool ResetQWDTTHashSources();
+// The provider's last account is being unlinked: the profiles that ran on "the first one" keep asking for it.
+void RelayKeepUnlinkedAccount(const QString &provider);
 bool SaveVKRelayPreviews(const QString &directory);
 
-class DialogVKRelay : public QDialog {
+// Opens with its stored data in place: it appears once they are read, at the latest after a fraction of a second.
+class RelayDialog : public QDialog {
+  public:
+    using QDialog::QDialog;
+    void setVisible(bool visible) override;
+
+  protected:
+    void setLoaded();
+
+  private:
+    void appear();
+    bool loaded = false;
+    bool waiting = false;
+};
+
+// The VK and MAX accounts the relay profiles take TURN from.
+class DialogAccountLab : public RelayDialog {
+  public:
+    explicit DialogAccountLab(QWidget *parent = nullptr);
+};
+
+// What new and imported relay profiles take where their link names nothing.
+class DialogRelayModes : public QDialog {
+  public:
+    explicit DialogRelayModes(QWidget *parent = nullptr);
+};
+
+class DialogVKRelay : public RelayDialog {
   public:
     explicit DialogVKRelay(QWidget *parent = nullptr);
 };

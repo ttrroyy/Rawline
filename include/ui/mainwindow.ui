@@ -763,6 +763,8 @@ QToolButton::menu-indicator {
     <addaction name="menu_basic_settings"/>
     <addaction name="menu_routing_settings"/>
     <addaction name="menu_vpn_settings"/>
+    <addaction name="menu_account_lab"/>
+    <addaction name="menu_relay_modes"/>
     <addaction name="menu_vk_relay_settings"/>
     <addaction name="menu_preset_settings"/>
     <addaction name="menu_integration_settings"/>
@@ -1202,6 +1204,16 @@ QToolButton::menu-indicator {
    </property>
    <property name="uiLevel" stdset="0">
     <string notr="true">advanced</string>
+   </property>
+  </action>
+  <action name="menu_account_lab">
+   <property name="text">
+    <string>Лаборатория аккаунтов</string>
+   </property>
+  </action>
+  <action name="menu_relay_modes">
+   <property name="text">
+    <string>Режимы TURN протоколов</string>
    </property>
   </action>
   <action name="menu_vk_relay_settings">

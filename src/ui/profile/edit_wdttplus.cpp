@@ -49,7 +49,7 @@ EditWdttPlus::EditWdttPlus(QWidget *parent) : QWidget(parent) {
     hashSource->setToolTip(RuText("«Авто» берёт звонки из привязки аккаунта VK механизмом qWDTT. WDTT Plus подключается к ним и не входит в аккаунт VK."));
     auto *accountPicker = RelayAccountPicker(this);
     form->addRow(RuText("Источник TURN"), accountPicker);
-    form->addRow(QString(), RelayAddAccountButton(accountPicker));
+    form->addRow(QString(), RelayAddAccountButtons(accountPicker));
     form->addRow(RuText("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, 4);
@@ -238,7 +238,7 @@ void EditWdttPlus::onStart(std::shared_ptr<Configs::Profile> profile) {
     auto *o = dynamic_cast<Configs::wdttplus *>(ent->outbound.get());
     if (!o) return;
     if (auto *picker = findChild<QComboBox *>("relayAccountPicker"))
-        picker->setCurrentIndex(qMax(0, picker->findData(RelayProfileAccount("wdttplus", o->server, o->server_port, o->password, o->preferTeams ? "teams" : ""))));
+        RelaySelectAccount(picker, RelayProfileAccount("wdttplus", o->server, o->server_port, o->password, o->preferTeams ? "teams" : ""));
     password->setText(o->password);
     autoHashCount->setValue(o->autoHashCount);
     hashSource->setCurrentIndex(o->hashSource == "auto" ? 1 : 0);

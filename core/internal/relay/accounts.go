@@ -32,10 +32,8 @@ func accountsList() (map[string]any, error) {
 			entry := map[string]any{"id": slot}
 			if provider == "max" {
 				maxKey = slot
-				a, e := readMaxAccount()
-				if e != nil {
-					continue
-				}
+				// An unreadable binding stays in the list as one to sign in again, never as no account at all.
+				a, _ := readMaxAccount()
 				entry["provider"], entry["name"], entry["group"] = "max", "MAX "+a.Group, a.Group
 				entry["linked"] = a.Token != "" && a.Group != ""
 				entry["ready"] = a.DeviceID != ""
@@ -43,7 +41,7 @@ func accountsList() (map[string]any, error) {
 				accountKey = slot
 				a, e := readAccount()
 				if e != nil {
-					continue
+					a = account{}
 				}
 				entry["provider"], entry["name"], entry["user"] = "vk", a.Name, a.User
 				entry["linked"] = vkLinked(a)

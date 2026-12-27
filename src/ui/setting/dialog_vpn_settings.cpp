@@ -11,7 +11,6 @@
 #include <QHostAddress>
 
 
-#define ADJUST_SIZE runOnThread([=,this] { adjustSize(); adjustPosition(mainwindow); }, this);
 
 namespace {
     const QString kDefaultTunIPv4CIDR = "172.19.0.1/24";
@@ -78,7 +77,10 @@ DialogVPNSettings::DialogVPNSettings(QWidget *parent) : QDialog(parent), ui(new 
     }).label(ui->privRangeGroupBox->title());
     form->markAll();
 
-    ADJUST_SIZE
+    // Before the window is shown: done afterwards, it visibly jumped to its size and place.
+    ensurePolished();
+    adjustSize();
+    adjustPosition(mainwindow);
 }
 
 DialogVPNSettings::~DialogVPNSettings() {

@@ -252,7 +252,7 @@ QString mrtt::Prepare() {
         if (RelayProfileAccount("mrtt", server, server_port, password).startsWith(provider == "max" ? "max" : "account")) return false;
         QString unread;
         for (const auto &entry : RelayAccounts(&unread))
-            if (entry.toObject()["provider"] == provider && entry.toObject()["linked"].toBool()) return false;
+            if (entry.toObject()["provider"] == provider) return false;
         return unread.isEmpty();
     };
     if (provider == "teams" || (!(useServer && HasServerBinding()) && noAccount())) {

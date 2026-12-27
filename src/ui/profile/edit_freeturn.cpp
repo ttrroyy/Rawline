@@ -34,7 +34,7 @@ EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     // FreeTurn 5 has no hash mode and no captcha: its TURN is an account's or that of guest calls.
     auto *account = RelayAccountPicker(this);
     form->addRow(RuText("Источник TURN"), account);
-    form->addRow(QString(), RelayAddAccountButton(account));
+    form->addRow(QString(), RelayAddAccountButtons(account));
     setHashCount(6);
     form->addRow(RuText("Конфигурация WireGuard или AmneziaWG (пусто: свой VPN-профиль в цепочке)"), wgConfig);
     form->addRow(RuText("Режим"), tunnelMode);
@@ -74,7 +74,7 @@ void EditFreeTurn::updateSource() {
     for (auto *field : hashes) show(field, calls);
     // Direct to the server takes no account either.
     if (auto *account = findChild<QComboBox *>("relayAccountPicker")) show(account, calls);
-    if (auto *add = findChild<QPushButton *>("relayAddAccount")) show(add, calls);
+    if (auto *add = findChild<QWidget *>("relayAddAccount")) show(add, calls);
 }
 void EditFreeTurn::onStart(std::shared_ptr<Configs::Profile> profile) {
     ent = std::move(profile); const auto *o = dynamic_cast<Configs::freeturn *>(ent->outbound.get()); if (!o) return;
@@ -87,7 +87,7 @@ void EditFreeTurn::onStart(std::shared_ptr<Configs::Profile> profile) {
     dnsServers->setText(o->dnsServers); turnHost->setText(o->turnHost); threads->setValue(o->threads); streamsPerCred->setValue(o->streamsPerCred);
     obfTiming->setValue(o->obfTiming); bond->setChecked(o->bond); manualCaptcha->setChecked(o->manualCaptcha);
     if (auto *account = findChild<QComboBox *>("relayAccountPicker"))
-        account->setCurrentIndex(qMax(0, account->findData(RelayProfileAccount("freeturn", o->server, o->server_port, {}, o->preferTeams ? "teams" : ""))));
+        RelaySelectAccount(account, RelayProfileAccount("freeturn", o->server, o->server_port, {}, o->preferTeams ? "teams" : ""));
 }
 bool EditFreeTurn::onEnd() {
     auto *o = dynamic_cast<Configs::freeturn *>(ent->outbound.get()); if (!o) return false;

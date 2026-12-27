@@ -140,6 +140,12 @@ void MainWindow::openRouteProfileEditor(int routeId) {
 void MainWindow::on_menu_vpn_settings_triggered() {
     USE_DIALOG(DialogVPNSettings)
 }
+void MainWindow::on_menu_account_lab_triggered() {
+    USE_DIALOG(DialogAccountLab)
+}
+void MainWindow::on_menu_relay_modes_triggered() {
+    USE_DIALOG(DialogRelayModes)
+}
 void MainWindow::on_menu_vk_relay_settings_triggered() {
     USE_DIALOG(DialogVKRelay)
 }

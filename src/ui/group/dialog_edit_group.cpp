@@ -44,7 +44,7 @@ DialogEditGroup::DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWi
 
     connect(ui->type, &QComboBox::currentIndexChanged, this, [=,this](int index) {
         ui->cat_sub->setHidden(index == 0);
-        ADJUST_SIZE
+        if (isVisible()) { ADJUST_SIZE }
     });
     form->bind(ui->url, [](const QString &text) {
         // The fetcher's QNetworkAccessManager reads file:// URLs too, and those carry no host.
@@ -248,7 +248,10 @@ DialogEditGroup::DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWi
     ui->name->setFocus();
     form->markAll();
 
-    ADJUST_SIZE
+    // Before the window is shown: done afterwards, it visibly jumped to its size and place.
+    ensurePolished();
+    adjustSize();
+    adjustPosition(mainwindow);
 }
 
 DialogEditGroup::~DialogEditGroup() {

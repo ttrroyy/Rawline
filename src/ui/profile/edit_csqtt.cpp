@@ -42,7 +42,7 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     hashSource->setToolTip(RuText("«Созданные в клиенте» берёт хеши, созданные в этом клиенте через привязку VK, и при нехватке создаёт новые. «Авто JS» использует токен этой же привязки или токен из ссылки."));
     auto *accountPicker = RelayAccountPicker(this);
     form->addRow(RuText("Источник TURN"), accountPicker);
-    form->addRow(QString(), RelayAddAccountButton(accountPicker));
+    form->addRow(QString(), RelayAddAccountButtons(accountPicker));
     form->addRow(RuText("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, 6);
