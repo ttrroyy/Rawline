@@ -33,12 +33,12 @@ func TestLegacySharePayloadMatchesMobileAESGCM(t *testing.T) {
 
 func TestLegacyNegotiatedWorkers(t *testing.T) {
 	base := "TUNCONF:10.66.67.2:1.1.1.1:9000:stream-v1"
-	for _, suffix := range []string{"", ":workers=5", ":workers=100"} {
+	for _, suffix := range []string{"", ":workers=5", ":workers=100", ":workers=10:keep-v1:call-v1:rtp-v1:ice-v1", ":keep-v1"} {
 		if _, err := ParseTunnelConfig(base + suffix); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, suffix := range []string{":workers=-1", ":workers=101", ":workers=no", ":unexpected=5", ":workers=5:extra"} {
+	for _, suffix := range []string{":workers=-1", ":workers=101", ":workers=no", ":unexpected=5", ":workers=5:extra", ":workers=5:workers=6", ":workers=5:", ":keep-v"} {
 		if _, err := ParseTunnelConfig(base + suffix); err == nil {
 			t.Fatal("invalid negotiation accepted")
 		}

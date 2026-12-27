@@ -139,20 +139,29 @@ type TunnelConfig struct {
 	Revision   string
 }
 
+var capability = regexp.MustCompile(`^[a-z][a-z0-9-]*-v[0-9]+$`)
+
 // The third value is the client's UDP port, not an MTU. Android uses MTU 1300.
 func ParseTunnelConfig(raw string) (TunnelConfig, error) {
 	var c TunnelConfig
 	invalid := errors.New("invalid CSQTT IP tunnel configuration")
 	parts := strings.Split(raw, ":")
-	if len(parts) == 6 && strings.HasPrefix(parts[5], "workers=") {
-		workers, err := strconv.Atoi(strings.TrimPrefix(parts[5], "workers="))
-		if err != nil || workers < 0 || workers > 100 {
+	if len(parts) < 5 || parts[0] != "TUNCONF" {
+		return c, invalid
+	}
+	// After the revision: the agreed workers, then what the server can do (2.6.0: keep-v1, call-v1, rtp-v1, ice-v1).
+	// Those words are for the original client; the bridge needs only the address, the DNS and the port.
+	negotiated := false
+	for _, field := range parts[5:] {
+		if value, ok := strings.CutPrefix(field, "workers="); ok && !negotiated {
+			workers, err := strconv.Atoi(value)
+			if err != nil || workers < 0 || workers > 100 {
+				return c, invalid
+			}
+			negotiated = true
+		} else if !capability.MatchString(field) {
 			return c, invalid
 		}
-		parts = parts[:5]
-	}
-	if len(parts) != 5 || parts[0] != "TUNCONF" {
-		return c, invalid
 	}
 	var err error
 	c.Address, err = netip.ParseAddr(parts[1])
