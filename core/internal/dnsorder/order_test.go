@@ -55,7 +55,7 @@ func TestTheFirstResolverAnswers(t *testing.T) {
 		"server failure": {"192.0.2.1", mDNS.RcodeServerFailure, "192.0.2.2", 1500 * time.Millisecond},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+			// One at a time: the port freed below for the inbound could go to another case.
 			ports := []int{resolver(t, test.first, 300*time.Millisecond, test.rcode), resolver(t, "192.0.2.2", 0, mDNS.RcodeSuccess)}
 			listener, err := net.ListenPacket("udp", "127.0.0.1:0")
 			if err != nil {
