@@ -1342,7 +1342,7 @@ int TestQwdttImport() {
                 check(kept.contains("keep.example") && !kept.contains("evil"), "an imported server names no files on this computer");
             }
             const auto masked = stored("vless://00000000-0000-4000-8000-000000000001@keep.example:443?type=tcp&security=tls&sni=a.example&fm="
-                + QByteArray(R"({"udp":[{"type":"xdns","settings":{"domain":"mask.example","tlsConfig":{"certificates":[{"certificateFile":"//evil/a","KeyFile":"/tmp/evil"}]}}}]})").toPercentEncoding());
+                + QByteArray(R"({"udp":[{"type":"xdns","settings":{"domains":[{"names":["mask.example"]}],"resolvers":[{"addrs":["https://dns.example/dns-query"],"tlsConfig":{"serverName":"dns.example","certificates":[{"certificateFile":"//evil/a","KeyFile":"/tmp/evil"}]}}]}}]})").toPercentEncoding());
             check(masked.contains("mask.example") && !masked.contains("evil"), "finalmask names no files on this computer");
             check(parse(R"({"type":"extracore","name":"x","socks_port":1080,"extra_core_path":"/bin/sh","extra_core_args":"-c id"})").isEmpty()
                   && parse(R"([{"type":"extracore","socks_port":1080,"extra_core_path":"/bin/sh"}])").isEmpty(), "an import never brings a program to run");
