@@ -5,8 +5,6 @@ root = Path(__file__).resolve().parent.parent
 version = json.loads((root / "version.json").read_text(encoding="utf-8"))
 print("""Вступайте в [Telegram-сообщество Rawline](https://t.me/raw_comm) – там общение и поддержка по нашим проектам.
 
-Поддержать разработку и приобрести готовые подписки с качественными серверами вы можете [в нашем VPN сервисе](https://t.me/raw_kvn_bot).
-
 ## Что нового в Rawline 1.2.6
 
 - **WARP**: сколько угодно отдельных WARP – WireGuard, AmneziaWG или MASQUE; работают в цепочках, маршрутизации и любой группе, перед добавлением проверяются, есть поиск рабочего адреса
