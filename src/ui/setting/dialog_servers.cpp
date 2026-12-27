@@ -1037,7 +1037,7 @@ class MrttMonitoring : public ServerScreen {
 
 public:
     MrttMonitoring(QWidget *parent, const QJsonObject &value, bool live = true) : ServerScreen(parent, value, RuText("Мониторинг и журнал")) {
-        resize(680, 720);
+        resize(680, 620);
         auto *layout = new QVBoxLayout(this);
         layout->addWidget(busy);
         auto *group = new QGroupBox(RuText("Сервер"), this);
