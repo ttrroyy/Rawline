@@ -301,8 +301,20 @@ void MainWindow::import_text(const QString &text) {
                 break;
         }
     }
-    // An MRTT subscription goes to a group of its own, by the name it carries.
+    // An MRTT subscription asks the same as an https one: into this group, or a group of its own by the name it carries.
     if (const auto links = Subscription::MrttSubscriptions(content); !links.isEmpty()) {
+        // A damaged link has no name: SubscribeUrl below says so.
+        if (const auto name = Subscription::MrttSubscriptionName(links.first())) {
+            const QStringList items{QObject::tr("Add profiles to this group"), QObject::tr("Create new subscription group")};
+            bool ok = false;
+            const auto choice = QInputDialog::getItem(nullptr, QObject::tr("url detected"),
+                                                      QObject::tr("%1\nHow to update?").arg(*name), items, 0, false, &ok);
+            if (!ok) return;
+            if (items.indexOf(choice) == 0) {
+                Subscription::updater()->ImportText(links.join('\n'));
+                return;
+            }
+        }
         for (const auto &link : links) Subscription::updater()->SubscribeUrl(link);
         return;
     }
