@@ -160,7 +160,6 @@
 "серверная привязка недоступна": "the server binding is unavailable",
 "MRTT: привяжите аккаунт %1 в лаборатории аккаунтов": "MRTT: bind a %1 account in the account lab",
 "MRTT: не удалось выбрать локальные порты": "MRTT: could not pick local ports",
-"%1: клиент протокола требует Windows 10 или новее": "%1: the protocol client requires Windows 10 or later",
 "olcRTC: неизвестный сервис": "olcRTC: unknown service",
 "VK Calls / VK Teams / MTS Link / DION: требуется VP8": "VK Calls / VK Teams / MTS Link / DION: VP8 is required",
 "SaluteJazz / MAX / Kontur Talk / Bitrix24: требуется DataChannel": "SaluteJazz / MAX / Kontur Talk / Bitrix24: DataChannel is required",

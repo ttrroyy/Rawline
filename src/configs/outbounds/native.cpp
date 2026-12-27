@@ -14,9 +14,6 @@
 #include "include/configs/outbounds/mrtt.h"
 #include <QCoreApplication>
 #include <QSet>
-#ifdef Q_OS_WIN
-#include "include/sys/windows/WinVersion.h"
-#endif
 
 namespace Configs {
 bool IsNativeTransport(const QString &type) {
@@ -37,23 +34,6 @@ bool HasOwnServerFields(const QString &type) {
     return types.contains(type);
 }
 
-// The Rust clients (CSQTT, AIVPN, Slipstream) and FreeTurn 5 (Go 1.27) take randomness from ProcessPrng, which
-// Windows 7 and 8 lack: they would stop with a system "entry point not found" box. The legacy build names it instead.
-static QString WindowsTenOnly(extracore *outbound) {
-#ifdef Q_OS_WIN
-    if (WinVersion::IsBuildNumGreaterOrEqual(BuildNumber::Windows_10_1507)) return {};
-    QString name;
-    if (dynamic_cast<csqtt *>(outbound)) name = QStringLiteral("CSQTT");
-    else if (dynamic_cast<aivpn *>(outbound)) name = QStringLiteral("AIVPN");
-    else if (dynamic_cast<freeturn *>(outbound)) name = QStringLiteral("FreeTurn");
-    else if (auto *dns = dynamic_cast<dnstunnel *>(outbound); dns != nullptr && dns->kind == "slipstream") name = QStringLiteral("Slipstream");
-    if (!name.isEmpty()) return QStringLiteral("%1: клиент протокола требует Windows 10 или новее").arg(name);
-#else
-    Q_UNUSED(outbound)
-#endif
-    return {};
-}
-
 QString NativeStageText(const QString &line) {
     const auto text = [](const char *source) { return QCoreApplication::translate("NativeStage", source); };
     if (line.contains("[READY]") || line.contains("diagnostic] READY")) return QStringLiteral("-");
@@ -66,7 +46,6 @@ QString NativeStageText(const QString &line) {
 }
 
 QString PrepareNativeTransport(extracore *outbound) {
-    if (const auto error = WindowsTenOnly(outbound); !error.isEmpty()) return error;
     if (auto *o = dynamic_cast<csqtt *>(outbound)) return o->Prepare();
     if (auto *o = dynamic_cast<wdttplus *>(outbound)) return o->Prepare();
     if (auto *o = dynamic_cast<qwdtt *>(outbound)) return o->Prepare();
