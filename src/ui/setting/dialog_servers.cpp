@@ -253,7 +253,7 @@ QSpinBox *spin(QWidget *parent, int minimum, int maximum, int value) {
 }
 
 // «Пользователи и подписки» of a qWDTT server: the original app's access list over its admin API.
-// An MRTT 2.6 server has the same admin API; its configs get their TURN accounts from the server (ProviderSharing.kt).
+// An MRTT 2.7 server has the same admin API; its configs get their TURN accounts from the server (ProviderSharing.kt).
 class QwdttAccess : public ServerScreen {
     QLineEdit *search;
     QTableWidget *view;
@@ -288,7 +288,7 @@ class QwdttAccess : public ServerScreen {
             if (done) done();
         });
     }
-    // The server accounts this config gets its TURN from: provider → account ID.
+    // The server accounts this config gets its TURN from: provider → account IDs, joined with commas since MRTT 2.7.
     void withBinding(const QString &password, const std::function<void(const QJsonObject &)> &done) {
         if (password.isEmpty()) { done({}); return; }
         mrttCall({{"action", "binding-list"}, {"passwords", QJsonArray{password}}}, [done](const QJsonValue &value) { const auto list = value.toArray(); done(list.isEmpty() ? QJsonObject{} : list[0].toObject()); });
@@ -397,19 +397,33 @@ class QwdttAccess : public ServerScreen {
         FormDialog dialog(this, fresh ? (mrtt ? RuText("Новый конфиг") : RuText("Новый пароль доступа")) : (mrtt ? RuText("Изменить конфиг") : RuText("Изменить доступ")));
         auto *label = new QLineEdit(existing["label"].toString(), &dialog.dialog);
         dialog.form->addRow(RuText("Имя (кому выдан)"), label);
-        QMap<QString, QComboBox *> accounts;
+        QMap<QString, QListWidget *> accounts;
         if (mrtt) {
             for (const auto &provider : {QStringLiteral("vk"), QStringLiteral("max")}) {
-                auto *box = new QComboBox(&dialog.dialog);
-                box->addItem(RuText("Нет"), QString());
+                // The bound ones come first and in their order: the server starts with the first. They stay even when the
+                // account list did not load, so saving another field never unbinds a config.
+                const auto current = bound[provider].toString().split(',', Qt::SkipEmptyParts);
+                auto ids = current;
                 for (auto it = serverAccounts.begin(); it != serverAccounts.end(); ++it)
-                    if (it.value().toString() == provider) box->addItem(it.key(), it.key());
-                box->setCurrentIndex(qMax(0, box->findData(bound[provider].toString())));
-                accounts[provider] = box;
-                dialog.form->addRow(RuText("Аккаунт сервера %1").arg(provider.toUpper()), box);
+                    if (it.value().toString() == provider && !ids.contains(it.key())) ids << it.key();
+                const auto title = RuText("Аккаунт сервера %1").arg(provider.toUpper());
+                if (ids.isEmpty()) {
+                    dialog.form->addRow(title, new QLabel(RuText("Нет"), &dialog.dialog));
+                    continue;
+                }
+                auto *list = new QListWidget(&dialog.dialog);
+                for (const auto &id : ids) {
+                    auto *item = new QListWidgetItem(id, list);
+                    item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+                    item->setCheckState(current.contains(id) ? Qt::Checked : Qt::Unchecked);
+                }
+                list->setFixedHeight(list->sizeHintForRow(0) * int(std::min<qsizetype>(ids.size(), 4)) + 2 * list->frameWidth() + 4);
+                accounts[provider] = list;
+                dialog.form->addRow(title, list);
             }
             auto *hint = new QLabel(serverAccounts.isEmpty() ? RuText("На сервере нет аккаунтов: конфиг работает через аккаунт VK или MAX того, кто его импортирует. Аккаунты сервера добавляются кнопкой «Аккаунты сервера».")
-                                                             : RuText("С аккаунтом сервера клиент получает TURN через MDTT или HTTPS. Для личного режима выберите свой аккаунт VK или MAX."), &dialog.dialog);
+                                                             : RuText("С аккаунтом сервера клиент получает TURN через MDTT или HTTPS. Для личного режима выберите свой аккаунт VK или MAX.") + "\n" +
+                                                                   RuText("Можно отметить несколько аккаунтов одного сервиса: если один откажет, сервер возьмёт следующий. Нужен сервер MRTT 2.7."), &dialog.dialog);
             hint->setWordWrap(true);
             dialog.form->addRow(hint);
         }
@@ -434,8 +448,11 @@ class QwdttAccess : public ServerScreen {
         QStringList chosen;
         bool rebind = false;
         for (auto it = accounts.cbegin(); it != accounts.cend(); ++it) {
-            if (!it.value()->currentData().toString().isEmpty()) chosen << it.value()->currentData().toString();
-            rebind |= it.value()->currentData().toString() != bound[it.key()].toString();
+            QStringList ids;
+            for (int i = 0; i < it.value()->count(); ++i)
+                if (it.value()->item(i)->checkState() == Qt::Checked) ids << it.value()->item(i)->text();
+            chosen << ids;
+            rebind |= ids.join(',') != bound[it.key()].toString();
         }
         const auto bindAfter = [this, chosen, rebind](const QJsonObject &saved) {
             if (rebind && !saved["password"].toString().isEmpty()) bind(saved["password"].toString(), chosen, remainingDays(saved));

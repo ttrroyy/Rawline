@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,9 +29,9 @@ import (
 
 // MRTT's own server release: deploy.sh, the server and MDTT for each architecture.
 const (
-	mrttServerBundle       = "https://github.com/ttrroyy/MRTT/releases/download/v2.6/mrtt_server-v2.6.tar.gz"
-	mrttServerBundleSHA256 = "2dce5185a56729802e9f3c5051f8b8ed253921e79655ee97f28245e6a0d23599"
-	mrttBundleDir          = "mrtt-server-v2.6/"
+	mrttServerBundle       = "https://github.com/ttrroyy/MRTT/releases/download/v2.7/mrtt_server-v2.7.tar.gz"
+	mrttServerBundleSHA256 = "7f025dd9aedbd302a2387990329f6ed3358ee01d1d1b181b5e3efd1097389afa"
+	mrttBundleDir          = "mrtt-server-v2.7/"
 	// The server's own account store, as ProviderSharing.kt of the app calls it.
 	mrttAccountCommand = "/usr/local/bin/mrtt-server --provider-accounts-dir /etc/mrtt/max-accounts --provider-key-file /etc/mrtt/max.key"
 	mrttBindings       = " --turn-bindings /etc/mrtt/turn-bindings.json"
@@ -40,6 +41,8 @@ var (
 	mrttTunnelPassword = regexp.MustCompile(`^[^|\s\p{Cc}]+$`)
 	mrttDomain         = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 	mrttAccountID      = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	// What a server before 2.7 answers to several accounts of one service.
+	mrttOneAccount     = regexp.MustCompile(`expected one built-in account per provider|invalid binding request`)
 	mrttPinLine        = regexp.MustCompile(`(?m)^MRTT_ADMIN_PIN\|(sha256/[A-Za-z0-9+/=]{44})\s*$`)
 	mrttKeyLine        = regexp.MustCompile(`(?m)^MRTT_DNS_KEY\|([0-9a-f]{32})\s*$`)
 	mrttDNSError       = regexp.MustCompile(`(?m)^MRTT_DNS_ERROR\|(.*)$`)
@@ -593,7 +596,7 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 		payload, _ = json.Marshal(mrttServerAccount(turn))
 		p.secrets = append(p.secrets, fmt.Sprint(turn["token"]))
 	case "binding-issue":
-		if request.Password == "" || len(request.Accounts) > 2 {
+		if request.Password == "" || len(request.Accounts) > 64 || slices.ContainsFunc(request.Accounts, func(id string) bool { return !mrttAccountID.MatchString(id) }) {
 			return nil, fmt.Errorf("Некорректный запрос")
 		}
 		days := min(max(request.Days, 1), 365)
@@ -653,6 +656,9 @@ func (p *protocol) mrttAdmin(s map[string]string, raw string) (any, error) {
 		return true, e
 	case "binding-issue":
 		_, e = p.mrttRoot(client, s, mrttAccountCommand+mrttBindings+" --issue-turn-binding", payload)
+		if e != nil && mrttOneAccount.MatchString(e.Error()) {
+			return nil, fmt.Errorf("Несколько аккаунтов одного сервиса поддерживает сервер MRTT 2.7 и новее. Обновите сервер.")
+		}
 		return true, e
 	}
 	output, e := p.mrttRoot(client, s, "test -s /etc/mrtt/turn-bindings.json || { echo '[]'; exit 0; }\n/usr/local/bin/mrtt-server"+mrttBindings+" --list-turn-bindings", payload)
