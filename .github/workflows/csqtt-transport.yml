@@ -6,6 +6,9 @@ on:
         description: Only the transport programs of the Windows 7 package
         type: boolean
         default: false
+      client:
+        description: One of csqtt, aivpn, slipstream (empty for all)
+        default: ''
 jobs:
   windows7-rust:
     permissions:
@@ -14,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x64, x86]
-        client: [csqtt, aivpn, slipstream]
+        client: ${{ fromJSON(inputs.client != '' && format('["{0}"]', inputs.client) || '["csqtt","aivpn","slipstream"]') }}
     runs-on: windows-2022
     env:
       ARCH: ${{ matrix.arch }}
@@ -48,6 +51,7 @@ jobs:
             test "$code" -lt 126
           done
   windows7-go:
+    if: ${{ inputs.client == '' }}
     permissions:
       contents: read
     strategy:
