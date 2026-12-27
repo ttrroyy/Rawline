@@ -9,9 +9,19 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace Subscription {
     QString UnwrapProviderLink(const QString &text);
+    // A link that carries its servers in itself (mrttsub://, rawline://add/) can be a subscription's address: an update
+    // reads the link again, without the network.
+    bool IsInlineSubscription(const QString &url);
+    // The mrttsub:// links of a pasted text, with or without words around them; empty when it also holds other links.
+    QStringList MrttSubscriptions(const QString &text);
+    // The name written in an mrttsub:// link ("MRTT" when it has none), nothing when the link is damaged. Runs the helper.
+    std::optional<QString> MrttSubscriptionName(const QString &link);
+    // The address as lists show it: an inline link is long and holds passwords, so only its kind.
+    QString ShownSubscriptionUrl(const QString &url);
     // Happ's encrypted response: replaces [body] with its text, false when it does not open.
     bool DecryptProviderResponse(QByteArray &body, const QString &tag, const QString &finalUrl, const QString &originalUrl);
     // SlipNet's password-encrypted bundles in text, replaced by what they hold; askPassword gives up with an empty string.

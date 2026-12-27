@@ -2468,6 +2468,46 @@ proxies:
               "MRTT Teams default is used for new links without a binding");
         settings->relay_default_mrtt_auth = oldAuth;
         {
+            // mrttsub:// is a subscription: its address is the link itself, an update reads it again.
+            const auto home = Configs::mrtt::SharePayload(mrttPayload, true);
+            const auto away = Configs::mrtt::SharePayload(QString(mrttPayload).replace("203.0.113.10", "203.0.113.11"), true);
+            const auto pack = [](const QString &name, const QStringList &links) {
+                QJsonArray items;
+                for (const auto &link : links) items << QJsonObject{{"name", "Node"}, {"link", link}};
+                return Configs::mrtt::SharePayload(QString::fromUtf8(QJsonDocument(QJsonObject{{"v", 1}, {"name", name}, {"links", items}}).toJson(QJsonDocument::Compact)), true);
+            };
+            const auto sub = pack("Fixture", {home, away});
+            check(Subscription::MrttSubscriptions("MRTT подписка:\n" + sub + "\n") == QStringList{sub}, "an MRTT subscription is found under its caption");
+            check(Subscription::MrttSubscriptions(sub + "\n" + home).isEmpty(), "a list with other links stays a plain import");
+            check(Subscription::MrttSubscriptionName(sub) == QStringLiteral("Fixture") && !Subscription::MrttSubscriptionName("mrttsub://broken"), "the MRTT subscription's own name");
+            check(!Subscription::ShownSubscriptionUrl(sub).contains(sub.mid(12, 20)), "lists do not show the link's contents");
+            auto group = Configs::GroupsRepo::NewGroup();
+            group->name = QStringLiteral("MRTT fixture"); group->url = sub;
+            auto *groups = Configs::dataManager->groupsRepo.get();
+            check(groups->AddGroup(group), "MRTT subscription fixture saved");
+            const auto refresh = [&] {
+                QEventLoop loop;
+                Subscription::UpdateOutcome result;
+                QTimer watchdog;
+                watchdog.setSingleShot(true);
+                QObject::connect(&watchdog, &QTimer::timeout, [] { qFatal("MRTT subscription test timed out"); });
+                watchdog.start(60000);
+                Subscription::updater()->RefreshWithOutcome(group->id, Subscription::GroupUpdater::Surface::Log, [&](const auto &outcome) {
+                    QMetaObject::invokeMethod(&loop, [&, outcome] { result = outcome; loop.quit(); }, Qt::QueuedConnection);
+                });
+                loop.exec();
+                return result;
+            };
+            check(refresh().ok() && group->Profiles().size() == 2, "an MRTT subscription fills its group without the network");
+            const auto kept = group->Profiles();
+            check(refresh().ok() && group->Profiles() == kept, "updating it again keeps the same servers");
+            group->url = pack("Fixture", {home});
+            check(refresh().ok() && group->Profiles().size() == 1, "a new link replaces the servers");
+            check(groups->DeleteGroup(group->id), "MRTT subscription fixture removed");
+            const auto listed = QJsonDocument(QJsonObject{{"links", QJsonArray{home, QJsonObject{{"name", "x"}, {"link", away}}}}}).toJson();
+            check(parse(listed).size() == 2, "a JSON list of links imports");
+        }
+        {
             // Import defaults per protocol: MAX for MRTT, every field only where the source names none, only while importing,
             // and never over the profile's own choice when its subscription updates.
             namespace RID = Configs::RelayImportDefaults;

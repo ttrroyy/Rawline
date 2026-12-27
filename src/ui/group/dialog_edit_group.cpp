@@ -8,6 +8,7 @@
 #include <QAbstractItemView>
 #include <QUrl>
 
+#include "include/configs/sub/SubscriptionParser.hpp"
 #include "include/database/GroupsRepo.h"
 #include "include/database/ProfilesRepo.h"
 #include "include/database/RoutesRepo.h"
@@ -48,7 +49,7 @@ DialogEditGroup::DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWi
     });
     form->bind(ui->url, [](const QString &text) {
         // The fetcher's QNetworkAccessManager reads file:// URLs too, and those carry no host.
-        if (QUrl(text.trimmed()).isLocalFile()) return QString();
+        if (QUrl(text.trimmed()).isLocalFile() || Subscription::IsInlineSubscription(text)) return QString();
         return Validation::Url(text, {QStringLiteral("http"), QStringLiteral("https"), QStringLiteral("file")}, Validation::Empty::Required);
     }).when([this] { return ui->type->currentIndex() == 1; });
 

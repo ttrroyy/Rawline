@@ -28,6 +28,7 @@
 #include "include/engine/app/ExitController.h"
 #include "include/engine/connection/ConnectionManager.h"
 #include "include/global/Logger.hpp"
+#include "include/global/RuText.h"
 #include "include/global/Utils.hpp"
 #include "include/global/PeriodicRunner.hpp"
 #include "include/sys/AutoRun.hpp"
@@ -242,10 +243,11 @@ void MainWindow::handle_addsub(const QString &url, const QString &name) {
 
     ActivateWindow(this);
 
-    const QString groupName = FIRST_OR_SECOND(name, QUrl(url).host());
+    const bool inlineLink = Subscription::IsInlineSubscription(url);
+    const QString groupName = FIRST_OR_SECOND(name, inlineLink ? Subscription::MrttSubscriptionName(url).value_or(tr("Import")) : QUrl(url).host());
     const auto prompt = tr("Add this subscription?\n\nName: %1\nURL: %2")
-                            .arg(groupName, url);
-    bool autoUpdate = true;
+                            .arg(groupName, Subscription::ShownSubscriptionUrl(url));
+    bool autoUpdate = !inlineLink;
     if (MessageBoxCheck(tr("Add subscription"), prompt, tr("Auto update"), autoUpdate) != QMessageBox::Ok) {
         return;
     }
@@ -299,9 +301,14 @@ void MainWindow::import_text(const QString &text) {
                 break;
         }
     }
-    // One link that may carry a whole set of servers: a set asks whether it goes to this group or to one of its own.
+    // An MRTT subscription goes to a group of its own, by the name it carries.
+    if (const auto links = Subscription::MrttSubscriptions(content); !links.isEmpty()) {
+        for (const auto &link : links) Subscription::updater()->SubscribeUrl(link);
+        return;
+    }
+    // One link that may carry a whole set of servers: a set asks whether it goes to this group or becomes a subscription.
     const bool bundle = !content.contains('\n') && (content.startsWith("rawline://add/", Qt::CaseInsensitive)
-        || content.startsWith("throne://add/", Qt::CaseInsensitive) || content.startsWith("mrttsub://", Qt::CaseInsensitive));
+        || content.startsWith("throne://add/", Qt::CaseInsensitive));
     if (bundle) {
         int servers = 0;
         QString firstName;
@@ -312,20 +319,22 @@ void MainWindow::import_text(const QString &text) {
         if (servers > 1) {
             const auto current = Configs::dataManager->groupsRepo->CurrentGroup();
             QMessageBox box(QMessageBox::Question, tr("Import"), tr("The link has %1 servers. Where should they go?").arg(servers), QMessageBox::NoButton, this);
-            auto *create = box.addButton(tr("Create a new group"), QMessageBox::AcceptRole);
+            auto *create = box.addButton(RuText("Добавить как подписку"), QMessageBox::AcceptRole);
             auto *add = box.addButton(tr("Add to \"%1\"").arg(current ? current->name : QString()), QMessageBox::ActionRole);
             box.addButton(QMessageBox::Cancel);
             box.setDefaultButton(create);
             box.exec();
             if (box.clickedButton() == create) {
                 bool ok = false;
-                const auto name = QInputDialog::getText(this, tr("Create a new group"), tr("Group name"), QLineEdit::Normal, firstName, &ok).trimmed();
+                const auto name = QInputDialog::getText(this, RuText("Добавить как подписку"), tr("Group name"), QLineEdit::Normal, firstName, &ok).trimmed();
                 if (!ok) return;
                 auto group = Configs::GroupsRepo::NewGroup();
                 group->name = name.isEmpty() ? tr("Import") : name;
+                group->url = content;
+                group->skip_auto_update = true;
                 Configs::dataManager->groupsRepo->AddGroup(group);
                 Engine::EngineEvents::GroupCreated(group->id);
-                Subscription::updater()->ImportText(content, group->id);
+                Subscription::updater()->RefreshGroup(group->id, nullptr, Subscription::GroupUpdater::Surface::Report);
                 return;
             }
             if (box.clickedButton() != add) return;

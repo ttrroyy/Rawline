@@ -138,6 +138,34 @@ namespace Subscription {
         return true;
     }
 
+    bool IsInlineSubscription(const QString &url) {
+        const auto text = url.trimmed();
+        if (std::any_of(text.begin(), text.end(), [](QChar c) { return c.isSpace(); })) return false;
+        for (const auto *scheme : {"mrttsub://", "rawline://add/", "throne://add/"})
+            if (text.startsWith(QLatin1String(scheme), Qt::CaseInsensitive)) return true;
+        return false;
+    }
+
+    QStringList MrttSubscriptions(const QString &text) {
+        static const QRegularExpression link(QStringLiteral("(?<![\\w.+-])mrttsub://[A-Za-z0-9_+/=-]+"), QRegularExpression::CaseInsensitiveOption);
+        QStringList links;
+        for (auto it = link.globalMatch(text); it.hasNext();) links << it.next().captured();
+        links.removeDuplicates();
+        if (links.isEmpty() || QString(text).remove(link).contains(QLatin1String("://"))) return {};
+        return links;
+    }
+
+    std::optional<QString> MrttSubscriptionName(const QString &link) {
+        const auto payload = QJsonDocument::fromJson(Configs::mrtt::SharePayload(link.trimmed(), false).toUtf8()).object();
+        if (payload["v"].toInt() != 1 || payload["links"].toArray().isEmpty()) return std::nullopt;
+        const auto name = payload["name"].toString().simplified().left(100);
+        return name.isEmpty() ? QStringLiteral("MRTT") : name;
+    }
+
+    QString ShownSubscriptionUrl(const QString &url) {
+        return IsInlineSubscription(url) ? url.trimmed().section(QStringLiteral("://"), 0, 0).toLower() + QStringLiteral("://…") : url;
+    }
+
     QString UnwrapProviderLink(const QString &text) {
         auto content = text.trimmed();
         if (content.contains('\n') || content.contains('\r')) return content;
@@ -1140,6 +1168,22 @@ namespace Subscription {
                 if (wrapper && object["profiles"].isArray()) { entries = object["profiles"].toArray(); list = true; }
                 else if (wrapper && object["configs"].isArray()) { entries = object["configs"].toArray(); list = true; }
                 else if (wrapper && object["servers"].isArray() && !object.contains("version")) { entries = object["servers"].toArray(); list = true; }
+            }
+            // MRTT's list formats: the links themselves, or objects that hold one.
+            const auto links = doc.isArray() ? doc.array() : doc.object()["links"].isArray() ? doc.object()["links"].toArray() : doc.object()["connections"].toArray();
+            const auto linkIn = [](const QJsonValue &value) {
+                if (value.isString()) return value.toString().trimmed();
+                const auto object = value.toObject();
+                if (object.contains("type") || object.contains("protocol")) return QString();
+                for (const auto *key : {"link", "uri", "url"})
+                    if (const auto found = object[QLatin1String(key)].toString().trimmed(); found.contains(QLatin1String("://"))) return found;
+                return QString();
+            };
+            // One link each: a string may also be a whole document, which the list below reads.
+            static const QRegularExpression single(QStringLiteral("^[A-Za-z][A-Za-z0-9+.-]*://[^\\r\\n]+$"));
+            if (!links.isEmpty() && std::all_of(links.begin(), links.end(), [&](const QJsonValue &value) { return single.match(linkIn(value)).hasMatch(); })) {
+                for (const auto &value : links) link(linkIn(value).toStdString(), depth + 1, {});
+                return;
             }
             if (list) {
                 // Outbounds that dial through each other are read together, or their chains would be lost.

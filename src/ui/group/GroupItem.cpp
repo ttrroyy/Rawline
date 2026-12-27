@@ -4,6 +4,7 @@
 #include "include/ui/group/dialog_manage_groups.h"
 #include "include/ui/utils/GuiUtils.hpp"
 #include "include/configs/sub/GroupUpdater.hpp"
+#include "include/configs/sub/SubscriptionParser.hpp"
 
 #include <QLayout>
 #include <QMessageBox>
@@ -70,7 +71,7 @@ void GroupItem::refresh_data() {
         ui->subinfo->hide();
         ui->update_sub->hide();
     } else {
-        ui->url->setText(ent->url);
+        ui->url->setText(Subscription::ShownSubscriptionUrl(ent->url));
         QStringList info;
         if (ent->sub_last_update != 0) {
             info << tr("Last update: %1").arg(DisplayTime(ent->sub_last_update, QLocale::ShortFormat));

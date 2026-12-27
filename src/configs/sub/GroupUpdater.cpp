@@ -20,6 +20,7 @@
 #include "include/engine/EngineEvents.h"
 #include "include/global/HTTPRequestHelper.hpp"
 #include "include/global/Notice.hpp"
+#include "include/global/RuText.h"
 #include "include/global/Utils.hpp"
 
 #include <QCoreApplication>
@@ -871,6 +872,18 @@ namespace Subscription {
             auto group = Configs::GroupsRepo::NewGroup();
             group->name = QUrl(content).host();
             group->url = content;
+            if (IsInlineSubscription(content)) {
+                const auto name = MrttSubscriptionName(content);
+                if (!name) {
+                    ImportReport report;
+                    report.addFatal(RuText("Некорректная подписка MRTT"));
+                    ShowImportReport(QCoreApplication::translate("Validation", "Import"), report);
+                    return;
+                }
+                group->name = *name;
+                // The link says the same every time: nothing to fetch on a schedule.
+                group->skip_auto_update = true;
+            }
             // Stored before the download: a failed one is fixed through the group's own TLS, HTTP and User Agent settings.
             Configs::dataManager->groupsRepo->AddGroup(group);
             Engine::EngineEvents::GroupCreated(group->id);
@@ -1063,6 +1076,7 @@ namespace Subscription {
         options.allowInsecure = identity.allowInsecure;
         const auto target = UnwrapProviderLink(url);
         if (target.isEmpty()) { MW_show_log(QObject::tr("Invalid subscription wrapper.")); return false; }
+        if (IsInlineSubscription(target)) { body = target.toUtf8(); return true; }
         auto resp = NetworkRequestHelper::HttpGet(target, options);
         if (RequiresHwid(resp.data)) {
             if (identity.allowHwidRetry && (!identity.sendHwid || !identity.hwidCookie)) {
