@@ -15,6 +15,8 @@ public:
     // "auto" takes call hashes from the qWDTT VK binding; WDTT Plus never logs into VK itself.
     bool preferTeams = false;
     bool preferMax = false;
+    // Where this profile takes its TURN, once chosen in it (RelayOwnSource).
+    QString turnSource;
     QString hashSource = "manual";
     int autoHashCount = 1;
     QStringList hashes;

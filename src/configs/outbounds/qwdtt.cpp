@@ -92,6 +92,7 @@ bool qwdtt::ParseFromJson(const QJsonObject &source) {
     outbound::ParseFromJson(o);
     preferTeams = o["prefer_teams"].toBool();
     preferMax = RelayImportDefaults::WantsMax(o);
+    turnSource = o["turn_source"].toString();
     if (o.contains("peer") && !setPeer(*this, o["peer"].toString())) return false;
     if (o.contains("name")) name = o["name"].toString();
     password = o.contains("password") ? o["password"].toString() : o["pass"].toString();
@@ -190,10 +191,11 @@ QJsonObject qwdtt::ExportToJson() {
             {"obfs", obfs}, {"go_dns", goDNS}, {"device_id", deviceID},
             {"vk_anon_path", vkAnonPath}, {"captcha_mode", captchaMode}, {"prefer_teams", preferTeams}, {"manual_hashes_override", manualRelayHashes}, {"hash_source", hashSource}, {"auto_hash_count", autoHashCount}};
     if (preferMax) o["prefer_max"] = true;
+    if (!turnSource.isEmpty()) o["turn_source"] = turnSource;
     if (legacy) { o["legacy"] = true; o["wg_port"] = wgPort; o["local_port"] = localPort; }
     return o;
 }
-QJsonObject qwdtt::ExportIdentity() { auto o = ExportToJson(); o.remove("prefer_teams"); o.remove("prefer_max"); o.remove("tag"); o.remove("device_id"); o.remove("hashes"); o.remove("workers"); o.remove("manual_hashes_override"); return o; }
+QJsonObject qwdtt::ExportIdentity() { auto o = ExportToJson(); o.remove("prefer_teams"); o.remove("prefer_max"); o.remove("turn_source"); o.remove("tag"); o.remove("device_id"); o.remove("hashes"); o.remove("workers"); o.remove("manual_hashes_override"); return o; }
 QString qwdtt::ExportToLink() {
     if (legacy) return "wdtt://" + server + ":" + QString::number(server_port) + ":" + QString::number(wgPort) + ":" + QString::number(localPort) + ":"
         + QString::fromLatin1(QUrl::toPercentEncoding(password)) + ":" + hashes.join(',') + (name.isEmpty() ? "" : "#" + QString::fromLatin1(QUrl::toPercentEncoding(name)));
@@ -232,7 +234,7 @@ QString qwdtt::Prepare() {
 
 QString qwdtt::PrepareWithAccount(const QString &accountType) {
     QString accountError;
-    const auto turnAccount = RelayTurnSource(accountType, server, server_port, password, RelayDefaultSource(preferTeams, preferMax), &accountError);
+    const auto turnAccount = RelayTurnSource(accountType, server, server_port, password, RelayDefaultSource(preferTeams, preferMax), &accountError, nullptr, turnSource);
     if (!accountError.isEmpty()) return accountError;
     const bool teams = turnAccount["provider"] == "teams";
     workers = NormalizeWorkers(workers, MaxHashes);

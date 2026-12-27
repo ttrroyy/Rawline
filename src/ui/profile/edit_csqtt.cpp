@@ -253,12 +253,12 @@ void EditCSQTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     auto *o = dynamic_cast<Configs::csqtt *>(ent->outbound.get());
     if (!o) return;
     auto *accountPicker = findChild<QComboBox *>("relayAccountPicker");
-    RelaySelectAccount(accountPicker, RelayProfileAccount("csqtt", o->server, o->server_port, o->password, RelayDefaultSource(o->preferTeams, o->preferMax)));
+    RelaySelectAccount(accountPicker, RelayOwnSource(o->turnSource, RelayProfileAccount("csqtt", o->server, o->server_port, o->password, RelayDefaultSource(o->preferTeams, o->preferMax))));
     // A profile with its own VK token or call hashes uses them unless an account is chosen here.
     const bool ownAccess = (o->hashSource == "auto_js" && !o->vkAccessToken.trimmed().isEmpty()) || (o->hashSource == "manual" && !o->hashes.isEmpty());
     if (accountPicker && ownAccess && accountPicker->itemData(0).toString().isEmpty()) {
         // As the launch reads it (csqtt::Prepare): an older choice for the whole server does not override own access.
-        if (!RelayProfileAccountChosen("csqtt", o->server, o->server_port, o->password, nullptr)) accountPicker->setCurrentIndex(0);
+        if (o->turnSource.isEmpty() && !RelayProfileAccountChosen("csqtt", o->server, o->server_port, o->password, nullptr)) accountPicker->setCurrentIndex(0);
         accountPicker->setItemText(0, accountPicker->isEnabled() ? RuText("Собственный доступ профиля (по умолчанию)")
                                                                  : RuText("Собственный доступ профиля"));
     }
@@ -326,8 +326,7 @@ bool EditCSQTT::onEnd() {
     o->fingerprint = fingerprint->currentText();
     o->clientIds = clientIds->text(); o->customTurnIps = customTurnIps->text();
     o->deviceID = device->text().trimmed();
-    if (auto *picker = findChild<QComboBox *>("relayAccountPicker")) { o->preferTeams = picker->currentData().toString() == "teams"; o->preferMax = picker->currentData().toString() == RelayAnyMax; }
-    RelaySaveProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "csqtt", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt(), o->password);
+    if (auto *picker = findChild<QComboBox *>("relayAccountPicker")) { o->turnSource = RelayPickedSource(picker); o->preferTeams = o->turnSource == "teams"; o->preferMax = o->turnSource == RelayAnyMax || o->turnSource.startsWith("max"); }
     return true;
 }
 

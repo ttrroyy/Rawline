@@ -1,5 +1,6 @@
 #include "include/global/RuText.h"
 #include <QCryptographicHash>
+#include <QScopeGuard>
 #include "include/ui/setting/dialog_vk_relay.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "include/configs/outbounds/csqtt.h"
@@ -390,9 +391,10 @@ void RelaySetProfileAccount(const QString &type, const QString &server, int port
     settings->vk_account_selection = QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
     if (!relayImportFixture) settings->Save();
 }
-QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider, const QString &secret, QString *call) {
-    auto slot = RelayProfileAccount(type, server, port, secret);
-    if (slot == "hashes" || slot == RelayAnyMax) slot.clear();
+QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider, const QString &secret, QString *call, const QString &own) {
+    auto slot = RelayOwnSource(own, RelayProfileAccount(type, server, port, secret));
+    // An account of the other service (MRTT switched from VK to MAX) counts as none chosen.
+    if (slot == "hashes" || slot == RelayAnyMax || slot.startsWith("max") != (provider == "max")) slot.clear();
     QString ignored;
     const auto accounts = RelayAccounts(slot.isEmpty() ? &ignored : error);
     bool found = false, signedOut = false;
@@ -434,9 +436,9 @@ QJsonObject RelayTurnAccount(const QString &type, const QString &server, int por
 }
 // Where a profile takes its TURN: the account it chose, whatever its service; none chosen is the first VK account, or the
 // first MAX one for RelayAnyMax, and guest VK Teams calls when there is none. {"provider": "teams"} for the guest calls, a turn_account otherwise.
-QJsonObject RelayTurnSource(const QString &type, const QString &server, int port, const QString &secret, const QString &fallback, QString *error, QString *call) {
+QJsonObject RelayTurnSource(const QString &type, const QString &server, int port, const QString &secret, const QString &fallback, QString *error, QString *call, const QString &own) {
     const QJsonObject guest{{"provider", "teams"}};
-    auto slot = RelayProfileAccount(type, server, port, secret, fallback);
+    auto slot = RelayOwnSource(own, RelayProfileAccount(type, server, port, secret, fallback));
     if (slot == "teams") return guest;
     const auto provider = slot == RelayAnyMax || slot.startsWith("max") ? QStringLiteral("max") : QStringLiteral("vk");
     if (slot == "hashes" || slot == RelayAnyMax) slot.clear();
@@ -450,7 +452,7 @@ QJsonObject RelayTurnSource(const QString &type, const QString &server, int port
         if (!any && !unread.isEmpty()) { *error = unread; return {}; }
         if (!any) return guest;
     }
-    return RelayTurnAccount(type, server, port, error, provider, secret, provider == "vk" ? call : nullptr);
+    return RelayTurnAccount(type, server, port, error, provider, secret, provider == "vk" ? call : nullptr, own);
 }
 void RelayHideField(QFormLayout *form, QWidget *field) {
     // Qt 6.2 builds lack QFormLayout::setRowVisible.
@@ -636,15 +638,9 @@ QWidget *RelayAddAccountButtons(QComboBox *picker) {
     });
     return row;
 }
-void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret) {
-    RelaySelectAccount(picker, RelayProfileAccount(type, server, port, secret));
-}
-void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret) {
-    // With a secret an empty choice is stored too, so this profile no longer follows an old choice for the server;
-    // also without a bound account, when the picker is off: an unbound old account must not stay in force.
-    if (!picker) return;
-    if (picker->isEnabled()) RelaySetProfileAccount(type, server, port, picker->currentData().toString(), secret);
-    else if (!secret.isEmpty()) RelaySetProfileAccount(type, server, port, QString(), secret);
+QString RelayPickedSource(const QComboBox *picker) {
+    const auto source = picker->isEnabled() ? picker->currentData().toString() : QString();
+    return source.isEmpty() ? QString::fromLatin1(RelayFirst) : source;
 }
 QString RelayAccountToken(QString *error) {
     return relayAccountValue("vk-calls-token", 0, error).toString();
@@ -654,9 +650,11 @@ void RelayKeepUnlinkedAccount(const QString &provider) {
     auto *settings = Configs::dataManager->settingsRepo.get();
     auto all = QJsonDocument::fromJson(settings->vk_account_selection.toUtf8()).object();
     bool changed = false;
-    const auto keep = [&](const QString &type, const QString &server, int port, const QString &secret, const QString &fallback) {
-        const auto choice = RelayProfileAccount(type, server, port, secret, fallback);
+    const auto keep = [&](const QString &type, const QString &server, int port, const QString &secret, const QString &fallback, QString &own) {
+        const auto choice = RelayOwnSource(own, RelayProfileAccount(type, server, port, secret, fallback));
         if (type == "mrtt" ? choice.startsWith(slot) : provider == "max" ? choice != RelayAnyMax : !choice.isEmpty() && choice != "hashes") return;
+        // A choice kept in the profile stays there; one kept for the server stays with the server.
+        if (!own.isEmpty()) { own = slot; return; }
         all[relayAccountKey(type, server, port, secret)] = slot;
         changed = true;
     };
@@ -664,18 +662,21 @@ void RelayKeepUnlinkedAccount(const QString &provider) {
         const auto profile = Configs::dataManager->profilesRepo->GetProfile(id);
         if (!profile) continue;
         auto *outbound = profile->outbound.get();
+        const auto saveMoved = qScopeGuard([&, before = outbound->ExportToJson()] {
+            if (outbound->ExportToJson() != before) Configs::dataManager->profilesRepo->Save(profile);
+        });
         if (auto *relay = dynamic_cast<Configs::mrtt *>(outbound)) {
-            if (relay->provider == provider && !(relay->useServer && relay->HasServerBinding())) keep(type, relay->server, relay->server_port, relay->password, {});
+            if (relay->provider == provider && !(relay->useServer && relay->HasServerBinding())) keep(type, relay->server, relay->server_port, relay->password, {}, relay->turnSource);
             continue;
         }
-        if (auto *relay = dynamic_cast<Configs::qwdtt *>(outbound)) keep(type, relay->server, relay->server_port, relay->password, RelayDefaultSource(relay->preferTeams, relay->preferMax));
-        if (auto *relay = dynamic_cast<Configs::wdttplus *>(outbound)) keep(type, relay->server, relay->server_port, relay->password, RelayDefaultSource(relay->preferTeams, relay->preferMax));
-        if (auto *relay = dynamic_cast<Configs::freeturn *>(outbound); relay && relay->provider != "direct") keep(type, relay->server, relay->server_port, {}, RelayDefaultSource(relay->preferTeams, relay->preferMax));
+        if (auto *relay = dynamic_cast<Configs::qwdtt *>(outbound)) keep(type, relay->server, relay->server_port, relay->password, RelayDefaultSource(relay->preferTeams, relay->preferMax), relay->turnSource);
+        if (auto *relay = dynamic_cast<Configs::wdttplus *>(outbound)) keep(type, relay->server, relay->server_port, relay->password, RelayDefaultSource(relay->preferTeams, relay->preferMax), relay->turnSource);
+        if (auto *relay = dynamic_cast<Configs::freeturn *>(outbound); relay && relay->provider != "direct") keep(type, relay->server, relay->server_port, {}, RelayDefaultSource(relay->preferTeams, relay->preferMax), relay->turnSource);
         if (auto *relay = dynamic_cast<Configs::csqtt *>(outbound)) {
             // A profile with its own token or call hashes never used the account (csqtt::Prepare).
             const bool own = (relay->hashSource == "auto_js" && !relay->vkAccessToken.trimmed().isEmpty()) ||
                              (relay->hashSource != "auto_js" && relay->hashSource != "auto" && !relay->hashes.isEmpty());
-            if (!own) keep(type, relay->server, relay->server_port, relay->password, RelayDefaultSource(relay->preferTeams, relay->preferMax));
+            if (!own) keep(type, relay->server, relay->server_port, relay->password, RelayDefaultSource(relay->preferTeams, relay->preferMax), relay->turnSource);
         }
     }
     if (!changed) return;

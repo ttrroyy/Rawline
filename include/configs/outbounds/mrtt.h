@@ -13,6 +13,8 @@ public:
     QString password;
     // vk or max: whose call gives TURN.
     QString provider = "vk";
+    // The account of that service this profile uses, once chosen in it (RelayOwnSource).
+    QString turnSource;
     // The link's server access (sa): pin, bp, prov, dns, dk. With dns+dk the server's account can serve this profile.
     QString serverAccess;
     // A v3 link's server binding (ProfileTurnBindings JSON), as the app stores it.

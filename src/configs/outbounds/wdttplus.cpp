@@ -68,6 +68,7 @@ bool wdttplus::ParseFromJson(const QJsonObject &source) {
     outbound::ParseFromJson(object);
     preferTeams = object["prefer_teams"].toBool();
     preferMax = RelayImportDefaults::WantsMax(object);
+    turnSource = object["turn_source"].toString();
     password = object["password"].toString();
     hashSource = object["hash_source"].toString(hashSource);
     if (hashSource != "auto" && hashSource != "manual") return false;
@@ -186,6 +187,7 @@ QJsonObject wdttplus::ExportToJson() {
         {"workers", workers}, {"captcha_mode", captchaMode}, {"device_id", deviceID},
         {"prefer_teams", preferTeams}, {"manual_hashes_override", manualRelayHashes}, {"hash_source", hashSource}, {"auto_hash_count", autoHashCount}};
     if (preferMax) object["prefer_max"] = true;
+    if (!turnSource.isEmpty()) object["turn_source"] = turnSource;
     if (maxWorkers > 0) object["max_workers"] = maxWorkers;
     if (legacy) object["legacy"] = true;
     if (legacy) object["engine"] = engine;
@@ -196,7 +198,7 @@ QJsonObject wdttplus::ExportToJson() {
     return object;
 }
 
-QJsonObject wdttplus::ExportIdentity() { auto object = ExportToJson(); object.remove("prefer_teams"); object.remove("prefer_max"); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
+QJsonObject wdttplus::ExportIdentity() { auto object = ExportToJson(); object.remove("prefer_teams"); object.remove("prefer_max"); object.remove("turn_source"); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
 
 QString wdttplus::ExportToLink() {
     // The device id is per installation and never travels in a link.
@@ -230,7 +232,7 @@ QString wdttplus::Prepare() {
     }
     hashes = qwdtt::NormalizeHashes(hashes);
     QString accountError;
-    const auto turnAccount = RelayTurnSource("wdttplus", server, server_port, password, RelayDefaultSource(preferTeams, preferMax), &accountError);
+    const auto turnAccount = RelayTurnSource("wdttplus", server, server_port, password, RelayDefaultSource(preferTeams, preferMax), &accountError, nullptr, turnSource);
     if (!accountError.isEmpty()) return accountError;
     const bool teams = turnAccount["provider"] == "teams";
     workers = NormalizeWorkers(workers, maxWorkers);

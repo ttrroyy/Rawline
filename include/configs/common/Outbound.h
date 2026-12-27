@@ -192,6 +192,8 @@ namespace Configs
 
         QString ExportJsonLink(bool stripMetadata = false) {
             auto json = ExportToJson();
+            // Names an account of this installation; its service stays (prefer_teams, prefer_max, provider).
+            if (!stripMetadata) json.remove("turn_source");
             if (stripMetadata) {
                 json.remove("tag");
             } else if (json["type"].toString() != "qwdtt" || json["device_id"].toString() == RelayDeviceID()) {

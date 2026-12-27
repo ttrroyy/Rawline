@@ -13,6 +13,8 @@ public:
     // VK Teams instead of a VK account: TURN from guest VK Teams calls (freeturn/teams.go).
     bool preferTeams = false;
     bool preferMax = false;
+    // Where this profile takes its TURN, once chosen in it (RelayOwnSource).
+    QString turnSource;
     QJsonObject kcp;
     bool ParseFromJson(const QJsonObject &) override;
     bool ParseFromLink(const QString &) override;

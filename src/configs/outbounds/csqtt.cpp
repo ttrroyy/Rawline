@@ -79,6 +79,7 @@ bool csqtt::ParseFromJson(const QJsonObject &source) {
     customTurnIps = object["custom_turn_ips"].toString();
     vkAnonPath = object["vk_anon_path"].toString("vkcalls");
     preferMax = object.contains("prefer_teams") || object.contains("prefer_max") ? RelayImportDefaults::WantsMax(object) : dataManager && RelayImportDefaults::Max("csqtt");
+    turnSource = object["turn_source"].toString();
     preferTeams = object.contains("prefer_teams") ? object["prefer_teams"].toBool() : dataManager && RelayImportDefaults::Flag("csqtt", "prefer_teams");
     if (hashSource == "auto_js" || (!object.contains("hash_source") && vkAnonPath == "auto_js")) {
         hashSource = "auto_js"; vkAnonPath = "auto_js";
@@ -181,14 +182,16 @@ bool csqtt::ParseFromLink(const QString &link) {
     return ParseFromJson(object);
 }
 QJsonObject csqtt::ExportToJson() {
-    return {{"type","csqtt"},{"tag",name},{"server",server},{"server_port",server_port},
+    QJsonObject object{{"type","csqtt"},{"tag",name},{"server",server},{"server_port",server_port},
         {"password",password},{"hashes",QJsonArray::fromStringList(hashes)},{"workers",workers},
         {"turn_tcp",turnTCP},{"obfs",obfs},{"vk_anon_path",vkAnonPath},{"captcha_mode",captchaMode},{"device_id",deviceID},
         {"manual_hashes_override",manualRelayHashes},{"hash_source",hashSource},{"auto_hash_count",autoHashCount},{"vk_access_token",vkAccessToken},
         {"turn_transport",turnTransport},{"srtp_mode",srtpMode},{"fingerprint",fingerprint},
         {"client_ids",clientIds},{"custom_turn_ips",customTurnIps},{"csqtt_version",version},{"dpi_split",dpiSplit},{"prefer_teams",preferTeams},{"prefer_max",preferMax}};
+    if (!turnSource.isEmpty()) object["turn_source"] = turnSource;
+    return object;
 }
-QJsonObject csqtt::ExportIdentity() { auto object = ExportToJson(); object.remove("prefer_teams"); object.remove("prefer_max"); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
+QJsonObject csqtt::ExportIdentity() { auto object = ExportToJson(); object.remove("prefer_teams"); object.remove("prefer_max"); object.remove("turn_source"); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
 QString csqtt::ExportToLink() {
     const auto encode = [](const QString &value) { return QString::fromLatin1(QUrl::toPercentEncoding(value)); };
     QString result = "csqtt://connect?v=2&host="+encode(server)+"&peer="+QString::number(server_port)+"&password="+encode(password);
@@ -210,7 +213,8 @@ QString csqtt::Prepare() {
     // Own access predates the per-profile choice: only a choice made for this profile overrides it, never an
     // older one for the whole server (a later import on the same address must not inherit an unbound account).
     QString chosen;
-    if (ownToken || ownHashes) RelayProfileAccountChosen("csqtt", server, server_port, password, &chosen);
+    if (!turnSource.isEmpty()) chosen = RelayOwnSource(turnSource, {});
+    else if (ownToken || ownHashes) RelayProfileAccountChosen("csqtt", server, server_port, password, &chosen);
     else chosen = RelayProfileAccount("csqtt", server, server_port, password, RelayDefaultSource(preferTeams, preferMax));
     const bool useOwn = (ownToken || ownHashes) && (chosen.isEmpty() || chosen == "hashes");
     QString effectiveToken;
@@ -220,7 +224,7 @@ QString csqtt::Prepare() {
         effectiveToken = ownToken ? vkAccessToken.trimmed() : QString();
     } else {
         QString accountError;
-        const auto source = RelayTurnSource("csqtt", server, server_port, password, RelayDefaultSource(preferTeams, preferMax), &accountError);
+        const auto source = RelayTurnSource("csqtt", server, server_port, password, RelayDefaultSource(preferTeams, preferMax), &accountError, nullptr, turnSource);
         if (!accountError.isEmpty()) return accountError;
         // A VK account joins through the client's own Auto JS.
         if (source["provider"] == "vk") {
@@ -264,7 +268,7 @@ QString csqtt::Prepare() {
         config["vk_anon_path"] = "auto_js";
         config["vk_access_token"] = effectiveToken;
     }
-    config.remove("auto_hash_count");
+    config.remove("auto_hash_count"); config.remove("turn_source");
     config["backend"] = "csqtt"; config["peer"] = endpoint(server,server_port);
     config["protocol_variant"] = version == "2.1.9" ? "compat" : version == "2.5.3" ? "csqttr" : version == "2.6.0" ? "csqtt26" : "legacy";
     config["listen"] = endpoint("127.0.0.1",udp.localPort()); config["socks"] = endpoint(socksAddress,socksPort);

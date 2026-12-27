@@ -61,13 +61,11 @@ void EditMRTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     }
     auto source = o->provider == "teams" ? QStringLiteral("teams")
                   : o->useServer && o->HasServerBinding() ? "server:" + o->provider
-                  : RelayProfileAccount("mrtt", o->server, o->server_port, o->password);
-    // An account of another service than the profile's counts as none chosen; the first one of its service is taken.
-    if (o->provider == "max" && !source.startsWith("max") && !source.startsWith("server:"))
-        for (int i = account->count() - 1; i >= 0; --i)
-            if (account->itemData(i).toString().startsWith("max")) source = account->itemData(i).toString();
-    // An unlinked account of the profile's service stays named; anything else not in the list counts as none chosen.
-    if (account->findData(source) < 0 && !source.startsWith(o->provider == "max" ? "max" : "account")) source.clear();
+                  : RelayOwnSource(o->turnSource, RelayProfileAccount("mrtt", o->server, o->server_port, o->password));
+    // An account of another service than the profile's counts as none chosen: the first one of its service. An unlinked
+    // account of its own service stays named.
+    if (o->provider == "max" && !source.startsWith("max") && !source.startsWith("server:")) source = QString::fromLatin1(RelayAnyMax);
+    if (o->provider == "vk" && !source.startsWith("account") && !source.startsWith("server:")) source.clear();
     RelaySelectAccount(account, source);
     workers->setValue(o->workers);
     transport->setCurrentIndex(qMax(0, transport->findData(o->turnTransport)));
@@ -90,13 +88,12 @@ bool EditMRTT::onEnd() {
     const bool server = source.startsWith("server:");
     if (server) o->provider = source.mid(7);
     else if (source == "teams") o->provider = source;
-    else if (source.startsWith("max")) o->provider = "max";
-    else if (!source.isEmpty() || o->provider == "teams") o->provider = "vk";
+    else o->provider = source.startsWith("max") || source == RelayAnyMax ? "max" : "vk";
     if (server || o->HasServerBinding()) o->useServer = server;
     o->workers = workers->value();
     o->turnTransport = transport->currentData().toString();
     o->srtpMode = srtp->currentData().toString();
     o->customTurnIps = customTurnIps->text().trimmed();
-    if (!server && source != "teams") RelaySetProfileAccount("mrtt", get_edit_text_serverAddress().trimmed(), p, source, o->password);
+    o->turnSource = server || source == "teams" || source == RelayAnyMax ? QString::fromLatin1(RelayFirst) : RelayPickedSource(account);
     return true;
 }

@@ -15,6 +15,8 @@ namespace Configs {
         [[nodiscard]] QString NativePingConfig(const QString &transportConfig) const;
         bool preferTeams = false;
         bool preferMax = false;
+        // Where this profile takes its TURN, once chosen in it (RelayOwnSource).
+        QString turnSource;
     QString hashSource = "manual";
         int autoHashCount = 1;
         QString mode = "wg";

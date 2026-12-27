@@ -87,7 +87,7 @@ void EditFreeTurn::onStart(std::shared_ptr<Configs::Profile> profile) {
     dnsServers->setText(o->dnsServers); turnHost->setText(o->turnHost); threads->setValue(o->threads); streamsPerCred->setValue(o->streamsPerCred);
     obfTiming->setValue(o->obfTiming); bond->setChecked(o->bond); manualCaptcha->setChecked(o->manualCaptcha);
     if (auto *account = findChild<QComboBox *>("relayAccountPicker"))
-        RelaySelectAccount(account, RelayProfileAccount("freeturn", o->server, o->server_port, {}, RelayDefaultSource(o->preferTeams, o->preferMax)));
+        RelaySelectAccount(account, RelayOwnSource(o->turnSource, RelayProfileAccount("freeturn", o->server, o->server_port, {}, RelayDefaultSource(o->preferTeams, o->preferMax))));
 }
 bool EditFreeTurn::onEnd() {
     auto *o = dynamic_cast<Configs::freeturn *>(ent->outbound.get()); if (!o) return false;
@@ -99,7 +99,6 @@ bool EditFreeTurn::onEnd() {
     o->dnsServers = dnsServers->text().trimmed(); o->turnHost = turnHost->text().trimmed(); o->threads = threads->value(); o->streamsPerCred = streamsPerCred->value();
     o->obfTiming = obfTiming->value(); o->bond = bond->isChecked(); o->manualCaptcha = manualCaptcha->isChecked();
     if (const auto error = o->Validate(); !error.isEmpty()) { MessageBoxWarning("FreeTurn", error); return false; }
-    if (auto *account = findChild<QComboBox *>("relayAccountPicker")) { o->preferTeams = account->currentData().toString() == "teams"; o->preferMax = account->currentData().toString() == RelayAnyMax; }
-    RelaySaveProfileAccount(findChild<QComboBox *>("relayAccountPicker"), "freeturn", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt());
+    if (auto *account = findChild<QComboBox *>("relayAccountPicker")) { o->turnSource = RelayPickedSource(account); o->preferTeams = o->turnSource == "teams"; o->preferMax = o->turnSource == RelayAnyMax || o->turnSource.startsWith("max"); }
     return true;
 }

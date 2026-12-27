@@ -40,6 +40,10 @@ QJsonArray RelayAccounts(QString *error);
 inline constexpr char RelayAnyMax[] = "any-max";
 // What a profile with no choice of its own follows: its "prefer" fields as a choice.
 inline QString RelayDefaultSource(bool teams, bool max) { return teams ? QStringLiteral("teams") : max ? QString::fromLatin1(RelayAnyMax) : QString(); }
+// The source a profile keeps in itself ("turn_source"): "first" for the first bound account, "teams", RelayAnyMax or a slot;
+// empty while none was chosen in it. Copies of one server so work through different accounts.
+inline constexpr char RelayFirst[] = "first";
+inline QString RelayOwnSource(const QString &own, const QString &stored) { return own.isEmpty() ? stored : own == QLatin1String(RelayFirst) ? QString() : own; }
 // A server's own choice: a slot, RelayAnyMax, "hashes", or empty for the first bound VK account.
 QString RelayProfileAccount(const QString &type, const QString &server, int port, const QString &secret = {}, const QString &fallback = {});
 // The choice stored for this very profile (server, port and secret), without the older server-wide one; false when none.
@@ -54,14 +58,13 @@ QComboBox *RelayAccountPicker(QWidget *parent);
 QWidget *RelayAddAccountButtons(QComboBox *picker);
 // Chooses a slot; one whose account is gone stays in the list, named as unlinked.
 void RelaySelectAccount(QComboBox *picker, const QString &slot);
-// With a secret the choice belongs to that profile alone; an older choice for the whole server is read as its default.
-void RelayShowProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret = {});
-void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QString &server, int port, const QString &secret = {});
+// The picker's choice as a profile keeps it (turn_source).
+QString RelayPickedSource(const QComboBox *picker);
 // The turn_account of a launch, or empty when the profile works by hashes.
-QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider = QStringLiteral("vk"), const QString &secret = {}, QString *call = nullptr);
+QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider = QStringLiteral("vk"), const QString &secret = {}, QString *call = nullptr, const QString &own = {});
 // The profile's TURN source of any service; {"provider": "teams"} for guest calls, also when nothing is bound or chosen.
 // A chosen account that was unlinked or signed out is an error, never the guest calls.
-QJsonObject RelayTurnSource(const QString &type, const QString &server, int port, const QString &secret, const QString &fallback, QString *error, QString *call = nullptr);
+QJsonObject RelayTurnSource(const QString &type, const QString &server, int port, const QString &secret, const QString &fallback, QString *error, QString *call = nullptr, const QString &own = {});
 // The bound MAX account: {token, group}; an error when none is bound.
 QJsonObject RelayMaxAccount(QString *error);
 bool ConfirmMaxRisk(QWidget *parent);

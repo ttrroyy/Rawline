@@ -62,6 +62,7 @@ bool freeturn::ParseFromJson(const QJsonObject &source) {
     hashSource = o["hash_source"].toString("manual");
     preferTeams = o["prefer_teams"].toBool();
     preferMax = RelayImportDefaults::WantsMax(o);
+    turnSource = o["turn_source"].toString();
     threads = o["threads"].toInt(12);
     streamsPerCred = o["streams_per_cred"].toInt(12);
     relayTransport = o["relay_transport"].toString("tcp");
@@ -110,10 +111,11 @@ QJsonObject freeturn::ExportToJson() {
         {"obf_profile", obfProfile}, {"obf_key", obfKey}, {"obf_timing", obfTiming}, {"client_id", clientId}, {"dns_mode", dnsMode}, {"dns_servers", dnsServers},
         {"manual_captcha", manualCaptcha}, {"turn_host", turnHost}, {"wg_config", wgConfig}};
     if (!kcp.isEmpty()) o["kcp"] = kcp;
+    if (!turnSource.isEmpty()) o["turn_source"] = turnSource;
     return o;
 }
 
-QJsonObject freeturn::ExportIdentity() { auto o = ExportToJson(); o.remove("name"); o.remove("client_id"); o.remove("prefer_teams"); o.remove("prefer_max"); return o; }
+QJsonObject freeturn::ExportIdentity() { auto o = ExportToJson(); o.remove("name"); o.remove("client_id"); o.remove("prefer_teams"); o.remove("prefer_max"); o.remove("turn_source"); return o; }
 
 QString freeturn::ExportToLink() {
     QJsonObject o{{"v", 1}, {"provider", provider}, {"peer", hostPort(server, server_port)}, {"transport", relayTransport}, {"mode", tunnelMode}};
@@ -140,7 +142,7 @@ QString freeturn::Prepare() {
     QJsonObject source;
     if (provider != "direct") {
         QString error, accountCall;
-        source = RelayTurnSource("freeturn", server, server_port, {}, RelayDefaultSource(preferTeams, preferMax), &error, calls.isEmpty() ? &accountCall : nullptr);
+        source = RelayTurnSource("freeturn", server, server_port, {}, RelayDefaultSource(preferTeams, preferMax), &error, calls.isEmpty() ? &accountCall : nullptr, turnSource);
         if (source["provider"] == "vk") vkToken = source["token"].toString();
         if (!accountCall.isEmpty()) calls << CallLink(accountCall);
         if (!error.isEmpty()) return "FreeTurn: " + error;

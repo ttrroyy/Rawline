@@ -146,6 +146,7 @@ bool mrtt::ParseFromJson(const QJsonObject &source) {
     password = object["password"].toString();
     // Profiles of earlier versions name the provider "transport"; Jitsi is not MRTT 1.3's.
     provider = object["provider"].toString(object["transport"].toString() == "max" ? "max" : "vk");
+    turnSource = object["turn_source"].toString();
     serverAccess = object["server_access"].toString();
     binding = object["binding"].toString();
     useServer = object["use_server"].toBool(jsonObject(binding.isEmpty() ? serverAccess : binding)["server_selected"].toBool(true));
@@ -210,11 +211,13 @@ bool mrtt::ParseFromLink(const QString &link) {
     return ParseFromJson(object);
 }
 QJsonObject mrtt::ExportToJson() {
-    return {{"type", "mrtt"}, {"tag", name}, {"server", server}, {"server_port", server_port}, {"password", password}, {"provider", provider},
+    QJsonObject object{{"type", "mrtt"}, {"tag", name}, {"server", server}, {"server_port", server_port}, {"password", password}, {"provider", provider},
             {"server_access", serverAccess}, {"binding", binding}, {"use_server", useServer}, {"workers", workers}, {"client_port", clientPort},
             {"diag_key", diagKey}, {"turn_transport", turnTransport}, {"srtp_mode", srtpMode}, {"custom_turn_ips", customTurnIps}};
+    if (!turnSource.isEmpty()) object["turn_source"] = turnSource;
+    return object;
 }
-QJsonObject mrtt::ExportIdentity() { auto object = ExportToJson(); object.remove("tag"); object.remove("workers"); object.remove("use_server"); object.remove("provider"); return object; }
+QJsonObject mrtt::ExportIdentity() { auto object = ExportToJson(); object.remove("tag"); object.remove("workers"); object.remove("use_server"); object.remove("provider"); object.remove("turn_source"); return object; }
 // LegacyMrttLink.shareProfile of the app.
 QString mrtt::ExportToLink() {
     const auto encode = [](const QString &value) { return QString::fromLatin1(QUrl::toPercentEncoding(value)); };
@@ -249,7 +252,7 @@ QString mrtt::Prepare() {
     int limit = MaxWorkers;
     // Nothing bound and nothing chosen: guest calls, as in the other relay profiles.
     const auto noAccount = [this] {
-        if (RelayProfileAccount("mrtt", server, server_port, password).startsWith(provider == "max" ? "max" : "account")) return false;
+        if (RelayOwnSource(turnSource, RelayProfileAccount("mrtt", server, server_port, password)).startsWith(provider == "max" ? "max" : "account")) return false;
         QString unread;
         for (const auto &entry : RelayAccounts(&unread))
             if (entry.toObject()["provider"] == provider) return false;
@@ -265,7 +268,7 @@ QString mrtt::Prepare() {
         config["binding"] = QJsonObject{{"provider", grant["provider"]}, {"url", grant["url"]}, {"grant", grant["grant"]}, {"pin", grant["pin"]}, {"dns", grant["dns"]}, {"dk", grant["dk"]}};
     } else {
         QString error;
-        const auto account = RelayTurnAccount("mrtt", server, server_port, &error, provider, password);
+        const auto account = RelayTurnAccount("mrtt", server, server_port, &error, provider, password, nullptr, turnSource);
         if (!error.isEmpty()) return "MRTT: " + error;
         if (account.isEmpty()) return RuText("MRTT: привяжите аккаунт %1 в лаборатории аккаунтов").arg(provider.toUpper());
         config["turn_account"] = account;

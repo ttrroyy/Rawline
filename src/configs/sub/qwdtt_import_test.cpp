@@ -65,6 +65,7 @@
 #include "include/scanner/ScanProfiles.h"
 #include "NkrVersion.h"
 #include "include/ui/profile/edit_qwdtt.h"
+#include "include/ui/profile/edit_mrtt.h"
 #include "include/ui/setting/dialog_vk_relay.h"
 #include <QStandardItemModel>
 #include "include/ui/profile/edit_csqtt.h"
@@ -1893,6 +1894,47 @@ proxies:
             auto *picker = editor.findChild<QComboBox *>("relayAccountPicker");
             check(picker && picker->currentData() == "account" && editor.findChild<QPushButton *>("relayAddVK") && editor.findChild<QPushButton *>("relayAddMax"),
                   "the editor keeps an unlinked account chosen and adds accounts of both services");
+        }
+        {
+            // Copies of one server, each through its own source: the editor keeps the choice in the profile.
+            const auto copy = add("lab-first", false);
+            const auto relayOf = [&](int id) { return std::dynamic_pointer_cast<Configs::qwdtt>(repo->GetProfile(id)->outbound); };
+            const auto choose = [&](int id, const QString &source) {
+                const auto profile = repo->GetProfile(id);
+                dynamic_cast<Configs::qwdtt *>(profile->outbound.get())->turnSource = source;
+                repo->Save(profile);
+            };
+            choose(first, "max-2"); choose(copy, "teams");
+            const auto launch = [&](int id) {
+                const auto relay = relayOf(id);
+                error.clear();
+                return RelayTurnSource("qwdtt", relay->server, relay->server_port, relay->password, {}, &error, nullptr, relay->turnSource);
+            };
+            check(launch(copy)["provider"] == "teams" && error.isEmpty() && launch(first).isEmpty() && !error.isEmpty(), "two copies of a server keep different TURN sources");
+            Configs::qwdtt restored;
+            check(restored.ParseFromJson(relayOf(first)->ExportToJson()) && restored.turnSource == "max-2" &&
+                  !QByteArray::fromBase64(restored.ExportJsonLink().mid(QStringLiteral("rawline://add/").size()).toLatin1(), QByteArray::Base64UrlEncoding).contains("turn_source"),
+                  "the TURN source is stored in the profile and never shared");
+            choose(copy, RelayFirst);
+            check(launch(copy)["provider"] == "teams" && error.isEmpty(), "an explicit first account overrides the older choice of the server");
+            RelayKeepUnlinkedAccount("vk");
+            check(relayOf(copy)->turnSource == "account" && relayOf(first)->turnSource == "max-2", "unlinking VK holds only the profiles that ran on it");
+            for (const auto &type : {QStringLiteral("qwdtt"), QStringLiteral("wdttplus"), QStringLiteral("csqtt"), QStringLiteral("freeturn"), QStringLiteral("mrtt")}) {
+                const QJsonObject incoming{{"tag", "s"}, {"name", "s"}, {"server", "203.0.113.77"}, {"server_port", 56000}, {"password", "p"}};
+                auto old = incoming; old["_type"] = type; old["turn_source"] = "max-2";
+                check(Subscription::PreserveRelaySettings(type, incoming, {old})["turn_source"] == "max-2", "a subscription update keeps the profile's TURN source");
+            }
+            {
+                auto profile = Configs::ProfilesRepo::NewProfile("mrtt");
+                auto *relay = dynamic_cast<Configs::mrtt *>(profile->outbound.get());
+                relay->server = "203.0.113.77"; relay->server_port = 46000; relay->password = "p"; relay->provider = "max";
+                EditMRTT editor;
+                editor.onStart(profile);
+                auto *picker = editor.findChild<QComboBox *>("relayAccountPicker");
+                check(picker && picker->currentData() == QString::fromLatin1(RelayAnyMax), "an MRTT profile on MAX is not shown as VK");
+            }
+            QList<int> done{copy};
+            repo->BatchDeleteProfiles(done, false, false);
         }
         QList<int> added{first, guest};
         repo->BatchDeleteProfiles(added, false, false);

@@ -238,7 +238,7 @@ void EditWdttPlus::onStart(std::shared_ptr<Configs::Profile> profile) {
     auto *o = dynamic_cast<Configs::wdttplus *>(ent->outbound.get());
     if (!o) return;
     if (auto *picker = findChild<QComboBox *>("relayAccountPicker"))
-        RelaySelectAccount(picker, RelayProfileAccount("wdttplus", o->server, o->server_port, o->password, RelayDefaultSource(o->preferTeams, o->preferMax)));
+        RelaySelectAccount(picker, RelayOwnSource(o->turnSource, RelayProfileAccount("wdttplus", o->server, o->server_port, o->password, RelayDefaultSource(o->preferTeams, o->preferMax))));
     password->setText(o->password);
     autoHashCount->setValue(o->autoHashCount);
     hashSource->setCurrentIndex(o->hashSource == "auto" ? 1 : 0);
@@ -310,8 +310,7 @@ bool EditWdttPlus::onEnd() {
         o->rawPort = rawPort->value();
     }
     if (auto *picker = findChild<QComboBox *>("relayAccountPicker")) {
-        o->preferTeams = picker->currentData().toString() == "teams"; o->preferMax = picker->currentData().toString() == RelayAnyMax;
-        RelaySetProfileAccount("wdttplus", get_edit_text_serverAddress().trimmed(), get_edit_text_serverPort().toInt(), picker->currentData().toString(), o->password);
+        o->turnSource = RelayPickedSource(picker); o->preferTeams = o->turnSource == "teams"; o->preferMax = o->turnSource == RelayAnyMax || o->turnSource.startsWith("max");
     }
     return true;
 }

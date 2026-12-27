@@ -672,7 +672,7 @@ namespace Subscription {
             if (candidates.size() != 1) return incoming;
             const auto &old = candidates.first();
             if (type == "freeturn") incoming["prefer_max"] = old.value("prefer_max").toBool();
-            for (const auto *key : {"prefer_teams", "relay_transport", "threads", "streams_per_cred", "dns_mode"})
+            for (const auto *key : {"prefer_teams", "turn_source", "relay_transport", "threads", "streams_per_cred", "dns_mode"})
                 if (type == "freeturn" && old.contains(key)) incoming[key] = old.value(key);
             if (type == "olcrtc") {
                 if (old.contains("dns")) incoming["dns"] = old.value("dns");
@@ -734,12 +734,13 @@ namespace Subscription {
             if (type == "qwdtt" || type == "wdttplus" || type == "csqtt") {
                 incoming["prefer_teams"] = old.value("prefer_teams").toBool();
                 incoming["prefer_max"] = old.value("prefer_max").toBool();
+                if (old.contains("turn_source")) incoming["turn_source"] = old.value("turn_source");
             }
             if (type == "mrtt") {
                 if (old.value("server")==incoming.value("server") && old.value("server_port")==incoming.value("server_port") &&
                     old.value("password")==incoming.value("password") && old.value("binding")==incoming.value("binding") &&
                     old.value("server_access")==incoming.value("server_access")) {
-                    for (const auto *key : {"provider", "use_server"}) if (old.contains(key)) incoming[key] = old.value(key);
+                    for (const auto *key : {"provider", "use_server", "turn_source"}) if (old.contains(key)) incoming[key] = old.value(key);
                 }
                 for (const auto *key : {"srtp_mode", "turn_transport", "custom_turn_ips"})
                     if (old.contains(key)) incoming[key] = old.value(key);
