@@ -129,5 +129,5 @@ jobs:
           args=()
           if [[ "$RELEASE_TAG" == *-beta.* ]]; then args+=(--prerelease --latest=false); else args+=(--latest); fi
           gh release create "$RELEASE_GIT_TAG" deployment/* \
-            --verify-tag --title "$RELEASE_TAG" "${args[@]}" \
+            --verify-tag --title "Rawline $RELEASE_TAG" "${args[@]}" \
             --notes-file "$RUNNER_TEMP/release-notes.md"

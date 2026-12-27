@@ -50,7 +50,7 @@ jobs:
             return 1
           }
           create_draft() {
-            gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+            gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Rawline $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
           }
           retry create_draft
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
