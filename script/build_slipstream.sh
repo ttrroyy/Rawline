@@ -21,7 +21,7 @@ esac
 python3 script/fetch_pinned_source.py https://github.com/Mygod/slipstream-rust.git "$revision" slipstream-source
 git -C slipstream-source submodule update --init --recursive --depth 1
 rustup toolchain install 1.97.1 --profile minimal
-rustup target add --toolchain 1.97.1 "$target"
+source script/rust_target.sh
 features=()
 if [ "$RUNNER_OS" = Windows ]; then
     msvc_bin="$(cygpath -u "$VCToolsInstallDir")/bin/Host${VSCMD_ARG_HOST_ARCH}/${VSCMD_ARG_TGT_ARCH}"
@@ -68,12 +68,13 @@ else
         [ "$CMAKE_OSX_ARCHITECTURES" = aarch64 ] && export CMAKE_OSX_ARCHITECTURES=arm64
     fi
 fi
-cargo +1.97.1 build --release --locked --target "$target" --manifest-path slipstream-source/Cargo.toml -p slipstream-client "${features[@]}"
+cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path slipstream-source/Cargo.toml -p slipstream-client "${features[@]}"
 mkdir -p csqtt-artifact
 extension=''
 if [ "$RUNNER_OS" = Windows ]; then extension=.exe; fi
 cp "slipstream-source/target/$target/release/slipstream-client$extension" "csqtt-artifact/slipstream-client$extension"
 if [ "$RUNNER_OS" = Windows ]; then bash script/check_static_crt.sh csqtt-artifact/slipstream-client.exe; fi
+if [ "${RAWLINE_WIN7:-}" = 1 ]; then bash script/check_win7_imports.sh csqtt-artifact/slipstream-client.exe; fi
 cp slipstream-source/LICENSE csqtt-artifact/Slipstream-LICENSE
 printf '%s\n' 'Original source: https://github.com/Mygod/slipstream-rust' "Revision: $revision" 'Desktop integration: script/dnstun in Rawline' > csqtt-artifact/Slipstream-SOURCE
 tar -czf csqtt-artifact/slipstream-source.tar.gz --exclude=target --exclude=.git --exclude=.picoquic-build -C slipstream-source .

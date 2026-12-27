@@ -74,32 +74,27 @@ popd
 
 # Profiles of the wlruscfd/openflux-server fork (its openflux://import links): the fork's
 # exit nodes frame traffic their own way, so they run through the fork's bridge, not OpenFlux's.
-if [[ "${IS_LEGACY:-false}" == true ]]; then
-    echo "OpenFlux Key is not built for legacy systems"
-else
-    openfluxkey_revision=be7482d04eb7f80d87530226243cf86030225a0e
-    if [ ! -d openfluxkey-source/.git ]; then
-        python3 script/fetch_pinned_source.py https://github.com/wlruscfd/openflux-server.git "$openfluxkey_revision" openfluxkey-source
-    fi
-    test "$(git -C openfluxkey-source rev-parse HEAD)" = "$openfluxkey_revision"
-    mkdir -p openfluxkey-source/cmd/rawline-openfluxkey
-    cp script/openfluxkey/*.go openfluxkey-source/cmd/rawline-openfluxkey/
-    cp script/openfluxkey/bridge/*.go openfluxkey-source/bridge/
-    pushd openfluxkey-source
-    "$GOCMD" get github.com/chromedp/chromedp@v0.14.2
-    # pion/dtls before 3.1.13 has known holes (GHSA-7c2r-jhm9-43vf, GHSA-jm57-r6vj-mwg9), upstream still pins 3.1.9.
-    "$GOCMD" get github.com/pion/dtls/v3@v3.1.16
-    CGO_ENABLED=0 "$GOCMD" build -trimpath -ldflags='-s -w -checklinkname=0' -o "$DEST/openfluxkey$suffix" ./cmd/rawline-openfluxkey
-    cp LICENSE "$DEST/OpenFluxKey-LICENSE"
-    printf '%s\n' 'https://github.com/wlruscfd/openflux-server' "Revision: $openfluxkey_revision" 'Desktop integration: script/openfluxkey in Rawline' > "$DEST/OpenFluxKey-SOURCE"
-    tar -czf "$DEST/openfluxkey-source.tar.gz" --exclude=.git --exclude=.github .
-    popd
+openfluxkey_revision=be7482d04eb7f80d87530226243cf86030225a0e
+if [ ! -d openfluxkey-source/.git ]; then
+    python3 script/fetch_pinned_source.py https://github.com/wlruscfd/openflux-server.git "$openfluxkey_revision" openfluxkey-source
 fi
+test "$(git -C openfluxkey-source rev-parse HEAD)" = "$openfluxkey_revision"
+mkdir -p openfluxkey-source/cmd/rawline-openfluxkey
+cp script/openfluxkey/*.go openfluxkey-source/cmd/rawline-openfluxkey/
+cp script/openfluxkey/bridge/*.go openfluxkey-source/bridge/
+pushd openfluxkey-source
+"$GOCMD" get github.com/chromedp/chromedp@v0.14.2
+# pion/dtls before 3.1.13 has known holes (GHSA-7c2r-jhm9-43vf, GHSA-jm57-r6vj-mwg9), upstream still pins 3.1.9.
+"$GOCMD" get github.com/pion/dtls/v3@v3.1.16
+CGO_ENABLED=0 "$GOCMD" build -trimpath -ldflags='-s -w -checklinkname=0' -o "$DEST/openfluxkey$suffix" ./cmd/rawline-openfluxkey
+cp LICENSE "$DEST/OpenFluxKey-LICENSE"
+printf '%s\n' 'https://github.com/wlruscfd/openflux-server' "Revision: $openfluxkey_revision" 'Desktop integration: script/openfluxkey in Rawline' > "$DEST/OpenFluxKey-SOURCE"
+tar -czf "$DEST/openfluxkey-source.tar.gz" --exclude=.git --exclude=.github .
+popd
 
-# Xray-core-fedarisha needs Go 1.27, newer than the patched toolchain of the
-# Windows 7 and macOS 10.15 builds: S3 Bypass is not part of those.
-if [[ "${IS_LEGACY:-false}" == true ]]; then
-    echo "S3 Bypass is not built for legacy systems"
+# Xray-core-fedarisha needs Go 1.27, which has no build for macOS 10.15: S3 Bypass is not part of that package.
+if [[ "${IS_LEGACY:-false}" == true && "$GOOS" != windows ]]; then
+    echo "S3 Bypass is not built for macOS 10.15"
 else
     fedarisha_revision=5a3184e175b4126f585060f6a991d749844bdd56
     if [ ! -d fedarisha-source/.git ]; then
@@ -110,8 +105,8 @@ else
     cp script/s3bypass/*.go fedarisha-source/main/rawline-s3bypass/
     pushd fedarisha-source
     # Upstream pins 3.1.5, see OpenFlux Key above.
-    "$GOCMD" get github.com/pion/dtls/v3@v3.1.16
-    CGO_ENABLED=0 "$GOCMD" build -trimpath -ldflags='-s -w -buildid= -checklinkname=0' -o "$DEST/s3bypass$suffix" ./main/rawline-s3bypass
+    "${GOCMD127:-$GOCMD}" get github.com/pion/dtls/v3@v3.1.16
+    CGO_ENABLED=0 "${GOCMD127:-$GOCMD}" build -trimpath -ldflags='-s -w -buildid= -checklinkname=0' -o "$DEST/s3bypass$suffix" ./main/rawline-s3bypass
     cp LICENSE "$DEST/Xray-fedarisha-LICENSE"
     printf '%s\n' 'https://github.com/Fedarisha/Xray-core-fedarisha' "Revision: $fedarisha_revision" 'Desktop integration: script/s3bypass in Rawline' > "$DEST/Xray-fedarisha-SOURCE"
     tar -czf "$DEST/fedarisha-source.tar.gz" --exclude=.git --exclude=.github .

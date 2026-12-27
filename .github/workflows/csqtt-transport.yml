@@ -1,8 +1,90 @@
 name: Original CSQTT transport
 on:
   workflow_dispatch:
+    inputs:
+      windows7_only:
+        description: Only the transport programs of the Windows 7 package
+        type: boolean
+        default: false
 jobs:
+  windows7-rust:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+        client: [csqtt, aivpn, slipstream]
+        exclude:
+          # picoquic has no 32-bit Windows build.
+          - {arch: x86, client: slipstream}
+    runs-on: windows-2022
+    env:
+      ARCH: ${{ matrix.arch }}
+      RAWLINE_WIN7: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Install NASM for 32-bit CSQTT cryptography
+        if: matrix.arch == 'x86'
+        shell: pwsh
+        run: |
+          $nasmArchive = Join-Path $env:RUNNER_TEMP 'nasm-3.02-win64.zip'
+          Invoke-WebRequest -Uri 'https://www.nasm.us/pub/nasm/releasebuilds/3.02/win64/nasm-3.02-win64.zip' -OutFile $nasmArchive -TimeoutSec 60
+          if ((Get-FileHash -LiteralPath $nasmArchive -Algorithm SHA256).Hash -ne '161d0bfaff53c2f9e9f3e69fd0672323ebabafd1268976a5cec11be92a19aee7') { throw 'NASM archive checksum mismatch' }
+          $nasmRoot = Join-Path $env:RUNNER_TEMP 'nasm-toolchain'
+          Expand-Archive -LiteralPath $nasmArchive -DestinationPath $nasmRoot -Force
+          $nasmDirectory = Join-Path $nasmRoot 'nasm-3.02'
+          if (!(Test-Path (Join-Path $nasmDirectory 'nasm.exe'))) { throw 'NASM executable missing' }
+          $nasmDirectory | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - shell: bash
+        run: bash script/build_${{ matrix.client }}.sh
+      - name: Start each program
+        shell: bash
+        run: |
+          for program in csqtt-artifact/*.exe; do
+            code=0; timeout 20 "$program" --help < /dev/null > out.txt 2>&1 || code=$?
+            echo "== $program: $code"; head -5 out.txt
+            # 0xC0000139 and the like (entry point or library missing) come back as 127 or above 128.
+            test "$code" -lt 126
+          done
+  windows7-go:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, '386']
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: "1.27.2"
+          cache: false
+      - run: |
+          for version in "1.26 golang.org" "1.27 golang127"; do
+            set -- $version; mkdir -p "$2"
+            curl -fL --retry 8 --retry-all-errors --retry-max-time 300 "https://github.com/MetaCubeX/go/releases/download/build/go$1.linux-amd64.tar.gz" | tar -xz -C "$2"
+          done
+      - name: Build the programs that need a newer Go
+        run: |
+          set -euo pipefail
+          export DEST="$PWD/out" GOOS=windows GOARCH=${{ matrix.arch }} IS_LEGACY=true GOTOOLCHAIN=local
+          export GOCMD="$PWD/golang.org/go/bin/go" GOCMD127="$PWD/golang127/go/bin/go"
+          mkdir -p "$DEST"
+          for tree in golang.org/go golang127/go; do patch -s -f -p1 -d $tree < script/legacy_go_windows_ip_san.patch; done
+          "$GOCMD" version; "$GOCMD127" version
+          source script/build_dnstunnels.sh
+          source script/build_freeturn.sh
+          for program in openfluxkey s3bypass freeturn-client; do
+            "$GOCMD127" version "$DEST/$program.exe"
+            ! grep -qa 'ProcessPrng' "$DEST/$program.exe" || echo "$program names ProcessPrng"
+          done
   build:
+    if: ${{ !inputs.windows7_only }}
     permissions:
       contents: read
     strategy:

@@ -27,7 +27,7 @@ case "$RUNNER_OS:$ARCH" in
     Linux:aarch64) target=aarch64-unknown-linux-gnu ;;
     *) echo 'Unsupported CSQTT build target' >&2; exit 1 ;;
 esac
-rustup target add --toolchain 1.97.1 "$target"
+source script/rust_target.sh
 if [ "$RUNNER_OS" = Windows ]; then
     # Git Bash prepends its own link.exe; Rust must use the MSVC linker.
     msvc_bin="$(cygpath -u "$VCToolsInstallDir")/bin/Host${VSCMD_ARG_HOST_ARCH}/${VSCMD_ARG_TGT_ARCH}"
@@ -37,10 +37,10 @@ if [ "$RUNNER_OS" = Windows ]; then
     export RUSTFLAGS='-C target-feature=+crt-static'
 fi
 if [ "$RUNNER_OS" = macOS ]; then export MACOSX_DEPLOYMENT_TARGET=10.15; fi
-cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqtt-source/rust-client/Cargo.toml
-cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqtt-compat-source/rust-client/Cargo.toml
-cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqttr-source/rust-client/Cargo.toml
-cargo +1.97.1 build --release --locked --target "$target" --manifest-path csqtt26-source/rust-client/Cargo.toml
+cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path csqtt-source/rust-client/Cargo.toml
+cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path csqtt-compat-source/rust-client/Cargo.toml
+cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path csqttr-source/rust-client/Cargo.toml
+cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path csqtt26-source/rust-client/Cargo.toml
 mkdir -p csqtt-artifact
 extension=''
 if [ "$RUNNER_OS" = Windows ]; then extension=.exe; fi
@@ -62,6 +62,7 @@ tar -czf csqtt-artifact/csqttr-source.tar.gz --exclude=target --exclude=.git -C 
 cp "csqtt26-source/rust-client/target/$target/release/client$extension" "csqtt-artifact/csqtt26-transport$extension"
 if [ "$RUNNER_OS" = Windows ]; then
     bash script/check_static_crt.sh csqtt-artifact/{csqtt-transport,csqtt-compat,csqttr-transport,csqtt26-transport}.exe
+    if [ "${RAWLINE_WIN7:-}" = 1 ]; then bash script/check_win7_imports.sh csqtt-artifact/{csqtt-transport,csqtt-compat,csqttr-transport,csqtt26-transport}.exe; fi
 fi
 cat csqtt26-source/LICENSE csqtt26-source/NOTICE > csqtt-artifact/CSQTT26-LICENSE
 printf '%s\n' 'Original source: https://github.com/SanityProtocol/csqtt (2.6.0)' "Revision: $sanity_revision" 'Desktop changes: script/prepare_csqtt.py' > csqtt-artifact/CSQTT26-SOURCE

@@ -18,7 +18,7 @@ esac
 python3 script/fetch_pinned_source.py https://github.com/infosave2007/aivpn.git "$revision" aivpn-source
 python3 script/aivpn/patch_aivpn.py aivpn-source
 rustup toolchain install 1.97.1 --profile minimal
-rustup target add --toolchain 1.97.1 "$target"
+source script/rust_target.sh
 if [ "$RUNNER_OS" = Windows ]; then
     # Git's own link.exe would shadow MSVC's linker.
     msvc_bin="$(cygpath -u "$VCToolsInstallDir")/bin/Host${VSCMD_ARG_HOST_ARCH}/${VSCMD_ARG_TGT_ARCH}"
@@ -28,12 +28,13 @@ if [ "$RUNNER_OS" = Windows ]; then
     export RUSTFLAGS='-C target-feature=+crt-static'
 fi
 if [ "$RUNNER_OS" = macOS ]; then export MACOSX_DEPLOYMENT_TARGET=10.15; fi
-cargo +1.97.1 build --release --locked --target "$target" --manifest-path aivpn-source/Cargo.toml -p aivpn-client --bin aivpn-client
+cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path aivpn-source/Cargo.toml -p aivpn-client --bin aivpn-client
 mkdir -p csqtt-artifact
 extension=''
 if [ "$RUNNER_OS" = Windows ]; then extension=.exe; fi
 cp "aivpn-source/target/$target/release/aivpn-client$extension" "csqtt-artifact/aivpn-client$extension"
 if [ "$RUNNER_OS" = Windows ]; then bash script/check_static_crt.sh csqtt-artifact/aivpn-client.exe; fi
+if [ "${RAWLINE_WIN7:-}" = 1 ]; then bash script/check_win7_imports.sh csqtt-artifact/aivpn-client.exe; fi
 cp aivpn-source/LICENSE csqtt-artifact/AIVPN-LICENSE
 printf '%s\n' 'Original source: https://github.com/infosave2007/aivpn' "Revision: $revision" 'Desktop integration: script/aivpn in Rawline' > csqtt-artifact/AIVPN-SOURCE
 tar -czf csqtt-artifact/aivpn-source.tar.gz --exclude=target --exclude=.git -C aivpn-source .

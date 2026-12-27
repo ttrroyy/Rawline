@@ -11,10 +11,15 @@ mkdir -p $DEST
 if $IS_LEGACY; then
   export GOTOOLCHAIN=local
   if [[ "$GOOS" == "windows" ]]; then
-    patch -s -f -R --dry-run -p1 -d golang.org/go < script/legacy_go_windows_ip_san.patch > /dev/null 2>&1 ||
-      patch -s -f -p1 -d golang.org/go < script/legacy_go_windows_ip_san.patch
+    for tree in golang.org/go golang127/go; do
+      patch -s -f -R --dry-run -p1 -d $tree < script/legacy_go_windows_ip_san.patch > /dev/null 2>&1 ||
+        patch -s -f -p1 -d $tree < script/legacy_go_windows_ip_san.patch
+    done
   fi
 fi
+# FreeTurn and S3 Bypass need Go 1.27: on Windows 7 its patched build, which the core stays off (macOS 10.15 has none).
+GOCMD127="$GOCMD"
+if $IS_LEGACY && [[ "$GOOS" == "windows" ]]; then GOCMD127="$PWD/golang127/go/bin/go"; fi
 
 if [[ "$GOOS" == "windows" || "$GOOS" == "linux" ]]; then
     pushd updater

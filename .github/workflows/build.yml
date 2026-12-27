@@ -235,6 +235,10 @@ jobs:
           # MetaCubeX/go restores Win7 / macOS 10.15 support; stay on 1.26 since Go 1.27 drops macOS < 13
           mkdir -p golang.org
           curl -fL --retry 8 --retry-all-errors --retry-max-time 300 "https://github.com/MetaCubeX/go/releases/download/build/go1.26.$(go env GOHOSTOS)-$(go env GOHOSTARCH).tar.gz" | tar -xz -C golang.org
+          if [ '${{ matrix.cross_os }}' = windowslegacy ]; then
+            mkdir -p golang127
+            curl -fL --retry 8 --retry-all-errors --retry-max-time 300 "https://github.com/MetaCubeX/go/releases/download/build/go1.27.$(go env GOHOSTOS)-$(go env GOHOSTARCH).tar.gz" | tar -xz -C golang127
+          fi
       - name: Install Protoc
         if: steps.cache-common.outputs.cache-hit != 'true'
         uses: arduino/setup-protoc@v3
@@ -371,6 +375,7 @@ jobs:
       DEST: ${{ github.workspace }}/deployment/${{ matrix.dest_suffix }}
       DEST_SUFFIX: ${{ matrix.dest_suffix }}
       ARCH: ${{ matrix.target }}
+      RAWLINE_WIN7: ${{ contains(matrix.dest_suffix, 'windowslegacy') && '1' || '' }}
       LAUNCHER_ARGS: ${{ matrix.launcher != '' && format('-DCMAKE_C_COMPILER_LAUNCHER={0} -DCMAKE_CXX_COMPILER_LAUNCHER={0}', matrix.launcher) || '' }}
     steps:
       - name: Checking out sources
@@ -430,7 +435,7 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with:
           path: csqtt-artifact
-          key: Transports-${{ matrix.platform }}-${{ matrix.target }}-${{ hashFiles('script/build_csqtt.sh', 'script/prepare_csqtt.py', 'script/prepare_csqtt_compat.py', 'script/csqtt_turn_account.py', 'script/build_slipstream.sh', 'script/build_aivpn.sh', 'script/aivpn/*.py', 'script/aivpn/*.rs', 'script/fetch_pinned_source.py', 'transport-sources.lock.json', 'script/check_static_crt.sh') }}
+          key: Transports-${{ matrix.platform }}-${{ matrix.target }}-${{ hashFiles('script/build_csqtt.sh', 'script/prepare_csqtt.py', 'script/prepare_csqtt_compat.py', 'script/csqtt_turn_account.py', 'script/build_slipstream.sh', 'script/build_aivpn.sh', 'script/aivpn/*.py', 'script/aivpn/*.rs', 'script/fetch_pinned_source.py', 'transport-sources.lock.json', 'script/check_static_crt.sh', 'script/rust_target.sh', 'script/check_win7_imports.sh') }}
       - name: Install NASM for 32-bit CSQTT cryptography
         if: steps.transports.outputs.cache-hit != 'true' && runner.os == 'Windows' && matrix.target == 'x86'
         shell: pwsh
