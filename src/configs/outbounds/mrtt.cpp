@@ -184,7 +184,15 @@ bool mrtt::ParseFromLink(const QString &link) {
     if (secret.size() > 256 || secret.contains(QRegularExpression("[|\\x00-\\x1f\\x7f]"))) return false;
     QJsonObject object{{"type", "mrtt"}, {"tag", value("name").trimmed().left(100).isEmpty() ? "MRTT " + host : value("name").trimmed().left(100)},
                        {"server", host}, {"server_port", port}, {"password", secret}};
-    const auto access = value("sa").left(2048);
+    auto access = value("sa").left(2048);
+    // "prov":"teams" is Rawline's own: the profile works through VK Teams. MRTT's app skips it, and it is not kept in the
+    // server access, where only the server's own accounts are named.
+    const bool teams = jsonObject(access)["prov"].toString() == "teams";
+    if (teams) {
+        auto rest = jsonObject(access);
+        rest.remove("prov");
+        access = rest.isEmpty() ? QString() : QString::fromUtf8(QJsonDocument(rest).toJson(QJsonDocument::Compact));
+    }
     if (!jsonObject(access).isEmpty()) object["server_access"] = access;
     if (version == "3") {
         const auto text = value("binding");
@@ -205,6 +213,7 @@ bool mrtt::ParseFromLink(const QString &link) {
     if (dataManager && object["provider"] == "vk" && !values.contains("max") &&
         !object.contains("binding") && !object.contains("use_server") && !jsonObject(access).contains("prov") &&
         !jsonObject(access).contains("dk") && !values.contains("transport")) object["provider"] = RelayImportDefaults::Text("mrtt", "provider");
+    if (teams) object["provider"] = "teams";
     if (values.contains("workers")) object["workers"] = qBound(1, value("workers").toInt(), int(MaxWorkers));
     if (const int client = value("client").toInt(); client >= 1 && client <= 65535) object["client_port"] = client;
     object["diag_key"] = value("dk").left(512);
@@ -224,9 +233,13 @@ QString mrtt::ExportToLink() {
     QStringList query{binding.isEmpty() ? "v=2" : "v=3", "name=" + encode(name.left(100)), "host=" + encode(server), "peer=" + QString::number(server_port),
                       "password=" + encode(password), "client=" + QString::number(clientPort), "workers=" + QString::number(workers)};
     if (!diagKey.isEmpty()) query << "dk=" + encode(diagKey);
-    if (!serverAccess.isEmpty()) {
+    if (provider == "teams") {
         auto sa = jsonObject(serverAccess);
-        if (binding.isEmpty() && provider != "teams" && !sa.isEmpty()) {
+        sa["prov"] = "teams";
+        query << "sa=" + encode(QString::fromUtf8(QJsonDocument(sa).toJson(QJsonDocument::Compact)));
+    } else if (!serverAccess.isEmpty()) {
+        auto sa = jsonObject(serverAccess);
+        if (binding.isEmpty() && !sa.isEmpty()) {
             if (provider == "max" || sa.contains("prov")) sa["prov"] = provider;
             if (!useServer || sa.contains("server_selected")) sa["server_selected"] = useServer;
             query << "sa=" + encode(QString::fromUtf8(QJsonDocument(sa).toJson(QJsonDocument::Compact)));

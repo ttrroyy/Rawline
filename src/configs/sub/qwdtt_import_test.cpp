@@ -2696,6 +2696,12 @@ proxies:
               "MRTT deployment sharing updates only the peer port");
         Configs::mrtt mrttRound;
         check(mrttRound.ParseFromLink(mrttClient.ExportToLink()) && mrttRound.ExportIdentity() == mrttClient.ExportIdentity(), "MRTT 1.3 link round trip");
+        // A link can name VK Teams, whatever the import defaults say, and sharing keeps it.
+        Configs::mrtt mrttTeams, mrttTeamsRound;
+        check(mrttTeams.ParseFromLink(Configs::mrtt::SharePayload(mrttPayload + "&sa=%7B%22prov%22%3A%22teams%22%7D", true)) && mrttTeams.provider == "teams"
+              && mrttTeams.serverAccess.isEmpty() && mrttTeams.ExportIdentity() == mrttClient.ExportIdentity(), "an MRTT link can name VK Teams");
+        check(mrttTeamsRound.ParseFromLink(mrttTeams.ExportToLink()) && mrttTeamsRound.provider == "teams"
+              && mrttTeamsRound.ExportIdentity() == mrttTeams.ExportIdentity(), "a shared MRTT link keeps VK Teams");
         Configs::mrtt mrttPlus;
         check(mrttPlus.ParseFromLink(Configs::mrtt::SharePayload(QString(mrttPayload).replace("name=Home", "name=My+Home"), true)) && mrttPlus.name == "My Home",
               "a space written as + by the app's URLEncoder is read back as a space");
