@@ -137,6 +137,12 @@ DialogRuleTester::DialogRuleTester(Engine::ConnectionManager *connection, int pr
     m_network->addItem(QStringLiteral("UDP"), QStringLiteral("udp"));
     form->addRow(tr("Network"), m_network);
 
+    m_ipVersion = new QComboBox(this);
+    m_ipVersion->addItem(tr("Any"), 0);
+    m_ipVersion->addItem(QStringLiteral("IPv4"), 4);
+    m_ipVersion->addItem(QStringLiteral("IPv6"), 6);
+    form->addRow(tr("IP version"), m_ipVersion);
+
     m_protocol = new QComboBox(this);
     m_protocol->addItem(tr("Auto (by port)"), QStringLiteral("auto"));
     m_protocol->addItem(tr("None"), QStringLiteral("none"));
@@ -295,6 +301,11 @@ bool DialogRuleTester::buildRequest(libcore::TestRouteRequest &request, QString 
             return false;
         }
         ip = address.toString();
+        const int version = m_ipVersion->currentData().toInt();
+        if (version != 0 && (address.protocol() == QAbstractSocket::IPv6Protocol) != (version == 6)) {
+            *error = tr("“%1” is not an IPv%2 address.").arg(ip).arg(version);
+            return false;
+        }
     }
 
     request.process = process.toStdString();
@@ -303,6 +314,7 @@ bool DialogRuleTester::buildRequest(libcore::TestRouteRequest &request, QString 
     request.port = m_port->value();
     request.network = m_network->currentData().toString().toStdString();
     request.protocol = m_protocol->currentData().toString().toStdString();
+    request.ip_version = m_ipVersion->currentData().toInt();
     request.config = std::string();
     return true;
 }

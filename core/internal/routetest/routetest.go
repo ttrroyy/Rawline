@@ -58,6 +58,8 @@ type Request struct {
 	Network     string
 	Protocol    string
 	Inbound     string
+	// 4 or 6 for a connection of that family, 0 for either.
+	IPVersion int32
 }
 
 // Step and Result are TestRouteStep and TestRouteResponse, keyed like libcore.proto.
@@ -131,10 +133,15 @@ func Parse(in Request) (*Query, error) {
 		destination = M.Socksaddr{Addr: ip, Port: port}
 	}
 
+	if err := CheckFamily(in.IPVersion, destination.Addr); err != nil {
+		return nil, err
+	}
+
 	metadata := adapter.InboundContext{
 		Network:     network,
 		Source:      M.Socksaddr{Addr: netip.AddrFrom4([4]byte{127, 0, 0, 1})},
 		Destination: destination,
+		IPVersion:   uint8(in.IPVersion),
 	}
 	if process := strings.TrimSpace(in.Process); process != "" {
 		metadata.ProcessInfo = &adapter.ConnectionOwner{ProcessPaths: []string{process}}
@@ -154,6 +161,34 @@ func Parse(in Request) (*Query, error) {
 		protocol = ""
 	}
 	return &Query{Metadata: metadata, inbound: strings.TrimSpace(in.Inbound), protocol: protocol, domain: domain}, nil
+}
+
+// CheckFamily refuses an unknown IP version and an address of the other family.
+func CheckFamily(version int32, address netip.Addr) error {
+	switch version {
+	case 0:
+		return nil
+	case 4, 6:
+		if address.IsValid() && address.Is4() != (version == 4) {
+			return E.New("not an IPv", version, " address: ", address)
+		}
+		return nil
+	}
+	return E.New("unknown IP version: ", version)
+}
+
+// OfFamily keeps the resolved addresses a connection of the given IP version can use; version 0 keeps all.
+func OfFamily(version uint8, domain string, addresses []netip.Addr) ([]netip.Addr, error) {
+	if version != 4 && version != 6 {
+		return addresses, nil
+	}
+	kept := common.Filter(addresses, func(address netip.Addr) bool {
+		return address.Unmap().Is4() == (version == 4)
+	})
+	if len(kept) == 0 {
+		return nil, E.New(domain, " has no IPv", version, " address")
+	}
+	return kept, nil
 }
 
 func parseIP(text string) (netip.Addr, error) {
@@ -725,6 +760,9 @@ func (w *ruleWalk) resolveStep(ctx context.Context, metadata *adapter.InboundCon
 		note = "the stripped config has no DNS server " + server + ", so the system resolver was asked"
 	}
 	addresses, err := w.resolve(ctx, metadata, action)
+	if err == nil {
+		addresses, err = OfFamily(metadata.IPVersion, metadata.Destination.Fqdn, addresses)
+	}
 	if err != nil {
 		step.Error = err.Error()
 		if !w.stripped {

@@ -419,6 +419,8 @@ message WarpRegisterRequest {
   optional bool tls_fragment = 4 [default = false];
   optional bool tls_record_fragment = 5 [default = false];
   optional string tls_fragment_fallback_delay = 6 [default = ""]; // Go duration; empty = 500ms
+  // The test config of a server and its outbound tag: the API is called through that server instead.
+  optional TestReq via = 7;
 }
 
 message WarpRegisterResponse {
@@ -815,6 +817,8 @@ message TestRouteRequest {
   // Empty tests the running instance. Otherwise a full config that is started stripped for this test only:
   // no inbounds, no DNS section, every outbound and endpoint a stub, and rules that need a live endpoint (preferred_by) skipped.
   optional string config = 7 [default = ""];
+  // 4 or 6: the connection is of this family and a resolved domain keeps only such addresses; 0 leaves both.
+  optional int32 ip_version = 8 [default = 0];
 }
 
 message TestRouteStep {

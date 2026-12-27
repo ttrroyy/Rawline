@@ -14,6 +14,7 @@
 #include <QObject>
 #include <QUrl>
 #include <algorithm>
+#include <optional>
 
 namespace Configs_network {
     namespace {
@@ -29,37 +30,73 @@ namespace Configs_network {
             }
             return "http://" + credentials + host + ":" + QString::number(settings->inbound_socks_port);
         }
+
+        libcore::TestReq testRequest(const Configs::BuildTestConfigResult &build) {
+            libcore::TestReq test;
+            for (const auto &tag : build.outboundTags) test.outbound_tags.push_back(tag.toStdString());
+            test.config = QJsonObject2QString(build.coreConfig, false).toStdString();
+            test.use_default_outbound = false;
+            if (build.isXrayNeeded) test.xray_config = QJsonObject2QString(build.xrayConfig, false).toStdString();
+            test.need_xray = build.isXrayNeeded;
+            for (const auto &xray : build.xrayFullConfigs) test.xray_full_configs.push_back(xray.toStdString());
+            test.xray_outbound_dns_strategy = build.xrayDnsStrategy.toStdString();
+            return test;
+        }
+
+        // The server's own test config; empty for one that runs in a program of its own or is no single server.
+        std::optional<libcore::TestReq> serverRequest(int serverId, QString *error) {
+            const auto server = Configs::dataManager->profilesRepo->GetProfile(serverId);
+            if (server == nullptr || server->outbound == nullptr || server->outbound->IsExtraCore() ||
+                server->type == "chain" || server->type == "autoselector") return std::nullopt;
+            const auto build = Configs::BuildUrlTestConfig(server);
+            if (build == nullptr || !build->error.isEmpty() || build->outboundTags.isEmpty() || !build->qwdttConfigs.isEmpty()) {
+                if (build != nullptr) *error = build->error;
+                return std::nullopt;
+            }
+            return testRequest(*build);
+        }
+
+        std::shared_ptr<WarpIdentity> registerWarp(const QString &tunnelType, const QString &proxy,
+                                                   const std::optional<libcore::TestReq> &via, QString *error) {
+            bool rpcOK = false;
+            const auto &settings = Configs::dataManager->settingsRepo;
+            // The dialog validates the delay only while fragmenting is on.
+            const auto fallbackDelay = settings->warp_api_tls_fragment ? settings->warp_api_tls_fragment_fallback_delay.trimmed() : QString();
+            const auto reply = API::defaultClient->WarpRegister(&rpcOK, tunnelType, proxy, settings->warp_api_hosts,
+                                                                settings->warp_api_tls_fragment, settings->warp_api_tls_record_fragment,
+                                                                fallbackDelay, via);
+            if (!rpcOK) {
+                *error = QObject::tr("Failed to reach the core.");
+                return nullptr;
+            }
+            if (const auto coreError = reply.error.value_or(""); !coreError.empty()) {
+                *error = QString::fromStdString(coreError);
+                return nullptr;
+            }
+
+            auto identity = std::make_shared<WarpIdentity>();
+            identity->deviceId = QString::fromStdString(reply.device_id.value_or(""));
+            identity->token = QString::fromStdString(reply.token.value_or(""));
+            identity->privateKey = QString::fromStdString(reply.private_key.value_or(""));
+            identity->peerPublicKey = QString::fromStdString(reply.peer_public_key.value_or(""));
+            identity->endpoint = QString::fromStdString(reply.endpoint.value_or(""));
+            identity->ipv4 = QString::fromStdString(reply.ipv4.value_or(""));
+            identity->ipv6 = QString::fromStdString(reply.ipv6.value_or(""));
+            for (const auto byte : reply.reserved) identity->reserved << byte;
+            return identity;
+        }
     }
 
-    std::shared_ptr<WarpIdentity> RegisterWarp(const QString &tunnelType, QString *error) {
+    std::shared_ptr<WarpIdentity> RegisterWarp(const QString &tunnelType, QString *error, int serverId) {
+        QString viaError;
+        if (serverId >= 0) {
+            if (const auto via = serverRequest(serverId, &viaError); via.has_value()) {
+                if (auto identity = registerWarp(tunnelType, QString(), via, &viaError); identity != nullptr) return identity;
+            }
+        }
         const auto proxy = warpProxy(error);
-        if (!error->isEmpty()) return nullptr;
-
-        bool rpcOK = false;
-        const auto &settings = Configs::dataManager->settingsRepo;
-        // The dialog validates the delay only while fragmenting is on.
-        const auto fallbackDelay = settings->warp_api_tls_fragment ? settings->warp_api_tls_fragment_fallback_delay.trimmed() : QString();
-        const auto reply = API::defaultClient->WarpRegister(&rpcOK, tunnelType, proxy, settings->warp_api_hosts,
-                                                            settings->warp_api_tls_fragment, settings->warp_api_tls_record_fragment,
-                                                            fallbackDelay);
-        if (!rpcOK) {
-            *error = QObject::tr("Failed to reach the core.");
-            return nullptr;
-        }
-        if (const auto coreError = reply.error.value_or(""); !coreError.empty()) {
-            *error = QString::fromStdString(coreError);
-            return nullptr;
-        }
-
-        auto identity = std::make_shared<WarpIdentity>();
-        identity->deviceId = QString::fromStdString(reply.device_id.value_or(""));
-        identity->token = QString::fromStdString(reply.token.value_or(""));
-        identity->privateKey = QString::fromStdString(reply.private_key.value_or(""));
-        identity->peerPublicKey = QString::fromStdString(reply.peer_public_key.value_or(""));
-        identity->endpoint = QString::fromStdString(reply.endpoint.value_or(""));
-        identity->ipv4 = QString::fromStdString(reply.ipv4.value_or(""));
-        identity->ipv6 = QString::fromStdString(reply.ipv6.value_or(""));
-        for (const auto byte : reply.reserved) identity->reserved << byte;
+        auto identity = error->isEmpty() ? registerWarp(tunnelType, proxy, std::nullopt, error) : nullptr;
+        if (identity == nullptr && !viaError.isEmpty()) *error = QStringLiteral("%1; %2").arg(viaError, *error);
         return identity;
     }
 
@@ -157,19 +194,10 @@ namespace Configs_network {
         request.session_id = sessionId.toStdString();
         request.warm_latency = false;
         request.trace_colo = true;
-        libcore::TestReq test;
-        for (const auto &tag : build.build->outboundTags) {
-            test.outbound_tags.push_back(tag.toStdString());
-            request.target_labels.push_back(std::string("WARP"));
-        }
+        auto test = testRequest(*build.build);
+        for (qsizetype i = 0; i < build.build->outboundTags.size(); ++i) request.target_labels.push_back(std::string("WARP"));
         const auto &settings = Configs::dataManager->settingsRepo;
         const int requestMs = std::max(settings->url_test_timeout_ms, 8000);
-        test.config = QJsonObject2QString(build.build->coreConfig, false).toStdString();
-        test.use_default_outbound = false;
-        if (build.build->isXrayNeeded) test.xray_config = QJsonObject2QString(build.build->xrayConfig, false).toStdString();
-        test.need_xray = build.build->isXrayNeeded;
-        for (const auto &xray : build.build->xrayFullConfigs) test.xray_full_configs.push_back(xray.toStdString());
-        test.xray_outbound_dns_strategy = build.build->xrayDnsStrategy.toStdString();
         test.url = settings->test_latency_url.toStdString();
         test.max_concurrency = 1;
         test.test_timeout_ms = requestMs;
@@ -212,7 +240,7 @@ namespace Configs_network {
             QString error;
             if (!identities.contains(tunnel)) {
                 progress(RuText("Регистрирую WARP в Cloudflare…"));
-                if (const auto identity = RegisterWarp(tunnel, &error); identity != nullptr) identities.insert(tunnel, identity);
+                if (const auto identity = RegisterWarp(tunnel, &error, serverId); identity != nullptr) identities.insert(tunnel, identity);
             }
             const auto identity = identities.value(tunnel);
             if (identity == nullptr) {
@@ -241,7 +269,9 @@ namespace Configs_network {
         }
         draft.details = details.join('\n');
         if (draft.profile == nullptr) {
-            draft.reason = identities.isEmpty()
+            draft.reason = identities.isEmpty() && serverId >= 0
+                ? RuText("Cloudflare не зарегистрировал WARP ни через сервер «%1», ни без него. Проверьте, что этот сервер работает, или выберите другой.").arg(serverName)
+                : identities.isEmpty()
                 ? RuText("Cloudflare не зарегистрировал WARP: его сервер не ответил или отказал. Подключитесь к рабочему серверу и повторите. "
                          "Если Cloudflare закрыт в вашей сети, включите «Фрагментация TLS» в дополнительных настройках.")
                 : RuText("Не удалось собрать настройки WARP. Повторите ещё раз.");

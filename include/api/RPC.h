@@ -95,7 +95,8 @@ namespace API {
 
         libcore::WarpRegisterResponse WarpRegister(bool *rpcOK, const QString &tunnelType, const QString &proxy,
                                                    const QStringList &apiHosts, bool tlsFragment, bool tlsRecordFragment,
-                                                   const QString &tlsFragmentFallbackDelay);
+                                                   const QString &tlsFragmentFallbackDelay,
+                                                   const std::optional<libcore::TestReq> &via = std::nullopt);
 
         libcore::GenQuicSignatureResponse GenQuicSignature(bool *rpcOK, const QString &domain);
 

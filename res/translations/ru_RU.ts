@@ -19814,6 +19814,18 @@ connection</source>
         <translation>Сеть</translation>
     </message>
     <message>
+        <source>Any</source>
+        <translation>Любая</translation>
+    </message>
+    <message>
+        <source>IP version</source>
+        <translation>Версия IP</translation>
+    </message>
+    <message>
+        <source>“%1” is not an IPv%2 address.</source>
+        <translation>«%1» – не IPv%2-адрес.</translation>
+    </message>
+    <message>
         <source>Auto (by port)</source>
         <translation>Авто (по порту)</translation>
     </message>

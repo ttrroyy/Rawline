@@ -15,6 +15,7 @@ import (
 	"RawlineCore/internal/boxbox"
 	"RawlineCore/internal/boxmain"
 	"RawlineCore/internal/proclist"
+	"RawlineCore/internal/routetest"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/sniff"
@@ -108,10 +109,15 @@ func parseRouteTestRequest(in *gen.TestRouteRequest) (routeTestRequest, error) {
 		destination = M.Socksaddr{Addr: ip, Port: port}
 	}
 
+	if err := routetest.CheckFamily(in.GetIpVersion(), destination.Addr); err != nil {
+		return routeTestRequest{}, err
+	}
+
 	metadata := adapter.InboundContext{
 		Network:     network,
 		Source:      M.Socksaddr{Addr: netip.AddrFrom4([4]byte{127, 0, 0, 1})},
 		Destination: destination,
+		IPVersion:   uint8(in.GetIpVersion()),
 	}
 	if process := strings.TrimSpace(in.GetProcess()); process != "" {
 		metadata.ProcessInfo = &adapter.ConnectionOwner{ProcessPaths: []string{process}}
@@ -686,6 +692,9 @@ func (w *routeWalk) resolveStep(ctx context.Context, metadata *adapter.InboundCo
 		note = "the stripped config has no DNS server " + action.Server + ", so the system resolver was asked"
 	}
 	addresses, err := w.resolve(ctx, metadata, action)
+	if err == nil {
+		addresses, err = routetest.OfFamily(metadata.IPVersion, metadata.Destination.Fqdn, addresses)
+	}
 	if err != nil {
 		step.Error = To(err.Error())
 		if !w.stripped {

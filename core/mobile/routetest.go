@@ -22,6 +22,8 @@ type RouteTestRequest struct {
 	Protocol    string
 	PackageName string
 	Inbound     string
+	// 4 or 6 for a connection of that family, 0 for either.
+	IPVersion int32
 	// Only for the package-level TestRoute: the full config to start stripped.
 	Config string
 }
@@ -82,6 +84,7 @@ func runRouteTest(request *RouteTestRequest, start func(ctx context.Context) (*r
 		Network:     request.Network,
 		Protocol:    request.Protocol,
 		Inbound:     request.Inbound,
+		IPVersion:   request.IPVersion,
 	})
 	if err != nil {
 		return routeTestJSON(&routetest.Result{Error: err.Error()})

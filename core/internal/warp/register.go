@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/pem"
+	"net"
 	"net/http"
 	"time"
 
@@ -46,6 +47,11 @@ type TLSFragmentOptions struct {
 }
 
 func Register(ctx context.Context, tunnelType string, proxy string, apiHosts []string, fragment TLSFragmentOptions) (*Identity, error) {
+	return RegisterWithDialer(ctx, tunnelType, proxy, apiHosts, nil, fragment)
+}
+
+// RegisterWithDialer sends the API calls through dial, a tunnel's, when it is given: never directly or by proxy then.
+func RegisterWithDialer(ctx context.Context, tunnelType, proxy string, apiHosts []string, dial func(context.Context, string, string) (net.Conn, error), fragment TLSFragmentOptions) (*Identity, error) {
 	if tunnelType != TunnelWireGuard && tunnelType != TunnelMASQUE {
 		return nil, E.New("unknown tunnel type: ", tunnelType)
 	}
@@ -54,6 +60,11 @@ func Register(ctx context.Context, tunnelType string, proxy string, apiHosts []s
 		return nil, err
 	}
 	defer apiClient.Close()
+	if dial != nil {
+		transport := apiClient.httpClient.Transport.(*http.Transport)
+		transport.Proxy = nil
+		transport.DialContext = dial
+	}
 
 	wgKey, err := GeneratePrivateKey()
 	if err != nil {

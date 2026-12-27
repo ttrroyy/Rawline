@@ -93,6 +93,7 @@ private:
     QLineEdit *m_ip = nullptr;
     QSpinBox *m_port = nullptr;
     QComboBox *m_network = nullptr;
+    QComboBox *m_ipVersion = nullptr;
     QComboBox *m_protocol = nullptr;
     QPushButton *m_test = nullptr;
 

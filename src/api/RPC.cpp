@@ -730,7 +730,8 @@ namespace API {
 
     libcore::WarpRegisterResponse Client::WarpRegister(bool *rpcOK, const QString &tunnelType, const QString &proxy,
                                                        const QStringList &apiHosts, bool tlsFragment, bool tlsRecordFragment,
-                                                       const QString &tlsFragmentFallbackDelay)
+                                                       const QString &tlsFragmentFallbackDelay,
+                                                       const std::optional<libcore::TestReq> &via)
     {
         libcore::WarpRegisterRequest request;
         request.tunnel_type = tunnelType.toStdString();
@@ -739,6 +740,7 @@ namespace API {
         request.tls_fragment = tlsFragment;
         request.tls_record_fragment = tlsRecordFragment;
         request.tls_fragment_fallback_delay = tlsFragmentFallbackDelay.toStdString();
+        if (via.has_value()) request.via = *via;
         libcore::WarpRegisterResponse reply;
         std::vector<uint8_t> resp;
         // Must outlast the core's per-host budget in rpc/warp.go; empty means the core's two default hosts.

@@ -2,11 +2,15 @@ package rpc
 
 import (
 	"context"
+	"net"
 	"time"
 
 	"RawlineCore/gen"
 	"RawlineCore/internal/amnezia"
 	"RawlineCore/internal/warp"
+
+	E "github.com/sagernet/sing/common/exceptions"
+	M "github.com/sagernet/sing/common/metadata"
 )
 
 const (
@@ -15,10 +19,29 @@ const (
 )
 
 func (s *server) WarpRegister(ctx context.Context, in *gen.WarpRegisterRequest) (*gen.WarpRegisterResponse, error) {
+	var dial func(context.Context, string, string) (net.Conn, error)
+	if via := in.GetVia(); via.GetConfig() != "" {
+		env, err := prepareTestEnv(false, via.GetNeedXray(), via.GetXrayConfig(), via.XrayFullConfigs, via.GetConfig(),
+			via.OutboundTags, via.GetUseDefaultOutbound(), via.GetXrayOutboundDnsStrategy())
+		if err != nil {
+			return &gen.WarpRegisterResponse{Error: To(E.Cause(err, "start the server").Error())}, nil
+		}
+		defer env.close()
+		if len(env.tags) == 0 {
+			return &gen.WarpRegisterResponse{Error: To("the server has no outbound")}, nil
+		}
+		outbound, loaded := env.box.Outbound().Outbound(env.tags[0])
+		if !loaded {
+			return &gen.WarpRegisterResponse{Error: To("outbound not found: " + env.tags[0])}, nil
+		}
+		dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+			return outbound.DialContext(ctx, network, M.ParseSocksaddr(address))
+		}
+	}
 	hosts := warp.HostCount(in.GetApiHosts())
 	ctx, cancel := context.WithTimeout(ctx, warpRegisterTimeout+time.Duration(hosts)*warpRegisterHostTimeout)
 	defer cancel()
-	identity, err := warp.Register(ctx, in.GetTunnelType(), in.GetProxy(), in.GetApiHosts(), warp.TLSFragmentOptions{
+	identity, err := warp.RegisterWithDialer(ctx, in.GetTunnelType(), in.GetProxy(), in.GetApiHosts(), dial, warp.TLSFragmentOptions{
 		Fragment:       in.GetTlsFragment(),
 		RecordFragment: in.GetTlsRecordFragment(),
 		FallbackDelay:  in.GetTlsFragmentFallbackDelay(),
