@@ -66,6 +66,68 @@
 #endif
 
 namespace {
+#ifdef Q_OS_WIN
+    // The title strip as the window holds it now, without waiting for a composed frame.
+    QByteArray captionPixels(HWND hwnd) {
+        RECT bounds{};
+        if (!GetWindowRect(hwnd, &bounds)) return {};
+        const int width = bounds.right - bounds.left, height = 32;
+        BITMAPINFO info{};
+        info.bmiHeader = {sizeof(BITMAPINFOHEADER), width, -height, 1, 32, BI_RGB};
+        void *bits = nullptr;
+        const HDC source = GetWindowDC(hwnd), copy = CreateCompatibleDC(source);
+        const HBITMAP bitmap = CreateDIBSection(copy, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+        QByteArray pixels;
+        if (bitmap) {
+            const auto previous = SelectObject(copy, bitmap);
+            if (BitBlt(copy, 0, 0, width, height, source, 0, 0, SRCCOPY)) {
+                GdiFlush();
+                pixels = QByteArray(static_cast<const char *>(bits), qsizetype(width) * height * 4);
+                for (qsizetype i = 3; i < pixels.size(); i += 4) pixels[i] = 0; // the unused byte
+            }
+            SelectObject(copy, previous);
+            DeleteObject(bitmap);
+        }
+        DeleteDC(copy);
+        ReleaseDC(hwnd, source);
+        return pixels;
+    }
+
+    // Everything the application does to its window that makes Windows repaint a caption. The last line paints the
+    // system caption on purpose, as 1.2.5 did: it shows that the comparison notices one.
+    bool systemCaptionStaysHidden(HWND hwnd, const char *name) {
+        bool hidden = true;
+        const auto compare = [&](const char *action, const std::function<void()> &run, bool expected = true) {
+            const auto before = captionPixels(hwnd);
+            run();
+            const auto after = captionPixels(hwnd);
+            const bool same = !before.isEmpty() && before == after;
+            qWarning("Caption check, %s window, %s: %s", name, action, same ? "unchanged" : "REPAINTED");
+            if (expected && !same) hidden = false;
+        };
+        wchar_t title[512]{};
+        GetWindowTextW(hwnd, title, 512);
+        compare("title", [&] { SetWindowTextW(hwnd, L"Caption check"); });
+        compare("title back", [&] { SetWindowTextW(hwnd, title); });
+        for (const WPARAM kind : {WPARAM(ICON_SMALL), WPARAM(ICON_BIG)}) {
+            const auto icon = SendMessageW(hwnd, WM_GETICON, kind, 0);
+            compare("icon", [&] { SendMessageW(hwnd, WM_SETICON, kind, reinterpret_cast<LPARAM>(LoadIconW(nullptr, IDI_WARNING))); });
+            compare("icon back", [&] { SendMessageW(hwnd, WM_SETICON, kind, icon); });
+        }
+        compare("disabled", [&] { EnableWindow(hwnd, FALSE); });
+        compare("enabled", [&] { EnableWindow(hwnd, TRUE); });
+        compare("inactive", [&] { SendMessageW(hwnd, WM_NCACTIVATE, FALSE, 0); });
+        compare("active", [&] { SendMessageW(hwnd, WM_NCACTIVATE, TRUE, 0); });
+        if (const HMENU menu = GetSystemMenu(hwnd, FALSE)) {
+            compare("menu item off", [&] { EnableMenuItem(menu, SC_CLOSE, MF_BYCOMMAND | MF_GRAYED); });
+            compare("menu item on", [&] { EnableMenuItem(menu, SC_CLOSE, MF_BYCOMMAND | MF_ENABLED); });
+        }
+        compare("frame", [&] { RedrawWindow(hwnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_ERASENOW | RDW_NOCHILDREN); });
+        compare("control", [&] { DefWindowProcW(hwnd, 0x00AE /* WM_NCUAHDRAWCAPTION */, 0x1000 | DC_ACTIVE, 0); }, false);
+        RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+        return hidden;
+    }
+#endif
     // Sample servers on documentation addresses: rows to look at, nothing to connect to.
     const char *kSampleLinks =
         "vless://11111111-1111-1111-1111-111111111111@203.0.113.10:443?security=reality&type=tcp&sni=example.com&pbk=YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY&sid=01#%F0%9F%87%B8%F0%9F%87%AA%20se-tcp-reality\n"
@@ -722,6 +784,9 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                           "confirmation does not fit its buttons");
                 }
             }
+            // No event runs between the action and the picture: the user sees whatever the system painted until our next paint.
+            for (const auto &[name, id] : {std::pair{"main", mainId}, std::pair{"dialog", dialogId}})
+                check(systemCaptionStaysHidden(reinterpret_cast<HWND>(id), name), "the system caption was painted over ours");
             const auto previousTitle = mw->windowTitle();
             mw->setWindowTitle(QStringLiteral("Rawline caption regression"));
             dialog.setWindowTitle(QStringLiteral("Dialog caption regression"));
