@@ -29,6 +29,7 @@ QString wdttDecode(const QString &value) { return QUrl::fromPercentEncoding(valu
 namespace Configs {
 wdttplus::wdttplus() {
     preferTeams = dataManager && RelayImportDefaults::Flag("wdttplus", "prefer_teams");
+    preferMax = dataManager && RelayImportDefaults::Max("wdttplus");
     server_port = 56000; socksPort = 0; deviceID = RelayDeviceID();
     // New profiles follow the default hash source of the VK binding, as qWDTT and CSQTT do.
     if (dataManager) { const auto *settings = dataManager->settingsRepo.get(); hashSource = settings->vk_relay_linked ? settings->qwdtt_hash_source : "manual"; autoHashCount = qBound(1, settings->qwdtt_auto_hash_count, 4); }
@@ -66,6 +67,7 @@ bool wdttplus::ParseFromJson(const QJsonObject &source) {
     if (object["type"].toString() != "wdttplus") return false;
     outbound::ParseFromJson(object);
     preferTeams = object["prefer_teams"].toBool();
+    preferMax = RelayImportDefaults::WantsMax(object);
     password = object["password"].toString();
     hashSource = object["hash_source"].toString(hashSource);
     if (hashSource != "auto" && hashSource != "manual") return false;
@@ -175,6 +177,7 @@ bool wdttplus::ParseFromLink(const QString &link) {
     };
     const bool success = parseLink();
     if (success) preferTeams = dataManager && RelayImportDefaults::Flag("wdttplus", "prefer_teams");
+    if (success) preferMax = dataManager && RelayImportDefaults::Max("wdttplus");
     return success;
 }
 QJsonObject wdttplus::ExportToJson() {
@@ -182,6 +185,7 @@ QJsonObject wdttplus::ExportToJson() {
         {"wg_port", wgPort}, {"local_port", localPort}, {"password", password}, {"hashes", QJsonArray::fromStringList(hashes)},
         {"workers", workers}, {"captcha_mode", captchaMode}, {"device_id", deviceID},
         {"prefer_teams", preferTeams}, {"manual_hashes_override", manualRelayHashes}, {"hash_source", hashSource}, {"auto_hash_count", autoHashCount}};
+    if (preferMax) object["prefer_max"] = true;
     if (maxWorkers > 0) object["max_workers"] = maxWorkers;
     if (legacy) object["legacy"] = true;
     if (legacy) object["engine"] = engine;
@@ -192,7 +196,7 @@ QJsonObject wdttplus::ExportToJson() {
     return object;
 }
 
-QJsonObject wdttplus::ExportIdentity() { auto object = ExportToJson(); object.remove("prefer_teams"); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
+QJsonObject wdttplus::ExportIdentity() { auto object = ExportToJson(); object.remove("prefer_teams"); object.remove("prefer_max"); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
 
 QString wdttplus::ExportToLink() {
     // The device id is per installation and never travels in a link.
@@ -226,7 +230,7 @@ QString wdttplus::Prepare() {
     }
     hashes = qwdtt::NormalizeHashes(hashes);
     QString accountError;
-    const auto turnAccount = RelayTurnSource("wdttplus", server, server_port, password, preferTeams, &accountError);
+    const auto turnAccount = RelayTurnSource("wdttplus", server, server_port, password, RelayDefaultSource(preferTeams, preferMax), &accountError);
     if (!accountError.isEmpty()) return accountError;
     const bool teams = turnAccount["provider"] == "teams";
     workers = NormalizeWorkers(workers, maxWorkers);

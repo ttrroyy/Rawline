@@ -671,6 +671,7 @@ namespace Subscription {
             const auto candidates = named.size() == 1 ? named : matching;
             if (candidates.size() != 1) return incoming;
             const auto &old = candidates.first();
+            if (type == "freeturn") incoming["prefer_max"] = old.value("prefer_max").toBool();
             for (const auto *key : {"prefer_teams", "relay_transport", "threads", "streams_per_cred", "dns_mode"})
                 if (type == "freeturn" && old.contains(key)) incoming[key] = old.value(key);
             if (type == "olcrtc") {
@@ -730,7 +731,10 @@ namespace Subscription {
             }
             if (type == "qwdtt" && incoming["diag_key"].toString().isEmpty() && old.contains("diag_key")) incoming["diag_key"] = old["diag_key"];
             // MRTT 1.3: the service and the TURN source are the user's choice, as the app keeps them per profile.
-            if (type == "qwdtt" || type == "wdttplus") incoming["prefer_teams"] = old.value("prefer_teams").toBool();
+            if (type == "qwdtt" || type == "wdttplus" || type == "csqtt") {
+                incoming["prefer_teams"] = old.value("prefer_teams").toBool();
+                incoming["prefer_max"] = old.value("prefer_max").toBool();
+            }
             if (type == "mrtt") {
                 if (old.value("server")==incoming.value("server") && old.value("server_port")==incoming.value("server_port") &&
                     old.value("password")==incoming.value("password") && old.value("binding")==incoming.value("binding") &&

@@ -37,6 +37,10 @@ namespace Configs::RelayImportDefaults {
     QJsonValue Value(const QString &kind, const QString &key);
     QString Text(const QString &kind, const QString &key);
     bool Flag(const QString &kind, const QString &key);
+    // The default sign-in is the first MAX account.
+    bool Max(const QString &kind);
+    // The same choice in a profile's JSON: its own prefer_max, or the default Apply has filled in.
+    bool WantsMax(const QJsonObject &object);
     bool IsBuiltin(const QString &kind, const QString &key);
     // Stores a protocol's whole set at once (one Save); values outside a field's options are dropped.
     void Store(const QString &kind, const QJsonObject &values);

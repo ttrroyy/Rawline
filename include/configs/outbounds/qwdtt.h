@@ -14,6 +14,7 @@ namespace Configs {
         qwdtt();
         [[nodiscard]] QString NativePingConfig(const QString &transportConfig) const;
         bool preferTeams = false;
+        bool preferMax = false;
     QString hashSource = "manual";
         int autoHashCount = 1;
         QString mode = "wg";

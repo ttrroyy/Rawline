@@ -36,7 +36,11 @@ void RelayPickHashes(QWidget *parent, const QString &type, const QString &server
 QString RelayAccountToken(QString *error);
 // The account lab: bound VK and MAX accounts in their slots [{id, provider, name, linked, ready}].
 QJsonArray RelayAccounts(QString *error);
-// A server's own choice: a slot, "hashes", or empty for the first bound VK account.
+// The first bound MAX account, whichever it is: the counterpart of an empty choice for VK.
+inline constexpr char RelayAnyMax[] = "any-max";
+// What a profile with no choice of its own follows: its "prefer" fields as a choice.
+inline QString RelayDefaultSource(bool teams, bool max) { return teams ? QStringLiteral("teams") : max ? QString::fromLatin1(RelayAnyMax) : QString(); }
+// A server's own choice: a slot, RelayAnyMax, "hashes", or empty for the first bound VK account.
 QString RelayProfileAccount(const QString &type, const QString &server, int port, const QString &secret = {}, const QString &fallback = {});
 // The choice stored for this very profile (server, port and secret), without the older server-wide one; false when none.
 bool RelayProfileAccountChosen(const QString &type, const QString &server, int port, const QString &secret, QString *slot);
@@ -57,7 +61,7 @@ void RelaySaveProfileAccount(QComboBox *picker, const QString &type, const QStri
 QJsonObject RelayTurnAccount(const QString &type, const QString &server, int port, QString *error, const QString &provider = QStringLiteral("vk"), const QString &secret = {}, QString *call = nullptr);
 // The profile's TURN source of any service; {"provider": "teams"} for guest calls, also when nothing is bound or chosen.
 // A chosen account that was unlinked or signed out is an error, never the guest calls.
-QJsonObject RelayTurnSource(const QString &type, const QString &server, int port, const QString &secret, bool preferTeams, QString *error, QString *call = nullptr);
+QJsonObject RelayTurnSource(const QString &type, const QString &server, int port, const QString &secret, const QString &fallback, QString *error, QString *call = nullptr);
 // The bound MAX account: {token, group}; an error when none is bound.
 QJsonObject RelayMaxAccount(QString *error);
 bool ConfirmMaxRisk(QWidget *parent);

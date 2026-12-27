@@ -42,6 +42,13 @@ QString freeturn::Validate() const {
     return {};
 }
 
+freeturn::freeturn() {
+    server_port = 56000; socksPort = 0;
+    // A profile created by hand takes the chosen sign-in, as the other relay protocols do.
+    preferTeams = dataManager && RelayImportDefaults::Flag("freeturn", "prefer_teams");
+    preferMax = dataManager && RelayImportDefaults::Max("freeturn");
+}
+
 bool freeturn::ParseFromJson(const QJsonObject &source) {
     if (source["type"] != "freeturn") return false;
     const auto o = RelayImportDefaults::Apply("freeturn", source);
@@ -54,6 +61,7 @@ bool freeturn::ParseFromJson(const QJsonObject &source) {
     // Manual unless chosen otherwise, as for the other relay protocols.
     hashSource = o["hash_source"].toString("manual");
     preferTeams = o["prefer_teams"].toBool();
+    preferMax = RelayImportDefaults::WantsMax(o);
     threads = o["threads"].toInt(12);
     streamsPerCred = o["streams_per_cred"].toInt(12);
     relayTransport = o["relay_transport"].toString("tcp");
@@ -97,7 +105,7 @@ bool freeturn::ParseFromLink(const QString &link) {
 }
 
 QJsonObject freeturn::ExportToJson() {
-    QJsonObject o{{"type", "freeturn"}, {"name", name}, {"server", server}, {"server_port", server_port}, {"provider", provider}, {"hash_source", hashSource}, {"prefer_teams", preferTeams}, {"links", links},
+    QJsonObject o{{"type", "freeturn"}, {"name", name}, {"server", server}, {"server_port", server_port}, {"provider", provider}, {"hash_source", hashSource}, {"prefer_teams", preferTeams}, {"prefer_max", preferMax}, {"links", links},
         {"threads", threads}, {"streams_per_cred", streamsPerCred}, {"relay_transport", relayTransport}, {"tunnel_mode", tunnelMode}, {"bond", bond},
         {"obf_profile", obfProfile}, {"obf_key", obfKey}, {"obf_timing", obfTiming}, {"client_id", clientId}, {"dns_mode", dnsMode}, {"dns_servers", dnsServers},
         {"manual_captcha", manualCaptcha}, {"turn_host", turnHost}, {"wg_config", wgConfig}};
@@ -105,7 +113,7 @@ QJsonObject freeturn::ExportToJson() {
     return o;
 }
 
-QJsonObject freeturn::ExportIdentity() { auto o = ExportToJson(); o.remove("name"); o.remove("client_id"); o.remove("prefer_teams"); return o; }
+QJsonObject freeturn::ExportIdentity() { auto o = ExportToJson(); o.remove("name"); o.remove("client_id"); o.remove("prefer_teams"); o.remove("prefer_max"); return o; }
 
 QString freeturn::ExportToLink() {
     QJsonObject o{{"v", 1}, {"provider", provider}, {"peer", hostPort(server, server_port)}, {"transport", relayTransport}, {"mode", tunnelMode}};
@@ -132,7 +140,7 @@ QString freeturn::Prepare() {
     QJsonObject source;
     if (provider != "direct") {
         QString error, accountCall;
-        source = RelayTurnSource("freeturn", server, server_port, {}, preferTeams, &error, calls.isEmpty() ? &accountCall : nullptr);
+        source = RelayTurnSource("freeturn", server, server_port, {}, RelayDefaultSource(preferTeams, preferMax), &error, calls.isEmpty() ? &accountCall : nullptr);
         if (source["provider"] == "vk") vkToken = source["token"].toString();
         if (!accountCall.isEmpty()) calls << CallLink(accountCall);
         if (!error.isEmpty()) return "FreeTurn: " + error;

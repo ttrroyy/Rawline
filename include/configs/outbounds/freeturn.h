@@ -4,7 +4,7 @@
 namespace Configs {
 class freeturn : public extracore {
 public:
-    freeturn() { server_port = 56000; socksPort = 0; }
+    freeturn();
     // "auto": the linked VK account's call, made when connecting; "manual": the links.
     QString hashSource = "manual";
     QString provider = "vk", links, relayTransport = "tcp", tunnelMode = "udp", obfProfile = "none", obfKey, clientId, dnsMode = "auto", dnsServers, turnHost, wgConfig;
@@ -12,6 +12,7 @@ public:
     bool bond = false, manualCaptcha = false;
     // VK Teams instead of a VK account: TURN from guest VK Teams calls (freeturn/teams.go).
     bool preferTeams = false;
+    bool preferMax = false;
     QJsonObject kcp;
     bool ParseFromJson(const QJsonObject &) override;
     bool ParseFromLink(const QString &) override;

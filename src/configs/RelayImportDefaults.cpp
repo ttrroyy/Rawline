@@ -26,8 +26,9 @@ QList<Option> numberOptions(std::initializer_list<int> values) {
     for (const int value : values) options.append({value, QString::number(value)});
     return options;
 }
+// "max" is written to a profile as prefer_max (WantsMax): the first MAX account.
 QList<Option> teamsOptions() {
-    return {{false, RuText("Аккаунт VK")}, {true, RuText("VK Teams (без аккаунта)")}};
+    return {{false, RuText("Аккаунт VK")}, {"max", RuText("Аккаунт MAX")}, {true, RuText("VK Teams (без аккаунта)")}};
 }
 
 QJsonObject stored() {
@@ -80,7 +81,7 @@ const Field *field(const QString &kind, const QString &key) {
 const QList<Protocol> &Protocols() {
     static const QList<Protocol> protocols{
         {"qwdtt", "qWDTT", {
-            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {}, {}},
+            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {"prefer_max"}, {}},
             {"mode", RuText("Режим туннеля"), {{"wg", "WG"}, {"raw", "RAW"}}, "wg", {}, {}},
             {"turn_tcp", RuText("Транспорт TURN"), {{false, "UDP"}, {true, "TCP"}}, true, {"turn_transport"}, {}},
             {"captcha_mode", RuText("Обработка капчи"), captchaOptions(), "auto", {}, {}},
@@ -90,7 +91,7 @@ const QList<Protocol> &Protocols() {
                 {"doh-yandex", RuText("DoH Яндекс")}, {"doh-cloudflare", "DoH Cloudflare"}, {"doh-google", "DoH Google"}, {"operator", RuText("DNS оператора")}}, "yandex", {}, {}},
         }},
         {"wdttplus", QStringLiteral("TARVIS (WDTT Plus)"), {
-            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {}, {}},
+            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {"prefer_max"}, {}},
             {"engine", RuText("Движок"), {{"qwdtt", "qWDTT"}, {"wdttplus", QStringLiteral("TARVIS (WDTT Plus)")}}, "qwdtt", {},
                 RuText("Для ссылок wdtt:// старого формата")},
             {"mode", RuText("Режим qWDTT"), {{"wg", "WG"}, {"raw", "RAW"}}, "wg", {}, RuText("Когда профиль работает на движке qWDTT")},
@@ -109,7 +110,7 @@ const QList<Protocol> &Protocols() {
             {"workers", RuText("Потоки"), numberOptions({3, 6, 9, 12, 18, 24, 36, 50, 100}), 9, {}, {}},
         }},
         {"csqtt", "CSQTT", {
-            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {}, {}},
+            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {"prefer_max"}, {}},
             // CSQTT reads "tcp" as TCP/TLS (rust-client/turn_endpoint.rs): one choice, as in its app.
             {"turn_transport", RuText("Транспорт TURN"), {{"udp", "UDP"}, {"tcp_tls", "TCP/TLS"}}, "udp", {"turn_tcp"}, {}},
             {"srtp_mode", RuText("Режим SRTP"), srtpOptions(), "auto", {}, {}},
@@ -124,7 +125,7 @@ const QList<Protocol> &Protocols() {
         }},
         // The mode, the bond and the obfuscation must match the server: its link names them, so they are not offered here.
         {"freeturn", "FreeTurn", {
-            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {}, {}},
+            {"prefer_teams", RuText("Вход"), teamsOptions(), false, {"prefer_max"}, {}},
             {"relay_transport", RuText("Транспорт TURN"), {{"tcp", "TCP/TLS"}, {"udp", "UDP"}}, "tcp", {}, {}},
             {"threads", RuText("Потоки"), numberOptions({4, 8, 12, 16, 24, 32, 48, 64}), 12, {}, {}},
             {"streams_per_cred", RuText("Потоков на учётку"), numberOptions({4, 6, 8, 10, 12, 16, 24}), 12, {}, {}},
@@ -159,6 +160,8 @@ QJsonValue Value(const QString &kind, const QString &key) {
 }
 
 QString Text(const QString &kind, const QString &key) { return Value(kind, key).toString(); }
+bool Max(const QString &kind) { return Value(kind, "prefer_teams") == QJsonValue("max"); }
+bool WantsMax(const QJsonObject &object) { return object["prefer_max"].toBool() || object["prefer_teams"] == QJsonValue("max"); }
 bool Flag(const QString &kind, const QString &key) { return Value(kind, key).toBool(); }
 bool IsBuiltin(const QString &kind, const QString &key) {
     const auto *f = field(kind, key);

@@ -40,6 +40,7 @@ namespace Configs {
 csqtt::csqtt() {
     server_port = 46000; socksPort = 0; deviceID = RelayDeviceID();
     preferTeams = dataManager && RelayImportDefaults::Flag("csqtt", "prefer_teams");
+    preferMax = dataManager && RelayImportDefaults::Max("csqtt");
     // New profiles follow the default hash source of the VK binding, as qWDTT profiles do.
     if (dataManager) { const auto *settings = dataManager->settingsRepo.get(); hashSource = settings->vk_relay_linked ? settings->qwdtt_hash_source : "manual"; autoHashCount = qBound(1, settings->qwdtt_auto_hash_count, 4); }
 }
@@ -77,6 +78,7 @@ bool csqtt::ParseFromJson(const QJsonObject &source) {
     clientIds = object["client_ids"].toString("8202606,6287487");
     customTurnIps = object["custom_turn_ips"].toString();
     vkAnonPath = object["vk_anon_path"].toString("vkcalls");
+    preferMax = object.contains("prefer_teams") || object.contains("prefer_max") ? RelayImportDefaults::WantsMax(object) : dataManager && RelayImportDefaults::Max("csqtt");
     preferTeams = object.contains("prefer_teams") ? object["prefer_teams"].toBool() : dataManager && RelayImportDefaults::Flag("csqtt", "prefer_teams");
     if (hashSource == "auto_js" || (!object.contains("hash_source") && vkAnonPath == "auto_js")) {
         hashSource = "auto_js"; vkAnonPath = "auto_js";
@@ -184,9 +186,9 @@ QJsonObject csqtt::ExportToJson() {
         {"turn_tcp",turnTCP},{"obfs",obfs},{"vk_anon_path",vkAnonPath},{"captcha_mode",captchaMode},{"device_id",deviceID},
         {"manual_hashes_override",manualRelayHashes},{"hash_source",hashSource},{"auto_hash_count",autoHashCount},{"vk_access_token",vkAccessToken},
         {"turn_transport",turnTransport},{"srtp_mode",srtpMode},{"fingerprint",fingerprint},
-        {"client_ids",clientIds},{"custom_turn_ips",customTurnIps},{"csqtt_version",version},{"dpi_split",dpiSplit},{"prefer_teams",preferTeams}};
+        {"client_ids",clientIds},{"custom_turn_ips",customTurnIps},{"csqtt_version",version},{"dpi_split",dpiSplit},{"prefer_teams",preferTeams},{"prefer_max",preferMax}};
 }
-QJsonObject csqtt::ExportIdentity() { auto object = ExportToJson(); object.remove("prefer_teams"); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
+QJsonObject csqtt::ExportIdentity() { auto object = ExportToJson(); object.remove("prefer_teams"); object.remove("prefer_max"); object.remove("tag"); object.remove("device_id"); object.remove("hashes"); object.remove("workers"); object.remove("manual_hashes_override"); return object; }
 QString csqtt::ExportToLink() {
     const auto encode = [](const QString &value) { return QString::fromLatin1(QUrl::toPercentEncoding(value)); };
     QString result = "csqtt://connect?v=2&host="+encode(server)+"&peer="+QString::number(server_port)+"&password="+encode(password);
@@ -209,7 +211,7 @@ QString csqtt::Prepare() {
     // older one for the whole server (a later import on the same address must not inherit an unbound account).
     QString chosen;
     if (ownToken || ownHashes) RelayProfileAccountChosen("csqtt", server, server_port, password, &chosen);
-    else chosen = RelayProfileAccount("csqtt", server, server_port, password, preferTeams ? "teams" : "");
+    else chosen = RelayProfileAccount("csqtt", server, server_port, password, RelayDefaultSource(preferTeams, preferMax));
     const bool useOwn = (ownToken || ownHashes) && (chosen.isEmpty() || chosen == "hashes");
     QString effectiveToken;
     // TURN that the bridge serves: VK Teams guest calls or an account of another service.
@@ -218,7 +220,7 @@ QString csqtt::Prepare() {
         effectiveToken = ownToken ? vkAccessToken.trimmed() : QString();
     } else {
         QString accountError;
-        const auto source = RelayTurnSource("csqtt", server, server_port, password, preferTeams, &accountError);
+        const auto source = RelayTurnSource("csqtt", server, server_port, password, RelayDefaultSource(preferTeams, preferMax), &accountError);
         if (!accountError.isEmpty()) return accountError;
         // A VK account joins through the client's own Auto JS.
         if (source["provider"] == "vk") {

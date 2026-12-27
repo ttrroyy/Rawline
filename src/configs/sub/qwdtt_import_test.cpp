@@ -1828,10 +1828,10 @@ proxies:
     {
         // No account bound and none chosen: guest calls. A chosen account that is gone is an error, never another service.
         QString error;
-        check(RelayTurnSource("qwdtt", "203.0.113.10", 56000, {}, false, &error)["provider"] == "teams" && error.isEmpty(), "guest calls without an account");
+        check(RelayTurnSource("qwdtt", "203.0.113.10", 56000, {}, {}, &error)["provider"] == "teams" && error.isEmpty(), "guest calls without an account");
         const auto previous = Configs::dataManager->settingsRepo->vk_account_selection;
         RelaySetProfileAccount("csqtt", "203.0.113.10", 46000, "max-2", "p");
-        check(RelayTurnSource("csqtt", "203.0.113.10", 46000, "p", true, &error).isEmpty() && !error.isEmpty(), "an unbound chosen account is not replaced");
+        check(RelayTurnSource("csqtt", "203.0.113.10", 46000, "p", "teams", &error).isEmpty() && !error.isEmpty(), "an unbound chosen account is not replaced");
         Configs::dataManager->settingsRepo->vk_account_selection = previous;
         // The last VK account unlinked: a profile that ran on it asks for it, one that chose VK Teams does not change.
         auto &repo = Configs::dataManager->profilesRepo;
@@ -1845,10 +1845,48 @@ proxies:
         const auto first = add("lab-first", false), guest = add("lab-guest", true);
         RelayKeepUnlinkedAccount("vk");
         error.clear();
-        check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-first", false, &error).isEmpty() && !error.isEmpty(), "no guest calls for a profile whose account was unlinked");
+        check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-first", {}, &error).isEmpty() && !error.isEmpty(), "no guest calls for a profile whose account was unlinked");
         error.clear();
-        check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-guest", true, &error)["provider"] == "teams" && error.isEmpty(), "a VK Teams profile outlives an unlinked account");
-        check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-new", false, &error)["provider"] == "teams" && error.isEmpty(), "a new profile without accounts takes guest calls");
+        check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-guest", "teams", &error)["provider"] == "teams" && error.isEmpty(), "a VK Teams profile outlives an unlinked account");
+        check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-new", {}, &error)["provider"] == "teams" && error.isEmpty(), "a new profile without accounts takes guest calls");
+        {
+            // MAX as the default: the first MAX account, guest calls without one, an error once the last one is unlinked.
+            namespace RID = Configs::RelayImportDefaults;
+            const auto savedDefaults = Configs::dataManager->settingsRepo->relay_import_defaults;
+            for (const QString kind : {"qwdtt", "wdttplus", "csqtt", "freeturn"}) RID::Store(kind, {{"prefer_teams", "max"}});
+            Configs::qwdtt q, stored; Configs::wdttplus w; Configs::csqtt c; Configs::freeturn f;
+            {
+                RID::ImportScope importing;
+                check(q.ParseFromJson({{"type", "qwdtt"}, {"server", "203.0.113.77"}, {"server_port", 56000}, {"password", "lab-max"}}) && q.preferMax && !q.preferTeams
+                      && w.ParseFromJson({{"type", "wdttplus"}, {"server", "203.0.113.77"}, {"server_port", 56000}, {"password", "p"}}) && w.preferMax
+                      && c.ParseFromJson({{"type", "csqtt"}, {"server", "203.0.113.77"}, {"server_port", 46000}, {"password", "p"}}) && c.preferMax
+                      && f.ParseFromJson({{"type", "freeturn"}, {"server", "203.0.113.77"}, {"server_port", 56000}}) && f.preferMax, "every TURN protocol imports with the MAX default");
+                Configs::csqtt guestLink;
+                check(guestLink.ParseFromJson({{"type", "csqtt"}, {"server", "203.0.113.77"}, {"server_port", 46000}, {"password", "p"}, {"prefer_teams", true}})
+                      && guestLink.preferTeams && !guestLink.preferMax, "a source that names VK Teams wins over the MAX default");
+            }
+            Configs::dataManager->settingsRepo->relay_import_defaults = savedDefaults;
+            Configs::csqtt cStored; Configs::freeturn fStored; Configs::wdttplus wStored;
+            check(stored.ParseFromJson(q.ExportToJson()) && stored.preferMax && wStored.ParseFromJson(w.ExportToJson()) && wStored.preferMax
+                  && cStored.ParseFromJson(c.ExportToJson()) && cStored.preferMax && fStored.ParseFromJson(f.ExportToJson()) && fStored.preferMax, "the MAX choice is stored in the profile");
+            error.clear();
+            check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-max", RelayAnyMax, &error)["provider"] == "teams" && error.isEmpty(), "no MAX account yet: guest calls");
+            auto profile = Configs::ProfilesRepo::NewProfile("qwdtt");
+            check(profile->outbound->ParseFromJson(q.ExportToJson()), "MAX profile fixture");
+            repo->AddProfile(profile);
+            {
+                EditQWDTT editor;
+                editor.onStart(profile);
+                auto *picker = editor.findChild<QComboBox *>("relayAccountPicker");
+                check(picker && picker->currentData() == QString::fromLatin1(RelayAnyMax), "the editor shows the MAX default");
+            }
+            RelayKeepUnlinkedAccount("max");
+            error.clear();
+            check(RelayTurnSource("qwdtt", "203.0.113.77", 56000, "lab-max", RelayAnyMax, &error).isEmpty() && !error.isEmpty(), "an unlinked MAX account is an error, not guest calls");
+            error.clear();
+            QList<int> done{profile->id};
+            repo->BatchDeleteProfiles(done, false, false);
+        }
         {
             EditQWDTT editor;
             editor.onStart(repo->GetProfile(first));
