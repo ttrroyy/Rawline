@@ -19,8 +19,10 @@ namespace Configs_network {
     QStringList GenerateWarpCamouflage(QString &error);
 
     // Blocking (RPC); never call on the UI thread. tunnelType: "wireguard" | "masque".
-    // With a server the request goes through it first, and the way it went without one after that.
-    std::shared_ptr<WarpIdentity> RegisterWarp(const QString &tunnelType, QString *error, int serverId = -1);
+    // serverId: a saved server carries the request, -1 sends it directly past the VPN, WarpAsApp goes as the app's other
+    // requests do. The chosen way is the only one: a failure is returned, never retried another way.
+    constexpr int WarpAsApp = -2;
+    std::shared_ptr<WarpIdentity> RegisterWarp(const QString &tunnelType, QString *error, int serverId = WarpAsApp);
     // The AmneziaWG settings Cloudflare accepts: junk and QUIC packets, standard headers.
     void ApplyWarpCamouflage(Configs::wireguard &outbound, const QStringList &packets);
     // An ordinary WireGuard, AmneziaWG or MASQUE profile with an identity of its own; not saved yet. mode is a warp_mode.

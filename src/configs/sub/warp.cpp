@@ -18,8 +18,12 @@
 
 namespace Configs_network {
     namespace {
-        QString warpProxy(QString *error) {
-            if (!RequestUsesMixedInbound(false, error)) return {};
+        // throughRunning: the request must take the running profile, whatever the app's other requests do.
+        QString warpProxy(QString *error, bool throughRunning = false) {
+            if (!RequestUsesMixedInbound(throughRunning, error)) {
+                if (throughRunning && error->isEmpty()) *error = QObject::tr("Request with proxy but the mixed inbound is disabled and Tun Mode is off.");
+                return {};
+            }
             const auto &settings = Configs::dataManager->settingsRepo;
             QString host = LocalNetwork::InboundConnectHost();
             if (host.contains(':')) host = "[" + host + "]";
@@ -43,27 +47,32 @@ namespace Configs_network {
             return test;
         }
 
-        // The server's own test config; empty for one that runs in a program of its own or is no single server.
-        std::optional<libcore::TestReq> serverRequest(int serverId, QString *error) {
-            const auto server = Configs::dataManager->profilesRepo->GetProfile(serverId);
-            if (server == nullptr || server->outbound == nullptr || server->outbound->IsExtraCore() ||
-                server->type == "chain" || server->type == "autoselector") return std::nullopt;
-            const auto build = Configs::BuildUrlTestConfig(server);
-            if (build == nullptr || !build->error.isEmpty() || build->outboundTags.isEmpty() || !build->qwdttConfigs.isEmpty()) {
-                if (build != nullptr) *error = build->error;
+        // The test config that carries the request: the server's own, or for -1 a box with nothing but the direct outbound.
+        std::optional<libcore::TestReq> requestCarrier(int serverId, QString *error) {
+            const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;
+            if (serverId >= 0 && (server == nullptr || server->outbound == nullptr)) {
+                *error = QObject::tr("The profile no longer exists");
+                return std::nullopt;
+            }
+            const auto build = server != nullptr ? Configs::BuildUrlTestConfig(server) : Configs::BuildTestConfig({});
+            if (server == nullptr && build != nullptr) build->outboundTags = {QStringLiteral("direct")};
+            if (build == nullptr || !build->error.isEmpty() || build->outboundTags.isEmpty()) {
+                *error = build == nullptr ? QString() : build->error.isEmpty() ? build->skipReasons.value(serverId) : build->error;
+                if (error->isEmpty()) *error = QObject::tr("the profile settings are invalid");
                 return std::nullopt;
             }
             return testRequest(*build);
         }
 
         std::shared_ptr<WarpIdentity> registerWarp(const QString &tunnelType, const QString &proxy,
-                                                   const std::optional<libcore::TestReq> &via, QString *error) {
+                                                   const std::optional<libcore::TestReq> &via, bool fragment, QString *error) {
             bool rpcOK = false;
             const auto &settings = Configs::dataManager->settingsRepo;
             // The dialog validates the delay only while fragmenting is on.
-            const auto fallbackDelay = settings->warp_api_tls_fragment ? settings->warp_api_tls_fragment_fallback_delay.trimmed() : QString();
+            const auto fallbackDelay = fragment && settings->warp_api_tls_fragment ? settings->warp_api_tls_fragment_fallback_delay.trimmed() : QString();
             const auto reply = API::defaultClient->WarpRegister(&rpcOK, tunnelType, proxy, settings->warp_api_hosts,
-                                                                settings->warp_api_tls_fragment, settings->warp_api_tls_record_fragment,
+                                                                fragment && settings->warp_api_tls_fragment,
+                                                                fragment && settings->warp_api_tls_record_fragment,
                                                                 fallbackDelay, via);
             if (!rpcOK) {
                 *error = QObject::tr("Failed to reach the core.");
@@ -87,17 +96,21 @@ namespace Configs_network {
         }
     }
 
+    // A server in a program of its own has no test config: only the connection that already runs can carry a request.
+    static bool RunsSeparately(int serverId) {
+        const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;
+        return server != nullptr && server->outbound != nullptr && server->outbound->IsExtraCore();
+    }
+
     std::shared_ptr<WarpIdentity> RegisterWarp(const QString &tunnelType, QString *error, int serverId) {
-        QString viaError;
-        if (serverId >= 0) {
-            if (const auto via = serverRequest(serverId, &viaError); via.has_value()) {
-                if (auto identity = registerWarp(tunnelType, QString(), via, &viaError); identity != nullptr) return identity;
-            }
+        error->clear();
+        if (serverId == WarpAsApp || (RunsSeparately(serverId) && Configs::dataManager->settingsRepo->started_id == serverId)) {
+            const auto proxy = warpProxy(error, serverId >= 0);
+            return error->isEmpty() ? registerWarp(tunnelType, proxy, std::nullopt, true, error) : nullptr;
         }
-        const auto proxy = warpProxy(error);
-        auto identity = error->isEmpty() ? registerWarp(tunnelType, proxy, std::nullopt, error) : nullptr;
-        if (identity == nullptr && !viaError.isEmpty()) *error = QStringLiteral("%1; %2").arg(viaError, *error);
-        return identity;
+        const auto carrier = requestCarrier(serverId, error);
+        // Fragmentation is for the user's own network; the tunnel hides the handshake by itself.
+        return carrier.has_value() ? registerWarp(tunnelType, {}, carrier, serverId < 0, error) : nullptr;
     }
 
     QStringList GenerateWarpCamouflage(QString &error) {
@@ -232,6 +245,10 @@ namespace Configs_network {
         const auto serverName = server != nullptr && server->outbound != nullptr ? server->outbound->name : QString();
         WarpDraft draft;
         QStringList details;
+        if (separate && identities.isEmpty() && Configs::dataManager->settingsRepo->started_id != serverId) {
+            draft.reason = RuText("Сервер «%1» работает через отдельную программу. Сначала подключитесь к нему, затем повторите, или выберите другой.").arg(serverName);
+            return draft;
+        }
         for (const auto &kind : modes) {
             if (cancelled()) return draft;
             const auto title = kind == QLatin1String("masque") ? QStringLiteral("MASQUE")
@@ -270,10 +287,10 @@ namespace Configs_network {
         draft.details = details.join('\n');
         if (draft.profile == nullptr) {
             draft.reason = identities.isEmpty() && serverId >= 0
-                ? RuText("Cloudflare не зарегистрировал WARP ни через сервер «%1», ни без него. Проверьте, что этот сервер работает, или выберите другой.").arg(serverName)
+                ? RuText("Через сервер «%1» не удалось зарегистрировать WARP: сервер не работает или закрывает Cloudflare. Выберите другой сервер.").arg(serverName)
                 : identities.isEmpty()
-                ? RuText("Cloudflare не зарегистрировал WARP: его сервер не ответил или отказал. Подключитесь к рабочему серверу и повторите. "
-                         "Если Cloudflare закрыт в вашей сети, включите «Фрагментация TLS» в дополнительных настройках.")
+                ? RuText("Cloudflare не зарегистрировал WARP напрямую: его сервер не ответил или отказал. Если Cloudflare закрыт в вашей сети, "
+                         "выберите рабочий сервер в поле «Подключать» или включите «Фрагментация TLS» в дополнительных настройках.")
                 : RuText("Не удалось собрать настройки WARP. Повторите ещё раз.");
         } else if (serverId >= 0) {
             draft.reason = RuText("Через сервер «%1» WARP не подключается: сервер не работает, не пропускает UDP или закрывает Cloudflare. "
