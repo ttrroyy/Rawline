@@ -465,9 +465,7 @@ jobs:
         run: |
           extension=''
           if [ "$RUNNER_OS" = Windows ]; then extension=.exe; fi
-          programs="csqtt-transport csqtt-compat csqttr-transport csqtt26-transport aivpn-client"
-          # picoquic has no 32-bit Windows build.
-          if [ "$ARCH" != x86 ]; then programs="$programs slipstream-client"; fi
+          programs="csqtt-transport csqtt-compat csqttr-transport csqtt26-transport aivpn-client slipstream-client"
           for program in $programs; do test -s "csqtt-artifact/$program$extension"; done
       - name: Keep the transport programs for the next build
         if: steps.transports.outputs.cache-hit != 'true'

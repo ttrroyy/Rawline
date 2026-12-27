@@ -10,7 +10,7 @@ revision=7de506b222c83ae97a19a618e33fe26899af1bd5
 case "$RUNNER_OS:$ARCH" in
     Windows:x64) target=x86_64-pc-windows-msvc platform=x64 triplet=x64-windows-static host=x64-windows ;;
     Windows:arm64) target=aarch64-pc-windows-msvc platform=ARM64 triplet=arm64-windows-static host=arm64-windows ;;
-    Windows:x86) echo "picoquic has no 32-bit Windows build: SlipStream is not part of this package"; exit 0 ;;
+    Windows:x86) target=i686-pc-windows-msvc platform=Win32 triplet=x86-windows-static host=x64-windows ;;
     macOS:x86_64) target=x86_64-apple-darwin ;;
     macOS:arm64) target=aarch64-apple-darwin ;;
     Linux:x86_64) target=x86_64-unknown-linux-gnu ;;
@@ -47,6 +47,11 @@ if [ "$RUNNER_OS" = Windows ]; then
     # picoquic and picotls take the same static C runtime as the client that links them.
     sed -i 's/^\( *\)"-DOPENSSL_USE_STATIC_LIBS=ON",/&\n\1"-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",\n\1"-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",/' slipstream-source/scripts/build_picoquic_windows.ps1
     grep -q 'CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' slipstream-source/scripts/build_picoquic_windows.ps1
+    # picotls' "fusion" AES engine is 64-bit code, and picoquic does not use it anyway.
+    if [ "$ARCH" = x86 ]; then
+        sed -i 's/^\( *\)"-DOPENSSL_USE_STATIC_LIBS=ON",/&\n\1"-DWITH_FUSION=OFF",\n\1"-DPTLS_WITH_FUSION=OFF",/' slipstream-source/scripts/build_picoquic_windows.ps1
+        grep -q 'DWITH_FUSION=OFF' slipstream-source/scripts/build_picoquic_windows.ps1
+    fi
     # The script hands its picoquic paths to the next build step through GITHUB_ENV.
     picoquic_env="$(mktemp)"
     (cd slipstream-source && GITHUB_ENV="$(cygpath -w "$picoquic_env")" pwsh -NoProfile -File scripts/build_picoquic_windows.ps1 -Platform "$platform")

@@ -15,9 +15,6 @@ jobs:
       matrix:
         arch: [x64, x86]
         client: [csqtt, aivpn, slipstream]
-        exclude:
-          # picoquic has no 32-bit Windows build.
-          - {arch: x86, client: slipstream}
     runs-on: windows-2022
     env:
       ARCH: ${{ matrix.arch }}
