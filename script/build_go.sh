@@ -90,7 +90,9 @@ if [[ "$GOOS" == "darwin" ]]; then
 fi
 VERSION_SINGBOX=$(go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
 # sing-box's REALITY client keeps X25519MLKEM768, which REALITY servers since Xray 26.7 require.
-export GOFLAGS="$(GOCMD="$GOCMD" python3 ../script/reality_overlay.py)"
+# Not "export X=$(...)": that hides a failed patch (a download error) and the build goes on without it.
+GOFLAGS="$(GOCMD="$GOCMD" python3 ../script/reality_overlay.py)"
+export GOFLAGS
 # The SSTP and FreeTurn helpers take UDP only from a loopback source port fixed before authentication, as on Android:
 # the core's SOCKS client is built with the same patch (a copy of the pinned sing in .rawline/sing), or UDP ASSOCIATE
 # is refused and DNS, QUIC and calls through those transports fail. It edits the -modfile copy the build reads.
