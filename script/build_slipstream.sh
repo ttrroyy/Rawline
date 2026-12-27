@@ -29,6 +29,11 @@ if [ "$RUNNER_OS" = Windows ]; then
     export PATH="$msvc_bin:$PATH"
     # The C runtime goes inside: a PC may have no Visual C++ package (script/check_static_crt.sh).
     export RUSTFLAGS='-C target-feature=+crt-static'
+    if [ "${RAWLINE_WIN7:-}" = 1 ]; then
+        cl -nologo -c -O2 -MT -W4 -WX -D_WIN32_WINNT=0x0601 -Fowin7_time.obj script/slipstream/win7_time.c
+        export CFLAGS="$CFLAGS -DGetSystemTimePreciseAsFileTime=rawline_precise_file_time"
+        RUSTFLAGS="$RUSTFLAGS -C link-arg=$(cygpath -w "$PWD/win7_time.obj")"
+    fi
     vcpkg_root="${VCPKG_INSTALLATION_ROOT:-C:/vcpkg}"
     "$vcpkg_root/vcpkg.exe" install "pkgconf:$host" "openssl:$triplet"
     openssl_root="$(cygpath -w "$vcpkg_root/installed/$triplet")"
