@@ -4,6 +4,7 @@
 #include "include/database/ProfilesRepo.h"
 #include "include/database/GroupsRepo.h"
 #include "include/global/Configs.hpp"
+#include "include/global/RuText.h"
 #include "include/configs/sub/RouteUpdater.hpp"
 #include "include/ui/setting/ProcessPicker.h"
 #include "include/ui/setting/RouteDnsEditor.h"
@@ -31,6 +32,7 @@
 #include <QPair>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QSet>
 #include <QSizePolicy>
@@ -488,6 +490,11 @@ RouteItem::RouteItem(QWidget *parent, const std::shared_ptr<Configs::RouteProfil
        QDialog::reject();
     });
 
+    duplicateButton = new QPushButton(RuText("Дублировать"), ui->widget_2);
+    duplicateButton->setObjectName("duplicate_route_item");
+    ui->horizontalLayout_2->insertWidget(ui->horizontalLayout_2->indexOf(ui->new_route_item) + 1, duplicateButton);
+    connect(duplicateButton, &QPushButton::clicked, this, &RouteItem::duplicateRule);
+
     deleteShortcut = new QShortcut(QKeySequence(Qt::Key_Delete), this);
 
     connect(deleteShortcut, &QShortcut::activated, this, [=, this] {
@@ -857,6 +864,8 @@ void RouteItem::applyRuleEditLock() {
     ui->rule_managed_note->setVisible(managed);
     ui->rule_name->setEnabled(!managed);
     ui->rule_attr_tabs->setEnabled(!managed);
+    // An endpoint has one rule of its own.
+    if (duplicateButton) duplicateButton->setEnabled(!managed);
     if (managed) ui->rule_action_combo->setEnabled(false);
 }
 
@@ -1512,12 +1521,41 @@ void RouteItem::updateRulePreview() {
     ui->rule_preview->setPlainText(QJsonObject2QString(chain->Rules[currentIndex]->get_rule_json(true), false));
 }
 
+bool RouteItem::ruleNameUsed(const QString &name) const {
+    return std::any_of(chain->Rules.cbegin(), chain->Rules.cend(), [&](const auto &rule) { return rule->name == name; });
+}
+
+QString RouteItem::nextRuleName() {
+    do lastNum++; while (ruleNameUsed("rule_" + Int2String(lastNum)));
+    return "rule_" + Int2String(lastNum);
+}
+
 void RouteItem::on_new_route_item_clicked() {
     auto routeItem = std::make_shared<Configs::RouteRule>();
-    routeItem->name = "rule_" + Int2String(++lastNum);
+    routeItem->name = nextRuleName();
     chain->Rules << routeItem;
     currentIndex = chain->Rules.size() - 1;
 
+    updateRouteItemsView();
+    updateRuleSection();
+}
+
+// The copy goes right below its source: "Firefox" gives "Firefox 2", a rule_N takes the next number.
+void RouteItem::duplicateRule() {
+    if (currentIndex < 0 || currentIndex >= chain->Rules.size() || currentRuleIsEndpoint()) return;
+    auto copy = std::make_shared<Configs::RouteRule>(*chain->Rules[currentIndex]);
+    // The Basic tab has one rule per simple type.
+    copy->type = Configs::custom;
+    static const QRegularExpression numbered(QStringLiteral("^rule_\\d+$")), tail(QStringLiteral(" \\d{1,4}$"));
+    if (copy->name.trimmed().isEmpty() || numbered.match(copy->name).hasMatch()) {
+        copy->name = nextRuleName();
+    } else {
+        const auto base = QString(copy->name).remove(tail);
+        int n = 2;
+        while (ruleNameUsed(base + ' ' + QString::number(n))) n++;
+        copy->name = base + ' ' + QString::number(n);
+    }
+    chain->Rules.insert(++currentIndex, copy);
     updateRouteItemsView();
     updateRuleSection();
 }

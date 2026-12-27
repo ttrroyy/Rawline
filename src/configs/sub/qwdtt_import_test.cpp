@@ -1956,6 +1956,18 @@ proxies:
                 auto *restored = reopened.findChild<QComboBox *>("ruleOutbound");
                 check(restored && restored->currentData().toInt() == testProfiles.first()->id,
                       "routing editor preserves selected profile after save and reopen");
+                auto *duplicate = reopened.findChild<QPushButton *>("duplicate_route_item");
+                check(duplicate != nullptr, "a routing rule can be duplicated");
+                if (duplicate) {
+                    const auto before = reopened.chain->Rules.size();
+                    duplicate->click();
+                    const auto &rules = reopened.chain->Rules;
+                    check(rules.size() == before + 1 && rules[1] != rules[0] && rules[1]->domain_suffix == rules[0]->domain_suffix
+                          && rules[1]->outboundID == rules[0]->outboundID && rules[1]->name != rules[0]->name && rules[1]->name != rules[2]->name,
+                          "the duplicate follows its rule with the same content and its own name");
+                    rules[1]->domain_suffix = {"other.invalid"};
+                    check(rules[0]->domain_suffix == QStringList{"example.invalid"}, "editing the duplicate leaves its source alone");
+                }
             }
             check(Configs::dataManager->routesRepo->AddRouteProfile(route), "save mixed transport routing fixture");
             auto *settings = Configs::dataManager->settingsRepo.get();

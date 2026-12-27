@@ -1,5 +1,6 @@
 // --ui-tour <dir>: walks the new interface in each of its themes and saves what the screen shows, for CI.
 // The whole screen is grabbed, so window corners, shadows and translucency come out as the user sees them.
+#include "include/ui/setting/RouteItem.h"
 #include "include/ui/widget/NewHome.hpp"
 
 #include "include/ui/mainwindow.h"
@@ -41,6 +42,7 @@
 #include <QLineEdit>
 #include "include/database/GroupsRepo.h"
 #include <QPointer>
+#include <QListWidget>
 #include <QPushButton>
 #include <QStyleFactory>
 #include <QRegularExpression>
@@ -614,6 +616,22 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
             auto *dialog = new DialogCompoundTest(mw);
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->open();
+        })};
+        s << std::pair{QStringLiteral("route-rules"), std::function<void()>([mw] {
+            auto route = std::make_shared<Configs::RouteProfile>();
+            route->name = QStringLiteral("Sample");
+            for (const auto &[name, suffix] : {std::pair{"Work", "example.com"}, std::pair{"Media", "example.org"}}) {
+                auto rule = std::make_shared<Configs::RouteRule>();
+                rule->name = QString::fromLatin1(name);
+                rule->domain_suffix = {QString::fromLatin1(suffix)};
+                route->Rules << rule;
+            }
+            auto *editor = new RouteItem(mw, route);
+            editor->setAttribute(Qt::WA_DeleteOnClose);
+            editor->open();
+            if (auto *tabs = editor->findChild<QTabWidget *>("tabWidget")) tabs->setCurrentWidget(editor->findChild<QWidget *>("tab"));
+            if (auto *rows = editor->findChild<QListWidget *>("route_items")) rows->setCurrentRow(0);
+            if (auto *duplicate = editor->findChild<QPushButton *>("duplicate_route_item")) duplicate->click();
         })};
         s << std::pair{QStringLiteral("mrtt-monitoring"), std::function<void()>([mw] { OpenMrttMonitoringSample(mw); })};
         s << std::pair{QStringLiteral("warp-finder"), std::function<void()>([mw] {

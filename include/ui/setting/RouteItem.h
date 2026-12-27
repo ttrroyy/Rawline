@@ -36,6 +36,12 @@ private:
 
     QShortcut* deleteShortcut;
 
+    QPushButton* duplicateButton = nullptr;
+
+    [[nodiscard]] bool ruleNameUsed(const QString &name) const;
+
+    QString nextRuleName();
+
     RouteOutboundModel* outboundsModel = nullptr;
 
     int outboundsPopupWidth = -1;
@@ -165,6 +171,7 @@ private slots:
     void accept() override;
 
     void on_new_route_item_clicked();
+    void duplicateRule();
     void on_moveup_route_item_clicked();
     void on_movedown_route_item_clicked();
     void on_delete_route_item_clicked();

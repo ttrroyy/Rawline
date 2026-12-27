@@ -1728,6 +1728,8 @@ DialogAccountLab::DialogAccountLab(QWidget *parent) : RelayDialog(parent) {
     auto *providerTabs = new QTabWidget(this);
     providerTabs->setObjectName("accountLabTabs");
     providerTabs->setDocumentMode(true);
+    // Document mode draws a line beside the tabs; the window has none anywhere else.
+    providerTabs->tabBar()->setDrawBase(false);
     accountLayout->addWidget(providerTabs, 1);
     QListWidget *providerLists[2];
     QPushButton *addButtons[2];
