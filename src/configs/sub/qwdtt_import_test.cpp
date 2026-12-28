@@ -41,6 +41,7 @@
 #include "include/configs/AutoSelectorPlan.h"
 #include "include/global/Configs.hpp"
 #include "include/global/Utils.hpp"
+#include "include/global/RuText.h"
 #include "include/database/ProfilesRepo.h"
 #include "include/database/GroupsRepo.h"
 #include "include/database/RoutesRepo.h"
@@ -74,6 +75,7 @@
 #include "3rdparty/QrDecoder.h"
 #include "include/ui/setting/RouteItem.h"
 #include <QDialogButtonBox>
+#include <QAction>
 #include <QPushButton>
 #include <QListWidget>
 #include <QApplication>
@@ -1892,8 +1894,31 @@ proxies:
             EditQWDTT editor;
             editor.onStart(repo->GetProfile(first));
             auto *picker = editor.findChild<QComboBox *>("relayAccountPicker");
-            check(picker && picker->currentData() == "account" && editor.findChild<QPushButton *>("relayAddVK") && editor.findChild<QPushButton *>("relayAddMax"),
+            check(picker && picker->currentData() == "account" && editor.findChild<QAction *>("relayAddVK") && editor.findChild<QAction *>("relayAddMax"),
                   "the editor keeps an unlinked account chosen and adds accounts of both services");
+        }
+        {
+            // Binding an account changes no source: neither a stored profile's nor the one open in the editor.
+            const auto stays = add("lab-stays", false), chosen = add("lab-chosen", false);
+            const auto sourceOf = [&](int id) { return std::dynamic_pointer_cast<Configs::qwdtt>(repo->GetProfile(id)->outbound)->turnSource; };
+            RelaySetProfileAccount("qwdtt", "203.0.113.77", 56000, "account-3", "lab-chosen");
+            auto mrttProfile = Configs::ProfilesRepo::NewProfile("mrtt");
+            auto *guestMrtt = dynamic_cast<Configs::mrtt *>(mrttProfile->outbound.get());
+            guestMrtt->server = "203.0.113.77"; guestMrtt->server_port = 46000; guestMrtt->password = "lab-mrtt"; guestMrtt->provider = "vk";
+            repo->AddProfile(mrttProfile);
+            EditQWDTT editor;
+            editor.onStart(repo->GetProfile(stays));
+            auto *picker = editor.findChild<QComboBox *>("relayAccountPicker");
+            check(picker && picker->currentData().toString().isEmpty(), "a profile with no choice shows the default");
+            RelayKeepGuestProfiles("vk");
+            check(sourceOf(stays) == "teams" && sourceOf(chosen).isEmpty(), "binding VK leaves guest profiles on VK Teams and chosen accounts alone");
+            check(dynamic_cast<Configs::mrtt *>(repo->GetProfile(mrttProfile->id)->outbound.get())->provider == "teams", "binding VK leaves a guest MRTT profile on VK Teams");
+            RelayAccountBound(picker, {{"id", "account"}, {"provider", "vk"}, {"name", "Fixture"}, {"linked", true}}, true);
+            check(picker->currentData() == "teams" && picker->findData("account") >= 0 && picker->itemText(0) == RuText("Первый аккаунт VK (по умолчанию)"),
+                  "a bound account joins the list and is not chosen");
+            Configs::dataManager->settingsRepo->vk_relay_linked = false;
+            QList<int> done{stays, chosen, mrttProfile->id};
+            repo->BatchDeleteProfiles(done, false, false);
         }
         {
             // Copies of one server, each through its own source: the editor keeps the choice in the profile.

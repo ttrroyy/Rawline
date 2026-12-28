@@ -15,8 +15,7 @@ EditMRTT::EditMRTT(QWidget *parent) : QWidget(parent) {
     password = new QLineEdit(this);
     form->addRow(tr("Password"), password);
     account = RelayAccountPicker(this);
-    form->addRow(RuText("Источник TURN"), account);
-    form->addRow(QString(), RelayAddAccountButtons(account));
+    form->addRow(RuText("Источник TURN"), RelaySourceRow(account));
     modeHint = new QLabel(this);
     modeHint->setWordWrap(true);
     form->addRow(modeHint);

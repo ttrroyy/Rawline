@@ -48,8 +48,7 @@ EditWdttPlus::EditWdttPlus(QWidget *parent) : QWidget(parent) {
     qobject_cast<QStandardItemModel *>(hashSource->model())->item(1)->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
     hashSource->setToolTip(RuText("«Авто» берёт звонки из привязки аккаунта VK механизмом qWDTT. WDTT Plus подключается к ним и не входит в аккаунт VK."));
     auto *accountPicker = RelayAccountPicker(this);
-    form->addRow(RuText("Источник TURN"), accountPicker);
-    form->addRow(QString(), RelayAddAccountButtons(accountPicker));
+    form->addRow(RuText("Источник TURN"), RelaySourceRow(accountPicker));
     form->addRow(RuText("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, 4);

@@ -39,8 +39,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
         ->item(1)
         ->setEnabled(Configs::dataManager->settingsRepo->vk_relay_linked);
     auto *accountPicker = RelayAccountPicker(this);
-    form->addRow(RuText("Источник TURN"), accountPicker);
-    form->addRow(QString(), RelayAddAccountButtons(accountPicker));
+    form->addRow(RuText("Источник TURN"), RelaySourceRow(accountPicker));
     form->addRow(RuText("Источник хешей"), hashSource);
     autoHashCount = new QSpinBox(this);
     autoHashCount->setRange(1, Configs::qwdtt::MaxHashes);

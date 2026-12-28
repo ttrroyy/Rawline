@@ -1,4 +1,7 @@
 {
+"Привязка не меняет источник TURN в профилях: выберите аккаунт в самом профиле. Что берут новые профили, задаётся в «Режимах TURN протоколов».": "Binding does not change the TURN source of your profiles: choose the account in the profile itself. What new profiles take is set in “TURN protocol modes”.",
+"Привязка добавляет аккаунт в список. Источник TURN профиля она не меняет: выберите аккаунт в списке сами.": "Binding adds the account to the list. It does not change the profile's TURN source: choose the account in the list yourself.",
+"Привязать": "Bind",
 "Сменить регион через сервер, а трафик пускать напрямую": "Change the region through the server, send the traffic directly",
 "Регион останется вашим. Чтобы сменить его, выберите сервер в нужной стране.": "The region stays yours. To change it, choose a server in the country you need.",
 "Регион станет как у сервера, но весь трафик пойдёт через него. Менять регион и пускать трафик напрямую умеет только MASQUE.": "The region becomes the server's, but all traffic goes through it. Only MASQUE can change the region and send the traffic directly.",

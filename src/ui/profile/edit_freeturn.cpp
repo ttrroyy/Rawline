@@ -33,8 +33,7 @@ EditFreeTurn::EditFreeTurn(QWidget *parent) : QWidget(parent) {
     form->addRow(RuText("Источник потоков"), provider);
     // FreeTurn 5 has no hash mode and no captcha: its TURN is an account's or that of guest calls.
     auto *account = RelayAccountPicker(this);
-    form->addRow(RuText("Источник TURN"), account);
-    form->addRow(QString(), RelayAddAccountButtons(account));
+    form->addRow(RuText("Источник TURN"), RelaySourceRow(account));
     setHashCount(6);
     form->addRow(RuText("Конфигурация WireGuard или AmneziaWG (пусто: свой VPN-профиль в цепочке)"), wgConfig);
     form->addRow(RuText("Режим"), tunnelMode);
@@ -73,8 +72,7 @@ void EditFreeTurn::updateSource() {
     };
     for (auto *field : hashes) show(field, calls);
     // Direct to the server takes no account either.
-    if (auto *account = findChild<QComboBox *>("relayAccountPicker")) show(account, calls);
-    if (auto *add = findChild<QWidget *>("relayAddAccount")) show(add, calls);
+    if (auto *source = findChild<QWidget *>("relaySourceRow")) show(source, calls);
 }
 void EditFreeTurn::onStart(std::shared_ptr<Configs::Profile> profile) {
     ent = std::move(profile); const auto *o = dynamic_cast<Configs::freeturn *>(ent->outbound.get()); if (!o) return;

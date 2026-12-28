@@ -54,8 +54,9 @@ class QComboBox;
 class QFormLayout;
 void RelayHideField(QFormLayout *form, QWidget *field);
 QComboBox *RelayAccountPicker(QWidget *parent);
-// "Добавить аккаунт VK" and "Добавить аккаунт MAX": sign in and choose the new account in the picker.
-QWidget *RelayAddAccountButtons(QComboBox *picker);
+// The picker with «Привязать» beside it: signs in to VK or MAX and adds the account to the list, choosing nothing.
+QWidget *RelaySourceRow(QComboBox *picker);
+void RelayAccountBound(QComboBox *picker, const QJsonObject &account, bool first);
 // Chooses a slot; one whose account is gone stays in the list, named as unlinked.
 void RelaySelectAccount(QComboBox *picker, const QString &slot);
 // The picker's choice as a profile keeps it (turn_source).
@@ -71,6 +72,8 @@ bool ConfirmMaxRisk(QWidget *parent);
 bool ResetQWDTTHashSources();
 // The provider's last account is being unlinked: the profiles that ran on "the first one" keep asking for it.
 void RelayKeepUnlinkedAccount(const QString &provider);
+// The provider's first account is being bound: the profiles that worked through VK Teams for want of one stay there.
+void RelayKeepGuestProfiles(const QString &provider);
 bool SaveVKRelayPreviews(const QString &directory);
 
 // Opens with its stored data in place: it appears once they are read, at the latest after a fraction of a second.

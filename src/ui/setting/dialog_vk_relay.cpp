@@ -41,6 +41,7 @@
 #include <QMap>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -573,6 +574,8 @@ static void relayAccountLogin(RelayTask *task, const QString &provider, const QS
         if (event["type"] == "error" || (event["type"] == "finished" && !*started)) handler(event);
         if (event["type"] != "result") return;
         const auto slot = event["value"].toObject()["free_" + provider].toString();
+        bool first = true;
+        for (const auto &entry : event["value"].toObject()["accounts"].toArray()) first = first && entry.toObject()["provider"] != provider;
         if (slot.isEmpty()) {
             handler({{"type", "error"}, {"text", RuText("Все места для аккаунтов этого сервиса заняты. Отвяжите ненужный в лаборатории аккаунтов.")}});
             return;
@@ -580,63 +583,88 @@ static void relayAccountLogin(RelayTask *task, const QString &provider, const QS
         *started = true;
         QJsonObject request{{"operation", provider + "-login"}, {"account", slot}};
         if (provider == "max") request["value"] = theme;
-        task->start(request, [handler, slot](QJsonObject event) {
+        auto held = std::make_shared<bool>(!first);
+        task->start(request, [=](QJsonObject event) {
+            // Binding an account changes no profile's source: whoever worked through VK Teams stays there.
+            if ((event["type"] == "result" || event["type"] == "done") && !*held) {
+                *held = true;
+                RelayKeepGuestProfiles(provider);
+            }
             event["slot"] = slot;
+            event["first"] = first;
             handler(event);
         });
     });
 }
 static QString relayLoginTheme(const QWidget *widget) { return widget->palette().window().color().lightness() < 128 ? QStringLiteral("dark") : QStringLiteral("light"); }
-QWidget *RelayAddAccountButtons(QComboBox *picker) {
+QWidget *RelaySourceRow(QComboBox *picker) {
     auto *row = new QWidget(picker->parentWidget());
-    row->setObjectName("relayAddAccount");
+    row->setObjectName("relaySourceRow");
     auto *layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(picker, 1);
+    auto *bind = new QPushButton(RuText("Привязать"), row);
+    bind->setObjectName("relayBindAccount");
+    bind->setToolTip(RuText("Привязка добавляет аккаунт в список. Источник TURN профиля она не меняет: выберите аккаунт в списке сами."));
+    auto *menu = new QMenu(bind);
+    bind->setMenu(menu);
+    layout->addWidget(bind);
     auto *task = new RelayTask(row);
-    QList<QPushButton *> buttons;
     for (const auto &provider : {QStringLiteral("vk"), QStringLiteral("max")}) {
-        auto *button = new QPushButton(provider == "vk" ? RuText("Добавить аккаунт VK") : RuText("Добавить аккаунт MAX"), row);
-        button->setObjectName(provider == "vk" ? "relayAddVK" : "relayAddMax");
-        layout->addWidget(button);
-        buttons << button;
-    }
-    layout->addStretch();
-    for (int i = 0; i < buttons.size(); ++i) QObject::connect(buttons[i], &QPushButton::clicked, row, [=] {
-        const auto provider = i == 0 ? QStringLiteral("vk") : QStringLiteral("max");
-        if (task->running() || (i == 1 && !ConfirmMaxRisk(row->window()))) return;
-        for (auto *button : buttons) button->setEnabled(false);
-        auto added = std::make_shared<QString>();
-        auto failure = std::make_shared<QString>();
-        relayAccountLogin(task, provider, relayLoginTheme(row), [=](const QJsonObject &event) {
-            if (event["type"] == "result" || event["type"] == "done") *added = event["slot"].toString();
-            if (event["type"] == "error") *failure = RuText(event["text"].toString());
-            if (event["type"] == "error" || event["type"] == "cancelled") added->clear();
-            if (event["type"] != "finished") return;
-            for (auto *button : buttons) button->setEnabled(true);
-            if (!failure->isEmpty()) QMessageBox::warning(row->window(), RuText("Источник TURN"), *failure);
-            if (added->isEmpty()) return;
-            // The new account's name comes with the list.
-            task->start({{"operation", "accounts-list"}}, [=](const QJsonObject &event) {
-                if (event["type"] != "result") return;
-                const auto value = event["value"].toObject();
-                relayRememberAccounts(value);
-                for (const auto &entry : value["accounts"].toArray()) {
-                    const auto account = entry.toObject();
-                    if (account["id"] != *added || !account["linked"].toBool()) continue;
-                    if (provider == "vk") {
-                        Configs::dataManager->settingsRepo->vk_relay_linked = true;
-                        Configs::dataManager->settingsRepo->Save();
-                        if (picker->itemText(0) == RuText("VK Teams без аккаунта (по умолчанию)")) picker->setItemText(0, RuText("Первый аккаунт VK (по умолчанию)"));
-                    }
-                    if (const int any = picker->findData(QString::fromLatin1(RelayAnyMax)); provider == "max" && any >= 0) picker->setItemText(any, RuText("Первый аккаунт MAX"));
-                    if (const int at = picker->findData(*added); at >= 0) picker->setItemText(at, relayAccountTitle(account));
-                    else picker->insertItem(qMax(0, picker->findData(QStringLiteral("teams"))), relayAccountTitle(account), *added);
-                    picker->setCurrentIndex(picker->findData(*added));
+        auto *action = menu->addAction(provider == "vk" ? RuText("Аккаунт VK") : RuText("Аккаунт MAX"));
+        action->setObjectName(provider == "vk" ? "relayAddVK" : "relayAddMax");
+        QObject::connect(action, &QAction::triggered, row, [=] {
+            if (task->running() || (provider == "max" && !ConfirmMaxRisk(row->window()))) return;
+            bind->setEnabled(false);
+            auto added = std::make_shared<QString>();
+            auto failure = std::make_shared<QString>();
+            auto first = std::make_shared<bool>(false);
+            relayAccountLogin(task, provider, relayLoginTheme(row), [=](const QJsonObject &event) {
+                if (event["type"] == "result" || event["type"] == "done") {
+                    *added = event["slot"].toString();
+                    *first = event["first"].toBool();
                 }
+                if (event["type"] == "error") *failure = RuText(event["text"].toString());
+                if (event["type"] == "error" || event["type"] == "cancelled") added->clear();
+                if (event["type"] != "finished") return;
+                bind->setEnabled(true);
+                if (!failure->isEmpty()) QMessageBox::warning(row->window(), RuText("Источник TURN"), *failure);
+                if (added->isEmpty()) return;
+                // The new account's name comes with the list.
+                task->start({{"operation", "accounts-list"}}, [=](const QJsonObject &event) {
+                    if (event["type"] != "result") return;
+                    const auto value = event["value"].toObject();
+                    relayRememberAccounts(value);
+                    for (const auto &entry : value["accounts"].toArray()) {
+                        const auto account = entry.toObject();
+                        if (account["id"] == *added && account["linked"].toBool()) RelayAccountBound(picker, account, *first);
+                    }
+                });
             });
         });
-    });
+    }
     return row;
+}
+// Puts a newly bound account in the picker's list. The chosen source stays what it was: with no account of the service
+// before, "the default" and "the first MAX account" worked through VK Teams, so that is what they are named now.
+void RelayAccountBound(QComboBox *picker, const QJsonObject &account, bool first) {
+    const auto id = account["id"].toString();
+    const auto any = QString::fromLatin1(RelayAnyMax);
+    const auto teams = [picker] { return picker->findData(QStringLiteral("teams")); };
+    if (account["provider"] == "vk") {
+        Configs::dataManager->settingsRepo->vk_relay_linked = true;
+        if (!relayImportFixture) Configs::dataManager->settingsRepo->Save();
+        // The editor of a CSQTT profile with its own access names the first entry itself.
+        if (const int none = picker->findData(QString()); none >= 0 && picker->itemText(none) == RuText("VK Teams без аккаунта (по умолчанию)")) {
+            if (first && picker->currentIndex() == none) picker->setCurrentIndex(teams());
+            picker->setItemText(none, RuText("Первый аккаунт VK (по умолчанию)"));
+        }
+    } else if (const int at = picker->findData(any); at >= 0) {
+        if (first && picker->currentIndex() == at) picker->setCurrentIndex(teams());
+        picker->setItemText(at, RuText("Первый аккаунт MAX"));
+    }
+    if (const int at = picker->findData(id); at >= 0) picker->setItemText(at, relayAccountTitle(account));
+    else picker->insertItem(qMax(0, teams()), relayAccountTitle(account), id);
 }
 QString RelayPickedSource(const QComboBox *picker) {
     const auto source = picker->isEnabled() ? picker->currentData().toString() : QString();
@@ -645,7 +673,7 @@ QString RelayPickedSource(const QComboBox *picker) {
 QString RelayAccountToken(QString *error) {
     return relayAccountValue("vk-calls-token", 0, error).toString();
 }
-void RelayKeepUnlinkedAccount(const QString &provider) {
+static void relayHoldFirst(const QString &provider, bool guests) {
     const auto slot = provider == "max" ? QStringLiteral("max") : QStringLiteral("account");
     auto *settings = Configs::dataManager->settingsRepo.get();
     auto all = QJsonDocument::fromJson(settings->vk_account_selection.toUtf8()).object();
@@ -653,6 +681,7 @@ void RelayKeepUnlinkedAccount(const QString &provider) {
     const auto keep = [&](const QString &type, const QString &server, int port, const QString &secret, const QString &fallback, QString &own) {
         const auto choice = RelayOwnSource(own, RelayProfileAccount(type, server, port, secret, fallback));
         if (type == "mrtt" ? choice.startsWith(slot) : provider == "max" ? choice != RelayAnyMax : !choice.isEmpty() && choice != "hashes") return;
+        if (guests) { own = QStringLiteral("teams"); return; }
         // A choice kept in the profile stays there; one kept for the server stays with the server.
         if (!own.isEmpty()) { own = slot; return; }
         all[relayAccountKey(type, server, port, secret)] = slot;
@@ -666,7 +695,11 @@ void RelayKeepUnlinkedAccount(const QString &provider) {
             if (outbound->ExportToJson() != before) Configs::dataManager->profilesRepo->Save(profile);
         });
         if (auto *relay = dynamic_cast<Configs::mrtt *>(outbound)) {
-            if (relay->provider == provider && !(relay->useServer && relay->HasServerBinding())) keep(type, relay->server, relay->server_port, relay->password, {}, relay->turnSource);
+            if (relay->provider != provider || (relay->useServer && relay->HasServerBinding())) continue;
+            if (guests) {
+                // MRTT names its service in a field of its own.
+                if (!RelayOwnSource(relay->turnSource, RelayProfileAccount(type, relay->server, relay->server_port, relay->password)).startsWith(slot)) relay->provider = QStringLiteral("teams");
+            } else keep(type, relay->server, relay->server_port, relay->password, {}, relay->turnSource);
             continue;
         }
         if (auto *relay = dynamic_cast<Configs::qwdtt *>(outbound)) keep(type, relay->server, relay->server_port, relay->password, RelayDefaultSource(relay->preferTeams, relay->preferMax), relay->turnSource);
@@ -683,6 +716,8 @@ void RelayKeepUnlinkedAccount(const QString &provider) {
     settings->vk_account_selection = QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
     if (!relayImportFixture) settings->Save();
 }
+void RelayKeepUnlinkedAccount(const QString &provider) { relayHoldFirst(provider, false); }
+void RelayKeepGuestProfiles(const QString &provider) { relayHoldFirst(provider, true); }
 bool ResetQWDTTHashSources() {
     auto *settings = Configs::dataManager->settingsRepo.get();
     settings->vk_relay_linked = false;
@@ -1704,6 +1739,20 @@ bool SaveVKRelayPreviews(const QString &directory) {
             DialogVKRelay dialog;
             snapshot(dialog, "deploy-list");
         }
+        {
+            // The TURN source of a profile with «Привязать» beside it, and what that button opens.
+            QDialog dialog;
+            auto *form = new QFormLayout(&dialog);
+            auto *row = RelaySourceRow(RelayAccountPicker(&dialog));
+            form->addRow(RuText("Источник TURN"), row);
+            dialog.setMinimumWidth(460);
+            snapshot(dialog, "turn-source");
+            if (auto *menu = row->findChild<QMenu *>()) {
+                menu->ensurePolished();
+                menu->adjustSize();
+                saved = menu->grab().save(directory + "/vk-turn-source-menu-" + theme + ".png") && saved;
+            }
+        }
     }
     themeManager()->ApplyTheme(previousTheme, true);
     return saved;
@@ -1734,7 +1783,7 @@ DialogAccountLab::DialogAccountLab(QWidget *parent) : RelayDialog(parent) {
     setObjectName("accountLab");
     resize(720, 480);
     auto *accountLayout = new QVBoxLayout(this);
-    auto *labHint = new QLabel(RuText("Профили берут TURN у первого аккаунта VK. В самом профиле можно выбрать другой аккаунт, MAX или VK Teams без аккаунта."), this);
+    auto *labHint = new QLabel(RuText("Привязка не меняет источник TURN в профилях: выберите аккаунт в самом профиле. Что берут новые профили, задаётся в «Режимах TURN протоколов»."), this);
     labHint->setWordWrap(true);
     accountLayout->addWidget(labHint);
     // One tab per service, each with its own list and its own "add" button.
