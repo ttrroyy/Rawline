@@ -1,0 +1,143 @@
+package main
+
+import (
+	"encoding/binary"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+)
+
+func reorderPacket(seq, ack uint32, size int, sack ...uint32) []byte {
+	options := 0
+	if len(sack) > 0 {
+		options = 4 + 4*len(sack)
+	}
+	p := make([]byte, 40+options+size)
+	p[0], p[8], p[9] = 0x45, 64, 6
+	binary.BigEndian.PutUint16(p[2:], uint16(len(p)))
+	copy(p[12:], []byte{192, 0, 2, 1, 10, 77, 0, 2, 1, 187, 156, 64})
+	binary.BigEndian.PutUint32(p[24:], seq)
+	binary.BigEndian.PutUint32(p[28:], ack)
+	p[32], p[33] = byte((20+options)/4)<<4, 16
+	if len(sack) > 0 {
+		copy(p[40:], []byte{1, 1, 5, byte(2 + 4*len(sack))})
+		for i, v := range sack {
+			binary.BigEndian.PutUint32(p[44+4*i:], v)
+		}
+	}
+	return p
+}
+
+type reorderSink struct {
+	mu      sync.Mutex
+	packets [][]byte
+}
+
+func (s *reorderSink) deliver(p []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.packets = append(s.packets, slices.Clone(p))
+	return nil
+}
+
+func (s *reorderSink) field(offset int) (values []uint32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.packets {
+		values = append(values, binary.BigEndian.Uint32(p[offset:]))
+	}
+	return values
+}
+
+func TestReorderPutsSegmentsInOrder(t *testing.T) {
+	var sink reorderSink
+	r := newTCPReorder(sink.deliver)
+	defer r.close()
+	for _, seq := range []uint32{100, 400, 300, 200, 500, 200} {
+		_ = r.write(reorderPacket(seq, 1, 100))
+	}
+	if got := sink.field(24); !slices.Equal(got, []uint32{100, 200, 300, 400, 500, 200}) {
+		t.Fatalf("passed on %v", got)
+	}
+	if r.held != 0 {
+		t.Fatalf("%d packets are still held", r.held)
+	}
+}
+
+func TestReorderGivesUpOnALostSegment(t *testing.T) {
+	var sink reorderSink
+	r := newTCPReorder(sink.deliver)
+	defer r.close()
+	for _, seq := range []uint32{100, 300, 400} {
+		_ = r.write(reorderPacket(seq, 1, 100))
+	}
+	if got := sink.field(24); len(got) != 1 {
+		t.Fatalf("passed on %v before the time was up", got)
+	}
+	time.Sleep(reorderHold + 100*time.Millisecond)
+	_ = r.write(reorderPacket(500, 1, 100))
+	_ = r.write(reorderPacket(200, 1, 100)) // sent again
+	if got := sink.field(24); !slices.Equal(got, []uint32{100, 300, 400, 500, 200}) {
+		t.Fatalf("passed on %v", got)
+	}
+}
+
+func TestReorderKeepsAYoungGapToItself(t *testing.T) {
+	var sink reorderSink
+	r := newTCPReorder(sink.deliver)
+	defer r.close()
+	_ = r.write(reorderPacket(1, 1000, 0))
+	_ = r.write(reorderPacket(1, 1000, 0, 1200, 1300))
+	_ = r.write(reorderPacket(1, 1000, 0, 1200, 1400))
+	_ = r.write(reorderPacket(1, 1400, 0))
+	time.Sleep(reorderHold + 100*time.Millisecond)
+	if got := sink.field(28); !slices.Equal(got, []uint32{1000, 1000, 1400}) {
+		t.Fatalf("acknowledgements %v", got)
+	}
+	for _, p := range sink.packets {
+		if sackOption(p[20:]) != nil {
+			t.Fatal("a gap that closed in time was reported")
+		}
+	}
+	_ = r.write(reorderPacket(1, 1500, 0, 1700, 1800))
+	_ = r.write(reorderPacket(1, 1500, 0, 1700, 1900))
+	time.Sleep(reorderHold + 100*time.Millisecond)
+	last := sink.packets[len(sink.packets)-1]
+	if option := sackOption(last[20:]); option == nil || binary.BigEndian.Uint32(option[6:]) != 1900 {
+		t.Fatal("a gap that stayed was not reported")
+	}
+}
+
+func TestReorderChecksumAndOtherPackets(t *testing.T) {
+	var sink reorderSink
+	r := newTCPReorder(sink.deliver)
+	defer r.close()
+	_ = r.write(reorderPacket(1, 1000, 3))
+	_ = r.write(reorderPacket(4, 1000, 3, 1200, 1300))
+	tcp := sink.packets[1][20:]
+	sum := uint32(6) + uint32(len(tcp))
+	for i := 12; i < 20; i += 2 {
+		sum += uint32(binary.BigEndian.Uint16(sink.packets[1][i:]))
+	}
+	for i := 0; i < len(tcp); i += 2 {
+		if i+1 == len(tcp) {
+			sum += uint32(tcp[i]) << 8
+		} else {
+			sum += uint32(binary.BigEndian.Uint16(tcp[i:]))
+		}
+	}
+	for sum > 0xffff {
+		sum = sum>>16 + sum&0xffff
+	}
+	if sum != 0xffff {
+		t.Fatalf("checksum is off: %x", sum)
+	}
+	udp := reorderPacket(1, 1, 10)
+	udp[9] = 17
+	_ = r.write(udp)
+	_ = r.write([]byte{0x60, 1, 2})
+	if len(sink.packets) != 4 {
+		t.Fatal("other packets must pass at once")
+	}
+}

@@ -478,6 +478,9 @@ func TestSpeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if hold, err := time.ParseDuration(os.Getenv("MRTT_SPEED_HOLD")); err == nil {
+		reorderHold = hold
+	}
 	log.SetOutput(io.Discard)
 	ctx, cancel := context.WithCancel(context.Background())
 	stats := NewStats()

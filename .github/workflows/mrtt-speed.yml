@@ -4,8 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       clients:
-        description: 'JSON list of "MRTT commit, Rawline commit (empty: this one)"'
-        default: '["29b236ef 933e8d5f","7cee745b"]'
+        description: 'JSON list of MRTT commits'
+        default: '["7cee745b"]'
+      holds:
+        description: 'JSON list of reorder waits'
+        default: '["1ns","40ms","80ms","150ms"]'
       cases:
         description: 'JSON list of streams x Mbit/s of one relay'
         default: '["9x5","9x2","36x5"]'
@@ -17,13 +20,12 @@ jobs:
       fail-fast: false
       matrix:
         client: ${{ fromJSON(inputs.clients) }}
+        hold: ${{ fromJSON(inputs.holds) }}
         case: ${{ fromJSON(inputs.cases) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
       - uses: actions/setup-go@v7.0.0
         with:
           go-version: "1.27.2"
@@ -32,24 +34,23 @@ jobs:
         env:
           CLIENT: ${{ matrix.client }}
         run: |
-          set -- $CLIENT
           git clone -q https://github.com/ttrroyy/MRTT "$RUNNER_TEMP/mrtt"
           cp mrtt/speed_bench_test.go "$RUNNER_TEMP/speed_bench_test.go"
           git -C "$RUNNER_TEMP/mrtt" show origin/dev:go_client/session_bench_test.go > "$RUNNER_TEMP/session_bench_test.go"
-          git -C "$RUNNER_TEMP/mrtt" checkout -q "$1"
-          git worktree add -q "$RUNNER_TEMP/rawline" "${2:-HEAD}"
-          python3 "$RUNNER_TEMP/rawline/script/prepare_mrtt.py" "$RUNNER_TEMP/mrtt/go_client"
+          git -C "$RUNNER_TEMP/mrtt" checkout -q "$CLIENT"
+          python3 "$GITHUB_WORKSPACE/script/prepare_mrtt.py" "$RUNNER_TEMP/mrtt/go_client"
           cp "$RUNNER_TEMP/speed_bench_test.go" "$RUNNER_TEMP/session_bench_test.go" "$RUNNER_TEMP/mrtt/go_client/"
           cd "$RUNNER_TEMP/mrtt/go_client"
           CGO_ENABLED=0 go test -c -vet=off -ldflags=-checklinkname=0 -o "$RUNNER_TEMP/speed" .
       - name: Measure
         env:
           CASE: ${{ matrix.case }}
+          HOLD: ${{ matrix.hold }}
           CLIENT: ${{ matrix.client }}
         run: |
           { echo "| client | stack | relays | down, 1 connection | down, 6 | up, 1 | up, 6 |"; echo "|---|---|---|---|---|---|---|"; } | tee -a "$GITHUB_STEP_SUMMARY"
-          for stack in rawline system rawline system; do
-            sudo env MRTT_SPEED="${CLIENT%% *}" MRTT_SPEED_STACK=$stack MRTT_SPEED_WORKERS="${CASE%x*}" MRTT_SPEED_RATE="${CASE#*x}" \
+          for stack in rawline system rawline; do
+            sudo env MRTT_SPEED="$CLIENT $HOLD" MRTT_SPEED_HOLD="$HOLD" MRTT_SPEED_STACK=$stack MRTT_SPEED_WORKERS="${CASE%x*}" MRTT_SPEED_RATE="${CASE#*x}" \
               "$RUNNER_TEMP/speed" -test.run='^TestSpeed$' -test.timeout=10m > out.txt 2>&1 || { tail -40 out.txt; exit 1; }
             sed -n 's/^ROW //p' out.txt | tee -a "$GITHUB_STEP_SUMMARY"
           done
