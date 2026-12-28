@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"time"
 	"unsafe"
 
 	"golang.zx2c4.com/wireguard/tun/netstack"
@@ -33,7 +34,10 @@ func tuneNetstack(network *netstack.Net) {
 	// Not more: netstack's own queue holds 1024 packets and a relay some dozens, and what overflows them is lost.
 	// With 8 MB one upload over many relays stood still.
 	send := tcpip.TCPSendBufferSizeRangeOption{Min: 4 << 10, Default: 1 << 20, Max: 2 << 20}
-	for _, option := range []tcpip.SettableTransportProtocolOption{&moderate, &receive, &send} {
+	// Relays answer unevenly, and reorder.go keeps a young gap back for a while: with netstack's 200 ms one upload was
+	// taken for lost some twenty times in 8 s and stood still.
+	patience := tcpip.TCPMinRTOOption(600 * time.Millisecond)
+	for _, option := range []tcpip.SettableTransportProtocolOption{&moderate, &receive, &send, &patience} {
 		_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, option)
 	}
 }
