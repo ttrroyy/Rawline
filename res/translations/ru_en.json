@@ -1773,5 +1773,6 @@
 "Окно закрыто раньше, чем VK подтвердил вход. Войдите ещё раз и дождитесь, пока окно закроется само.": "The window was closed before VK confirmed the sign-in. Sign in again and wait until the window closes by itself.",
 "Вход в MAX выполнен, но аккаунт не привязан: окно закрыто раньше, чем открыта группа. Войдите ещё раз и откройте любую группу.": "Signed in to MAX, but the account is not linked: the window was closed before a group was opened. Sign in again and open any group.",
 "Через сервер «%1» не удалось зарегистрировать WARP: сервер не работает или закрывает Cloudflare. Выберите другой сервер.": "The WARP could not be registered through the server “%1”: the server does not work or blocks Cloudflare. Choose another server.",
-"Сервер «%1» работает через отдельную программу. Сначала подключитесь к нему, затем повторите, или выберите другой.": "The server “%1” runs in a separate program. Connect to it first and try again, or choose another one."
+"Сервер «%1» работает через отдельную программу. Сначала подключитесь к нему, затем повторите, или выберите другой.": "The server “%1” runs in a separate program. Connect to it first and try again, or choose another one.",
+"Без секрета Clash API отвечает только программам и страницам этого компьютера. Чтобы открыть его в онлайн-панели, задайте секрет.": "Without a secret the Clash API answers only the programs and pages of this computer. Set a secret to use it from an online dashboard."
 }

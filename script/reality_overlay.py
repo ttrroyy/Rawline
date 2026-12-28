@@ -219,6 +219,13 @@ def main():
     ])
     for src in Path('testdata/trusttunnel').glob('race_dial*.go'):
         shutil.copyfile(src, tt / src.name)
+    # Without a secret the Clash API answered every website open in the user's browser.
+    shutil.copyfile(Path('testdata/clashapi/websites.go'), copy / 'experimental/clashapi/websites.go')
+    replace_once(copy / 'experimental/clashapi/server.go', [
+        ('\t\tr.Use(authentication(options.Secret))\n',
+         '\t\tif options.Secret == "" {\n\t\t\tr.Use(refuseWebsites(options.AccessControlAllowOrigin))\n\t\t}\n'
+         '\t\tr.Use(authentication(options.Secret))\n'),
+    ])
     replace_once(copy / 'option/rule_set.go', [
         ('type RemoteRuleSet struct {', 'type RemoteRuleSet struct {\n\tRawlineDirectFirst bool `json:"rawline_direct_first,omitempty"`\n\tRawlineMatchUntilLoaded bool `json:"rawline_match_until_loaded,omitempty"`'),
     ])

@@ -487,6 +487,7 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
                                         ? Int2String(Configs::dataManager->settingsRepo->core_box_clash_api)
                                         : "");
     ui->core_box_clash_api_secret->setText(Configs::dataManager->settingsRepo->core_box_clash_api_secret);
+    ui->core_box_clash_api_secret->setToolTip(RuText("Без секрета Clash API отвечает только программам и страницам этого компьютера. Чтобы открыть его в онлайн-панели, задайте секрет."));
 
     ui->core_box_api_port->setValidator(new QIntValidator(1, 65535, ui->core_box_api_port));
     ui->core_box_api_port->setText(Configs::dataManager->settingsRepo->core_box_api_port > 0
