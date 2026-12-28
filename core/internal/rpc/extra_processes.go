@@ -120,6 +120,32 @@ func activeTransport(config string) (string, bool, bool) {
 	return "", false, false
 }
 
+// activeAccess is the running session of the same server, device and password, whatever else the profile sets: a
+// second one would take the tunnel over, and through this one the same server is measured just as well.
+func activeAccess(config string) (string, bool) {
+	key, valid := qwdttSessionKey(config)
+	password := transportPassword(config)
+	if !valid || password == "" {
+		return "", false
+	}
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+	for _, session := range extraSessions {
+		if session.transport && session.key == key && transportPassword(session.config) == password {
+			return session.config, true
+		}
+	}
+	return "", false
+}
+
+func transportPassword(config string) string {
+	var c struct {
+		Password string `json:"password"`
+	}
+	_ = json.Unmarshal([]byte(config), &c)
+	return c.Password
+}
+
 // An OpenFlux exit serves one client at a time and hands the session to the newest
 // one, so a probe of another profile on any carrier the connection rides would drop it.
 func activeOpenFluxCarrier(config string) bool {

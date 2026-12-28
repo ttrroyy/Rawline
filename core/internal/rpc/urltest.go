@@ -31,15 +31,20 @@ func (s *server) Test(ctx context.Context, in *gen.TestReq) (*gen.TestResp, erro
 	// qWDTT is measured like the original app does it: one TURN/DTLS handshake with the
 	// server, no tunnel. A sweep through full tunnels hit VK's Flood control and ended
 	// with a device-wide disconnect that also dropped the connected VPN.
-	if nativeQWDTTPing(in.GetQwdttConfig()) {
+	handshake, name := in.GetQwdttConfig(), "qWDTT"
+	native := nativeQWDTTPing(handshake)
+	if config, connected := activeMRTTPing(handshake); connected {
+		handshake, name, native = config, "MRTT", true
+	}
+	if native {
 		// Stopping tests must end this handshake too, or a repeated ping waits for the old one.
 		pingCtx, cancelPing := context.WithCancel(testCtx)
 		defer cancelPing()
 		defer context.AfterFunc(ctx, cancelPing)()
-		delay, err := runQWDTTPing(pingCtx, in.GetQwdttConfig(), time.Duration(in.GetTestTimeoutMs())*time.Millisecond)
+		delay, err := runQWDTTPing(pingCtx, handshake, time.Duration(in.GetTestTimeoutMs())*time.Millisecond)
 		message := ""
 		if err != nil {
-			message = "qWDTT ping failed: " + err.Error()
+			message = name + " ping failed: " + err.Error()
 		}
 		return &gen.TestResp{Results: []*gen.URLTestResp{{OutboundTag: To("proxy"), LatencyMs: To(delay), Error: To(message)}}}, nil
 	}

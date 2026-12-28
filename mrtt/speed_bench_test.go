@@ -563,6 +563,8 @@ func TestSpeed(t *testing.T) {
 				continue
 			}
 			switch option {
+			case "each":
+				reorderLossRun = false
 			case "norack":
 				value := tcpip.TCPRecovery(0)
 				_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, &value)

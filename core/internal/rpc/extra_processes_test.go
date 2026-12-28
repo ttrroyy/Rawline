@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -203,5 +204,35 @@ func TestUserConnectionWaitsForProbeCleanup(t *testing.T) {
 	}
 	if !errors.Is(err, os.ErrNotExist) || len(extraSessions) != 0 {
 		t.Fatalf("missing child did not roll back after acquiring the freed device: %v", err)
+	}
+}
+
+func TestAnotherProfileOfTheConnectedServerIsMeasured(t *testing.T) {
+	active := `{"backend":"mrtt","peer":"server.invalid:46000","device_id":"device","password":"p","workers":36,"teams":true}`
+	key, _ := qwdttSessionKey(active)
+	extraSessions = []*extraSession{{transport: true, backend: "mrtt", key: key, settings: transportSettingsKey(active), config: active, tag: "proxy"}}
+	defer func() { extraSessions = nil }()
+	if _, ping := activeMRTTPing(active); ping {
+		t.Fatal("the connected profile itself is measured through its tunnel")
+	}
+	other := `{"backend":"mrtt","peer":"server.invalid:46001","device_id":"device","password":"p","workers":100}`
+	config, ping := activeMRTTPing(other)
+	var c map[string]any
+	if !ping || json.Unmarshal([]byte(config), &c) != nil || c["workers"] != float64(36) || c["peer"] != "server.invalid:46001" {
+		t.Fatalf("no handshake for another profile: %s", config)
+	}
+	if _, same := activeAccess(other); !same {
+		t.Fatal("the speed test of another profile does not use the running tunnel")
+	}
+	for _, foreign := range []string{
+		`{"backend":"mrtt","peer":"other.invalid:46000","device_id":"device","password":"p"}`,
+		`{"backend":"wdttplus","peer":"server.invalid:46000","device_id":"device","password":"p"}`,
+	} {
+		if _, ping := activeMRTTPing(foreign); ping {
+			t.Fatal("a profile of another server needs a tunnel of its own")
+		}
+		if _, same := activeAccess(foreign); same {
+			t.Fatal("another server measured through the running tunnel")
+		}
 	}
 }

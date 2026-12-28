@@ -31,6 +31,31 @@ func nativeQWDTTPing(config string) bool {
 	return strings.HasPrefix(strings.TrimSpace(config), "{") && json.Unmarshal([]byte(config), &c) == nil && c.Backend == ""
 }
 
+// activeMRTTPing is the config for a handshake of another MRTT profile of the connected server. MRTT's client measures
+// it before any sign-in, so the running tunnel stays, while the profile's own TURN is checked.
+func activeMRTTPing(config string) (string, bool) {
+	var c map[string]any
+	if json.Unmarshal([]byte(config), &c) != nil || c["backend"] != "mrtt" {
+		return "", false
+	}
+	if _, exists, compatible := activeTransport(config); !exists || compatible {
+		return "", false
+	}
+	running, same := activeAccess(config)
+	if !same {
+		return "", false
+	}
+	// A server that shares out workers counts them per device: the ping must not ask for another number.
+	var active struct {
+		Workers int `json:"workers"`
+	}
+	if json.Unmarshal([]byte(running), &active) == nil && active.Workers > 0 {
+		c["workers"] = active.Workers
+	}
+	encoded, err := json.Marshal(c)
+	return string(encoded), err == nil
+}
+
 func runQWDTTPing(parent context.Context, config string, budget ...time.Duration) (int32, error) {
 	if len(config) > 65536 {
 		return 0, errors.New("test config is too large")
@@ -72,7 +97,8 @@ func runQWDTTPing(parent context.Context, config string, budget ...time.Duration
 	}
 	defer slotRelease()
 	var c struct {
-		Interactive bool `json:"interactive_captcha"`
+		Interactive bool   `json:"interactive_captcha"`
+		Backend     string `json:"backend"`
 	}
 	_ = json.Unmarshal([]byte(config), &c)
 	if c.Interactive {
@@ -90,7 +116,9 @@ func runQWDTTPing(parent context.Context, config string, budget ...time.Duration
 	if err = json.Unmarshal([]byte(config), &pingConfig); err != nil {
 		return 0, err
 	}
-	pingConfig["mode"] = "wg"
+	if c.Backend == "" {
+		pingConfig["mode"] = "wg"
+	}
 	pingConfig["probe_only"] = true
 	pingConfig["ping_timeout_ms"] = timeout.Milliseconds()
 	pingConfig["interactive_captcha"] = false
@@ -111,11 +139,12 @@ func runQWDTTPing(parent context.Context, config string, budget ...time.Duration
 	if err != nil {
 		return 0, err
 	}
-	name := "qwdtt"
+	kind := transportKinds[c.Backend]
+	name := kind.executable
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	return executeQWDTTPing(ctx, filepath.Join(filepath.Dir(executable), name), []string{"--config", path, "--ping-only"})
+	return executeQWDTTPing(ctx, filepath.Join(filepath.Dir(executable), name), []string{kind.flag, path, "-ping-only"})
 }
 
 // Parse stdout incrementally: writes may split a result or combine it with logs.
