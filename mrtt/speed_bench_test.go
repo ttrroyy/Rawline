@@ -543,6 +543,14 @@ func TestSpeed(t *testing.T) {
 				reorderAckHold = value
 				continue
 			}
+			if most, found := strings.CutPrefix(option, "most"); found {
+				value, err := time.ParseDuration(most)
+				if err != nil {
+					t.Fatal(err)
+				}
+				reorderHoldMost = value
+				continue
+			}
 			switch option {
 			case "norack":
 				value := tcpip.TCPRecovery(0)
@@ -563,7 +571,8 @@ func TestSpeed(t *testing.T) {
 				sent.FastRecovery.Value(), sent.SACKRecovery.Value(), sent.Timeouts.Value())
 		}
 		if stack == "wireguard" {
-			d.AttachTUN(speedWG{newReorderTUN(device.tun)})
+			device.tun = newReorderTUN(device.tun)
+			d.AttachTUN(speedWG{device.tun})
 		} else {
 			d.AttachTUN(device)
 		}
