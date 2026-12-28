@@ -543,6 +543,17 @@ func TestSpeed(t *testing.T) {
 				reorderAckHold = value
 				continue
 			}
+			if size, found := strings.CutPrefix(option, "snd"); found {
+				kib, err := strconv.Atoi(size)
+				if err != nil {
+					t.Fatal(err)
+				}
+				value := tcpip.TCPSendBufferSizeRangeOption{Min: 4 << 10, Default: min(kib, 1024) << 10, Max: kib << 10}
+				if err := s.SetTransportProtocolOption(tcp.ProtocolNumber, &value); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
 			if most, found := strings.CutPrefix(option, "most"); found {
 				value, err := time.ParseDuration(most)
 				if err != nil {
@@ -567,8 +578,9 @@ func TestSpeed(t *testing.T) {
 		}
 		sent := s.Stats().TCP
 		counters = func() string {
-			return fmt.Sprintf("sent %d again %d, fast %d, sack %d, timeouts %d", sent.SegmentsSent.Value(), sent.Retransmits.Value(),
-				sent.FastRecovery.Value(), sent.SACKRecovery.Value(), sent.Timeouts.Value())
+			return fmt.Sprintf("sent %d again %d, fast %d, sack %d, timeouts %d, not taken by the queue %d", sent.SegmentsSent.Value(), sent.Retransmits.Value(),
+				sent.FastRecovery.Value(), sent.SACKRecovery.Value(), sent.Timeouts.Value(),
+				sent.SegmentSendErrors.Value()+s.Stats().IP.OutgoingPacketErrors.Value())
 		}
 		if stack == "wireguard" {
 			device.tun = newReorderTUN(device.tun)
