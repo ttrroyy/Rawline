@@ -92,7 +92,7 @@ func TestReorderKeepsAYoungGapToItself(t *testing.T) {
 	_ = r.write(reorderPacket(1, 1000, 0, 1200, 1400))
 	_ = r.write(reorderPacket(1, 1400, 0))
 	time.Sleep(reorderHold + 100*time.Millisecond)
-	if got := sink.field(28); !slices.Equal(got, []uint32{1000, 1000, 1400}) {
+	if got := sink.field(28); !slices.Equal(got, []uint32{1000, 1400}) {
 		t.Fatalf("acknowledgements %v", got)
 	}
 	for _, p := range sink.packets {
@@ -106,6 +106,44 @@ func TestReorderKeepsAYoungGapToItself(t *testing.T) {
 	last := sink.packets[len(sink.packets)-1]
 	if option := sackOption(last[20:]); option == nil || binary.BigEndian.Uint32(option[6:]) != 1900 {
 		t.Fatal("a gap that stayed was not reported")
+	}
+}
+
+// Two gaps that showed together are given up together, not one after the other.
+func TestReorderCountsFromWhenTheGapShowed(t *testing.T) {
+	var sink reorderSink
+	r := newTCPReorder(sink.deliver)
+	defer r.close()
+	for _, seq := range []uint32{100, 300, 500, 700} {
+		_ = r.write(reorderPacket(seq, 1, 100))
+	}
+	time.Sleep(reorderHold + reorderHold/2)
+	if got := sink.field(24); !slices.Equal(got, []uint32{100, 300, 500, 700}) {
+		t.Fatalf("passed on %v", got)
+	}
+}
+
+func TestReorderWaitFollowsTheDelaysSeen(t *testing.T) {
+	var sink reorderSink
+	r := newTCPReorder(sink.deliver)
+	defer r.close()
+	_ = r.write(reorderPacket(100, 1, 100))
+	_ = r.write(reorderPacket(300, 1, 100))
+	_ = r.write(reorderPacket(200, 1, 100))
+	if got := r.wait(); got != reorderHoldLeast {
+		t.Fatalf("the wait is %v after a gap that closed at once", got)
+	}
+	// Given up and then came after all: the wait grows.
+	_ = r.write(reorderPacket(500, 1, 100))
+	time.Sleep(100 * time.Millisecond)
+	_ = r.write(reorderPacket(400, 1, 100))
+	if got := r.wait(); got < 100*time.Millisecond {
+		t.Fatalf("the wait is %v after a packet 100 ms late", got)
+	}
+	// Far too late is a segment sent again and teaches nothing.
+	r.closedAfter(time.Second)
+	if got := r.wait(); got > reorderHoldMost {
+		t.Fatalf("the wait is %v", got)
 	}
 }
 

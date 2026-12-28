@@ -41,6 +41,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/script/prepare_mrtt.py" "$RUNNER_TEMP/mrtt/go_client"
           cp "$RUNNER_TEMP/speed_bench_test.go" "$RUNNER_TEMP/session_bench_test.go" "$RUNNER_TEMP/mrtt/go_client/"
           cd "$RUNNER_TEMP/mrtt/go_client"
+          CGO_ENABLED=1 go test -race -count=3 -vet=off -ldflags=-checklinkname=0 -run '^TestReorder' .
           CGO_ENABLED=0 go test -c -vet=off -ldflags=-checklinkname=0 -o "$RUNNER_TEMP/speed" .
       - name: Measure
         env:

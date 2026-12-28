@@ -9,10 +9,13 @@ import (
 // Packets of one TCP connection come over many relays, each with a delay of its own, and so out of order. The stack
 // behind this bridge takes that for loss: as a receiver it cannot tell the sender that nothing was lost (no DSACK), as
 // a sender it cuts its window. tcpReorder puts the segments back in order and keeps the "something is missing" of
-// the other side to itself, for reorderHold and reorderAckHold at most; what is still missing then is lost indeed.
+// the other side to itself, for reorderHold and reorderAckHold at most, counted from when the gap first showed; what is still missing then is lost indeed.
 
 var (
 	reorderHold = 80 * time.Millisecond
+	// reorderHold is only the start: the wait follows the delays seen, between these.
+	reorderHoldLeast = 30 * time.Millisecond
+	reorderHoldMost  = 150 * time.Millisecond
 	// The gaps of the other side are kept for less: our sender stands still meanwhile.
 	reorderAckHold = 40 * time.Millisecond
 )
@@ -27,7 +30,14 @@ type tcpFlowKey [12]byte
 
 type heldSegment struct {
 	seq, end uint32
+	at       time.Time
 	packet   []byte
+}
+
+// sackSeen: at that time the other side had something up to edge.
+type sackSeen struct {
+	edge uint32
+	at   time.Time
 }
 
 type tcpFlow struct {
@@ -35,10 +45,12 @@ type tcpFlow struct {
 	next     uint32 // the first sequence number not passed on yet
 	held     []heldSegment
 	deadline time.Time // when to stop waiting for next
+	// What was given up last, to learn from it when it comes after all.
+	lostFrom, lostTo uint32
+	lostAt           time.Time
 
 	acked       uint32 // the highest acknowledgement passed on
-	gapSince    time.Time
-	gap         uint32 // the acknowledgement at which the other side misses something
+	sacked      []sackSeen
 	latestAck   []byte
 	ackDeadline time.Time
 	timer       *time.Timer
@@ -50,11 +62,38 @@ type tcpReorder struct {
 	flows   map[tcpFlowKey]*tcpFlow
 	held    int
 	swept   time.Time
+	late    time.Duration // how long gaps lately took to close, falling slowly
 	closed  bool
 }
 
 func newTCPReorder(deliver func([]byte) error) *tcpReorder {
 	return &tcpReorder{deliver: deliver, flows: map[tcpFlowKey]*tcpFlow{}}
+}
+
+// wait is how long a gap may stay open: half as much again as late packets need.
+func (r *tcpReorder) wait() time.Duration {
+	if r.late == 0 {
+		return reorderHold
+	}
+	return min(max(r.late+r.late/2, reorderHoldLeast), reorderHoldMost)
+}
+
+func (r *tcpReorder) closedAfter(took time.Duration) {
+	if took < 0 || took > reorderHoldMost {
+		return // sent again, not late
+	}
+	r.late = max(took, r.late-r.late/64, time.Millisecond)
+}
+
+// gapSince is when the first segment behind the gap came.
+func (f *tcpFlow) gapSince() time.Time {
+	since := f.held[0].at
+	for _, segment := range f.held[1:] {
+		if segment.at.Before(since) {
+			since = segment.at
+		}
+	}
+	return since
 }
 
 func seqBefore(a, b uint32) bool { return int32(a-b) < 0 }
@@ -108,14 +147,19 @@ func (r *tcpReorder) write(packet []byte) error {
 	if end == seq || !seqBefore(flow.next, seq) {
 		advanced := seqBefore(flow.next, end)
 		if advanced {
+			if len(flow.held) > 0 && !seqBefore(end, flow.held[0].seq) {
+				r.closedAfter(now.Sub(flow.gapSince()))
+			}
 			flow.next = end
+		} else if end != seq && !flow.lostAt.IsZero() && !seqBefore(seq, flow.lostFrom) && !seqBefore(flow.lostTo, end) {
+			r.closedAfter(now.Sub(flow.lostAt))
 		}
 		err := r.deliver(packet)
 		r.release(flow, false)
 		if len(flow.held) == 0 {
 			flow.deadline = time.Time{}
 		} else if advanced {
-			flow.deadline = now.Add(reorderHold) // another gap
+			flow.deadline = flow.gapSince().Add(r.wait()) // another gap
 		}
 		r.arm(key, flow, now)
 		return err
@@ -126,10 +170,10 @@ func (r *tcpReorder) write(packet []byte) error {
 	}
 	flow.held = append(flow.held, heldSegment{})
 	copy(flow.held[at+1:], flow.held[at:])
-	flow.held[at] = heldSegment{seq, end, append([]byte(nil), packet...)}
+	flow.held[at] = heldSegment{seq, end, now, append([]byte(nil), packet...)}
 	r.held++
 	if flow.deadline.IsZero() {
-		flow.deadline = now.Add(reorderHold)
+		flow.deadline = now.Add(r.wait())
 	}
 	if len(flow.held) >= reorderFlowPackets || r.held >= reorderAllPackets {
 		r.release(flow, true)
@@ -143,7 +187,8 @@ func (r *tcpReorder) write(packet []byte) error {
 func (r *tcpReorder) acknowledge(key tcpFlowKey, flow *tcpFlow, packet, tcp []byte, pure bool, now time.Time) bool {
 	number := binary.BigEndian.Uint32(tcp[8:])
 	sack := sackOption(tcp)
-	if seqBefore(flow.acked, number) {
+	news := seqBefore(flow.acked, number)
+	if news {
 		flow.acked = number
 		flow.latestAck = nil
 		flow.ackDeadline = time.Time{}
@@ -151,32 +196,46 @@ func (r *tcpReorder) acknowledge(key tcpFlowKey, flow *tcpFlow, packet, tcp []by
 		return !pure // an old one that came late
 	}
 	if sack == nil {
+		flow.sacked = nil
 		return true
 	}
-	if flow.gapSince.IsZero() || flow.gap != number {
-		flow.gap, flow.gapSince = number, now
-		if pure {
-			// Later duplicates replace it; the number itself is news and goes on without the list.
-			flow.latestAck = append(flow.latestAck[:0], packet...)
-			flow.ackDeadline = now.Add(reorderAckHold)
-			r.arm(key, flow, now)
-		}
-		removeSACK(packet, tcp, sack)
-		return true
-	}
-	if now.Sub(flow.gapSince) >= reorderAckHold {
+	since := flow.sackedSince(number, sack, now)
+	if now.Sub(since) >= reorderAckHold {
 		return true
 	}
 	if pure {
 		flow.latestAck = append(flow.latestAck[:0], packet...)
-		if flow.ackDeadline.IsZero() {
-			flow.ackDeadline = flow.gapSince.Add(reorderAckHold)
-			r.arm(key, flow, now)
+		flow.ackDeadline = since.Add(reorderAckHold)
+		r.arm(key, flow, now)
+		if !news {
+			return false
 		}
-		return false
 	}
+	// The number itself is news and goes on without the list.
 	removeSACK(packet, tcp, sack)
 	return true
+}
+
+// sackedSince is when the other side first had something behind number.
+func (f *tcpFlow) sackedSince(number uint32, sack []byte, now time.Time) time.Time {
+	edge := number
+	for i := 6; i+4 <= len(sack); i += 8 {
+		if right := binary.BigEndian.Uint32(sack[i:]); seqBefore(edge, right) {
+			edge = right
+		}
+	}
+	for len(f.sacked) > 0 && !seqBefore(number, f.sacked[0].edge) {
+		f.sacked = f.sacked[1:]
+	}
+	if last := len(f.sacked) - 1; last < 0 || seqBefore(f.sacked[last].edge, edge) {
+		// Steps of a few milliseconds are enough, and keep the list short.
+		if last > 0 && now.Sub(f.sacked[last-1].at) < 4*time.Millisecond {
+			f.sacked[last].edge = edge
+		} else {
+			f.sacked = append(f.sacked, sackSeen{edge, now})
+		}
+	}
+	return f.sacked[0].at
 }
 
 // release passes on what is in order now, or all that is held.
@@ -232,10 +291,14 @@ func (r *tcpReorder) expire(key tcpFlowKey, flow *tcpFlow) {
 	now := time.Now()
 	if !flow.deadline.IsZero() && !now.Before(flow.deadline) {
 		// The first gap is given up; a later one gets its own time.
-		flow.next = flow.held[0].seq
-		r.release(flow, false)
-		if len(flow.held) > 0 {
-			flow.deadline = now.Add(reorderHold)
+		for len(flow.held) > 0 {
+			since := flow.gapSince()
+			if flow.deadline = since.Add(r.wait()); now.Before(flow.deadline) {
+				break
+			}
+			flow.lostFrom, flow.lostTo, flow.lostAt = flow.next, flow.held[0].seq, since
+			flow.next = flow.held[0].seq
+			r.release(flow, false)
 		}
 	}
 	if !flow.ackDeadline.IsZero() && !now.Before(flow.ackDeadline) {
