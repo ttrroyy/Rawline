@@ -9,9 +9,13 @@ import (
 // Packets of one TCP connection come over many relays, each with a delay of its own, and so out of order. The stack
 // behind this bridge takes that for loss: as a receiver it cannot tell the sender that nothing was lost (no DSACK), as
 // a sender it cuts its window. tcpReorder puts the segments back in order and keeps the "something is missing" of
-// the other side to itself, both for reorderHold at most; what is still missing then is lost indeed.
+// the other side to itself, for reorderHold and reorderAckHold at most; what is still missing then is lost indeed.
 
-var reorderHold = 80 * time.Millisecond
+var (
+	reorderHold = 80 * time.Millisecond
+	// The gaps of the other side are kept for less: our sender stands still meanwhile.
+	reorderAckHold = 40 * time.Millisecond
+)
 
 const (
 	reorderFlowPackets = 1024
@@ -154,19 +158,19 @@ func (r *tcpReorder) acknowledge(key tcpFlowKey, flow *tcpFlow, packet, tcp []by
 		if pure {
 			// Later duplicates replace it; the number itself is news and goes on without the list.
 			flow.latestAck = append(flow.latestAck[:0], packet...)
-			flow.ackDeadline = now.Add(reorderHold)
+			flow.ackDeadline = now.Add(reorderAckHold)
 			r.arm(key, flow, now)
 		}
 		removeSACK(packet, tcp, sack)
 		return true
 	}
-	if now.Sub(flow.gapSince) >= reorderHold {
+	if now.Sub(flow.gapSince) >= reorderAckHold {
 		return true
 	}
 	if pure {
 		flow.latestAck = append(flow.latestAck[:0], packet...)
 		if flow.ackDeadline.IsZero() {
-			flow.ackDeadline = flow.gapSince.Add(reorderHold)
+			flow.ackDeadline = flow.gapSince.Add(reorderAckHold)
 			r.arm(key, flow, now)
 		}
 		return false

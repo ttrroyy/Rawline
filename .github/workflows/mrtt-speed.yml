@@ -52,5 +52,6 @@ jobs:
           for stack in rawline system rawline; do
             sudo env MRTT_SPEED="$CLIENT $HOLD" MRTT_SPEED_HOLD="$HOLD" MRTT_SPEED_STACK=$stack MRTT_SPEED_WORKERS="${CASE%x*}" MRTT_SPEED_RATE="${CASE#*x}" \
               "$RUNNER_TEMP/speed" -test.run='^TestSpeed$' -test.timeout=10m > out.txt 2>&1 || { tail -40 out.txt; exit 1; }
-            sed -n 's/^ROW //p' out.txt | tee -a "$GITHUB_STEP_SUMMARY"
+            grep '^COUNT ' out.txt || true
+            grep '^ROW ' out.txt | sed 's/^ROW //' | tee -a "$GITHUB_STEP_SUMMARY"
           done

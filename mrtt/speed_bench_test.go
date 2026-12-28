@@ -471,9 +471,12 @@ func startSpeedServer(t *testing.T, rate string) *benchServer {
 // the case, MRTT_SPEED_STACK "rawline" or "system".
 func TestSpeed(t *testing.T) {
 	name, stack, rate := os.Getenv("MRTT_SPEED"), os.Getenv("MRTT_SPEED_STACK"), os.Getenv("MRTT_SPEED_RATE")
-	workers, _ := strconv.Atoi(os.Getenv("MRTT_SPEED_WORKERS"))
-	if name == "" || workers < 1 {
+	if name == "" {
 		t.Skip("run by mrtt-speed.yml")
+	}
+	workers, err := strconv.Atoi(os.Getenv("MRTT_SPEED_WORKERS"))
+	if err != nil || workers < 1 {
+		t.Fatalf("workers: %q", os.Getenv("MRTT_SPEED_WORKERS"))
 	}
 	server := startSpeedServer(t, rate)
 	key, err := deriveWrapKey(benchPassword)
@@ -513,6 +516,14 @@ func TestSpeed(t *testing.T) {
 		defer device.Close()
 		s := stackOf(network)
 		for option := range strings.FieldsSeq(options) {
+			if ack, found := strings.CutPrefix(option, "ack"); found {
+				value, err := time.ParseDuration(ack)
+				if err != nil {
+					t.Fatal(err)
+				}
+				reorderAckHold = value
+				continue
+			}
 			switch option {
 			case "norack":
 				value := tcpip.TCPRecovery(0)
