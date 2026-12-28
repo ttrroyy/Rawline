@@ -10,7 +10,7 @@ if [ ! -d freeturn-source/.git ]; then
 fi
 test "$(git -C freeturn-source rev-parse HEAD)" = "$freeturn_revision"
 mkdir -p freeturn-source/cmd/rawline
-cp freeturn/*.go freeturn-source/cmd/rawline/
+cp freeturn/*.go qwdtt/reorder.go freeturn-source/cmd/rawline/
 # FreeTurn 5 joins calls from an account: the lab's OAuth token goes in as its web token.
 cp freeturn/patch/vkauth/*.go freeturn-source/internal/provider/vk/internal/vkauth/
 cp freeturn/patch/vk/*.go freeturn-source/internal/provider/vk/

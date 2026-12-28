@@ -102,14 +102,15 @@ func (r *tcpReorder) write(packet []byte) error {
 		return nil
 	}
 	if end == seq || !seqBefore(flow.next, seq) {
-		if seqBefore(flow.next, end) {
+		advanced := seqBefore(flow.next, end)
+		if advanced {
 			flow.next = end
 		}
 		err := r.deliver(packet)
 		r.release(flow, false)
 		if len(flow.held) == 0 {
 			flow.deadline = time.Time{}
-		} else if end != seq {
+		} else if advanced {
 			flow.deadline = now.Add(reorderHold) // another gap
 		}
 		r.arm(key, flow, now)

@@ -117,6 +117,19 @@ func newVirtualNet(sess PacketStream, mtu int, addresses []netip.Prefix, dns []n
 	// Inbound: tunnel -> netstack
 	go func() {
 		defer vn.wg.Done()
+		reorder := newTCPReorder(func(packet []byte) error {
+			p := ipv4.ProtocolNumber
+			if packet[0]>>4 == 6 {
+				p = ipv6.ProtocolNumber
+			}
+			pkt := stack.NewPacketBuffer(stack.PacketBufferOptions{
+				Payload: buffer.MakeWithData(packet),
+			})
+			link.InjectInbound(p, pkt)
+			pkt.DecRef()
+			return nil
+		})
+		defer reorder.close()
 		buf := make([]byte, 65535)
 		for {
 			n, err := sess.ReadIP(buf)
@@ -126,15 +139,7 @@ func newVirtualNet(sess PacketStream, mtu int, addresses []netip.Prefix, dns []n
 			if n == 0 {
 				continue
 			}
-			p := ipv4.ProtocolNumber
-			if buf[0]>>4 == 6 {
-				p = ipv6.ProtocolNumber
-			}
-			pkt := stack.NewPacketBuffer(stack.PacketBufferOptions{
-				Payload: buffer.MakeWithData(buf[:n]),
-			})
-			link.InjectInbound(p, pkt)
-			pkt.DecRef()
+			_ = reorder.write(buf[:n])
 		}
 	}()
 

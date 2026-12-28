@@ -24,6 +24,8 @@ import (
 	"github.com/pion/transport/v4/deadline"
 	"github.com/pion/turn/v5"
 	"golang.org/x/sys/unix"
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 )
 
 // The speed of real TCP connections through whole sessions over relays with a delay and a limit of their own, run by
@@ -478,7 +480,8 @@ func TestSpeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hold, err := time.ParseDuration(os.Getenv("MRTT_SPEED_HOLD")); err == nil {
+	hold, options, _ := strings.Cut(os.Getenv("MRTT_SPEED_HOLD"), " ")
+	if hold, err := time.ParseDuration(hold); err == nil {
 		reorderHold = hold
 	}
 	log.SetOutput(io.Discard)
@@ -488,7 +491,7 @@ func TestSpeed(t *testing.T) {
 	defer d.Shutdown()
 	defer cancel()
 
-	measure := speedInNetns
+	measure, counters := speedInNetns, func() string { return "" }
 	if stack == "system" {
 		tun, err := speedTUN("mrttspeedcli")
 		if err != nil {
@@ -508,6 +511,27 @@ func TestSpeed(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer device.Close()
+		s := stackOf(network)
+		for option := range strings.FieldsSeq(options) {
+			switch option {
+			case "norack":
+				value := tcpip.TCPRecovery(0)
+				_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, &value)
+			case "rto":
+				value := tcpip.TCPMinRTOOption(600 * time.Millisecond)
+				_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, &value)
+			case "cubic":
+				value := tcpip.CongestionControlOption("cubic")
+				_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, &value)
+			default:
+				t.Fatalf("unknown option %q", option)
+			}
+		}
+		sent := s.Stats().TCP
+		counters = func() string {
+			return fmt.Sprintf("sent %d again %d, fast %d, sack %d, timeouts %d", sent.SegmentsSent.Value(), sent.Retransmits.Value(),
+				sent.FastRecovery.Value(), sent.SACKRecovery.Value(), sent.Timeouts.Value())
+		}
 		d.AttachTUN(device)
 		measure = func(down bool, flows int, d time.Duration) (float64, error) {
 			return speedMeasure(func(ctx context.Context) (net.Conn, error) {
@@ -544,6 +568,7 @@ func TestSpeed(t *testing.T) {
 				t.Fatal(err)
 			}
 			row += fmt.Sprintf(" %.1f |", speed)
+			fmt.Printf("\nCOUNT %s %s down=%v flows=%d: %s\n", os.Getenv("MRTT_SPEED_HOLD"), rate, down, flows, counters())
 			time.Sleep(time.Second)
 		}
 	}

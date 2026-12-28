@@ -44,8 +44,8 @@ func (d *rawPacketDevice) inject(p []byte) error {
 }
 func (d *rawPacketDevice) Close() error {
 	d.once.Do(func() {
+		d.err = d.tun.Close() // first: it frees a delivery that waits for the reader and holds the lock
 		d.reorder.close()
-		d.err = d.tun.Close()
 	})
 	return d.err
 }

@@ -169,7 +169,7 @@ func startUserspaceWireGuard(conf string) (*device.Device, *netstack.Net, error)
 		return nil, nil, fmt.Errorf("CreateNetTUN: %w", err)
 	}
 	tuneNetstack(tnet)
-	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "[WG-SOCKS] "))
+	dev := device.NewDevice(newReorderTUN(tunDev), conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "[WG-SOCKS] "))
 	if err := dev.IpcSet(cfg.ipcRequest()); err != nil {
 		dev.Close()
 		return nil, nil, fmt.Errorf("IpcSet: %w", err)
