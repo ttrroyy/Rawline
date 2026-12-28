@@ -22,6 +22,9 @@ on:
       pack_run_id:
         description: "Repack macOS/debug only; reuse the verified ARM binary and Windows/Linux packages from this run"
         required: false
+env:
+  # "|" goes on to the source repository after any error, a dropped connection included; checksums still come from go.sum.
+  GOPROXY: 'https://proxy.golang.org|direct'
 jobs:
   verify-pack:
     if: inputs.pack_run_id != ''
