@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -136,6 +138,63 @@ func activeAccess(config string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// lookupTestHost is replaced in tests.
+var lookupTestHost = net.DefaultResolver.LookupHost
+
+// namedAsActive gives a test's config the running session's host when both name one server, one by its domain and the
+// other by its address: compared as text they were two servers, and the test signed in as the same device again.
+func namedAsActive(ctx context.Context, config string) string {
+	var c map[string]any
+	if json.Unmarshal([]byte(config), &c) != nil {
+		return config
+	}
+	text := func(m map[string]any, key string) string { value, _ := m[key].(string); return value }
+	host, port, err := net.SplitHostPort(text(c, "peer"))
+	if err != nil || host == "" || text(c, "password") == "" {
+		return config
+	}
+	var others []string
+	lifecycleMu.Lock()
+	for _, session := range extraSessions {
+		var a map[string]any
+		if !session.transport || json.Unmarshal([]byte(session.config), &a) != nil || text(a, "backend") != text(c, "backend") ||
+			text(a, "password") != text(c, "password") || (text(a, "device_id") != text(c, "device_id") && text(c, "backend") != "csqtt") {
+			continue
+		}
+		if other, _, err := net.SplitHostPort(text(a, "peer")); err == nil && other != "" {
+			others = append(others, other)
+		}
+	}
+	lifecycleMu.Unlock()
+	// Asked only for a second name of what looks like one access, and never for long.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	addresses := func(name string) []string {
+		if net.ParseIP(name) != nil {
+			return []string{net.ParseIP(name).String()}
+		}
+		found, _ := lookupTestHost(ctx, name)
+		return found
+	}
+	for _, other := range others {
+		if strings.EqualFold(other, host) {
+			return config
+		}
+	}
+	for _, other := range others {
+		known := addresses(other)
+		for _, address := range addresses(host) {
+			if slices.Contains(known, address) {
+				c["peer"] = net.JoinHostPort(other, port)
+				if encoded, err := json.Marshal(c); err == nil {
+					return string(encoded)
+				}
+			}
+		}
+	}
+	return config
 }
 
 func transportPassword(config string) string {

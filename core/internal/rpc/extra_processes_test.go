@@ -224,6 +224,27 @@ func TestAnotherProfileOfTheConnectedServerIsMeasured(t *testing.T) {
 	if _, same := activeAccess(other); !same {
 		t.Fatal("the speed test of another profile does not use the running tunnel")
 	}
+	// The same server named by its address in one profile and by its domain in the other.
+	lookup := lookupTestHost
+	lookupTestHost = func(_ context.Context, name string) ([]string, error) {
+		if name == "server.invalid" {
+			return []string{"192.0.2.7"}, nil
+		}
+		return []string{"192.0.2.8"}, nil
+	}
+	defer func() { lookupTestHost = lookup }()
+	byAddress := `{"backend":"mrtt","peer":"192.0.2.7:46001","device_id":"device","password":"p","workers":100}`
+	if _, same := activeAccess(namedAsActive(context.Background(), byAddress)); !same {
+		t.Fatal("the server's address is taken for another server")
+	}
+	for _, foreign := range []string{
+		`{"backend":"mrtt","peer":"192.0.2.8:46001","device_id":"device","password":"p"}`,
+		`{"backend":"mrtt","peer":"192.0.2.7:46001","device_id":"device","password":"q"}`,
+	} {
+		if namedAsActive(context.Background(), foreign) != foreign {
+			t.Fatal("another access was renamed: " + foreign)
+		}
+	}
 	for _, foreign := range []string{
 		`{"backend":"mrtt","peer":"other.invalid:46000","device_id":"device","password":"p"}`,
 		`{"backend":"wdttplus","peer":"server.invalid:46000","device_id":"device","password":"p"}`,

@@ -34,6 +34,7 @@ func nativeQWDTTPing(config string) bool {
 // activeMRTTPing is the config for a handshake of another MRTT profile of the connected server. MRTT's client measures
 // it before any sign-in, so the running tunnel stays, while the profile's own TURN is checked.
 func activeMRTTPing(config string) (string, bool) {
+	config = namedAsActive(probe.TestContext(), config)
 	var c map[string]any
 	if json.Unmarshal([]byte(config), &c) != nil || c["backend"] != "mrtt" {
 		return "", false

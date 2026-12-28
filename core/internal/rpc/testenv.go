@@ -48,6 +48,7 @@ func prepareTestEnvContext(testCtx context.Context, current bool, needXray bool,
 	// A routed tunnel owns the same device identity as its standalone profile.
 	// Reuse its live outbound rather than starting a competing authenticated session.
 	if len(qwdttConfig) > 0 && qwdttConfig[0] != "" {
+		qwdttConfig = []string{namedAsActive(testCtx, qwdttConfig[0])}
 		if tag, exists, compatible := activeTransport(qwdttConfig[0]); exists {
 			if _, same := activeAccess(qwdttConfig[0]); !compatible && !same {
 				return nil, errors.New("transport test skipped: this server/device is active with different settings")
