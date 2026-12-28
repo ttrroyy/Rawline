@@ -8,6 +8,8 @@
 #include <QUrlQuery>
 #include <include/global/Utils.hpp>
 
+#include "include/global/RuText.h"
+
 #include "include/configs/ParseDiagnostics.h"
 #include "include/configs/common/utils.h"
 
@@ -61,6 +63,10 @@ namespace Configs {
             const auto flag = value("disable_version_fallback");
             if (flag != "true" && flag != "false" && flag != "1" && flag != "0") return false;
             disable_version_fallback = flag == "true" || flag == "1";
+        }
+        if (query.hasQueryItem("detour_handshake_only")) {
+            const auto flag = value("detour_handshake_only");
+            detour_handshake_only = flag == "true" || flag == "1";
         }
         outbound::ParseFromLink(link);
         server_port = url.port(443);
@@ -126,6 +132,7 @@ namespace Configs {
             if (masqueKeep("http_version", QString::number(version), Validation::Rules::OneOf(masqueHttpVersions))) http_version = version;
         }
         if (object.contains("disable_version_fallback")) disable_version_fallback = object["disable_version_fallback"].toBool();
+        if (object.contains("detour_handshake_only")) detour_handshake_only = object["detour_handshake_only"].toBool();
         if (object.contains("tls")) {
             auto tlsObject = object["tls"].toObject();
             tls->ParseFromJson(tlsObject);
@@ -187,6 +194,7 @@ namespace Configs {
         query.addQueryItem("mtu", QString::number(mtu));
         query.addQueryItem("http_version", QString::number(http_version));
         query.addQueryItem("disable_version_fallback", disable_version_fallback ? "true" : "false");
+        if (detour_handshake_only) query.addQueryItem("detour_handshake_only", "true");
         mergeUrlQuery(query, outbound::ExportToLink());
         mergeUrlQuery(query, tls->ExportToLink());
         mergeUrlQuery(query, quic->ExportToLink());
@@ -205,6 +213,7 @@ namespace Configs {
         if (mtu > 0) object["mtu"] = mtu;
         if (http_version != 0) object["http_version"] = http_version;
         if (disable_version_fallback) object["disable_version_fallback"] = true;
+        if (detour_handshake_only) object["detour_handshake_only"] = true;
         object["tls"] = tls->ExportToJson();
         mergeJsonObjects(object, quic->ExportToJson());
         return object;
@@ -222,6 +231,9 @@ namespace Configs {
     {
         if (private_key.isEmpty()) return {{}, QObject::tr("%1: the private key is empty").arg(DisplayTypeAndName())};
         if (address.isEmpty()) return {{}, QObject::tr("%1: no address is set").arg(DisplayTypeAndName())};
+        if (detour_handshake_only && http_version == 2)
+            return {{}, RuText("%1: перейти на прямое подключение умеет только HTTP/3. Поставьте в WARP HTTP/3 и сервер, который пропускает UDP, "
+                               "или снимите галку «Через сервер только подключиться».").arg(DisplayTypeAndName())};
 
         tls->enabled = true;
         QJsonObject object;
@@ -236,6 +248,7 @@ namespace Configs {
         if (mtu > 0) object["mtu"] = mtu;
         if (http_version != 0) object["http_version"] = http_version;
         if (disable_version_fallback) object["disable_version_fallback"] = true;
+        if (detour_handshake_only) object["detour_handshake_only"] = true;
         // TLS::Build fails only on REALITY, which is dropped here.
         auto tlsObject = tls->Build().object;
         tlsObject.remove("reality");

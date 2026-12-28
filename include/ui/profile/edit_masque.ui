@@ -118,6 +118,9 @@
        </widget>
       </item>
       <item row="5" column="0" colspan="2">
+       <widget class="QCheckBox" name="detour_handshake_only"/>
+      </item>
+      <item row="6" column="0" colspan="2">
        <widget class="QPushButton" name="warp_autogen">
         <property name="toolTip">
          <string>Register a new Cloudflare WARP device for MASQUE and fill the key, address and server fields.</string>
@@ -138,6 +141,7 @@
   <tabstop>address</tabstop>
   <tabstop>mtu</tabstop>
   <tabstop>http_version</tabstop>
+  <tabstop>detour_handshake_only</tabstop>
   <tabstop>warp_autogen</tabstop>
  </tabstops>
  <resources/>

@@ -150,6 +150,7 @@ def legacy_go(go):
 
 
 from patch_govpn import patch_govpn
+from patch_masque_handover import patch_masque_handover
 from patch_legacy_xray import patch_legacy_xray
 from patch_openconnect import patch_openconnect
 from patch_windows import patch_windows
@@ -260,6 +261,7 @@ func (s *RemoteRuleSet) fetchUsing(ctx context.Context, client *http.Client) err
          '\tresponse, err := client.Do(request.WithContext(ctx))'),
     ])
     patch_auto_selection(copy)
+    patch_masque_handover(copy)
     replace_once(copy / 'protocol/tun/inbound.go', [
         ('ForwarderBindInterface: C.IsDarwin,',
          'ForwarderBindInterface: C.IsDarwin || (C.IsAndroid && t.platformInterface != nil),'),

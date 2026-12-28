@@ -235,7 +235,7 @@ namespace Configs_network {
 
     WarpDraft PrepareWarp(const QString &mode, const QString &name, int serverId, QHash<QString, std::shared_ptr<WarpIdentity>> &identities,
                           const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled,
-                          const QString &sessionId) {
+                          const QString &sessionId, bool handshakeOnly) {
         const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;
         // A server in a program of its own cannot be tried in advance; MASQUE also passes where only TCP does.
         const bool separate = server != nullptr && server->outbound != nullptr && server->outbound->IsExtraCore();
@@ -272,6 +272,7 @@ namespace Configs_network {
                 details << QStringLiteral("%1: %2").arg(title, error);
                 continue;
             }
+            if (auto *masque = profile->Masque(); masque != nullptr) masque->detour_handshake_only = handshakeOnly;
             if (cancelled()) return draft;
             progress(serverName.isEmpty() ? RuText("Проверяю подключение: %1…").arg(title)
                                           : RuText("Проверяю подключение через «%2»: %1…").arg(title, serverName));
@@ -292,6 +293,10 @@ namespace Configs_network {
                 ? RuText("Cloudflare не зарегистрировал WARP напрямую: его сервер не ответил или отказал. Если Cloudflare закрыт в вашей сети, "
                          "выберите рабочий сервер в поле «Подключать» или включите «Фрагментация TLS» в дополнительных настройках.")
                 : RuText("Не удалось собрать настройки WARP. Повторите ещё раз.");
+        } else if (serverId >= 0 && handshakeOnly) {
+            draft.reason = RuText("WARP открылся через сервер «%1» не полностью или не перешёл на прямое подключение. Так бывает, если сервер не пропускает UDP, "
+                                  "ваша сеть закрывает Cloudflare или сервер выходит на другой узел Cloudflare. Выберите другой сервер "
+                                  "или снимите галку «Через сервер только подключиться».").arg(serverName);
         } else if (serverId >= 0) {
             draft.reason = RuText("Через сервер «%1» WARP не подключается: сервер не работает, не пропускает UDP или закрывает Cloudflare. "
                                   "Выберите другой сервер или другой вид WARP.").arg(serverName);

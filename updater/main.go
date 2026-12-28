@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -83,6 +84,22 @@ func extractFile(f *zip.File, target string, left *int64) error {
 	return closeErr
 }
 
+// putBack undoes a half-made update; the error it returns also names the files that could not go back.
+func putBack(cause error, installed, saved []string, backup string) error {
+	for _, name := range installed {
+		os.RemoveAll(name)
+	}
+	errs := []error{cause}
+	for _, name := range saved {
+		if err := os.Rename(filepath.Join(backup, name), name); err != nil {
+			errs = append(errs, fmt.Errorf("%s was not put back and stays in %s: %w", name, backup, err))
+		}
+	}
+	// Only when empty: a file that could not go back stays there.
+	os.Remove(backup)
+	return errors.Join(errs...)
+}
+
 func update() error {
 	if len(os.Args) > 1 {
 		pid, err := strconv.Atoi(os.Args[1])
@@ -122,36 +139,23 @@ func update() error {
 		return err
 	}
 	var installed, saved []string
-	rollback := func() {
-		for _, name := range installed {
-			os.RemoveAll(name)
-		}
-		for _, name := range saved {
-			os.Rename(filepath.Join(backup, name), name)
-		}
-		// Only when empty: a file that could not go back stays there.
-		os.Remove(backup)
-	}
+	rollback := func(cause error) error { return putBack(cause, installed, saved, backup) }
 	for _, entry := range entries {
 		name := entry.Name()
 		// Portable user data is never part of a release archive.
 		if userData(name) {
-			rollback()
-			return fmt.Errorf("release contains user data")
+			return rollback(fmt.Errorf("release contains user data"))
 		}
 		if _, err := os.Lstat(name); err == nil {
 			if err := os.Rename(name, filepath.Join(backup, name)); err != nil {
-				rollback()
-				return fmt.Errorf("backup %s: %w", name, err)
+				return rollback(fmt.Errorf("backup %s: %w", name, err))
 			}
 			saved = append(saved, name)
 		} else if !os.IsNotExist(err) {
-			rollback()
-			return err
+			return rollback(err)
 		}
 		if err := os.Rename(filepath.Join(stage, name), name); err != nil {
-			rollback()
-			return err
+			return rollback(err)
 		}
 		installed = append(installed, name)
 	}

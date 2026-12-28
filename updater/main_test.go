@@ -2,8 +2,10 @@ package main
 
 import (
 	"archive/zip"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -70,5 +72,31 @@ func TestExtractStopsAtLimit(t *testing.T) {
 	left := int64(3)
 	if err := extractFile(z.File[0], filepath.Join(t.TempDir(), "file"), &left); err == nil {
 		t.Fatal("unpacked past the limit")
+	}
+}
+
+func TestPutBackNamesWhatStaysInTheBackup(t *testing.T) {
+	t.Chdir(t.TempDir())
+	// A directory in the place of the second file keeps it from going back.
+	for _, dir := range []string{"backup", filepath.Join("stuck", "busy")} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"Rawline", filepath.Join("backup", "Rawline"), filepath.Join("backup", "stuck")} {
+		if err := os.WriteFile(name, []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cause := errors.New("install failed")
+	err := putBack(cause, []string{"Rawline"}, []string{"Rawline", "stuck"}, "backup")
+	if !errors.Is(err, cause) || !strings.Contains(err.Error(), "stuck was not put back and stays in backup") {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile("Rawline"); string(data) != filepath.Join("backup", "Rawline") {
+		t.Fatalf("the old file is not back: %q", data)
+	}
+	if _, err = os.Stat(filepath.Join("backup", "stuck")); err != nil {
+		t.Fatal("the file that could not go back is lost:", err)
 	}
 }

@@ -85,19 +85,32 @@ void MainWindow::setWarpEnabled(bool enabled) {
 }
 
 void MainWindow::openWarpPage() {
-    ui->stats_widget->setCurrentWidget(warpPage);
-    if (newHome) { newHome->showPage(warpPage); }
-    if (ui->splitter->sizes().value(1) < warpPage->sizeHint().height() / 2) {
-        const auto height = ui->splitter->size().height();
-        ui->splitter->setSizes({height / 3, height - height / 3});
-    }
+    openRouteSettings(true);
 }
 
 void MainWindow::on_menu_routing_settings_triggered() {
+    openRouteSettings(false);
+}
+
+void MainWindow::openRouteSettings(bool warp) {
     if (dialog_is_using) return;
     setDialogInUse(true);
     auto dialog = new DialogManageRoutes(this);
+    warpPage = new WarpPage({
+        .setEnabled = [this, dialog](bool on) {
+            setWarpEnabled(on);
+            if (on) dialog->dropTor();
+        },
+        .restart = [this] { connection()->restartStartedProfile(); },
+        .currentServer = [this] {
+            const auto running = runningSnapshot();
+            return running != nullptr ? running->id : get_profile_to_start();
+        },
+    }, dialog);
+    dialog->addWarpPage(warpPage);
+    if (warp) dialog->showPage(warpPage);
     connect(dialog, &QDialog::finished, this, [=,this] {
+        warpPage = nullptr;
         dialog->deleteLater();
         setDialogInUse(false);
     });
@@ -494,11 +507,11 @@ void MainWindow::CheckUpdate() {
                 QString errors;
                 if (const QUrl url(release_download_url); url.scheme() != "https" || url.host() != "github.com") {
                     errors += RuText("Неожиданный адрес обновления: %1").arg(release_download_url);
+                } else if (!release_digest.startsWith("sha256:")) {
+                    errors += RuText("GitHub не сообщил контрольную сумму обновления, поэтому проверить файл нельзя. Повторите позже или скачайте его в браузере.");
                 } else {
                     auto res = NetworkRequestHelper::DownloadAsset(release_download_url, "Rawline.zip", false, true, [release_digest](const QByteArray &body) {
-                        // Releases older than GitHub's checksums have none.
-                        return release_digest.isEmpty() ||
-                               release_digest == "sha256:" + QString::fromLatin1(QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex());
+                        return release_digest == "sha256:" + QString::fromLatin1(QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex());
                     });
                     if (!res.isEmpty()) {
                         errors += res;

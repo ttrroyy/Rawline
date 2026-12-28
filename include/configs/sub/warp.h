@@ -55,10 +55,11 @@ namespace Configs_network {
     };
     // Registers a WARP and connects through it before anything is saved. mode is a warp_mode, or "auto": the first of
     // WireGuard, AmneziaWG and MASQUE that connects. identities keeps registrations (by tunnel type) between tries.
+    // handshakeOnly: the server opens a MASQUE tunnel and its traffic then goes directly (masque::detour_handshake_only).
     // Blocking; never call on the UI thread. progress runs on the calling thread.
     WarpDraft PrepareWarp(const QString &mode, const QString &name, int serverId, QHash<QString, std::shared_ptr<WarpIdentity>> &identities,
                           const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled,
-                          const QString &sessionId);
+                          const QString &sessionId, bool handshakeOnly = false);
 
     // Whether the profile is a WARP one, wherever it came from.
     bool IsWarpProfile(const Configs::Profile &profile);

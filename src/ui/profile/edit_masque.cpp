@@ -3,6 +3,7 @@
 #include <QPointer>
 
 #include "include/configs/sub/warp.h"
+#include "include/global/RuText.h"
 #include "include/global/Utils.hpp"
 #include "include/ui/utils/ValidationForm.h"
 
@@ -16,6 +17,10 @@ EditMasque::EditMasque(QWidget *parent) : QWidget(parent), ui(new Ui::EditMasque
     ui->setupUi(this);
     ui->mtu->setValidator(QRegExpValidator_Number);
 
+    ui->detour_handshake_only->setText(RuText("Через сервер только подключиться, дальше напрямую"));
+    ui->detour_handshake_only->setToolTip(RuText("Для цепочки «сервер → WARP»: сайты видят регион сервера, а трафик идёт напрямую, без его скорости и лимитов. "
+                                                 "Нужны HTTP/3 и сервер, который пропускает UDP."));
+    connect(ui->http_version, &QComboBox::currentIndexChanged, this, [this](int index) { ui->detour_handshake_only->setEnabled(index != kHttp2); });
     connect(ui->warp_autogen, &QPushButton::clicked, this, [this] { generateWarpIdentity(); });
 }
 
@@ -34,6 +39,8 @@ void EditMasque::onStart(std::shared_ptr<Configs::Profile> _ent) {
     if (outbound->http_version == 2) ui->http_version->setCurrentIndex(kHttp2);
     else if (outbound->disable_version_fallback) ui->http_version->setCurrentIndex(kHttp3Only);
     else ui->http_version->setCurrentIndex(kHttp3Fallback);
+    ui->detour_handshake_only->setChecked(outbound->detour_handshake_only);
+    ui->detour_handshake_only->setEnabled(ui->http_version->currentIndex() != kHttp2);
 }
 
 bool EditMasque::onEnd() {
@@ -43,6 +50,7 @@ bool EditMasque::onEnd() {
     outbound->peer_public_key = ui->peer_public_key->text().trimmed();
     outbound->address = Configs::masque::HostPrefixed(ui->address->text().remove(' ').split(",", Qt::SkipEmptyParts));
     outbound->mtu = ui->mtu->text().trimmed().toInt();
+    outbound->detour_handshake_only = ui->detour_handshake_only->isChecked() && ui->http_version->currentIndex() != kHttp2;
     switch (ui->http_version->currentIndex()) {
         case kHttp3Only:
             outbound->http_version = 3;

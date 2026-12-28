@@ -123,10 +123,13 @@ public:
     // The menu of a group's tab, also of its heading in the new interface.
     void show_group_menu(int gid, const QPoint &globalPos);
 
-    // All traffic through WARP: the quick switch and the WARP tab. Reconnects.
+    // All traffic through WARP: the quick switch and the WARP tab of the routing settings. Reconnects.
     void setWarpEnabled(bool enabled);
 
     void openWarpPage();
+
+    // The routing settings, on their WARP tab when warp is set.
+    void openRouteSettings(bool warp);
 
     void refresh_groups(int preferredGroupId = -1);
 
@@ -327,6 +330,7 @@ private:
     QAction *m_trafficStatsChartAction = nullptr;
     using LiveRates = Engine::LiveRates;
     class RuntimeStatsWidget *runtimeStatsWidget = nullptr;
+    // Lives in the open routing settings.
     class WarpPage *warpPage = nullptr;
     std::atomic<qint64> lastUpdatedMs = QDateTime::currentMSecsSinceEpoch();
     DataViewHtmlGenerator dataViewHtmlGenerator_;

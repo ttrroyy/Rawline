@@ -41,6 +41,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLineF>
 #include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
@@ -56,6 +57,7 @@
 #include <QRegularExpression>
 #include <QRegion>
 #include <QScreen>
+#include <QTransform>
 #include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -2390,8 +2392,9 @@ namespace {
             setAttribute(Qt::WA_TransparentForMouseEvents);
             setFocusPolicy(Qt::NoFocus);
             m_clock.start();
-            m_timer.setInterval(50);
+            m_timer.setTimerType(Qt::PreciseTimer);
             connect(&m_timer, &QTimer::timeout, this, [this] {
+                followScreen();
                 if (!window()->isActiveWindow()) return;
                 m_time += qMin<qint64>(m_clock.restart(), 100) / 1000.0;
                 QRegion dirty = m_area;
@@ -2414,7 +2417,10 @@ namespace {
             if (event->type() == QEvent::Resize) follow();
             return false;
         }
-        void showEvent(QShowEvent *) override { m_timer.start(); }
+        void showEvent(QShowEvent *) override {
+            followScreen();
+            m_timer.start();
+        }
         void hideEvent(QHideEvent *) override { m_timer.stop(); }
         void paintEvent(QPaintEvent *event) override {
             QPainter p(this);
@@ -2426,6 +2432,17 @@ namespace {
                 p.setBrush(QColor(225, 232, 255, f.alpha));
                 p.drawEllipse(f.at, f.radius, f.radius);
             }
+            for (int i = 0; i < crystals(); ++i) {
+                const Crystal c = crystal(i);
+                if (!event->region().intersects(c.bounds())) continue;
+                p.save();
+                p.translate(c.at);
+                p.rotate(c.angle);
+                p.scale(c.radius, c.radius);
+                p.setPen(QPen(QColor(225, 232, 255, 120), 1.2 / c.radius, Qt::SolidLine, Qt::RoundCap));
+                p.drawLines(crystalLines());
+                p.restore();
+            }
         }
     private:
         struct Flake {
@@ -2434,6 +2451,40 @@ namespace {
             int alpha;
             QRect bounds() const { return QRectF(at.x() - radius - 1, at.y() - radius - 1, 2 * radius + 2, 2 * radius + 2).toAlignedRect(); }
         };
+        // A six-armed snowflake; its size is the arm's length.
+        struct Crystal {
+            QPointF at;
+            qreal radius, angle;
+            QRect bounds() const { return QRectF(at.x() - radius - 2, at.y() - radius - 2, 2 * radius + 4, 2 * radius + 4).toAlignedRect(); }
+        };
+        static const QList<QLineF> &crystalLines() {
+            static const QList<QLineF> lines = [] {
+                QList<QLineF> all;
+                for (int arm = 0; arm < 6; ++arm) {
+                    QTransform turn;
+                    turn.rotate(60 * arm);
+                    all << turn.map(QLineF(0, 0, 0, -1));
+                    for (const auto &[from, size] : {std::pair{.45, .3}, std::pair{.72, .2}})
+                        for (const int side : {-1, 1}) all << turn.map(QLineF(0, -from, side * size * .8, -from - size * .6));
+                }
+                return all;
+            }();
+            return lines;
+        }
+        int crystals() const { return width() * height() < 450000 ? 2 : 3; }
+        Crystal crystal(int i) const {
+            const auto part = [i](qreal step) { return std::fmod((i + 1) * step, 1.0); };
+            const qreal radius = 9 + part(.7548776662) * 4;
+            const qreal fall = std::fmod(part(.5698402910) * (height() + 40) + m_time * (13 + part(.4142135624) * 9), height() + 40) - 20;
+            const qreal sway = std::sin(m_time * (.2 + part(.3247179572) * .2) + 2 * i) * 18;
+            return {QPointF(part(.6180339887) * width() + sway, fall), radius, m_time * (i % 2 ? -9 : 7) + 40 * i};
+        }
+        // One step per frame of the screen the window is on.
+        void followScreen() {
+            const qreal rate = screen() ? screen()->refreshRate() : 60;
+            const int interval = qBound(4, int(1000 / (rate > 1 ? rate : 60)), 33);
+            if (m_timer.interval() != interval) m_timer.setInterval(interval);
+        }
         int count() const { return qBound(16, width() * height() / 18000, 60); }
         Flake flake(int i) const {
             // The golden ratio and its kin spread the flakes evenly without a random table.
@@ -2446,6 +2497,7 @@ namespace {
         QRegion area() const {
             QRegion region;
             for (int i = 0; i < count(); ++i) region += flake(i).bounds();
+            for (int i = 0; i < crystals(); ++i) region += crystal(i).bounds();
             return region;
         }
         QTimer m_timer;
@@ -2648,7 +2700,7 @@ void NewHome::buildBody(QVBoxLayout *body) {
     tabs->setContentsMargins(0, 0, 0, 0);
     tabs->setSpacing(6);
     QStringList titles{T("Servers")};
-    const QStringList icons{"subscriptions", "logs", "link", "chart", "speedtest", "cloud"};
+    const QStringList icons{"subscriptions", "logs", "link", "chart", "speedtest"};
     for (int i = 0; i < mw->ui->stats_widget->count(); ++i) titles << mw->ui->stats_widget->tabText(i).remove(QLatin1Char('&'));
     for (int i = 0; i < titles.size(); ++i) {
         auto *tab = new NewTile(NewTile::Tab);

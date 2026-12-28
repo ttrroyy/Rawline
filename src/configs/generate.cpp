@@ -1075,7 +1075,7 @@ namespace Configs {
                     return;
                 }
             } else if (settings.enable_warp && !WarpReady()) {
-                ctx.error = RuText("Включён «Весь трафик через WARP», но сам WARP не выбран или удалён. Откройте вкладку WARP и добавьте или выберите его.");
+                ctx.error = RuText("Включён «Весь трафик через WARP», но сам WARP не выбран или удалён. Откройте «Маршрутизация › WARP» и добавьте или выберите его.");
                 return;
             }
 

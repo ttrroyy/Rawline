@@ -21,7 +21,9 @@ type RouteTestRequest struct {
 	Network     string
 	Protocol    string
 	PackageName string
-	Inbound     string
+	// The app's user ID, which the per-app VPN rule matches; 0 (none given) and below stand for unknown.
+	UserID  int32
+	Inbound string
 	// 4 or 6 for a connection of that family, 0 for either.
 	IPVersion int32
 	// Only for the package-level TestRoute: the full config to start stripped.
@@ -76,8 +78,13 @@ func runRouteTest(request *RouteTestRequest, start func(ctx context.Context) (*r
 	if port == 0 {
 		port = 443
 	}
+	userID := request.UserID
+	if userID == 0 {
+		userID = -1
+	}
 	query, err := routetest.Parse(routetest.Request{
 		PackageName: request.PackageName,
+		UserID:      userID,
 		Domain:      request.Domain,
 		IP:          request.IP,
 		Port:        port,

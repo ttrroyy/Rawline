@@ -8,7 +8,6 @@
 #include <QtMath>
 #include "include/ui/utils/TestResultDelegate.hpp"
 #include "include/ui/mainwindow.h"
-#include "include/ui/setting/WarpPage.h"
 #include "include/global/RuText.h"
 #include "NkrVersion.h"
 
@@ -416,16 +415,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->actionCheck_For_Update->setEnabled(!QStringLiteral(RAWLINE_REPOSITORY).isEmpty());
 
     setupConnectionList();
-    // Before the tab is restored and before the new interface copies the tabs.
-    warpPage = new WarpPage({
-        .setEnabled = [this](bool on) { setWarpEnabled(on); },
-        .restart = [this] { connection()->restartStartedProfile(); },
-        .currentServer = [this] {
-            const auto running = runningSnapshot();
-            return running != nullptr ? running->id : get_profile_to_start();
-        },
-    }, this);
-    ui->stats_widget->addTab(warpPage, QStringLiteral("WARP"));
     ui->stats_widget->tabBar()->setCurrentIndex(Configs::dataManager->settingsRepo->stats_tab);
     connect(ui->stats_widget->tabBar(), &QTabBar::currentChanged, this, [=,this](int index)
     {
@@ -968,7 +957,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     warpStatus->setToolButtonStyle(Qt::ToolButtonTextOnly);
     // A quick switch for the WARP exit (Routing > Enable Warp): the running profile's traffic leaves through
     // Cloudflare WARP. Without a generated WARP config it can only refuse, so it shows up once there is one.
-    warpStatus->setToolTip(RuText("Весь трафик через WARP: сайты видят адрес Cloudflare. Настраивается на вкладке WARP."));
+    warpStatus->setToolTip(RuText("Весь трафик через WARP: сайты видят адрес Cloudflare. Настраивается в «Маршрутизация › WARP»."));
     warpStatus->setVisible(Configs::dataManager->settingsRepo->enable_warp || Configs::WarpReady());
     ui->horizontalLayout->insertWidget(2, warpStatus);
     ui->horizontalLayout->setStretch(0, 1);

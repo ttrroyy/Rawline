@@ -19,6 +19,8 @@ namespace Configs
         // 0 = HTTP/3 falling back to HTTP/2, 2 = HTTP/2, 3 = HTTP/3.
         int http_version = 0;
         bool disable_version_fallback = false;
+        // The server before it in a chain only opens the tunnel: the exit region stays, the traffic goes directly. HTTP/3 only.
+        bool detour_handshake_only = false;
 
         std::shared_ptr<TLS> tls = std::make_shared<TLS>();
         std::shared_ptr<QUICFields> quic = std::make_shared<QUICFields>();

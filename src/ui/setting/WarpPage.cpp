@@ -315,6 +315,8 @@ WarpPage::WarpPage(Host host_, QWidget *parent) : QScrollArea(parent), host(std:
     extraLayout->addLayout(extraRow);
     layout->addWidget(extra);
     setWidget(content);
+    // Enter in the settings window is for its OK button.
+    for (auto *button : content->findChildren<QPushButton *>()) button->setAutoDefault(false);
 
     connect(enable, &QCheckBox::clicked, this, [this](bool on) {
         if (on && !Configs::WarpReady()) {
@@ -401,6 +403,9 @@ void WarpPage::refresh() {
     const auto server = serverId >= 0 ? repo->GetProfile(serverId) : nullptr;
     const auto serverName = server != nullptr && server->outbound != nullptr ? QStringLiteral("«%1»").arg(server->outbound->name) : RuText("сервер");
     if (on && used == INT_MIN) path->setText(RuText("Включено, но WARP не выбран: подключение не запустится. Выберите WARP ниже или добавьте новый."));
+    else if (const auto warp = on ? warpPageProfile(used) : nullptr; warp != nullptr && warp->Masque() != nullptr && warp->Masque()->detour_handshake_only)
+        path->setText(RuText("Сейчас: вы → WARP «%2» → сайт. Регион даёт %1, трафик через него не идёт.")
+                          .arg(serverName, chosen->currentText().section(QStringLiteral(" · "), 0, 0)));
     else if (on) path->setText(RuText("Сейчас: вы → %1 → WARP «%2» → сайт").arg(serverName, chosen->currentText().section(QStringLiteral(" · "), 0, 0)));
     else path->setText(RuText("Сейчас: вы → %1 → сайт. WARP не участвует.").arg(serverName));
     loading = false;
@@ -572,7 +577,7 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     addMode(QStringLiteral("auto"), RuText("Подобрать автоматически"), RuText("Попробует все три вида и добавит первый, который подключился."));
     addMode(QStringLiteral("wireguard"), QStringLiteral("WireGuard"), RuText("Самый быстрый, но в некоторых сетях его блокируют."));
     addMode(QStringLiteral("amnezia"), QStringLiteral("AmneziaWG"), RuText("Тот же WireGuard с маскировкой: помогает, когда обычный блокируют."));
-    addMode(QStringLiteral("masque"), QStringLiteral("MASQUE"), RuText("Похож на обычный HTTPS, работает и там, где не проходит UDP."));
+    addMode(QStringLiteral("masque"), QStringLiteral("MASQUE"), RuText("Похож на обычный HTTPS. Через сервер может сменить регион, а трафик вести напрямую."));
     modes.first()->setChecked(true);
     fieldsLayout->addWidget(kinds);
 
@@ -591,6 +596,10 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     chain = new QCheckBox(RuText("Добавить и готовую цепочку «сервер → WARP»"), fields);
     chain->setChecked(true);
     form->addRow(QString(), chain);
+    handshakeOnly = new QCheckBox(RuText("Через сервер только подключиться, дальше напрямую"), fields);
+    form->addRow(QString(), handshakeOnly);
+    handshakeHint = warpPageHint(RuText("Сайты увидят регион сервера, а трафик пойдёт напрямую. Сервер должен пропускать UDP."), fields);
+    form->addRow(QString(), handshakeHint);
     name = new QLineEdit(warpPageFreeName(), fields);
     form->addRow(RuText("Название"), name);
     group = new QComboBox(fields);
@@ -627,7 +636,14 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     addButton->setDefault(true);
     layout->addWidget(buttons);
 
-    const auto syncChain = [this] { chain->setVisible(server->currentText() != server->itemText(0)); };
+    const auto syncChain = [this] {
+        const bool through = server->currentText() != server->itemText(0);
+        chain->setVisible(through);
+        const bool masque = through && selectedMode() == QLatin1String("masque");
+        handshakeOnly->setVisible(masque);
+        handshakeHint->setVisible(masque);
+    };
+    for (auto *button : modes) connect(button, &QRadioButton::toggled, this, syncChain);
     connect(server, &QComboBox::currentTextChanged, this, syncChain);
     syncChain();
     connect(addButton, &QPushButton::clicked, this, &WarpAddDialog::start);
@@ -680,6 +696,7 @@ void WarpAddDialog::start() {
     choice.name = name->text().trimmed().isEmpty() ? warpPageFreeName() : name->text().trimmed();
     choice.groupId = group->currentData().toInt();
     choice.chain = choice.serverId >= 0 && chain->isChecked();
+    choice.handshakeOnly = choice.serverId >= 0 && choice.mode == QLatin1String("masque") && handshakeOnly->isChecked();
     if (!Configs_network::ConfirmWarpTerms(this)) return;
 
     setBusy(true);
@@ -689,7 +706,7 @@ void WarpAddDialog::start() {
     runOnNewThread([self = QPointer<WarpAddDialog>(this), choice = choice, identities = identities, cancelled = cancelled, session = checkSession] {
         const auto result = Configs_network::PrepareWarp(choice.mode, choice.name, choice.serverId, *identities,
             [self](const QString &text) { runOnUiThread([self, text] { if (self != nullptr) self->status->setText(text); }); },
-            [cancelled] { return cancelled->load(); }, session);
+            [cancelled] { return cancelled->load(); }, session, choice.handshakeOnly);
         runOnUiThread([self, result, cancelled] { if (self != nullptr && !cancelled->load()) self->finished(result); });
     });
 }

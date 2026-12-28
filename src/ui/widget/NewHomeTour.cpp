@@ -665,7 +665,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 QApplication::processEvents();
                 auto *button = mw->warpPage->findChild<QPushButton *>(QStringLiteral("warpProfileCreate"));
                 if (!button || !button->isVisible()) qFatal("The WARP tab has no button for a new WARP");
-                if (mw->warpPage->horizontalScrollBar()->maximum() != 0) qFatal("The WARP tab does not fit the window");
+                if (mw->warpPage->horizontalScrollBar()->maximum() != 0) qFatal("The WARP tab does not fit the routing settings");
                 if (create) button->click();
             })};
         }

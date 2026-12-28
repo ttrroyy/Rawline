@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [dev]
-    paths: ['core/**', 'script/reality_overlay.py', 'script/patch_*.py', '.github/workflows/core-tests.yml']
+    paths: ['core/**', 'script/reality_overlay.py', 'script/patch_*.py', 'script/masque_handover/**', '.github/workflows/core-tests.yml']
 permissions:
   contents: read
 concurrency:
@@ -47,6 +47,7 @@ jobs:
           export GOFLAGS
           go vet -tags "$TAGS,with_purego,with_naive_outbound" ./...
           go test -vet=off -count=1 -ldflags=-checklinkname=0 -tags "$TAGS,with_purego,with_naive_outbound" ./...
+          go test -count=1 -race -ldflags=-checklinkname=0 -tags "$TAGS" github.com/sagernet/sing-box/transport/warpmasque
       - name: Test Xray on Go 1.26
         if: matrix.go == 'legacy'
         working-directory: core

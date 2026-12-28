@@ -52,12 +52,14 @@ type Box interface {
 type Request struct {
 	Process     string
 	PackageName string
-	Domain      string
-	IP          string
-	Port        int32
-	Network     string
-	Protocol    string
-	Inbound     string
+	// The app's Android user ID; negative when unknown. Only read with PackageName.
+	UserID   int32
+	Domain   string
+	IP       string
+	Port     int32
+	Network  string
+	Protocol string
+	Inbound  string
 	// 4 or 6 for a connection of that family, 0 for either.
 	IPVersion int32
 }
@@ -151,6 +153,7 @@ func Parse(in Request) (*Query, error) {
 			metadata.ProcessInfo = &adapter.ConnectionOwner{}
 		}
 		metadata.ProcessInfo.PackageNames = []string{packageName}
+		metadata.ProcessInfo.UserId = max(in.UserID, -1)
 	}
 
 	protocol := strings.ToLower(strings.TrimSpace(in.Protocol))

@@ -21,8 +21,8 @@ class QRadioButton;
 class QTreeWidget;
 class QWidget;
 
-// The WARP tab of the main window: the switch for all traffic, the list of WARPs and adding one.
-// Everything here applies at once; there is no OK button.
+// The WARP tab of the routing settings: the switch for all traffic, the list of WARPs and adding one.
+// Everything here applies at once and does not wait for the window's OK button.
 class WarpPage : public QScrollArea {
     Q_OBJECT
 
@@ -98,6 +98,7 @@ private:
         int groupId = -1;
         int serverId = -1;
         bool chain = false;
+        bool handshakeOnly = false;
     };
 
     [[nodiscard]] QString selectedMode() const;
@@ -120,6 +121,8 @@ private:
     QList<QRadioButton *> modes;
     QComboBox *server;
     QCheckBox *chain;
+    QCheckBox *handshakeOnly;
+    QLabel *handshakeHint;
     QLineEdit *name;
     QComboBox *group;
     QLabel *status;

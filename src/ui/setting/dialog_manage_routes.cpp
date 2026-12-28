@@ -618,6 +618,18 @@ void DialogManageRoutes::updateCurrentRouteProfile(int idx) {
     currentRoute = chainList[idx];
 }
 
+void DialogManageRoutes::addWarpPage(QWidget *page) {
+    ui->tabWidget->insertTab(1, page, QStringLiteral("WARP"));
+}
+
+void DialogManageRoutes::showPage(QWidget *page) {
+    ui->tabWidget->setCurrentWidget(page);
+}
+
+void DialogManageRoutes::dropTor() {
+    ui->enable_tor->setChecked(false);
+}
+
 DialogManageRoutes::~DialogManageRoutes() {
     delete ui;
 }
@@ -682,7 +694,7 @@ void DialogManageRoutes::accept() {
     const bool torMissing = torWanted && !Engine::AssetUpdates::TorInstalled();
     // Switched on only once downloaded: a restart without the binary would drop the proxy the download runs through.
     Configs::dataManager->settingsRepo->enable_tor = torWanted && !torMissing;
-    // WARP and Tor both wrap the exit; WARP has its own page.
+    // WARP and Tor both wrap the exit; WARP has its own tab, which saves at once.
     if (Configs::dataManager->settingsRepo->enable_tor) Configs::dataManager->settingsRepo->enable_warp = false;
 
     MW_dialog_message(MwMessage::UpdateSettings, {MwArg::Route});
