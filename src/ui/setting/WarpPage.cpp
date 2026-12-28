@@ -578,7 +578,7 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     addMode(QStringLiteral("auto"), RuText("Подобрать автоматически"), RuText("Попробует все три вида и добавит первый, который подключился."));
     addMode(QStringLiteral("wireguard"), QStringLiteral("WireGuard"), RuText("Самый быстрый, но в некоторых сетях его блокируют."));
     addMode(QStringLiteral("amnezia"), QStringLiteral("AmneziaWG"), RuText("Тот же WireGuard с маскировкой: помогает, когда обычный блокируют."));
-    addMode(QStringLiteral("masque"), QStringLiteral("MASQUE"), RuText("Похож на обычный HTTPS. Только он может сменить регион через сервер и при этом пускать трафик напрямую."));
+    addMode(QStringLiteral("masque"), QStringLiteral("MASQUE"), RuText("Похож на HTTPS. Только он меняет регион и пускает трафик напрямую."));
     modes.first()->setChecked(true);
     fieldsLayout->addWidget(kinds);
 
