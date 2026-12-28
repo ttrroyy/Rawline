@@ -50,7 +50,7 @@ jobs:
           CLIENT: ${{ matrix.client }}
         run: |
           { echo "| client | stack | relays | down, 1 connection | down, 6 | up, 1 | up, 6 |"; echo "|---|---|---|---|---|---|---|"; } | tee -a "$GITHUB_STEP_SUMMARY"
-          for stack in rawline system rawline; do
+          for stack in rawline system wireguard rawline; do
             sudo env MRTT_SPEED="$CLIENT $HOLD" MRTT_SPEED_HOLD="$HOLD" MRTT_SPEED_STACK=$stack MRTT_SPEED_WORKERS="${CASE%x*}" MRTT_SPEED_RATE="${CASE#*x}" \
               "$RUNNER_TEMP/speed" -test.run='^TestSpeed$' -test.timeout=10m > out.txt 2>&1 || { tail -40 out.txt; exit 1; }
             grep '^COUNT ' out.txt || true

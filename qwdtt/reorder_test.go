@@ -41,6 +41,12 @@ func (s *reorderSink) deliver(p []byte) error {
 	return nil
 }
 
+func (s *reorderSink) all() [][]byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.packets)
+}
+
 func (s *reorderSink) field(offset int) (values []uint32) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -95,7 +101,7 @@ func TestReorderKeepsAYoungGapToItself(t *testing.T) {
 	if got := sink.field(28); !slices.Equal(got, []uint32{1000, 1400}) {
 		t.Fatalf("acknowledgements %v", got)
 	}
-	for _, p := range sink.packets {
+	for _, p := range sink.all() {
 		if sackOption(p[20:]) != nil {
 			t.Fatal("a gap that closed in time was reported")
 		}
@@ -103,7 +109,8 @@ func TestReorderKeepsAYoungGapToItself(t *testing.T) {
 	_ = r.write(reorderPacket(1, 1500, 0, 1700, 1800))
 	_ = r.write(reorderPacket(1, 1500, 0, 1700, 1900))
 	time.Sleep(reorderHold + 100*time.Millisecond)
-	last := sink.packets[len(sink.packets)-1]
+	packets := sink.all()
+	last := packets[len(packets)-1]
 	if option := sackOption(last[20:]); option == nil || binary.BigEndian.Uint32(option[6:]) != 1900 {
 		t.Fatal("a gap that stayed was not reported")
 	}

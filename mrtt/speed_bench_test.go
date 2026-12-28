@@ -24,6 +24,7 @@ import (
 	"github.com/pion/transport/v4/deadline"
 	"github.com/pion/turn/v5"
 	"golang.org/x/sys/unix"
+	"golang.zx2c4.com/wireguard/tun"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 )
@@ -342,6 +343,24 @@ func TestSpeedServer(t *testing.T) {
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
 
+// speedWG hands packets over as a userspace WireGuard does, for the clients that have one between relays and stack.
+type speedWG struct{ tun.Device }
+
+func (d speedWG) Read(p []byte) (int, error) {
+	sizes := []int{0}
+	if _, err := d.Device.Read([][]byte{p}, sizes, 0); err != nil {
+		return 0, err
+	}
+	return sizes[0], nil
+}
+
+func (d speedWG) Write(p []byte) (int, error) {
+	if _, err := d.Device.Write([][]byte{p}, 0); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
 type speedDial func(context.Context) (net.Conn, error)
 
 // speedMeasure moves data over some connections at once and tells Mbit/s after the first two seconds.
@@ -468,7 +487,7 @@ func startSpeedServer(t *testing.T, rate string) *benchServer {
 }
 
 // TestSpeed: MRTT_SPEED is the client's name in the table, MRTT_SPEED_WORKERS and MRTT_SPEED_RATE (Mbit/s of one relay)
-// the case, MRTT_SPEED_STACK "rawline" or "system".
+// the case, MRTT_SPEED_STACK "rawline", "wireguard" or "system".
 func TestSpeed(t *testing.T) {
 	name, stack, rate := os.Getenv("MRTT_SPEED"), os.Getenv("MRTT_SPEED_STACK"), os.Getenv("MRTT_SPEED_RATE")
 	if name == "" {
@@ -543,7 +562,11 @@ func TestSpeed(t *testing.T) {
 			return fmt.Sprintf("sent %d again %d, fast %d, sack %d, timeouts %d", sent.SegmentsSent.Value(), sent.Retransmits.Value(),
 				sent.FastRecovery.Value(), sent.SACKRecovery.Value(), sent.Timeouts.Value())
 		}
-		d.AttachTUN(device)
+		if stack == "wireguard" {
+			d.AttachTUN(speedWG{newReorderTUN(device.tun)})
+		} else {
+			d.AttachTUN(device)
+		}
 		measure = func(down bool, flows int, d time.Duration) (float64, error) {
 			return speedMeasure(func(ctx context.Context) (net.Conn, error) {
 				return network.DialContext(ctx, "tcp4", speedServerIP+":"+speedPort)

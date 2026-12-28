@@ -11,7 +11,7 @@ import sys
 client = Path(sys.argv[1])
 rawline = Path(__file__).resolve().parent.parent
 # listen.go: the plain listener of qWDTT; the original sets SO_REUSEADDR through a Unix-only call.
-for name in ("bridge_socks.go", "raw_netstack.go", "reorder.go", "reorder_test.go", "netstack_tuning.go", "turn_account.go", "account_dns.go", "listen.go"):
+for name in ("bridge_socks.go", "raw_netstack.go", "reorder.go", "reorder_tun.go", "reorder_test.go", "netstack_tuning.go", "turn_account.go", "account_dns.go", "listen.go"):
     shutil.copy(rawline / "qwdtt" / name, client / name)
 shutil.copy(rawline / "mrtt" / "mrtt_config.go", client / "mrtt_config.go")
 shutil.copy(rawline / "mrtt" / "mrtt_config_test.go", client / "mrtt_config_test.go")
