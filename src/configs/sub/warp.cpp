@@ -296,7 +296,7 @@ namespace Configs_network {
         } else if (serverId >= 0 && handshakeOnly) {
             draft.reason = RuText("WARP открылся через сервер «%1» не полностью или не перешёл на прямое подключение. Так бывает, если сервер не пропускает UDP, "
                                   "ваша сеть закрывает Cloudflare или сервер выходит на другой узел Cloudflare. Выберите другой сервер "
-                                  "или снимите галку «Через сервер только подключиться».").arg(serverName);
+                                  "или снимите галку «Сменить регион через сервер».").arg(serverName);
         } else if (serverId >= 0) {
             draft.reason = RuText("Через сервер «%1» WARP не подключается: сервер не работает, не пропускает UDP или закрывает Cloudflare. "
                                   "Выберите другой сервер или другой вид WARP.").arg(serverName);

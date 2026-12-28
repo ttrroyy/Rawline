@@ -24,6 +24,8 @@
 
 #include <QApplication>
 #include <QBoxLayout>
+#include <QCheckBox>
+#include <QRadioButton>
 #include <QComboBox>
 #include <QContextMenuEvent>
 #include <QDialog>
@@ -659,14 +661,25 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 finder->statusLabel->setText(DialogWarpFinder::tr("Found %n endpoint(s) in %1 s", nullptr, 3).arg(12));
             });
         })};
-        for (const bool create : {false, true}) {
-            s << std::pair{create ? QStringLiteral("warp-create") : QStringLiteral("warp-window"), std::function<void()>([mw, create] {
+        for (const auto &shot : {QStringLiteral("warp-window"), QStringLiteral("warp-create"), QStringLiteral("warp-region")}) {
+            s << std::pair{shot, std::function<void()>([mw, shot] {
                 mw->openWarpPage();
                 QApplication::processEvents();
                 auto *button = mw->warpPage->findChild<QPushButton *>(QStringLiteral("warpProfileCreate"));
                 if (!button || !button->isVisible()) qFatal("The WARP tab has no button for a new WARP");
                 if (mw->warpPage->horizontalScrollBar()->maximum() != 0) qFatal("The WARP tab does not fit the routing settings");
-                if (create) button->click();
+                if (shot == QLatin1String("warp-window")) return;
+                if (shot == QLatin1String("warp-region")) QTimer::singleShot(200, mw, [] {
+                    for (auto *window : QApplication::topLevelWidgets()) {
+                        auto *region = window->findChild<QCheckBox *>(QStringLiteral("warpRegion"));
+                        if (region == nullptr || !window->isVisible()) continue;
+                        for (auto *kind : window->findChildren<QRadioButton *>())
+                            if (kind->property("warpMode").toString() == QLatin1String("masque")) kind->setChecked(true);
+                        window->findChild<QComboBox *>(QStringLiteral("warpServer"))->setCurrentIndex(1);
+                        region->setChecked(true);
+                    }
+                });
+                button->click();
             })};
         }
         s << std::pair{QStringLiteral("group-menu"), std::function<void()>([home, mw] {

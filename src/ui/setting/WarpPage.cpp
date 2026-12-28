@@ -58,6 +58,7 @@ namespace {
     QString warpPageModeName(const Configs::Profile &profile) {
         auto &copy = const_cast<Configs::Profile &>(profile);
         const auto *wireguard = copy.Wireguard();
+        if (const auto *masque = copy.Masque(); masque != nullptr && masque->detour_handshake_only) return RuText("MASQUE, смена региона");
         return wireguard == nullptr ? QStringLiteral("MASQUE") : wireguard->enable_amnezia ? QStringLiteral("AmneziaWG") : QStringLiteral("WireGuard");
     }
 
@@ -577,12 +578,13 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     addMode(QStringLiteral("auto"), RuText("Подобрать автоматически"), RuText("Попробует все три вида и добавит первый, который подключился."));
     addMode(QStringLiteral("wireguard"), QStringLiteral("WireGuard"), RuText("Самый быстрый, но в некоторых сетях его блокируют."));
     addMode(QStringLiteral("amnezia"), QStringLiteral("AmneziaWG"), RuText("Тот же WireGuard с маскировкой: помогает, когда обычный блокируют."));
-    addMode(QStringLiteral("masque"), QStringLiteral("MASQUE"), RuText("Похож на обычный HTTPS. Через сервер может сменить регион, а трафик вести напрямую."));
+    addMode(QStringLiteral("masque"), QStringLiteral("MASQUE"), RuText("Похож на обычный HTTPS. Только он может сменить регион через сервер и при этом пускать трафик напрямую."));
     modes.first()->setChecked(true);
     fieldsLayout->addWidget(kinds);
 
     auto *form = new QFormLayout();
     server = new QComboBox(fields);
+    server->setObjectName(QStringLiteral("warpServer"));
     server->setEditable(true);
     server->setInsertPolicy(QComboBox::NoInsert);
     server->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -596,9 +598,10 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     chain = new QCheckBox(RuText("Добавить и готовую цепочку «сервер → WARP»"), fields);
     chain->setChecked(true);
     form->addRow(QString(), chain);
-    handshakeOnly = new QCheckBox(RuText("Через сервер только подключиться, дальше напрямую"), fields);
+    handshakeOnly = new QCheckBox(RuText("Сменить регион через сервер, а трафик пускать напрямую"), fields);
+    handshakeOnly->setObjectName(QStringLiteral("warpRegion"));
     form->addRow(QString(), handshakeOnly);
-    handshakeHint = warpPageHint(RuText("Сайты увидят регион сервера, а трафик пойдёт напрямую. Сервер должен пропускать UDP."), fields);
+    handshakeHint = warpPageHint(QString(), fields);
     form->addRow(QString(), handshakeHint);
     name = new QLineEdit(warpPageFreeName(), fields);
     form->addRow(RuText("Название"), name);
@@ -641,8 +644,16 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
         chain->setVisible(through);
         const bool masque = through && selectedMode() == QLatin1String("masque");
         handshakeOnly->setVisible(masque);
-        handshakeHint->setVisible(masque);
+        const bool direct = masque && handshakeOnly->isChecked();
+        // Only a connection that starts at the server changes the region.
+        if (direct) chain->setChecked(true);
+        chain->setEnabled(!direct);
+        handshakeHint->setText(!through ? RuText("Регион останется вашим. Чтобы сменить его, выберите сервер в нужной стране.")
+            : direct ? RuText("Регион станет как у сервера, а трафик пойдёт напрямую, на скорости вашего интернета. Сервер нужен только на время подключения и должен пропускать UDP. Подключайтесь к готовой цепочке.")
+            : masque ? RuText("Регион станет как у сервера, но весь трафик пойдёт через него. Включите галку выше, чтобы трафик шёл напрямую.")
+                     : RuText("Регион станет как у сервера, но весь трафик пойдёт через него. Менять регион и пускать трафик напрямую умеет только MASQUE."));
     };
+    connect(handshakeOnly, &QCheckBox::toggled, this, syncChain);
     for (auto *button : modes) connect(button, &QRadioButton::toggled, this, syncChain);
     connect(server, &QComboBox::currentTextChanged, this, syncChain);
     syncChain();

@@ -17,7 +17,7 @@ EditMasque::EditMasque(QWidget *parent) : QWidget(parent), ui(new Ui::EditMasque
     ui->setupUi(this);
     ui->mtu->setValidator(QRegExpValidator_Number);
 
-    ui->detour_handshake_only->setText(RuText("Через сервер только подключиться, дальше напрямую"));
+    ui->detour_handshake_only->setText(RuText("Сменить регион через сервер, а трафик пускать напрямую"));
     ui->detour_handshake_only->setToolTip(RuText("Для цепочки «сервер → WARP»: сайты видят регион сервера, а трафик идёт напрямую, без его скорости и лимитов. "
                                                  "Нужны HTTP/3 и сервер, который пропускает UDP."));
     connect(ui->http_version, &QComboBox::currentIndexChanged, this, [this](int index) { ui->detour_handshake_only->setEnabled(index != kHttp2); });

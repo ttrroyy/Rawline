@@ -233,7 +233,7 @@ namespace Configs {
         if (address.isEmpty()) return {{}, QObject::tr("%1: no address is set").arg(DisplayTypeAndName())};
         if (detour_handshake_only && http_version == 2)
             return {{}, RuText("%1: перейти на прямое подключение умеет только HTTP/3. Поставьте в WARP HTTP/3 и сервер, который пропускает UDP, "
-                               "или снимите галку «Через сервер только подключиться».").arg(DisplayTypeAndName())};
+                               "или снимите галку «Сменить регион через сервер».").arg(DisplayTypeAndName())};
 
         tls->enabled = true;
         QJsonObject object;
