@@ -15,9 +15,11 @@ var (
 	reorderHold = 80 * time.Millisecond
 	// reorderHold is only the start: the wait follows the delays seen, between these.
 	reorderHoldLeast = 30 * time.Millisecond
-	reorderHoldMost  = 150 * time.Millisecond
+	reorderHoldMost  = 300 * time.Millisecond
 	// The gaps of the other side are kept for less: our sender stands still meanwhile.
-	reorderAckHold = 40 * time.Millisecond
+	reorderAckHold = 80 * time.Millisecond
+	// A gap that stayed open is a loss, and so are its neighbours: they are not waited for one by one.
+	reorderLossRun = true
 )
 
 const (
@@ -44,8 +46,11 @@ type tcpFlow struct {
 	lostAt           time.Time
 
 	acked       uint32 // the highest acknowledgement passed on
+	ackKnown    bool   // a connection that starts with a bare SYN has none yet
 	gapSince    time.Time
 	gap         uint32 // the acknowledgement at which the other side misses something
+	lossEnd     uint32 // up to here the gaps are losses, and the sender needs the whole list to mend them at once
+	losing      bool
 	latestAck   []byte
 	ackDeadline time.Time
 	timer       *time.Timer
@@ -129,7 +134,7 @@ func (r *tcpReorder) write(packet []byte) error {
 			}
 			flow = &tcpFlow{seen: now, next: end}
 			if flags&ack != 0 {
-				flow.acked = binary.BigEndian.Uint32(tcp[8:])
+				flow.acked, flow.ackKnown = binary.BigEndian.Uint32(tcp[8:]), true
 			}
 			r.flows[key] = flow
 		}
@@ -182,9 +187,9 @@ func (r *tcpReorder) write(packet []byte) error {
 func (r *tcpReorder) acknowledge(key tcpFlowKey, flow *tcpFlow, packet, tcp []byte, pure bool, now time.Time) bool {
 	number := binary.BigEndian.Uint32(tcp[8:])
 	sack := sackOption(tcp)
-	news := seqBefore(flow.acked, number)
+	news := !flow.ackKnown || seqBefore(flow.acked, number)
 	if news {
-		flow.acked = number
+		flow.acked, flow.ackKnown = number, true
 		flow.latestAck = nil
 		flow.ackDeadline = time.Time{}
 	} else if number != flow.acked {
@@ -194,11 +199,16 @@ func (r *tcpReorder) acknowledge(key tcpFlowKey, flow *tcpFlow, packet, tcp []by
 		flow.gapSince = time.Time{}
 		return true
 	}
+	if reorderLossRun && flow.losing && seqBefore(number, flow.lossEnd) {
+		return true
+	}
+	flow.losing = false
 	// Every new place it stops at is waited for anew.
 	if flow.gapSince.IsZero() || flow.gap != number {
 		flow.gap, flow.gapSince = number, now
 	}
 	if now.Sub(flow.gapSince) >= reorderAckHold {
+		flow.lose(number, sack)
 		return true
 	}
 	if pure {
@@ -212,6 +222,16 @@ func (r *tcpReorder) acknowledge(key tcpFlowKey, flow *tcpFlow, packet, tcp []by
 	// The number itself is news and goes on without the list.
 	removeSACK(packet, tcp, sack)
 	return true
+}
+
+// lose notes that a gap stayed open: waiting anew at each of its holes would take the whole wait per lost packet.
+func (f *tcpFlow) lose(number uint32, sack []byte) {
+	f.losing, f.lossEnd = true, number
+	for blocks := sack[2:]; len(blocks) >= 8; blocks = blocks[8:] {
+		if end := binary.BigEndian.Uint32(blocks[4:]); seqBefore(f.lossEnd, end) {
+			f.lossEnd = end
+		}
+	}
 }
 
 // release passes on what is in order now, or all that is held.
@@ -280,6 +300,11 @@ func (r *tcpReorder) expire(key tcpFlowKey, flow *tcpFlow) {
 	if !flow.ackDeadline.IsZero() && !now.Before(flow.ackDeadline) {
 		flow.ackDeadline = time.Time{}
 		if flow.latestAck != nil {
+			if header, ok := tcpHeaderOf(flow.latestAck); ok {
+				if sack := sackOption(flow.latestAck[header:]); sack != nil {
+					flow.lose(flow.acked, sack)
+				}
+			}
 			_ = r.deliver(flow.latestAck)
 			flow.latestAck = nil
 		}

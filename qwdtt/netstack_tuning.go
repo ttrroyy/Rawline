@@ -30,7 +30,9 @@ func tuneNetstack(network *netstack.Net) {
 	}
 	moderate := tcpip.TCPModerateReceiveBufferOption(true)
 	receive := tcpip.TCPReceiveBufferSizeRangeOption{Min: 4 << 10, Default: 1 << 20, Max: 8 << 20}
-	send := tcpip.TCPSendBufferSizeRangeOption{Min: 4 << 10, Default: 1 << 20, Max: 8 << 20}
+	// Not more: netstack's own queue holds 1024 packets and a relay some dozens, and what overflows them is lost.
+	// With 8 MB one upload over many relays stood still.
+	send := tcpip.TCPSendBufferSizeRangeOption{Min: 4 << 10, Default: 1 << 20, Max: 2 << 20}
 	for _, option := range []tcpip.SettableTransportProtocolOption{&moderate, &receive, &send} {
 		_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, option)
 	}

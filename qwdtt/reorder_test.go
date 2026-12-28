@@ -186,3 +186,37 @@ func TestReorderChecksumAndOtherPackets(t *testing.T) {
 		t.Fatal("other packets must pass at once")
 	}
 }
+
+func TestReorderAcknowledgementsAfterABareSYN(t *testing.T) {
+	var sink reorderSink
+	r := newTCPReorder(sink.deliver)
+	defer r.close()
+	syn := reorderPacket(1, 0, 0)
+	syn[33] = 2
+	_ = r.write(syn)
+	for _, ack := range []uint32{3_000_000_000, 3_000_001_000, 3_000_002_000} {
+		_ = r.write(reorderPacket(2, ack, 0))
+	}
+	if n := len(sink.all()); n != 4 {
+		t.Fatalf("%d packets of 4 passed", n)
+	}
+}
+
+func TestReorderDoesNotWaitForEachLoss(t *testing.T) {
+	var sink reorderSink
+	r := newTCPReorder(sink.deliver)
+	defer r.close()
+	_ = r.write(reorderPacket(1, 1000, 0))
+	_ = r.write(reorderPacket(1, 1000, 0, 5000, 6000))
+	time.Sleep(reorderAckHold + 60*time.Millisecond)
+	if n := len(sink.all()); n != 2 {
+		t.Fatalf("%d packets of 2 passed after the wait", n)
+	}
+	// The next hole of the same loss: its list goes on at once.
+	p := reorderPacket(1, 2000, 0, 5000, 6000)
+	_ = r.write(p)
+	all := sink.all()
+	if header, ok := tcpHeaderOf(all[len(all)-1]); len(all) != 3 || !ok || sackOption(all[2][header:]) == nil {
+		t.Fatal("the list was held back again")
+	}
+}
