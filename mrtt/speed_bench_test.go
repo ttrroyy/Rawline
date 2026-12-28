@@ -218,6 +218,8 @@ func (s *speedServer) serve(peer *benchPeer, config *dtls.Config) {
 		reply := b[:n]
 		if n > 1 && b[0] == keepaliveByte {
 			reply = b[:1]
+		} else if strings.HasPrefix(string(b[:n]), "GETCONF_RAW:") {
+			reply = []byte("RAWCONF:10.77.0.2|1.1.1.1|1280")
 		}
 		if _, err := conn.Write(reply); err != nil {
 			return

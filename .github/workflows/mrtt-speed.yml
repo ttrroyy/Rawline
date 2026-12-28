@@ -7,8 +7,8 @@ on:
         description: 'JSON list of "MRTT commit, Rawline commit (empty: this one)"'
         default: '["29b236ef 933e8d5f","7cee745b"]'
       cases:
-        description: 'Streams x Mbit/s of one relay'
-        default: '9x5 9x2 36x5'
+        description: 'JSON list of streams x Mbit/s of one relay'
+        default: '["9x5","9x2","36x5"]'
 permissions:
   contents: read
 jobs:
@@ -17,6 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         client: ${{ fromJSON(inputs.clients) }}
+        case: ${{ fromJSON(inputs.cases) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -43,14 +44,12 @@ jobs:
           CGO_ENABLED=0 go test -c -vet=off -ldflags=-checklinkname=0 -o "$RUNNER_TEMP/speed" .
       - name: Measure
         env:
-          CASES: ${{ inputs.cases }}
+          CASE: ${{ matrix.case }}
           CLIENT: ${{ matrix.client }}
         run: |
           { echo "| client | stack | relays | down, 1 connection | down, 6 | up, 1 | up, 6 |"; echo "|---|---|---|---|---|---|---|"; } | tee -a "$GITHUB_STEP_SUMMARY"
-          for case in $CASES; do
-            for stack in rawline system rawline system; do
-              sudo env MRTT_SPEED="${CLIENT%% *}" MRTT_SPEED_STACK=$stack MRTT_SPEED_WORKERS="${case%x*}" MRTT_SPEED_RATE="${case#*x}" \
-                "$RUNNER_TEMP/speed" -test.run='^TestSpeed$' -test.timeout=10m > out.txt 2>&1 || { tail -40 out.txt; exit 1; }
-              sed -n 's/^ROW //p' out.txt | tee -a "$GITHUB_STEP_SUMMARY"
-            done
+          for stack in rawline system rawline system; do
+            sudo env MRTT_SPEED="${CLIENT%% *}" MRTT_SPEED_STACK=$stack MRTT_SPEED_WORKERS="${CASE%x*}" MRTT_SPEED_RATE="${CASE#*x}" \
+              "$RUNNER_TEMP/speed" -test.run='^TestSpeed$' -test.timeout=10m > out.txt 2>&1 || { tail -40 out.txt; exit 1; }
+            sed -n 's/^ROW //p' out.txt | tee -a "$GITHUB_STEP_SUMMARY"
           done
