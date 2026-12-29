@@ -87,6 +87,13 @@ patch("vk_account.go", '''\tdelete(injectedCredsByLink, link)
 \t}
 ''')
 
+# MRTT 2.8's direct.go targets a newer gVisor where udp.NewForwarder takes func(*udp.ForwarderRequest) bool.
+if (client / "direct.go").exists():
+    direct_src = (client / "direct.go").read_text(encoding="utf-8")
+    old_fwd = "udp.NewForwarder(n.stack, n.serveUDP).HandlePacket"
+    if old_fwd in direct_src:
+        patch("direct.go", old_fwd, "udp.NewForwarder(n.stack, func(r *udp.ForwarderRequest) { _ = n.serveUDP(r) }).HandlePacket")
+
 # The stack and account code build against the versions qWDTT pins.
 import re
 import subprocess
