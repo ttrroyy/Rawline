@@ -18,6 +18,8 @@ def patch_openconnect(work, modfile=None, cwd=None):
     shutil.copytree(info["Dir"], target, copy_function=shutil.copyfile)
     parser = target / "http_client.go"
     text = parser.read_text(encoding="utf-8")
+    if "camouflage secret of ocserv" in text:
+        return
     before = 'if serverURL.RawQuery != "" || serverURL.Fragment != "" {\n\t\treturn nil, E.New("server must not contain a query or fragment")'
     after = 'if strings.Contains(server, "#") {\n\t\treturn nil, E.New("server must not contain a fragment")'
     if text.count(before) != 1:
