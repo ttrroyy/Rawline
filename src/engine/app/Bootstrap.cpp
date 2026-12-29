@@ -249,7 +249,7 @@ namespace Engine::Bootstrap {
     }
 
     bool PinnedToUserDataDir() {
-        const QDir installWd(QApplication::applicationDirPath());
+        const QDir installWd(QCoreApplication::applicationDirPath());
         const QDir userWd(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
         return FallbackPinned(installWd, userWd);
     }
