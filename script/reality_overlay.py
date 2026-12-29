@@ -78,8 +78,8 @@ func (s *URLTest) Selected(network string) adapter.Outbound {
     replace_once(module / 'protocol/group/autoselector.go', [
         ('\t} else {\n\t\ts.tolerance = defaultAutoTolerance * time.Millisecond\n',
          '\t} else if s.strategy == StrategyPriority || s.balance {\n\t\ts.tolerance = defaultAutoTolerance * time.Millisecond\n'),
-        ('\tstartedAt time.Time\n}\n\nfunc (s *AutoSelector) runRound',
-         '\tstartedAt time.Time\n\trecorded bool\n}\n\nfunc (s *AutoSelector) runRound'),
+        ('\tstartedAt time.Time\n}\n\n// runRound reports false only when it probed members and none answered.\nfunc (s *AutoSelector) runRound',
+         '\tstartedAt time.Time\n\trecorded bool\n}\n\n// runRound reports false only when it probed members and none answered.\nfunc (s *AutoSelector) runRound'),
         ('''\t\t\tvalue, err := s.probe(detour)
 			s.access.Lock()
 			s.probesInFlight--
