@@ -12,12 +12,12 @@ import (
 // the other side to itself, for reorderHold and reorderAckHold at most, counted from when the gap first showed; what is still missing then is lost indeed.
 
 var (
-	reorderHold = 80 * time.Millisecond
+	reorderHold = 45 * time.Millisecond
 	// reorderHold is only the start: the wait follows the delays seen, between these.
-	reorderHoldLeast = 30 * time.Millisecond
+	reorderHoldLeast = 15 * time.Millisecond
 	reorderHoldMost  = 300 * time.Millisecond
 	// The gaps of the other side are kept for less: our sender stands still meanwhile.
-	reorderAckHold = 80 * time.Millisecond
+	reorderAckHold = 45 * time.Millisecond
 	// A gap that stayed open is a loss, and so are its neighbours: they are not waited for one by one.
 	reorderLossRun = true
 )

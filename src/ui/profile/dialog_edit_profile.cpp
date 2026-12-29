@@ -41,6 +41,8 @@
 #include "include/ui/profile/edit_socks.h"
 #include "include/ui/profile/edit_ssh.h"
 #include "include/ui/profile/edit_tailscale.h"
+#include "include/ui/profile/edit_netbird.h"
+#include "include/ui/profile/edit_sudoku.h"
 #include "include/ui/profile/edit_trojan.h"
 #include "include/ui/profile/edit_trusttunnel.h"
 #include "include/ui/profile/edit_tuic.h"
@@ -121,6 +123,8 @@ EditorFactory editorFactory(const QString &type) {
         {"openvpn", makeEditor<EditOpenVPN>},
         {"openconnect", makeEditor<EditOpenConnect>},
         {"tailscale", makeEditor<EditTailScale>},
+        {"netbird", makeEditor<EditNetBird>},
+        {"sudoku", makeEditor<EditSudoku>},
         {"ssh", makeEditor<EditSSH>},
         {"direct", makeEditor<EditDirect>},
         {"chain", makeEditor<EditChain>},
@@ -141,7 +145,7 @@ bool advancedType(const QString &type) {
 }
 
 bool hasServerAddress(const QString &type) {
-    static const QSet<QString> serverless = {"chain", "autoselector", "direct", "extracore", "tailscale", "custom", "dnstt", "masterdns"};
+    static const QSet<QString> serverless = {"chain", "autoselector", "direct", "extracore", "tailscale", "netbird", "custom", "dnstt", "masterdns"};
     return !serverless.contains(type) && !Configs::HasOwnServerFields(type);
 }
 
@@ -313,7 +317,7 @@ void DialogEditProfile::setupTypeList() {
     };
     for (const auto *t: {"qwdtt", "csqtt", "mrtt", "wdttplus", "freeturn", "openflux", "openfluxkey", "olcrtc", "masterdns", "cottendns", "soar", "vaydns", "dnstt", "slipstream", "s3bypass", "aivpn", "sstp", "autoselector", "socks", "http", "shadowsocks", "shadowsocksr", "trojan", "vmess", "vless", "xrayvless",
                          "hysteria", "tuic", "juicity", "naive", "trusttunnel", "anytls", "mieru", "snell",
-                         "shadowtls", "wireguard", "masque", "masque-client", "openvpn", "openconnect", "l2tp", "ikev2", "tailscale", "ssh"}) {
+                         "shadowtls", "wireguard", "masque", "masque-client", "openvpn", "openconnect", "l2tp", "ikev2", "tailscale", "netbird", "sudoku", "ssh"}) {
         addType(t);
     }
     addType("direct");

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <include/configs/outbounds/tailscale.h>
+#include "include/configs/outbounds/netbird.h"
+#include "include/configs/outbounds/sudoku.h"
 #include <include/configs/outbounds/wireguard.h>
 
 #include "include/configs/common/Outbound.h"
@@ -140,6 +142,14 @@ namespace Configs {
 
         [[nodiscard]] Configs::tailscale *Tailscale() const {
             return dynamic_cast<Configs::tailscale *>(outbound.get());
+        };
+
+        [[nodiscard]] Configs::netbird *NetBird() const {
+            return dynamic_cast<Configs::netbird *>(outbound.get());
+        };
+
+        [[nodiscard]] Configs::sudoku *Sudoku() const {
+            return dynamic_cast<Configs::sudoku *>(outbound.get());
         };
 
         [[nodiscard]] Configs::tuic *TUIC() const {

@@ -26,6 +26,8 @@
 #include "include/configs/outbounds/openvpn.h"
 #include "include/configs/outbounds/openconnect.h"
 #include "include/configs/outbounds/tailscale.h"
+#include "include/configs/outbounds/netbird.h"
+#include "include/configs/outbounds/sudoku.h"
 #include "include/configs/outbounds/ssh.h"
 #include "include/configs/outbounds/custom.h"
 #include "include/configs/outbounds/extracore.h"
@@ -88,6 +90,8 @@ namespace Configs
         if (type == "openvpn") return new openvpn();
         if (type == "openconnect") return new openconnect();
         if (type == "tailscale") return new tailscale();
+        if (type == "netbird") return new netbird();
+        if (type == "sudoku") return new sudoku();
         if (type == "ssh") return new ssh();
         if (type == "custom") return new Custom();
         if (type == "extracore") return new extracore();

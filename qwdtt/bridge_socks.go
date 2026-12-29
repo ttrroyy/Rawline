@@ -168,6 +168,9 @@ func serveBridgeSOCKS(ctx context.Context, listener net.Listener, dial bridgeDia
 			}
 			return e
 		}
+		if tc, ok := c.(*net.TCPConn); ok {
+			_ = tc.SetNoDelay(true)
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

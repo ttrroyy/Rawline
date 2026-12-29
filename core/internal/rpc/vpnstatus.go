@@ -2,10 +2,26 @@ package rpc
 
 import (
 	"context"
+	"time"
 
 	"RawlineCore/gen"
+	"RawlineCore/internal/boxbox"
 	"RawlineCore/internal/vpnauth"
 )
+
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func collectVPNStatus(ctx context.Context, box *boxbox.Box, tags []string, timeout time.Duration) []*gen.VPNEndpointStatus {
+	if box == nil || len(tags) == 0 {
+		return nil
+	}
+	return vpnStatusesToProto(vpnauth.Collect(ctx, box.Context(), tags, timeout))
+}
 
 func vpnChallengeToProto(challenge *vpnauth.Challenge) *gen.VPNChallenge {
 	out := &gen.VPNChallenge{

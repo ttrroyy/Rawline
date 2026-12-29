@@ -180,6 +180,7 @@ message VPNChallenge {
   optional bool echo = 9 [default = false];
   optional int64 deadline = 10 [default = 0];
   repeated VPNChallengeField fields = 11;
+  optional string user_code = 12 [default = ""];
 }
 
 // One openvpn/openconnect endpoint's tunnel state.

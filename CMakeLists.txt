@@ -361,6 +361,12 @@ set(PROJECT_SOURCES
         include/ui/profile/edit_tailscale.h
         src/ui/profile/edit_tailscale.cpp
         include/ui/profile/edit_tailscale.ui
+        include/ui/profile/edit_netbird.h
+        src/ui/profile/edit_netbird.cpp
+        include/ui/profile/edit_netbird.ui
+        include/ui/profile/edit_sudoku.h
+        src/ui/profile/edit_sudoku.cpp
+        include/ui/profile/edit_sudoku.ui
         include/ui/profile/edit_trojan.h
         src/ui/profile/edit_trojan.cpp
         include/ui/profile/edit_trojan.ui
@@ -698,6 +704,10 @@ set(PROJECT_SOURCES
         src/configs/outbounds/socks.cpp
         src/configs/outbounds/ssh.cpp
         src/configs/outbounds/tailscale.cpp
+        include/configs/outbounds/netbird.h
+        src/configs/outbounds/netbird.cpp
+        include/configs/outbounds/sudoku.h
+        src/configs/outbounds/sudoku.cpp
         src/configs/outbounds/trojan.cpp
         src/configs/outbounds/tuic.cpp
         src/configs/outbounds/juicity.cpp

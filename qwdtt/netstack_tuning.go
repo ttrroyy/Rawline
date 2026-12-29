@@ -30,14 +30,15 @@ func tuneNetstack(network *netstack.Net) {
 		return
 	}
 	moderate := tcpip.TCPModerateReceiveBufferOption(true)
+	nodelay := tcpip.TCPDelayEnabled(false)
 	receive := tcpip.TCPReceiveBufferSizeRangeOption{Min: 4 << 10, Default: 1 << 20, Max: 8 << 20}
 	// Not more: netstack's own queue holds 1024 packets and a relay some dozens, and what overflows them is lost.
-	// With 8 MB one upload over many relays stood still.
-	send := tcpip.TCPSendBufferSizeRangeOption{Min: 4 << 10, Default: 1 << 20, Max: 2 << 20}
+	// With 8 MB one upload over many relays stood still; 4 MB keeps high-BDP TURN links fed without stalling.
+	send := tcpip.TCPSendBufferSizeRangeOption{Min: 4 << 10, Default: 1 << 20, Max: 4 << 20}
 	// Relays answer unevenly, and reorder.go keeps a young gap back for a while: with netstack's 200 ms one upload was
 	// taken for lost some twenty times in 8 s and stood still.
 	patience := tcpip.TCPMinRTOOption(600 * time.Millisecond)
-	for _, option := range []tcpip.SettableTransportProtocolOption{&moderate, &receive, &send, &patience} {
+	for _, option := range []tcpip.SettableTransportProtocolOption{&moderate, &nodelay, &receive, &send, &patience} {
 		_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, option)
 	}
 }

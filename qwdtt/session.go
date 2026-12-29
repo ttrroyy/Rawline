@@ -24,7 +24,7 @@ const (
 	workerSendBuf      = 128
 	sessionReadTimeout = 30 * time.Minute // Increased from 60s to 30min
 	readBufSize        = 1600
-	socketBufSize      = 625 * 1024
+	socketBufSize      = 2 * 1024 * 1024
 	keepaliveByte      = 0xFF // keepalive marker (DTLS-level или прямой obfs-кадр)
 	// keepaliveInterval и режим экрана — в liveness.go.
 	// keepaliveMinSize/keepaliveMaxSize: keepalive-пакет теперь не
@@ -51,10 +51,15 @@ type obfsDirectConn struct {
 	cfg        *ObfsConfig
 	writeState *ObfsState
 	replay     replayWindow
+	wire       []byte
 }
 
 func (c *obfsDirectConn) Read(b []byte) (int, error) {
-	wire := make([]byte, len(b)+128) // RTP-заголовок с расширением + AEAD tag + padding
+	need := len(b) + 128
+	if cap(c.wire) < need {
+		c.wire = make([]byte, need)
+	}
+	wire := c.wire[:need] // RTP-заголовок с расширением + AEAD tag + padding
 	for {
 		n, _, err := c.relay.ReadFrom(wire)
 		if err != nil {
