@@ -367,17 +367,14 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     const int logFontSize = Configs::dataManager->settingsRepo->log_font_size;
     ui->log_font_size->setCurrentText(Int2String(logFontSize > 0 ? logFontSize : qApp->font().pointSize()));
     CACHE.shownLogFontSize = ui->log_font_size->currentText().toInt();
-    ui->theme->addItem(QStringLiteral("System OLED"));
-    ui->theme->addItems(QStyleFactory::keys());
-    ui->theme->addItem("QDarkStyle");
-    // Custom stylesheet themes, not QStyleFactory keys.
-    ui->theme->addItems({"FlatGray", "LightBlue", "SoftPink", "BlackSoft"});
-    ui->theme->insertItem(0, QStringLiteral("Rawline OLED"), QString::fromLatin1(NewStyle::OledTheme));
-    ui->theme->insertItem(1, QStringLiteral("Rawline White"), QString::fromLatin1(NewStyle::WhiteTheme));
-    ui->theme->insertItem(2, QStringLiteral("Rawline Pastel Dark"), QString::fromLatin1(NewStyle::PastelTheme));
-    ui->theme->insertItem(3, QStringLiteral("Rawline Pastel Light"), QString::fromLatin1(NewStyle::PastelLightTheme));
-    ui->theme->insertItem(4, QStringLiteral("Rawline Grey"), QString::fromLatin1(NewStyle::GreyTheme));
-    ui->theme->insertItem(5, QStringLiteral("Rawline Winter"), QString::fromLatin1(NewStyle::WinterTheme));
+    ui->theme->clear();
+    ui->theme->addItem(QStringLiteral("Rawline OLED"), QString::fromLatin1(NewStyle::OledTheme));
+    ui->theme->addItem(QStringLiteral("Rawline White"), QString::fromLatin1(NewStyle::WhiteTheme));
+    ui->theme->addItem(QStringLiteral("Rawline Pastel Dark"), QString::fromLatin1(NewStyle::PastelTheme));
+    ui->theme->addItem(QStringLiteral("Rawline Pastel Light"), QString::fromLatin1(NewStyle::PastelLightTheme));
+    ui->theme->addItem(QStringLiteral("Rawline Grey"), QString::fromLatin1(NewStyle::GreyTheme));
+    ui->theme->addItem(QStringLiteral("Rawline Winter"), QString::fromLatin1(NewStyle::WinterTheme));
+    ui->theme->addItems(ThemeManager::ClassicThemeNames());
     ui->enable_custom_icon->setChecked(Configs::dataManager->settingsRepo->use_custom_icons);
     ui->follow_status_in_taskbar->setChecked(Configs::dataManager->settingsRepo->follow_status_in_taskbar);
     ui->follow_status_in_taskbar->setEnabled(ui->enable_custom_icon->isChecked());
@@ -409,7 +406,6 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
             }
         }
     });
-    bool ok;
     ui->seasonal_decoration->addItem(tr("Disabled"), "none");
     ui->seasonal_decoration->addItem(tr("Авто"), "auto");
     ui->seasonal_decoration->addItem(tr("Осень"), "halloween");
@@ -418,14 +414,12 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     ui->seasonal_decoration->addItem(tr("Лето"), "kupala");
     const int decorationIndex = ui->seasonal_decoration->findData(Configs::dataManager->settingsRepo->seasonal_decoration);
     ui->seasonal_decoration->setCurrentIndex(decorationIndex >= 0 ? decorationIndex : ui->seasonal_decoration->findData("auto"));
-    Configs::dataManager->settingsRepo->theme.toInt(&ok);
-    if (ok) {
-        // A number was an index into the old list; the startup turns it into System.
-        ui->theme->setCurrentText(QStringLiteral("System"));
-    } else if (NewStyle::isTheme(Configs::dataManager->settingsRepo->theme)) {
-        ui->theme->setCurrentIndex(ui->theme->findData(Configs::dataManager->settingsRepo->theme));
+    const QString normalizedTheme = ThemeManager::NormalizeTheme(Configs::dataManager->settingsRepo->theme);
+    if (NewStyle::isTheme(normalizedTheme)) {
+        ui->theme->setCurrentIndex(ui->theme->findData(normalizedTheme));
     } else {
-        ui->theme->setCurrentText(Configs::dataManager->settingsRepo->theme);
+        const int idx = ui->theme->findText(normalizedTheme, Qt::MatchFixedString);
+        ui->theme->setCurrentIndex(idx >= 0 ? idx : ui->theme->findText(QStringLiteral("throne win11")));
     }
     // The new interface has no seasonal decoration.
     // The new interface's layout is changed next to its theme: the settings close and the window enters arranging.

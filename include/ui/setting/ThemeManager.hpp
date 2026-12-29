@@ -41,6 +41,8 @@ public:
     ThemeTokens tokens;          // rebuilt by every ApplyTheme(), before themeChanged fires
 
     void ApplyTheme(const QString &theme, bool force = false);
+    static QString NormalizeTheme(const QString &theme);
+    static QStringList ClassicThemeNames();
     // False for the themes that set their own colours (custom ones and the new interface): an OS light/dark
     // switch changes nothing for them, so it must not restyle the whole window.
     bool FollowsSystemColorScheme(const QString &theme) const;

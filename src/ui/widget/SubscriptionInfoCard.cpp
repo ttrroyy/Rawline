@@ -14,6 +14,7 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QStyle>
+#include <QStyleFactory>
 #include <QTextDocument>
 #include <QTimer>
 #include <algorithm>
@@ -140,8 +141,12 @@ namespace {
     // Mirrors ThemeManager::ApplyTheme, which installs its chip sheet only for the windows11 style.
     bool themeDrawsChips() {
         const auto *tm = themeManager();
-        const bool system = tm->current_theme.compare(QLatin1String("system"), Qt::CaseInsensitive) == 0;
-        return (system ? tm->system_style_name : tm->current_theme).compare(QLatin1String("windows11"), Qt::CaseInsensitive) == 0;
+        const QString normalized = ThemeManager::NormalizeTheme(tm->current_theme).toLower();
+        if (normalized == QLatin1String("throne win11") || normalized == QLatin1String("throne win11 oled")) {
+            return QStyleFactory::keys().contains(QStringLiteral("windows11"), Qt::CaseInsensitive) ||
+                   tm->system_style_name.compare(QLatin1String("windows11"), Qt::CaseInsensitive) == 0;
+        }
+        return false;
     }
 
     // Attribute selectors are only re-evaluated on polish.

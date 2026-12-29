@@ -1,4 +1,5 @@
 #include <QStyle>
+#include <QStyleFactory>
 #include <QApplication>
 #include <QFile>
 #include <QFont>
@@ -107,7 +108,7 @@ static const QMap<QString, ThemeColors> &customThemes() {
     static const QMap<QString, ThemeColors> themes = [] {
         QMap<QString, ThemeColors> m;
 
-        m["system oled"] = {
+        m["throne win11 oled"] = {
             .window = "#000000", .windowText = "#F2F5F8",
             .base = "#000000", .alternateBase = "#0D0F12",
             .text = "#F2F5F8",
@@ -120,75 +121,112 @@ static const QMap<QString, ThemeColors> &customThemes() {
             .runningRow = "#092738",
         };
 
-        m["flatgray"] = {
-            .window = "#FFFFFF", .windowText = "#57595B",
-            .base = "#FFFFFF", .alternateBase = "#F6F6F6",
-            .text = "#57595B",
-            .button = "#F2F2F2", .buttonText = "#57595B",
+        m["throne win10"] = {
+            .window = "#F0F0F0", .windowText = "#1A1A1A",
+            .base = "#FFFFFF", .alternateBase = "#F5F7FA",
+            .text = "#1A1A1A",
+            .button = "#E1E1E1", .buttonText = "#1A1A1A",
             .brightText = "#FFFFFF",
-            .highlight = "#D6D6D6", .highlightedText = "#2D2F31",
-            .link = "#2A6CB0",
-            .tooltipBase = "#FFFFFF", .tooltipText = "#57595B",
-            .placeholder = "#9AA0A6", .disabledText = "#B0B0B0",
-            .runningRow = "#CADAEB",
+            .highlight = "#0078D7", .highlightedText = "#FFFFFF",
+            .link = "#0066CC",
+            .tooltipBase = "#FFFFFF", .tooltipText = "#1A1A1A",
+            .placeholder = "#767676", .disabledText = "#8E8E8E",
+            .runningRow = "#D8EAFA",
         };
 
-        m["lightblue"] = {
-            .window = "#EAF7FF", .windowText = "#386487",
-            .base = "#FFFFFF", .alternateBase = "#DAEFFF",
-            .text = "#386487",
-            .button = "#DEF0FE", .buttonText = "#386487",
+        m["throne win10 oled"] = {
+            .window = "#000000", .windowText = "#F2F5F8",
+            .base = "#000000", .alternateBase = "#0C0E11",
+            .text = "#F2F5F8",
+            .button = "#14171B", .buttonText = "#F2F5F8",
             .brightText = "#FFFFFF",
-            .highlight = "#C0DCF2", .highlightedText = "#1B3B57",
-            .link = "#1D6FB8",
-            .tooltipBase = "#EAF7FF", .tooltipText = "#386487",
-            .placeholder = "#7F9DB5", .disabledText = "#A6BCCE",
-            .runningRow = "#B7D5ED",
+            .highlight = "#0078D7", .highlightedText = "#FFFFFF",
+            .link = "#4CC2FF",
+            .tooltipBase = "#14171B", .tooltipText = "#FFFFFF",
+            .placeholder = "#9CA7B2", .disabledText = "#7E8791",
+            .runningRow = "#092738",
         };
 
-        m["softpink"] = {
-            .window = "#FFF0FB", .windowText = "#883983",
-            .base = "#FFFFFF", .alternateBase = "#FBDDF5",
-            .text = "#883983",
-            .button = "#FCE1F6", .buttonText = "#883983",
+        m["throne win legacy"] = {
+            .window = "#F0F0F0", .windowText = "#000000",
+            .base = "#FFFFFF", .alternateBase = "#F4F4F4",
+            .text = "#000000",
+            .button = "#F0F0F0", .buttonText = "#000000",
             .brightText = "#FFFFFF",
-            .highlight = "#F1C1E7", .highlightedText = "#5A2456",
-            .link = "#B92BA6",
-            .tooltipBase = "#FFF0FB", .tooltipText = "#883983",
-            .placeholder = "#C08BBA", .disabledText = "#CBA6C6",
-            .runningRow = "#EEBFE6",
-        };
-
-        m["blacksoft"] = {
-            .window = "#444444", .windowText = "#DCDCDC",
-            .base = "#444444", .alternateBase = "#525252",
-            .text = "#DCDCDC",
-            .button = "#484848", .buttonText = "#DCDCDC",
-            .brightText = "#FFFFFF",
-            .highlight = "#646464", .highlightedText = "#FFFFFF",
-            .link = "#5AB0FF",
-            .tooltipBase = "#484848", .tooltipText = "#DCDCDC",
-            .placeholder = "#9A9A9A", .disabledText = "#808080",
-            .runningRow = "#4B647C",
-        };
-
-        // Mirrors the bundled darkstyle.qss.
-        m["qdarkstyle"] = {
-            .window = "#19232D", .windowText = "#DFE1E2",
-            .base = "#19232D", .alternateBase = "#37414F",
-            .text = "#DFE1E2",
-            .button = "#455364", .buttonText = "#DFE1E2",
-            .brightText = "#FFFFFF",
-            .highlight = "#346792", .highlightedText = "#DFE1E2",
-            .link = "#6FC0FF",
-            .tooltipBase = "#346792", .tooltipText = "#DFE1E2",
-            .placeholder = "#9DA9B5", .disabledText = "#788D9C",
-            .runningRow = "#2E4A62",
+            .highlight = "#0078D7", .highlightedText = "#FFFFFF",
+            .link = "#005A9E",
+            .tooltipBase = "#FFFFE1", .tooltipText = "#000000",
+            .placeholder = "#6D6D6D", .disabledText = "#808080",
+            .runningRow = "#D8EAFA",
         };
 
         return m;
     }();
     return themes;
+}
+
+static QString resolveAvailableStyle(const QString &preferred, const QString &fallback) {
+    const QStringList keys = QStyleFactory::keys();
+    for (const auto &key : keys) {
+        if (key.compare(preferred, Qt::CaseInsensitive) == 0) return key;
+    }
+    return fallback;
+}
+
+static QString win10StyleSheet(bool oled, const QColor &accent) {
+    const QString acc = accent.isValid() ? accent.name(QColor::HexRgb) : QStringLiteral("#0078D7");
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    const auto menuItem = QStringLiteral("QMenu::item { background: transparent; padding: 5px 28px 5px 14px; }");
+#else
+    const auto menuItem = QStringLiteral("QMenu::item { background: transparent; padding: 5px 28px 5px 34px; }");
+#endif
+    if (oled) {
+        return QStringLiteral(
+            "QMenuBar, QMenu, QToolBar, QStatusBar, QTabWidget::pane { background: #000000; color: #F2F5F8; }"
+            "QTabWidget::pane { border: 1px solid #2E3338; border-radius: 0px; top: -1px; background: #000000; }"
+            "#profilesTableView, #masterLogBrowser, #connections { border: none; }"
+            "QTabBar { background: transparent; }"
+            "QTabBar::tab { background: #101316; color: #C8D0D8; border: 1px solid #2E3338; border-bottom: none; border-radius: 0px; padding: 4px 10px; margin-right: 1px; }"
+            "QTabBar::tab:hover:!selected { background: #1A2026; color: #F2F5F8; border-color: %1; }"
+            "QTabBar::tab:selected { background: #000000; color: #FFFFFF; border: 1px solid #2E3338; border-top: 2px solid %1; border-bottom: 1px solid #000000; }"
+            "QHeaderView::section { background: #101316; color: #F2F5F8; border: 1px solid #2A2F35; border-radius: 0px; padding: 3px 6px; }"
+            "QPushButton, QToolButton, QComboBox { background: #14171B; color: #F2F5F8; border: 1px solid #353B42; border-radius: 0px; padding: 4px 10px; }"
+            "QToolButton { padding: 3px 6px; }"
+            "QPushButton:hover, QToolButton:hover, QComboBox:hover { background: #1D232A; border-color: %1; }"
+            "QPushButton:pressed, QToolButton:pressed, QToolButton:checked { background: #262E37; border-color: %1; }"
+            "QPushButton:default { border: 1px solid %1; }"
+            "QAbstractItemView, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox { background: #000000; color: #F2F5F8; border: 1px solid #353B42; border-radius: 0px; }"
+            "QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color: %1; }"
+            "QGroupBox { border: 1px solid #2E3338; border-radius: 0px; margin-top: 10px; padding-top: 6px; }"
+            "QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; color: #C8D0D8; }"
+            "QWidget:disabled, QMenu::item:disabled, QTabBar::tab:disabled { color: #7E8791; }"
+            "QMenu { background: #0A0C0E; border: 1px solid #353B42; padding: 3px 0px; }"
+            "QMenu::indicator { width: 16px; height: 16px; left: 10px; }"
+            "QMenu::indicator:checked { image: url(:/icon/material/menu-check.png); }"
+            "QMenu::item:selected { background: #1E252D; color: #FFFFFF; }"
+            "QMenu::item:disabled:selected { background: #101316; color: #7E8791; }"
+            "QMenu::separator { height: 1px; background: #2E3338; margin: 4px 8px; }"
+            "QMenuBar::item { background: transparent; padding: 4px 8px; }"
+            "QMenuBar::item:selected, QMenuBar::item:pressed { background: #1E252D; }"
+            "QScrollBar:vertical { background: #08090B; width: 12px; margin: 0px; }"
+            "QScrollBar::handle:vertical { background: #363C44; min-height: 24px; border-radius: 0px; }"
+            "QScrollBar::handle:vertical:hover { background: #4E5661; }"
+            "QScrollBar:horizontal { background: #08090B; height: 12px; margin: 0px; }"
+            "QScrollBar::handle:horizontal { background: #363C44; min-width: 24px; border-radius: 0px; }"
+            "QScrollBar::handle:horizontal:hover { background: #4E5661; }"
+            "QScrollBar::add-line, QScrollBar::sub-line { width: 0px; height: 0px; }"
+        ).arg(acc) + oledIndicators() + menuItem;
+    }
+    return QStringLiteral(
+        "QTabWidget::pane { border: 1px solid #CCCCCC; border-radius: 0px; top: -1px; background: #FFFFFF; }"
+        "#profilesTableView, #masterLogBrowser, #connections { border: none; }"
+        "QTabBar { background: transparent; }"
+        "QTabBar::tab { background: #F0F0F0; color: #1A1A1A; border: 1px solid #CCCCCC; border-bottom: none; border-radius: 0px; padding: 4px 10px; margin-right: 1px; }"
+        "QTabBar::tab:hover:!selected { background: #E5F1FB; border-color: %1; }"
+        "QTabBar::tab:selected { background: #FFFFFF; color: #1A1A1A; border: 1px solid #CCCCCC; border-top: 2px solid %1; border-bottom: 1px solid #FFFFFF; }"
+        "QGroupBox { border: 1px solid #D0D0D0; border-radius: 0px; margin-top: 10px; padding-top: 6px; }"
+        "QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }"
+    ).arg(acc);
 }
 
 static double relLuminance(const QColor &c) {
@@ -448,11 +486,44 @@ static void requestColorScheme(Qt::ColorScheme scheme) {
 }
 #endif
 
-bool ThemeManager::FollowsSystemColorScheme(const QString &theme) const {
-    return !NewStyle::isTheme(theme) && !customThemes().contains(theme.toLower());
+QStringList ThemeManager::ClassicThemeNames() {
+    return {
+        QStringLiteral("throne win11"),
+        QStringLiteral("throne win11 oled"),
+        QStringLiteral("throne win10"),
+        QStringLiteral("throne win10 oled"),
+        QStringLiteral("throne win legacy"),
+    };
 }
 
-void ThemeManager::ApplyTheme(const QString &theme, bool force) {
+QString ThemeManager::NormalizeTheme(const QString &theme) {
+    if (NewStyle::isTheme(theme)) return theme;
+    const QString lower = theme.trimmed().toLower();
+    if (lower == QLatin1String("throne win11") || lower == QLatin1String("system") ||
+        lower == QLatin1String("windows11") || lower == QLatin1String("0")) {
+        return QStringLiteral("throne win11");
+    }
+    if (lower == QLatin1String("throne win11 oled") || lower == QLatin1String("system oled")) {
+        return QStringLiteral("throne win11 oled");
+    }
+    if (lower == QLatin1String("throne win10") || lower == QLatin1String("windowsvista")) {
+        return QStringLiteral("throne win10");
+    }
+    if (lower == QLatin1String("throne win10 oled")) {
+        return QStringLiteral("throne win10 oled");
+    }
+    if (lower == QLatin1String("throne win legacy") || lower == QLatin1String("windows")) {
+        return QStringLiteral("throne win legacy");
+    }
+    return QStringLiteral("throne win11");
+}
+
+bool ThemeManager::FollowsSystemColorScheme(const QString &theme) const {
+    const QString normalized = NormalizeTheme(theme);
+    return !NewStyle::isTheme(normalized) && !customThemes().contains(normalized.toLower());
+}
+
+void ThemeManager::ApplyTheme(const QString &rawTheme, bool force) {
     // A scheme request re-enters through MainWindow's colorSchemeChanged handler; the outer call finishes the job.
     if (applying) return;
     const QScopedValueRollback guard(applying, true);
@@ -467,6 +538,7 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
 #endif
     }
 
+    const QString theme = NormalizeTheme(rawTheme);
     if (this->current_theme == theme && !force) {
         return;
     }
@@ -479,7 +551,6 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
     const bool enteringCustom = themes.contains(lowerTheme);
     const ThemeColors colors = themes.value(lowerTheme);
     const QColor newGround = leavingNew ? NewStyle::background() : QColor();
-    NewStyle::setTheme(theme);
 
     // The switch restyles in steps (sheet off, style, palette, sheet twice); a visible window painted between them
     // showed the old look's pieces for a moment. Windows are frozen until the new look is complete, then paint once.
@@ -495,6 +566,8 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
         frozen.clear();
     };
     const auto thawOnExit = qScopeGuard(thaw);
+
+    NewStyle::setTheme(theme);
 
     QString themeSheet;
     bool windows11Tabs = false;
@@ -513,13 +586,23 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
             qApp->setFont(font);
         }
     } else if (enteringCustom) {
-        if (leavingNew || lowerTheme == "system oled") {
-            qApp->setStyleSheet("");
-            qApp->setStyle(system_style_name);
+        QString baseStyle = system_style_name;
+        if (lowerTheme == QLatin1String("throne win11 oled")) {
+            baseStyle = resolveAvailableStyle(QStringLiteral("windows11"), system_style_name);
+        } else if (lowerTheme == QLatin1String("throne win10")) {
+            baseStyle = resolveAvailableStyle(QStringLiteral("windowsvista"),
+                                              resolveAvailableStyle(QStringLiteral("Fusion"), system_style_name));
+        } else if (lowerTheme == QLatin1String("throne win10 oled")) {
+            baseStyle = resolveAvailableStyle(QStringLiteral("Fusion"), system_style_name);
+        } else if (lowerTheme == QLatin1String("throne win legacy")) {
+            baseStyle = resolveAvailableStyle(QStringLiteral("Windows"), system_style_name);
         }
+        qApp->setStyleSheet("");
+        qApp->setStyle(baseStyle);
+
         // The whole palette goes on first, or a colour role leaks from Qt or the previous theme.
         ThemeColors applied = colors;
-        if (lowerTheme == "system oled") {
+        if (lowerTheme == QLatin1String("throne win11 oled") || lowerTheme == QLatin1String("throne win10 oled")) {
             // The system's own selection (accent and its text), not a white bar on black.
             // A light accent (Windows 11 dark mode uses #4CC2FF) stays as it is and gets dark text instead.
             const QColor accent = system_palette.color(QPalette::Active, QPalette::Highlight);
@@ -532,7 +615,7 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
         // After the palette: Qt darkens a title bar only while the app palette is dark.
         requestColorScheme(colors.windowText.lightness() > colors.window.lightness() ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 #endif
-        if (lowerTheme == "system oled") {
+        if (lowerTheme == QLatin1String("throne win11 oled")) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
             // Qt gives the tick a column of its own in a menu that has ticks.
             const auto menuItem = QStringLiteral("QMenu::item { background: transparent; padding: 5px 28px 5px 14px; }");
@@ -561,11 +644,12 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
                 "QMenu::separator { height: 1px; background: #343B43; margin: 4px 8px; }"
                 "QMenuBar::item { background: transparent; padding: 4px 8px; }"
                 "QMenuBar::item:selected, QMenuBar::item:pressed { background: #262B31; }");
-            windows11Tabs = system_style_name.compare(QStringLiteral("windows11"), Qt::CaseInsensitive) == 0;
-            macosPane = system_style_name.compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0;
-        } else {
-            themeSheet = lowerTheme == "qdarkstyle" ? ReadFileText(":/qdarkstyle/dark/darkstyle.qss")
-                                                : ReadFileText(":/qss/" + lowerTheme + ".css");
+            windows11Tabs = baseStyle.compare(QStringLiteral("windows11"), Qt::CaseInsensitive) == 0;
+            macosPane = baseStyle.compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0;
+        } else if (lowerTheme == QLatin1String("throne win10")) {
+            themeSheet = win10StyleSheet(false, applied.highlight);
+        } else if (lowerTheme == QLatin1String("throne win10 oled")) {
+            themeSheet = win10StyleSheet(true, applied.highlight);
         }
     } else {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
@@ -578,7 +662,7 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
             qApp->setStyleSheet("");
             qApp->setPalette(system_palette);
         }
-        const QString styleName = lowerTheme == "system" ? system_style_name : theme;
+        const QString styleName = resolveAvailableStyle(QStringLiteral("windows11"), system_style_name);
         qApp->setStyle(styleName);
         // The new look's ground must not outlive it: if the palette did not come back, the saved one goes on whole.
         if (leavingNew && qApp->palette().color(QPalette::Active, QPalette::Window) == newGround &&
@@ -625,13 +709,13 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
     for (const auto pixmap : {QStyle::SP_MessageBoxCritical, QStyle::SP_MessageBoxWarning}) standardIcon(pixmap);
 
     emit themeChanged(theme);
-    thaw();
-
 #ifdef Q_OS_WIN
     for (auto *window : QApplication::topLevelWidgets()) {
         if (window->isVisible()) NewStyle::themeFrame(window);
     }
-#else
+#endif
+    thaw();
+#ifndef Q_OS_WIN
     // Leaving the new look also re-creates the window without its own frame; applying the classic theme once more
     // after that, on a settled window, gives it exactly the state a start with this theme gives.
     if (leavingNew && !enteringNew) {

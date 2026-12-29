@@ -953,13 +953,7 @@
              </widget>
             </item>
             <item row="0" column="1">
-             <widget class="QComboBox" name="theme">
-              <item>
-               <property name="text">
-                <string notr="true">System</string>
-               </property>
-              </item>
-             </widget>
+             <widget class="QComboBox" name="theme"/>
             </item>
             <item row="2" column="1">
              <widget class="QPushButton" name="select_custom_icon">

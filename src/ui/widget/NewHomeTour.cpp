@@ -851,8 +851,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
 #else
             check(dialog.testAttribute(Qt::WA_TranslucentBackground), "new dialog must have a translucent surface");
 #endif
-            const QStringList classicThemes = QStringList{"System", "System OLED", "QDarkStyle", "FlatGray", "LightBlue", "SoftPink", "BlackSoft"}
-                + QStyleFactory::keys();
+            const QStringList classicThemes = ThemeManager::ClassicThemeNames();
             for (const auto &classic : classicThemes) {
                 themeManager()->ApplyTheme(classic);
                 QApplication::processEvents();
@@ -893,8 +892,8 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 DialogBasicSettings settings(mw);
                 settings.show();
                 auto *picker = settings.findChild<QComboBox *>(QStringLiteral("theme"));
-                check(picker && picker->findText(QStringLiteral("System")) >= 0, "settings theme selector missing");
-                picker->setCurrentIndex(picker->findText(QStringLiteral("System")));
+                check(picker && picker->findText(QStringLiteral("throne win11")) >= 0, "settings theme selector missing");
+                picker->setCurrentIndex(picker->findText(QStringLiteral("throne win11")));
                 QEventLoop settle;
                 QTimer::singleShot(1200, &settle, &QEventLoop::quit);
                 settle.exec();
@@ -923,7 +922,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 checkMainCaption(classicUsesCustomMainCaption);
 #endif
                 tour->shoot(QStringLiteral("theme-to-") + classic);
-                if (classic == QLatin1String("System OLED")) {
+                if (classic == QLatin1String("throne win11 oled")) {
                     // The current row without a selection used to get a white frame.
                     auto *table = mw->ui->profilesTableView;
                     table->setFocus();

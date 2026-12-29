@@ -175,32 +175,42 @@ void StartStopButton::changeEvent(QEvent *e) {
 }
 
 QColor StartStopButton::modeColor(Mode m) const {
+    const bool dark = palette().color(QPalette::Window).lightness() < 128;
+    const QColor activeInk = dark ? QColor(0xF5, 0xF7, 0xFA) : QColor(0x1E, 0x22, 0x28);
     switch (m) {
-        case Mode::Core: return {0x2E, 0xA0, 0x51};          // green
-        case Mode::SystemProxy: return {0x37, 0x9B, 0xFF};   // blue
-        case Mode::Tun: return {0x9C, 0x1A, 0x1A};           // crimson red
+        case Mode::Core:
+        case Mode::SystemProxy:
+        case Mode::Tun:
+            return activeInk;
         case Mode::Off:
-        default: return idleRingColor();
+        default:
+            return idleRingColor();
     }
 }
 
 QColor StartStopButton::idleRingColor() const {
-    QColor c = palette().color(QPalette::WindowText);
-    c.setAlphaF(0.12);
+    const bool dark = palette().color(QPalette::Window).lightness() < 128;
+    QColor c = dark ? QColor(0xF5, 0xF7, 0xFA) : QColor(0x1E, 0x22, 0x28);
+    c.setAlphaF(0.42);
     return c;
 }
 
 QColor StartStopButton::glyphColor() const {
-    if (m_state == State::Running || m_state == State::Disconnecting) return {0x99, 0x46, 0x46}; // dim, slightly darker red
-    return Qt::darkGreen;
+    const bool dark = palette().color(QPalette::Window).lightness() < 128;
+    return dark ? QColor(0xF5, 0xF7, 0xFA) : QColor(0x1E, 0x22, 0x28);
 }
 
 QColor StartStopButton::targetRingColor() const {
+    const bool dark = palette().color(QPalette::Window).lightness() < 128;
+    const QColor activeInk = dark ? QColor(0xF5, 0xF7, 0xFA) : QColor(0x1E, 0x22, 0x28);
     switch (m_state) {
         case State::Connecting:
-        case State::Disconnecting: return {0xFF, 0xB3, 0x2C}; // amber "working"
-        case State::Running: return modeColor(m_mode);
-        default: return idleRingColor();
+        case State::Disconnecting:
+            return activeInk;
+        case State::Running:
+            return modeColor(m_mode);
+        default:
+            return idleRingColor();
     }
 }
 
@@ -263,7 +273,7 @@ void StartStopButton::paintEvent(QPaintEvent *) {
     p.scale(scale, scale);
     p.translate(-c);
 
-    const qreal penW = qMax(1.6, D * 0.063);
+    const qreal penW = qMax(1.6, D * 0.056);
     const qreal R = D * 0.34;
     const QRectF rr(c.x() - R, c.y() - R, 2 * R, 2 * R);
 
@@ -272,7 +282,7 @@ void StartStopButton::paintEvent(QPaintEvent *) {
     if (m_state == State::Connecting || m_state == State::Disconnecting) {
         p.setBrush(Qt::NoBrush);
         QColor track = m_ringColor;
-        track.setAlphaF(0.20);
+        track.setAlphaF(0.22);
         QPen trackPen(track, penW);
         p.setPen(trackPen);
         p.drawEllipse(c, R, R);
@@ -284,15 +294,13 @@ void StartStopButton::paintEvent(QPaintEvent *) {
         const int spanAngle = -110 * 16;                       // sweep clockwise
         p.drawArc(rr, startAngle, spanAngle);
     } else if (m_state == State::Running) {
-        constexpr qreal kSteadyGlow = 0.5;
-
-        const qreal glowR = R + penW * 2.4;
+        const qreal glowR = R + penW * 2.2;
         const qreal ringStop = R / glowR;
         QColor gPeak = m_ringColor;
-        gPeak.setAlphaF(0.20 + 0.40 * kSteadyGlow);
+        gPeak.setAlphaF(0.22);
         QColor gEdge = m_ringColor;
         gEdge.setAlphaF(0.0);
-        // Transparent up to the ring stop, so the halo spreads outward only.
+        // Subtle white halo spreads outward only.
         QRadialGradient g(c, glowR);
         g.setColorAt(0.0, gEdge);
         g.setColorAt(ringStop * 0.9, gEdge);
@@ -303,13 +311,9 @@ void StartStopButton::paintEvent(QPaintEvent *) {
         p.drawEllipse(c, glowR, glowR);
 
         p.setBrush(Qt::NoBrush);
-        QColor base = m_ringColor.lighter(static_cast<int>(101 + 9 * kSteadyGlow));
-        base.setAlphaF(0.95);
-        QConicalGradient cg(c, 90.0);
-        cg.setColorAt(0.0, base.lighter(116));
-        cg.setColorAt(0.5, base);
-        cg.setColorAt(1.0, base.lighter(116));
-        QPen ringPen(QBrush(cg), penW);
+        QColor ring = m_ringColor;
+        ring.setAlphaF(0.96);
+        QPen ringPen(ring, penW);
         ringPen.setCapStyle(Qt::RoundCap);
         p.setPen(ringPen);
         p.drawEllipse(c, R, R);
@@ -321,7 +325,7 @@ void StartStopButton::paintEvent(QPaintEvent *) {
         p.drawEllipse(c, R, R);
     }
 
-    const qreal h = D * 0.136;
+    const qreal h = D * 0.132;
     const qreal t = m_morph;
     auto lerp = [](const QPointF &a, const QPointF &b, qreal k) { return a + (b - a) * k; };
     // Offset to the triangle's centroid; a bbox-centred triangle reads as too far left.
@@ -343,19 +347,17 @@ void StartStopButton::paintEvent(QPaintEvent *) {
     for (int i = 1; i < 4; ++i) path.lineTo(lerp(tri[i], sq[i], t));
     path.closeSubpath();
 
-    // The glyph's rounded corners come from the round-joined pen, not from the path.
-    QLinearGradient lg(c.x(), c.y() - h, c.x(), c.y() + h);
-    const QColor g1 = glyphColor();
-    lg.setColorAt(0.0, g1.lighter(118));
-    lg.setColorAt(1.0, g1.darker(112));
-    const qreal corner = D * 0.04;
-    QPen gpen(QBrush(lg), corner);
+    // Crisp monochrome stroke style matching the classic toolbar icons.
+    const QColor gInk = glyphColor();
+    const qreal strokeW = qMax(1.6, D * 0.056);
+    QPen gpen(gInk, strokeW);
     gpen.setJoinStyle(Qt::RoundJoin);
     gpen.setCapStyle(Qt::RoundCap);
-    const qreal glyphAlpha = (m_state == State::Connecting || m_state == State::Disconnecting) ? 0.5 : 1.0;
+    const qreal glyphAlpha = (m_state == State::Connecting || m_state == State::Disconnecting) ? 0.62
+                           : (m_state == State::Running ? 1.0 : 0.92);
     p.setOpacity(m_dim * glyphAlpha);
     p.setPen(gpen);
-    p.setBrush(QBrush(lg));
+    p.setBrush(Qt::NoBrush);
     p.drawPath(path);
 
     if (m_lock != Lock::Hidden) {

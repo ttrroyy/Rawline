@@ -12,11 +12,15 @@
 #include <QPointer>
 #include <QHBoxLayout>
 #include <QTabBar>
+#include <QTabWidget>
+#include <QStyle>
+#include <QStyleOptionTabWidgetFrame>
 #include <QToolButton>
 #include <QTextBrowser>
 #include <QTextDocument>
 #include <QShowEvent>
 #include <QHideEvent>
+#include <QtMath>
 
 class SeasonalDecorationSpace final : public QWidget {
 public:
@@ -88,10 +92,9 @@ protected:
         if (atlas.isNull() || frameCount < 1) return;
         const int frame = int(clock.elapsed() / interval) % frameCount;
         const QRect source((frame % columns) * frameWidth, (frame / columns) * frameHeight, frameWidth, frameHeight);
-        // The atlases include transparent rows below the ground. Keep the
-        // frame stride and align the painted ground with the tab divider.
-        const int padding = theme == "newyear" ? (variant == "wide" ? 6 : 8) : 2;
-        const int offset = qRound(double(padding) * height() / frameHeight);
+        // The atlases include transparent rows (or stray falling pixels) below the ground.
+        // Keep the frame stride and seat the painted ground flush on the tab pane line.
+        const int offset = frameHeight > 0 ? qCeil(double(bottomTrim) * height() / frameHeight) : 0;
         QPainter painter(this);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
         painter.drawImage(rect().translated(0, offset), atlas, source);
@@ -168,19 +171,51 @@ private:
             interval = meta["interval"].toInt(100);
             theme = resolved; variant = chosen;
             timer.setInterval(interval);
+            bottomTrim = measureBottomTrim(atlas, frameWidth, frameHeight);
         }
         const int x = right - rightInset - artWidth + 1;
         int baseline = tabTop;
         auto *tabs = qobject_cast<QTabBar *>(bottom.data());
         if (tabs && tabs->count() && tabs->layoutDirection() == Qt::LeftToRight) {
             const auto last = tabs->tabRect(tabs->count() - 1);
-            if (last.isValid() && tabs->mapTo(parentWidget(), last.topRight()).x() + 6 < x)
-                baseline += tabs->height();
+            if (last.isValid() && tabs->mapTo(parentWidget(), last.topRight()).x() + 6 < x) {
+                bool alignedToPane = false;
+                if (auto *tabWidget = qobject_cast<QTabWidget *>(tabs->parentWidget())) {
+                    QStyleOptionTabWidgetFrame opt;
+                    opt.initFrom(tabWidget);
+                    opt.tabBarSize = tabs->size();
+                    opt.shape = tabs->shape();
+                    const QRect paneRect = tabWidget->style()->subElementRect(QStyle::SE_TabWidgetTabPane, &opt, tabWidget);
+                    if (paneRect.isValid() && paneRect.top() > 0) {
+                        baseline = tabWidget->mapTo(parentWidget(), QPoint(0, paneRect.top())).y() + 1;
+                        alignedToPane = true;
+                    }
+                }
+                if (!alignedToPane) baseline += tabs->height();
+            }
         }
         setGeometry(x, baseline - height, artWidth, height);
         setVisible(!atlas.isNull());
         if (isVisible()) timer.start();
         raise();
+    }
+    static int measureBottomTrim(const QImage &img, int fw, int fh) {
+        if (img.isNull() || fw <= 0 || fh <= 0) return 0;
+        const QImage argb = img.format() == QImage::Format_ARGB32 ? img : img.convertToFormat(QImage::Format_ARGB32);
+        const int maxW = qMin(fw, argb.width());
+        const int maxH = qMin(fh, argb.height());
+        // Require at least 4% opaque pixels on a row so a single falling snowflake under the snowbank doesn't create a gap.
+        const int minPixels = qMax(4, maxW / 25);
+        for (int y = maxH - 1; y >= 0; --y) {
+            const auto *row = reinterpret_cast<const QRgb *>(argb.constScanLine(y));
+            int opaque = 0;
+            for (int x = 0; x < maxW; ++x) {
+                if (qAlpha(row[x]) >= 120) {
+                    if (++opaque >= minPixels) return (maxH - 1) - y;
+                }
+            }
+        }
+        return 0;
     }
     QPointer<QWidget> anchor, bottom;
     QPointer<QTextBrowser> notice;
@@ -188,7 +223,7 @@ private:
     QElapsedTimer clock;
     QImage atlas;
     QString selection = "none", theme, variant;
-    int frameWidth = 0, frameHeight = 0, columns = 1, frameCount = 0, interval = 100, rightInset = 0;
+    int frameWidth = 0, frameHeight = 0, columns = 1, frameCount = 0, interval = 100, rightInset = 0, bottomTrim = 0;
     bool queued = false;
 };
 

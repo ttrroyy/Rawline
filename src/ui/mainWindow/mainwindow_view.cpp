@@ -13,6 +13,8 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QListWidget>
+#include <QPainter>
+#include <QPixmap>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTimer>
@@ -48,10 +50,31 @@ bool MainWindow::usesTightLabels() const {
 }
 
 void MainWindow::applyTopBarMetrics() {
-    const QList<QToolButton*> menuButtons = {
-        ui->toolButton_program, ui->toolButton_preferences, ui->toolButton_testing,
-        ui->toolButton_routing, ui->toolButton_tools,
+    const QList<QPair<QToolButton*, QString>> menuButtonsWithIcons = {
+        {ui->toolButton_program, QStringLiteral(":/icon/b-system-run.png")},
+        {ui->toolButton_preferences, QStringLiteral(":/icon/b-preferences.png")},
+        {ui->toolButton_testing, QStringLiteral(":/icon/b-testing-button.png")},
+        {ui->toolButton_routing, QStringLiteral(":/icon/b-network-routing.png")},
+        {ui->toolButton_tools, QStringLiteral(":/icon/b-tools-button.png")},
     };
+    const bool darkBg = qApp->palette().color(QPalette::Window).lightness() < 128;
+    const QColor iconTint = darkBg ? QColor(0xF5, 0xF7, 0xFA) : QColor(0x1E, 0x22, 0x28);
+    QList<QToolButton*> menuButtons;
+    menuButtons.reserve(menuButtonsWithIcons.size());
+    for (const auto& [b, resPath] : menuButtonsWithIcons) {
+        menuButtons.append(b);
+        QPixmap src(resPath);
+        if (!src.isNull()) {
+            QPixmap tinted(src.size());
+            tinted.fill(Qt::transparent);
+            QPainter tp(&tinted);
+            tp.drawPixmap(0, 0, src);
+            tp.setCompositionMode(QPainter::CompositionMode_SourceIn);
+            tp.fillRect(tinted.rect(), iconTint);
+            tp.end();
+            b->setIcon(QIcon(tinted));
+        }
+    }
     // Drop the previous run's floor: a stale minimum gets baked into minimumSizeHint() below.
     for (auto* b : menuButtons) b->setMinimumWidth(0);
 

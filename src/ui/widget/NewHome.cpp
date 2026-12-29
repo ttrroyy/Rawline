@@ -410,16 +410,16 @@ namespace {
         }
         if (!custom) clipNativeFrame(window, hwnd, false);
         if (newStyle != oldStyle) SetWindowLongPtrW(hwnd, GWL_STYLE, newStyle);
-        if (custom || savedWindow == quint64(id)) NewStyle::themeFrame(window);
+        NewStyle::themeFrame(window);
         SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
-                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
-                         (custom ? SWP_NOREDRAW : 0));
+                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
         if (custom) {
             clipNativeFrame(window, hwnd, true);
-            window->update();
+            if (window->updatesEnabled()) window->update();
+        } else {
+            NewStyle::themeFrame(window);
+            if (window->updatesEnabled()) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME);
         }
-        NewStyle::themeFrame(window);
-        if (!custom) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME);
     }
 
     void clipNativeFrame(QWidget *window, HWND hwnd, bool themed) {
@@ -428,19 +428,19 @@ namespace {
         if (!themed || window->isMaximized() || window->isFullScreen() ||
             (nativeMainCorners && qobject_cast<MainWindow *>(window))) {
             // Windows can install a caption region during SWP_FRAMECHANGED even if Qt never set a mask.
+            // Any lingering HRGN on a native caption window forces Windows 10/11 back to the Win7 basic frame.
             bool clear = previous.isValid();
-            if (!clear && nativeMainCorners && qobject_cast<MainWindow *>(window) && !window->isMinimized() &&
-                !window->isMaximized() && !window->isFullScreen()) {
+            if (!clear && !window->isMinimized()) {
                 const auto region = CreateRectRgn(0, 0, 0, 0);
                 if (region) {
-                    clear = GetWindowRgn(hwnd, region) == COMPLEXREGION;
+                    clear = GetWindowRgn(hwnd, region) != ERROR;
                     DeleteObject(region);
                 }
             }
             if (clear && !window->property("rawlineClearingRegion").toBool()) {
                 window->setProperty("rawlineClearingRegion", true);
                 window->setProperty("rawlineNativeFrameRegion", QVariant());
-                if (!SetWindowRgn(hwnd, nullptr, TRUE)) window->setProperty("rawlineNativeFrameRegion", previous);
+                if (!SetWindowRgn(hwnd, nullptr, FALSE)) window->setProperty("rawlineNativeFrameRegion", previous);
                 window->setProperty("rawlineClearingRegion", false);
             }
             return;
@@ -883,11 +883,15 @@ void NewStyle::themeFrame(QWidget *window) {
         set(hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, &disabled, sizeof disabled);
     }
     // Only native captions should be drawn by DWM.
-    const DWORD policy = custom ? (qobject_cast<MainWindow *>(window) ? 0 /* DWMNCRP_USEWINDOWSTYLE */ : 1 /* DWMNCRP_DISABLED */)
-                               : 2 /* DWMNCRP_ENABLED */;
+    // DWMNCRP_USEWINDOWSTYLE (0) lets DWM render the standard Win10/11 frame; DWMNCRP_ENABLED (2)
+    // after DWMNCRP_DISABLED can leave dialogs stuck in the classic Win7 basic frame.
+    const DWORD policy = (custom && !qobject_cast<MainWindow *>(window)) ? 1 /* DWMNCRP_DISABLED */
+                                                                         : 0 /* DWMNCRP_USEWINDOWSTYLE */;
     set(hwnd, 2 /* DWMWA_NCRENDERING_POLICY */, &policy, sizeof policy);
     const BOOL dark = themed ? !light() : qApp->palette().color(QPalette::Window).lightness() < 128;
-    set(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
+    if (FAILED(set(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark))) {
+        set(hwnd, 19 /* DWMWA_USE_IMMERSIVE_DARK_MODE (pre-20H1) */, &dark, sizeof dark);
+    }
     // Windows 11 paints the caption in the theme's own ground and ink; older systems ignore these.
     const auto ref = [](const QColor &c) { return COLORREF(RGB(c.red(), c.green(), c.blue())); };
     constexpr COLORREF useDefault = 0xffffffff;
@@ -1787,15 +1791,41 @@ namespace {
         void paintEvent(QPaintEvent *) override {
             QPainter p(this);
             if (!NewStyle::active()) {
-                QStyleOptionToolButton option;
-                initStyleOption(&option);
-                auto icon = QStyle::SP_TitleBarCloseButton;
-                if (m_kind == Minimize) icon = QStyle::SP_TitleBarMinButton;
-                if (m_kind == Maximize) {
-                    icon = window()->isMaximized() ? QStyle::SP_TitleBarNormalButton : QStyle::SP_TitleBarMaxButton;
+                p.setRenderHint(QPainter::Antialiasing);
+                const QRectF r = rect();
+                const QColor winBg = palette().color(QPalette::Window);
+                const bool darkBg = winBg.lightness() < 128;
+                const QColor fg = darkBg ? QColor(0xF2, 0xF5, 0xF8) : QColor(0x1A, 0x1A, 0x1A);
+                if (m_hover || isDown()) {
+                    p.setPen(Qt::NoPen);
+                    if (m_kind == Close) {
+                        p.setBrush(isDown() ? QColor(0xC5, 0x0F, 0x1F) : QColor(0xE8, 0x11, 0x23));
+                    } else {
+                        p.setBrush(withAlpha(fg, isDown() ? 48 : 26));
+                    }
+                    p.drawRect(r);
                 }
-                option.icon = style()->standardIcon(icon, &option, this);
-                style()->drawComplexControl(QStyle::CC_ToolButton, &option, &p, this);
+                const QColor ink = (m_kind == Close && (m_hover || isDown())) ? QColor(Qt::white) : fg;
+                p.setPen(QPen(ink, 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.setBrush(Qt::NoBrush);
+                const QPointF c = r.center();
+                switch (m_kind) {
+                case Minimize:
+                    p.drawLine(QPointF(c.x() - 5, c.y()), QPointF(c.x() + 5, c.y()));
+                    break;
+                case Maximize:
+                    if (window()->isMaximized()) {
+                        p.drawRect(QRectF(c.x() - 4.5, c.y() - 2.5, 7.5, 7.5));
+                        p.drawPolyline(QPolygonF{QPointF(c.x() - 2.5, c.y() - 4.5), QPointF(c.x() + 5, c.y() - 4.5), QPointF(c.x() + 5, c.y() + 2.5)});
+                    } else {
+                        p.drawRect(QRectF(c.x() - 4.5, c.y() - 4.5, 9.0, 9.0));
+                    }
+                    break;
+                case Close:
+                    p.drawLine(QPointF(c.x() - 4.5, c.y() - 4.5), QPointF(c.x() + 4.5, c.y() + 4.5));
+                    p.drawLine(QPointF(c.x() + 4.5, c.y() - 4.5), QPointF(c.x() - 4.5, c.y() + 4.5));
+                    break;
+                }
                 return;
             }
             p.setRenderHint(QPainter::Antialiasing);
