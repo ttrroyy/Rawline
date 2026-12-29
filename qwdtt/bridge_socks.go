@@ -19,6 +19,19 @@ type bridgeDial func(context.Context, string, string) (net.Conn, error)
 // bridgeListen opens one unconnected tunnel UDP socket for a whole association.
 type bridgeListen func() (net.PacketConn, error)
 
+var socksCopyPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 32*1024)
+		return &b
+	},
+}
+
+func copyPooled(dst io.Writer, src io.Reader) (int64, error) {
+	bp := socksCopyPool.Get().(*[]byte)
+	defer socksCopyPool.Put(bp)
+	return io.CopyBuffer(dst, src, *bp)
+}
+
 func readSOCKSAddress(r io.Reader) (string, error) {
 	var t [1]byte
 	if _, e := io.ReadFull(r, t[:]); e != nil {
@@ -207,7 +220,7 @@ func serveBridgeSOCKS(ctx context.Context, listener net.Listener, dial bridgeDia
 				}
 				finished := make(chan struct{}, 1)
 				go func() {
-					_, err := io.Copy(upstream, c)
+					_, err := copyPooled(upstream, c)
 					if half, ok := upstream.(interface{ CloseWrite() error }); ok && err == nil {
 						_ = half.CloseWrite()
 					} else {
@@ -215,7 +228,7 @@ func serveBridgeSOCKS(ctx context.Context, listener net.Listener, dial bridgeDia
 					}
 					finished <- struct{}{}
 				}()
-				_, _ = io.Copy(c, upstream)
+				_, _ = copyPooled(c, upstream)
 				_ = c.Close()
 				_ = upstream.Close()
 				<-finished

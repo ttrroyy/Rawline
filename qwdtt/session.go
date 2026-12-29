@@ -586,6 +586,7 @@ func RunSession(
 				}
 			}
 		}()
+		var lastWriteDeadline time.Time
 		for {
 			var pkt []byte
 			var ok bool
@@ -602,13 +603,12 @@ func RunSession(
 			if !ok {
 				return
 			}
-			// 3с, не sessionReadTimeout (30 мин). Запись пишет в
-			// UDP-сокет к TURN relay, а не читает долгоживущее соединение;
-			// 30-минутный дедлайн означал, что зависшая запись (переполненный
-			// сокет-буфер ОС, плохая сеть) держала бы Writer колом полчаса,
-			// пока очередь SendCh/PrioCh этого воркера копится и/или дропается
-			// диспетчером выше (см. readLoop в dispatcher.go).
-			_ = activeConn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+			// 3с, не sessionReadTimeout (30 мин). Обновляем дедлайн не чаще раза в 500 мс,
+			// чтобы не дёргать системный таймер на каждом пакете при высокой скорости.
+			if now := time.Now(); now.Sub(lastWriteDeadline) >= 500*time.Millisecond {
+				_ = activeConn.SetWriteDeadline(now.Add(3 * time.Second))
+				lastWriteDeadline = now
+			}
 			if atomic.CompareAndSwapUint32(&firstWireWrite, 0, 1) {
 				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Отправлен ПЕРВЫЙ пакет в соединение (%d байт)", sessionID, len(pkt))
 			}
@@ -630,8 +630,12 @@ func RunSession(
 		defer proxyWg.Done()
 		defer sessCancel()
 		b := make([]byte, 2000)
+		var lastReadDeadline time.Time
 		for {
-			_ = activeConn.SetReadDeadline(time.Now().Add(sessionReadTimeout))
+			if now := time.Now(); now.Sub(lastReadDeadline) >= 10*time.Second {
+				_ = activeConn.SetReadDeadline(now.Add(sessionReadTimeout))
+				lastReadDeadline = now
+			}
 			n, readErr := activeConn.Read(b)
 			if readErr != nil {
 				if sessCtx.Err() != nil {

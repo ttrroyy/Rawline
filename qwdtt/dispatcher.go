@@ -11,24 +11,28 @@ import (
 )
 
 var pktPool = sync.Pool{
-	New: func() interface{} {
-		return make([]byte, 2048)
+	New: func() any {
+		b := make([]byte, 2048)
+		return &b
 	},
 }
 
 func getPktBuf(size int) []byte {
-	b := pktPool.Get().([]byte)
+	bp := pktPool.Get().(*[]byte)
+	b := *bp
 	if cap(b) < size {
-		b = make([]byte, size)
+		return make([]byte, size)
 	}
 	return b[:size]
 }
 
 func putPktBuf(b []byte) {
-	if cap(b) < 2048 {
+	c := cap(b)
+	if c < 2048 || c > 4096 {
 		return
 	}
-	pktPool.Put(b[:cap(b)])
+	b = b[:c]
+	pktPool.Put(&b)
 }
 
 const (
