@@ -947,7 +947,6 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
                     target.qwdttConfig = QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
                 }
                 target.testCurrent = !target.qwdttConfig.isEmpty() && runningProfileId() == entID;
-                target.tag2entID.insert("proxy", entID);
                 individualTargets.append(target);
             }
             if (!buildObject->outboundTags.empty()) {
@@ -1169,7 +1168,6 @@ bool TestRunner::runSpeedTests(const QList<int>& requestedIDs, bool testCurrent,
                     target.entID = it.key();
                     target.qwdttConfig = buildObject->qwdttConfigs.value(it.key());
                     target.testCurrent = !target.qwdttConfig.isEmpty() && runningProfileId() == it.key();
-                    target.tag2entID.insert("proxy", it.key());
                     runSpeedProbe(target);
                 }
 

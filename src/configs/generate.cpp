@@ -532,11 +532,15 @@ namespace Configs {
             }
             QSet<QString> directTags(const QJsonObject &config) {
                 QSet<QString> out;
-                for (const auto &outbound : outbounds(config)) if (outbound["protocol"].toString() == "freedom") out << outbound["tag"].toString();
+                for (const auto &outbound : outbounds(config)) {
+                    const auto proto = outbound["protocol"].toString().toLower();
+                    if (proto == "freedom" || proto == "direct") out << outbound["tag"].toString();
+                }
                 return out;
             }
             bool isProxyProtocol(const QString &protocol) {
-                return protocol != "freedom" && protocol != "blackhole" && protocol != "dns" && protocol != "loopback";
+                const auto p = protocol.toLower();
+                return p != "freedom" && p != "direct" && p != "blackhole" && p != "block" && p != "dns" && p != "loopback";
             }
             // A rule without inbounds, or one naming the bridge, applies to what the client sends in.
             bool seesBridge(const QJsonObject &rule) {
@@ -2679,6 +2683,11 @@ namespace Configs {
                     group.watchTag = ingressTag;
                 }
                 ctx.result->chainGroups.append(group);
+                if (!ctx.explicitProxyTag.isEmpty() && ingressTag == tags::proxy) {
+                    TrafficChainGroup explicitGroup = group;
+                    explicitGroup.watchTag = ctx.explicitProxyTag;
+                    ctx.result->chainGroups.append(explicitGroup);
+                }
             }
             return ingressTag;
         }
