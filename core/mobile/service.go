@@ -43,6 +43,10 @@ func (w *platformInterfaceWrapper) Initialize(networkManager adapter.NetworkMana
 	return nil
 }
 
+func (w *platformInterfaceWrapper) DeviceHostname() string {
+	return ""
+}
+
 func (w *platformInterfaceWrapper) UsePlatformAutoDetectInterfaceControl() bool {
 	return w.iif.UsePlatformAutoDetectInterfaceControl()
 }
