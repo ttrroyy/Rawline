@@ -126,6 +126,7 @@ namespace Engine::Bootstrap {
                 CopyDirContents(installConfig, userConfig);
                 LOG_WARN(QString("copied existing config from %1").arg(installConfig));
             }
+            QFile marker(userWd.absoluteFilePath(FALLBACK_MARKER));
             if (marker.open(QIODevice::WriteOnly)) {
                 marker.write(installWd.absolutePath().toUtf8());
                 marker.close();
