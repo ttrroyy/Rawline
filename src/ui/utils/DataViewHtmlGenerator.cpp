@@ -249,13 +249,13 @@ QString DataViewHtmlGenerator::downloadSectionHtml() {
     const auto &tokens = themeManager()->tokens;
     const auto current = download_.report.downloadedSize;
     const auto total = download_.report.totalSize;
-    const int pct = total > 0 ? static_cast<int>(qBound<qint64>(0, current * 100 / total, 100)) : 0;
+    const int pct = total > 0 ? static_cast<int>(qBound(qint64(0), static_cast<qint64>(current) * 100 / static_cast<qint64>(total), qint64(100))) : 0;
     const QString stat = total > 0
         ? QStringLiteral("%1 / %2 (%3%)").arg(ReadableSize(current), ReadableSize(total), QString::number(pct))
         : ReadableSize(current);
-    const QString trackColor = tokens.border.isValid() ? tokens.border.name() : QStringLiteral("#2d3548");
+    const QString trackColor = tokens.muted.isValid() ? tokens.muted.name() : QStringLiteral("#2d3548");
     const QString fillColor = tokens.accent.isValid() ? tokens.accent.name() : QStringLiteral("#4f8cff");
-    const QString textColor = tokens.text.isValid() ? tokens.text.name() : QStringLiteral("#e8eef9");
+    const QString textColor = tokens.onSurface.isValid() ? tokens.onSurface.name() : QStringLiteral("#e8eef9");
     const QString mutedColor = tokens.muted.isValid() ? tokens.muted.name() : QStringLiteral("#9aa7bd");
     const int fillWidth = qMax(0, pct);
     const int remWidth = 100 - fillWidth;

@@ -478,6 +478,21 @@ void from_node(const fkyaml::node& node, Proxies& p) {
     load_opt(node, "psk", p.psk);
     load_opt(node, "version", p.version);
     load_opt(node, "obfs-opts", p.obfs_opts);
+    load_opt(node, "server-key", p.server_key);
+    load_opt(node, "key", p.key);
+    load_opt(node, "udp-mode", p.udp_mode);
+    load_opt(node, "conns", p.conns);
+    load_opt(node, "padding-rate", p.padding_rate);
+    load_opt(node, "table-type", p.table_type);
+    if (node.is_mapping() && node.contains("httpmask") && node["httpmask"].is_mapping()) {
+        p.httpmask = node["httpmask"].get_value<sudokuHttpMask>();
+    }
+}
+
+void from_node(const fkyaml::node& node, sudokuHttpMask& opts) {
+    load_opt(node, "disable", opts.disable);
+    load_opt(node, "host", opts.host);
+    load_opt(node, "tls", opts.tls);
 }
 
 void from_node(const fkyaml::node& node, Clash& c) {

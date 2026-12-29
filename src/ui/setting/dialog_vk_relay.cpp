@@ -1961,7 +1961,7 @@ DialogAccountLab::DialogAccountLab(QWidget *parent) : RelayDialog(parent) {
                     lay->addWidget(closeBtn);
                     dlg.exec();
                 } else {
-                    const QString path = NativeFileDialog::GetSaveFileName(this, RuText("Сохранить привязку"),
+                    const QString path = NativeFileDialog::getSaveFileName(this, RuText("Сохранить привязку"),
                         QDir::homePath() + "/rawline-accounts.rawacc", RuText("Привязка Rawline (*.rawacc);;Все файлы (*)"));
                     if (!path.isEmpty()) {
                         QFile f(path);
@@ -2007,7 +2007,7 @@ DialogAccountLab::DialogAccountLab(QWidget *parent) : RelayDialog(parent) {
     };
     auto *importMenu = new QMenu(importBtn);
     importMenu->addAction(RuText("Из файла (.rawacc)"), this, [=, this] {
-        const QString path = NativeFileDialog::GetOpenFileName(this, RuText("Открыть файл привязки"),
+        const QString path = NativeFileDialog::getOpenFileName(this, RuText("Открыть файл привязки"),
             QDir::homePath(), RuText("Привязка Rawline (*.rawacc);;Все файлы (*)"));
         if (path.isEmpty()) return;
         QFile f(path);

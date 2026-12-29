@@ -165,6 +165,24 @@ static const QMap<QString, ThemeColors> &customThemes() {
     return themes;
 }
 
+static QString oledIndicators() {
+    static const QStringList owners{"QCheckBox", "QAbstractItemView", "QGroupBox"};
+    QString rules;
+    const auto rule = [&](const QString &state, const QString &body) {
+        QStringList selectors;
+        for (const auto &owner : owners) selectors << owner + "::indicator" + state;
+        rules += selectors.join(", ") + " { " + body + " }";
+    };
+    rule({}, "width: 16px; height: 16px; border: none; background: transparent;");
+    const QPair<QString, QString> images[] = {
+        {":unchecked", "checkbox_unchecked"}, {":unchecked:hover", "checkbox_unchecked_focus"},
+        {":unchecked:disabled", "checkbox_unchecked_disabled"}, {":checked", "checkbox_checked"},
+        {":checked:hover", "checkbox_checked_focus"}, {":checked:disabled", "checkbox_checked_disabled"},
+        {":indeterminate", "checkbox_indeterminate"}};
+    for (const auto &[state, image] : images) rule(state, "image: url(:/qss_icons/dark/rc/" + image + ".png);");
+    return rules;
+}
+
 static QString resolveAvailableStyle(const QString &preferred, const QString &fallback) {
     const QStringList keys = QStyleFactory::keys();
     for (const auto &key : keys) {
@@ -368,27 +386,6 @@ static QString macPaneStyleSheet(const ThemeTokens &t) {
         "QTabWidget::pane { border: 1px solid %1; border-radius: 6px; }\n"
         "#profilesTableView, #masterLogBrowser, #connections { border: none; }\n"
     ).arg(paneBorder(t).name(QColor::HexRgb));
-}
-
-// Every state is one image of the same set and size: a border-drawn unchecked box next to the checked picture
-// (its own box inside a 32 px image) made the two look different in size. Check boxes in lists, tables and
-// group titles get the same pictures.
-static QString oledIndicators() {
-    static const QStringList owners{"QCheckBox", "QAbstractItemView", "QGroupBox"};
-    QString rules;
-    const auto rule = [&](const QString &state, const QString &body) {
-        QStringList selectors;
-        for (const auto &owner : owners) selectors << owner + "::indicator" + state;
-        rules += selectors.join(", ") + " { " + body + " }";
-    };
-    rule({}, "width: 16px; height: 16px; border: none; background: transparent;");
-    const QPair<QString, QString> images[] = {
-        {":unchecked", "checkbox_unchecked"}, {":unchecked:hover", "checkbox_unchecked_focus"},
-        {":unchecked:disabled", "checkbox_unchecked_disabled"}, {":checked", "checkbox_checked"},
-        {":checked:hover", "checkbox_checked_focus"}, {":checked:disabled", "checkbox_checked_disabled"},
-        {":indeterminate", "checkbox_indeterminate"}};
-    for (const auto &[state, image] : images) rule(state, "image: url(:/qss_icons/dark/rc/" + image + ".png);");
-    return rules;
 }
 
 // Windows 11 frames the current cell in white even when it is not selected. Where a selection already shows the place,

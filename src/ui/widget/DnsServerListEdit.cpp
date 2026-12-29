@@ -829,7 +829,7 @@ void DnsServerListEdit::fillAddMenu() {
     QStringList offered;
     const auto offer = [this, &offered](const QString &address) {
         offered << address;
-        auto *action = addMenu->addAction(EscapeMnemonic(address));
+        auto *action = addMenu->addAction(QString(address).replace(QLatin1Char('&'), QStringLiteral("&&")));
         connect(action, &QAction::triggered, this, [this, address] { addServers({address}); });
     };
     for (const auto &preset : std::as_const(presetServers)) {

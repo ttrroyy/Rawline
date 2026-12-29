@@ -175,6 +175,7 @@ private:
 
 // Close, maximise and minimise in the window's own style.
 class NewTitleBar : public QWidget {
+    Q_OBJECT
 public:
     explicit NewTitleBar(QWidget *parent = nullptr);
     // Shows the window's icon and title, as its own frame would.

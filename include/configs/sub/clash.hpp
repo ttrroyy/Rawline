@@ -175,6 +175,12 @@ struct wgAmneziaOpts {
     MyBool disable_cookies;
 };
 
+struct sudokuHttpMask {
+    MyBool disable;
+    std::string host;
+    MyBool tls;
+};
+
 struct Proxies {
     std::string name;
     std::string type;
@@ -261,6 +267,13 @@ struct Proxies {
     MyInt version;
     // Qualified: the plain `obfs` member above shadows the struct name here.
     clash::obfs obfs_opts;
+    std::string server_key;
+    std::string key;
+    std::string udp_mode;
+    MyInt conns;
+    std::string padding_rate;
+    std::string table_type;
+    std::optional<sudokuHttpMask> httpmask;
 };
 
 struct Clash {
@@ -283,6 +296,7 @@ void from_node(const fkyaml::node& node, obfs& opts);
 void from_node(const fkyaml::node& node, v2rayPlugin& opts);
 void from_node(const fkyaml::node& node, wgPeer& peer);
 void from_node(const fkyaml::node& node, wgAmneziaOpts& opts);
+void from_node(const fkyaml::node& node, sudokuHttpMask& opts);
 void from_node(const fkyaml::node& node, Proxies& p);
 void from_node(const fkyaml::node& node, Clash& c);
 

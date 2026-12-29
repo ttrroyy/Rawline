@@ -10,6 +10,20 @@ namespace Configs
     // Import gate for an optional value: a non-empty rule message is reported as ignored and the value is not kept.
     bool AcceptOptional(const QString& field, const QString& message, const QString& value = {});
 
+    template <typename Check>
+    inline bool KeepOnImport(const QString& field, const QString& value, Check&& check) {
+        return AcceptOptional(field, check(value), value);
+    }
+
+    template <typename Check>
+    inline void ReadChecked(const QJsonObject& object, const QString& key, QString& target, Check&& check) {
+        if (!object.contains(key)) return;
+        const QString value = object[key].toString().trimmed();
+        if (value.isEmpty() || KeepOnImport(key, value, std::forward<Check>(check))) {
+            target = value;
+        }
+    }
+
     // A whole number in [min, max]; anything else leaves target unchanged and is reported.
     void ReadQueryInt(const QUrlQuery& query, const QString& key, int& target, int min = 0, int max = INT_MAX);
 
@@ -39,6 +53,10 @@ namespace Configs
 
     // A value for QUrlQuery::addQueryItem that keeps its '%' and '+': form decoders read a bare '+' as a space.
     QString queryLiteral(QString value);
+
+    inline QString queryText(QString value) {
+        return queryLiteral(std::move(value));
+    }
 
     void mergeJsonObjects(QJsonObject& baseObject, const QJsonObject& obj);
 
