@@ -170,8 +170,20 @@ namespace Configs::XrayBalancers {
         const auto list = balancers(config);
         if (list.isEmpty()) return {};
         const auto outbounds = objects(config["outbounds"]);
+        QSet<QString> internal{config["dns"].toObject()["tag"].toString(), config["api"].toObject()["tag"].toString()};
+        for (const auto &outbound : outbounds) {
+            if (outbound["protocol"].toString() == "loopback") internal << outbound["settings"].toObject()["inboundTag"].toString();
+        }
+        for (const auto &bridge : objects(config["reverse"].toObject()["bridges"])) internal << bridge["tag"].toString();
+        internal.remove(QString());
         for (const auto &rule : objects(config["routing"].toObject()["rules"])) {
             if (!catchAll(rule)) continue;
+            if (rule.contains("inboundTag")) {
+                const auto inTags = strings(rule["inboundTag"]);
+                if (!inTags.isEmpty() && std::none_of(inTags.begin(), inTags.end(), [&](const QString &t) { return !internal.contains(t); })) {
+                    continue;
+                }
+            }
             for (const auto &balancer : list) {
                 if (balancer["tag"].toString().isEmpty() || balancer["tag"] != rule["balancerTag"]) continue;
                 const auto selectors = strings(balancer["selector"]);
