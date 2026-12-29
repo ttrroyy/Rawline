@@ -111,10 +111,20 @@ namespace Configs::XrayBalancers {
             else config["observatory"] = QJsonObject{{"subjectSelector", subjects}, {"probeURL", kProbeUrl}, {"probeInterval", "1m"}, {"enableConcurrency", true}};
         }
         // Before the first check, or with every server down, such a balancer names nothing and Xray takes the config's
-        // first outbound, often a direct one. A server of the balancer itself is what the user chose.
+        // first outbound (or a blackhole fallbackTag like "block"), breaking URL tests and initial traffic.
         const auto outbounds = objects(config["outbounds"]);
+        auto isBlackholeTag = [&](const QString &tag) {
+            if (tag.isEmpty()) return true;
+            for (const auto &o : outbounds) {
+                if (o["tag"].toString() == tag) {
+                    const auto proto = o["protocol"].toString().toLower();
+                    return proto == "blackhole" || proto == "block";
+                }
+            }
+            return false;
+        };
         for (auto &balancer : list) {
-            if (!observes(balancer) || !balancer["fallbackTag"].toString().isEmpty()) continue;
+            if (!observes(balancer) || !isBlackholeTag(balancer["fallbackTag"].toString())) continue;
             const auto selectors = strings(balancer["selector"]);
             for (const auto &outbound : outbounds) {
                 const auto tag = outbound["tag"].toString();
