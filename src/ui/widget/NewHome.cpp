@@ -305,12 +305,12 @@ namespace {
     }
 
     // DefWindowProc repaints the old native caption over ours when it stores a new title or icon, unless the window
-    // looks hidden to it for that moment. The main window of Windows 11 keeps WS_CAPTION and needs this just as much:
-    // every change of the connection sets its icon.
+    // looks hidden and captionless to it for that moment. The main window of Windows 11 keeps WS_CAPTION and needs
+    // this just as much: every change of the connection sets its icon/title.
     bool setCaptionQuietly(const MSG *msg, qintptr *result) {
         const auto style = GetWindowLongPtrW(msg->hwnd, GWL_STYLE);
         if (!(style & WS_VISIBLE)) return false;
-        SetWindowLongPtrW(msg->hwnd, GWL_STYLE, style & ~LONG_PTR(WS_VISIBLE));
+        SetWindowLongPtrW(msg->hwnd, GWL_STYLE, style & ~LONG_PTR(WS_VISIBLE | WS_CAPTION));
         *result = DefWindowProcW(msg->hwnd, msg->message, msg->wParam, msg->lParam);
         SetWindowLongPtrW(msg->hwnd, GWL_STYLE, style);
         return true;
@@ -412,8 +412,12 @@ namespace {
         if (newStyle != oldStyle) SetWindowLongPtrW(hwnd, GWL_STYLE, newStyle);
         if (custom || savedWindow == quint64(id)) NewStyle::themeFrame(window);
         SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
-                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-        if (custom) clipNativeFrame(window, hwnd, true);
+                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                         (custom ? SWP_NOREDRAW : 0));
+        if (custom) {
+            clipNativeFrame(window, hwnd, true);
+            window->update();
+        }
         NewStyle::themeFrame(window);
         if (!custom) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME);
     }
@@ -2336,7 +2340,7 @@ void NewProfileList::wheelEvent(QWheelEvent *event) {
     auto *bar = m_joinedScroll ? m_joinedScroll : verticalScrollBar();
     // Touchpads already supply smooth pixel motion, including their own momentum.
     if (!event->pixelDelta().isNull() || event->angleDelta().y() == 0 || event->modifiers()) {
-        if (m_scroll) m_scroll->stop();
+        if (m_scrollTimer) m_scrollTimer->stop();
         if (m_joinedScroll && !event->pixelDelta().isNull() && !event->modifiers()) {
             const int old = bar->value();
             bar->setValue(old - event->pixelDelta().y());
@@ -2346,32 +2350,51 @@ void NewProfileList::wheelEvent(QWheelEvent *event) {
         QListView::wheelEvent(event);
         return;
     }
-    if (!m_scroll) {
-        m_scroll = new QVariantAnimation(this);
-        m_scroll->setDuration(180);
-        m_scroll->setEasingCurve(QEasingCurve::OutQuad);
-        connect(m_scroll, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
-            (m_joinedScroll ? m_joinedScroll : verticalScrollBar())->setValue(qRound(value.toReal()));
+    if (!m_scrollTimer) {
+        m_scrollTimer = new QTimer(this);
+        m_scrollTimer->setTimerType(Qt::PreciseTimer);
+        connect(m_scrollTimer, &QTimer::timeout, this, [this] {
+            auto *activeBar = m_joinedScroll ? m_joinedScroll : verticalScrollBar();
+            const qreal dt = std::clamp(m_scrollClock.restart() / 1000.0, 0.001, 0.05);
+            const qreal factor = 1.0 - std::exp(-dt * 20.0);
+            m_scrollPos += (m_scrollTarget - m_scrollPos) * factor;
+            if (std::abs(m_scrollTarget - m_scrollPos) < 0.5) {
+                m_scrollPos = m_scrollTarget;
+                activeBar->setValue(qRound(m_scrollPos));
+                m_scrollTimer->stop();
+                return;
+            }
+            activeBar->setValue(qRound(m_scrollPos));
         });
-        connect(verticalScrollBar(), &QScrollBar::sliderPressed, m_scroll, &QVariantAnimation::stop);
+        connect(verticalScrollBar(), &QScrollBar::sliderPressed, m_scrollTimer, &QTimer::stop);
     }
-    const int from = m_scroll->state() == QAbstractAnimation::Running ? m_scroll->endValue().toInt() : bar->value();
-    const int delta = qRound(event->angleDelta().y() / 120.0 * QApplication::wheelScrollLines() * bar->singleStep());
-    const int target = std::clamp(from - delta, bar->minimum(), bar->maximum());
-    if (m_joinedScroll && target == bar->value()) { event->ignore(); return; }
-    m_scroll->stop();
-    m_scroll->setStartValue(bar->value());
-    m_scroll->setEndValue(target);
-    m_scroll->start();
+    auto *scr = screen() ? screen() : QGuiApplication::primaryScreen();
+    const qreal hz = scr ? std::clamp(scr->refreshRate(), 60.0, 240.0) : 60.0;
+    const int intervalMs = std::max(4, int(std::floor(1000.0 / hz)));
+    if (m_scrollTimer->interval() != intervalMs) m_scrollTimer->setInterval(intervalMs);
+
+    const bool running = m_scrollTimer->isActive();
+    const qreal base = running ? m_scrollTarget : qreal(bar->value());
+    const qreal step = qMax(24.0, qreal(bar->singleStep())) * 1.7;
+    const qreal delta = (event->angleDelta().y() / 120.0) * QApplication::wheelScrollLines() * step;
+    const qreal target = std::clamp(base - delta, qreal(bar->minimum()), qreal(bar->maximum()));
+    if (m_joinedScroll && qRound(target) == bar->value() && !running) { event->ignore(); return; }
+
+    if (!running) {
+        m_scrollPos = qreal(bar->value());
+        m_scrollClock.start();
+    }
+    m_scrollTarget = target;
+    if (!running) m_scrollTimer->start();
     event->accept();
 }
 
 void NewProfileList::setJoinedScrollBar(QScrollBar *bar) {
     if (m_joinedScroll == bar) return;
-    if (m_scroll) m_scroll->stop();
+    if (m_scrollTimer) m_scrollTimer->stop();
     if (m_joinedScroll) disconnect(m_joinedScroll, nullptr, this, nullptr);
     m_joinedScroll = bar;
-    if (bar) connect(bar, &QScrollBar::sliderPressed, this, [this] { if (m_scroll) m_scroll->stop(); });
+    if (bar) connect(bar, &QScrollBar::sliderPressed, this, [this] { if (m_scrollTimer) m_scrollTimer->stop(); });
     setVerticalScrollBarPolicy(bar ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
 }
 

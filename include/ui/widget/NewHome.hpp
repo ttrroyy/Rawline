@@ -245,7 +245,10 @@ private:
     bool m_skipRelease = false;
     QTimer *m_spinner = nullptr;
     QElapsedTimer m_spinClock;
-    QVariantAnimation *m_scroll = nullptr;
+    QTimer *m_scrollTimer = nullptr;
+    QElapsedTimer m_scrollClock;
+    qreal m_scrollPos = 0.0;
+    qreal m_scrollTarget = 0.0;
     QScrollBar *m_joinedScroll = nullptr;
 };
 
