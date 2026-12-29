@@ -105,6 +105,10 @@ func (s *platformInterfaceStub) Initialize(networkManager adapter.NetworkManager
 	return nil
 }
 
+func (s *platformInterfaceStub) DeviceHostname() string {
+	return ""
+}
+
 func (s *platformInterfaceStub) UsePlatformAutoDetectInterfaceControl() bool {
 	return true
 }
