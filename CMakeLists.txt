@@ -555,6 +555,10 @@ set(PROJECT_SOURCES
 
         include/ui/utils/ReorderListWidget.h
         src/ui/utils/ReorderListWidget.cpp
+        include/ui/widget/DnsAddressCompleter.h
+        src/ui/widget/DnsAddressCompleter.cpp
+        include/ui/widget/DnsServerListEdit.h
+        src/ui/widget/DnsServerListEdit.cpp
 
         src/ui/scanner/dialog_scanner.cpp
         src/ui/scanner/dialog_warp_finder.cpp

@@ -49,6 +49,9 @@
 #include "include/engine/services/AssetUpdates.h"
 #include "include/ui/setting/RawRouteItem.h"
 #include "include/ui/setting/RouteDnsEditor.h"
+#include "include/ui/widget/DnsServerListEdit.h"
+#include <QScrollArea>
+#include <QScrollBar>
 #include "include/ui/utils/UiMode.h"
 
 namespace {
@@ -536,11 +539,31 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
     ui->default_domain_strategy->setCurrentText(Configs::dataManager->settingsRepo->default_domain_strategy);
     ui->domainStrategyCombo->setCurrentText(Configs::dataManager->settingsRepo->resolve_domain_strategy);
     ui->use_dns_object->setChecked(Configs::dataManager->settingsRepo->use_dns_object);
-    DnsServerHistory::Fill(ui->remote_dns, Configs::dataManager->settingsRepo->remote_dns_history,
-                           DnsServerHistory::RemotePresets(), Configs::dataManager->settingsRepo->remote_dns);
+    auto upgradeDnsField = [this](QComboBox *legacyCombo, QCheckBox *ipv6Check, QHBoxLayout *rowLayout,
+                                  const QStringList &presets, const QStringList &history, const QString &current, bool primaryNote) {
+        legacyCombo->hide();
+        auto *edit = new DnsServerListEdit(ui->simple_dns_box);
+        edit->setPresets(presets);
+        edit->setRecent(history);
+        edit->setPrimaryNote(primaryNote);
+        edit->setServers(current);
+        rowLayout->removeWidget(legacyCombo);
+        rowLayout->removeWidget(ipv6Check);
+        auto *col = new QVBoxLayout();
+        col->setContentsMargins(0, 0, 0, 0);
+        col->setSpacing(4);
+        col->addWidget(edit);
+        col->addWidget(ipv6Check);
+        rowLayout->addLayout(col, 1);
+        return edit;
+    };
+    remoteDnsEdit = upgradeDnsField(ui->remote_dns, ui->remote_dns_disable_ipv6, ui->horizontalLayout_7,
+                                    DnsServerHistory::RemotePresets(), Configs::dataManager->settingsRepo->remote_dns_history,
+                                    Configs::dataManager->settingsRepo->remote_dns, false);
     ui->remote_dns_disable_ipv6->setChecked(Configs::dataManager->settingsRepo->remote_dns_disable_ipv6);
-    DnsServerHistory::Fill(ui->direct_dns, Configs::dataManager->settingsRepo->direct_dns_history,
-                           DnsServerHistory::DirectPresets(), Configs::dataManager->settingsRepo->direct_dns);
+    directDnsEdit = upgradeDnsField(ui->direct_dns, ui->direct_dns_disable_ipv6, ui->horizontalLayout_8,
+                                    DnsServerHistory::DirectPresets(), Configs::dataManager->settingsRepo->direct_dns_history,
+                                    Configs::dataManager->settingsRepo->direct_dns, true);
     ui->direct_dns_disable_ipv6->setChecked(Configs::dataManager->settingsRepo->direct_dns_disable_ipv6);
     ui->dns_final_out->setCurrentText(Configs::dataManager->settingsRepo->dns_final_out);
     ui->enable_dns_routing->setChecked(Configs::dataManager->settingsRepo->enable_dns_routing);
@@ -594,8 +617,8 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
     UiMode::Apply(this);
     UiMode::Fold(this);
 
-    form->bind(ui->remote_dns, Configs::DnsAddressListProblem).label(ui->label_9->text());
-    form->bind(ui->direct_dns, Configs::DnsAddressListProblem).label(ui->label_8->text());
+    remoteDnsEdit->bindTo(form, ui->label_9->text());
+    directDnsEdit->bindTo(form, ui->label_8->text());
     form->bind(ui->local_override, manageRoutesLocalDnsProblem).label(ui->label_2->text());
     // buildDNSSection would emit an unparsable object as "dns": {}, silently dropping every DNS setting.
     form->addRule({ui->use_dns_object}, [this] {
@@ -610,8 +633,28 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
     form->markAll();
 
     ADD_ASTERISK(this)
+    // Wrap the DNS tab in a scroll area so adding many DNS servers never pushes OK/Cancel off-screen (Throne #2327).
+    if (auto *dnsLayout = ui->tab_3->layout()) {
+        auto *scroll = new QScrollArea(ui->tab_3);
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setFocusPolicy(Qt::NoFocus);
+        scroll->viewport()->setAutoFillBackground(false);
+        auto *container = new QWidget(scroll);
+        container->setAutoFillBackground(false);
+        auto *inner = new QVBoxLayout(container);
+        inner->setContentsMargins(0, 0, 4, 0);
+        while (auto *item = dnsLayout->takeAt(0)) {
+            if (auto *w = item->widget()) inner->addWidget(w);
+            else if (auto *l = item->layout()) inner->addLayout(l);
+            delete item;
+        }
+        inner->addStretch();
+        scroll->setWidget(container);
+        dnsLayout->addWidget(scroll);
+    }
     // Frozen .ui geometry clips this dialog once a translation outgrows it.
-    resize(sizeHint().expandedTo(size()).boundedTo(screen()->availableGeometry().size()));
+    resize(sizeHint().expandedTo(size()).boundedTo(screen()->availableGeometry().size() * 0.92));
 }
 
 void DialogManageRoutes::updateCurrentRouteProfile(int idx) {
@@ -655,8 +698,8 @@ void DialogManageRoutes::accept() {
     Configs::dataManager->settingsRepo->default_domain_strategy = ui->default_domain_strategy->currentText();
     Configs::dataManager->settingsRepo->use_dns_object = ui->use_dns_object->isChecked();
     Configs::dataManager->settingsRepo->dns_object = dns_object_text;
-    const auto remoteDns = Configs::NormalizeDnsAddressList(ui->remote_dns->currentText());
-    const auto directDns = Configs::NormalizeDnsAddressList(ui->direct_dns->currentText());
+    const auto remoteDns = Configs::NormalizeDnsAddressList(remoteDnsEdit->servers());
+    const auto directDns = Configs::NormalizeDnsAddressList(directDnsEdit->servers());
     if (remoteDns != Configs::dataManager->settingsRepo->remote_dns)
         DnsServerHistory::Remember(Configs::dataManager->settingsRepo->remote_dns_history, DnsServerHistory::RemotePresets(), remoteDns);
     if (directDns != Configs::dataManager->settingsRepo->direct_dns)

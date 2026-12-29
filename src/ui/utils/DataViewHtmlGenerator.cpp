@@ -246,11 +246,37 @@ QString DataViewHtmlGenerator::getProgressBar(long long current, long long total
 }
 
 QString DataViewHtmlGenerator::downloadSectionHtml() {
-    auto progressText = getProgressBar(download_.report.downloadedSize, download_.report.totalSize);
-    const QString stat =
-        ReadableSize(download_.report.downloadedSize) + "/" + ReadableSize(download_.report.totalSize);
-    return QString("<p style='text-align:center;margin:0;'>Downloading %1: %2 %3</p>")
-        .arg(download_.report.fileName, stat, progressText);
+    const auto &tokens = themeManager()->tokens;
+    const auto current = download_.report.downloadedSize;
+    const auto total = download_.report.totalSize;
+    const int pct = total > 0 ? static_cast<int>(qBound<qint64>(0, current * 100 / total, 100)) : 0;
+    const QString stat = total > 0
+        ? QStringLiteral("%1 / %2 (%3%)").arg(ReadableSize(current), ReadableSize(total), QString::number(pct))
+        : ReadableSize(current);
+    const QString trackColor = tokens.border.isValid() ? tokens.border.name() : QStringLiteral("#2d3548");
+    const QString fillColor = tokens.accent.isValid() ? tokens.accent.name() : QStringLiteral("#4f8cff");
+    const QString textColor = tokens.text.isValid() ? tokens.text.name() : QStringLiteral("#e8eef9");
+    const QString mutedColor = tokens.muted.isValid() ? tokens.muted.name() : QStringLiteral("#9aa7bd");
+    const int fillWidth = qMax(0, pct);
+    const int remWidth = 100 - fillWidth;
+    QString barCells;
+    if (fillWidth > 0) {
+        barCells += QStringLiteral("<td width='%1%' style='background-color:%2;height:6px;padding:0;'></td>")
+                        .arg(fillWidth).arg(fillColor);
+    }
+    if (remWidth > 0) {
+        barCells += QStringLiteral("<td width='%1%' style='background-color:%2;height:6px;padding:0;'></td>")
+                        .arg(remWidth).arg(trackColor);
+    }
+    return QStringLiteral(
+               "<table width='92%' align='center' cellspacing='0' cellpadding='0' style='margin:2px auto;'>"
+               "<tr><td align='left' style='color:%1;font-weight:600;padding-bottom:4px;'>%2</td>"
+               "<td align='right' style='color:%3;padding-bottom:4px;'>%4</td></tr>"
+               "<tr><td colspan='2' style='padding:0;'>"
+               "<table width='100%' cellspacing='0' cellpadding='0' style='border-collapse:collapse;'><tr>%5</tr></table>"
+               "</td></tr></table>")
+        .arg(textColor, QObject::tr("Downloading %1").arg(download_.report.fileName).toHtmlEscaped(),
+             mutedColor, stat.toHtmlEscaped(), barCells);
 }
 
 DataViewHtmlGenerator::Content DataViewHtmlGenerator::speedtestSection() {

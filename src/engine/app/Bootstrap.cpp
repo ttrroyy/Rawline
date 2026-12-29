@@ -106,16 +106,16 @@ namespace Engine::Bootstrap {
             if (config.exists("logs/throne.log") && !config.exists("logs/rawline.log")) config.rename("logs/throne.log", "logs/rawline.log");
         }
 
+        bool FallbackPinned(const QDir &installWd, const QDir &userWd) {
+            QFile marker(userWd.absoluteFilePath(FALLBACK_MARKER));
+            return marker.open(QIODevice::ReadOnly) && QString::fromUtf8(marker.readAll()).trimmed() == installWd.absolutePath();
+        }
+
         // An elevated relaunch finds the install dir writable again, so the fallback must stay pinned by the marker.
         bool AdoptUserConfigDir(const QDir &installWd, const QDir &userWd) {
             AdoptEarlierData(installWd);
             AdoptEarlierData(userWd);
-            QFile marker(userWd.absoluteFilePath(FALLBACK_MARKER));
-            if (marker.open(QIODevice::ReadOnly)) {
-                const bool pinnedHere = QString::fromUtf8(marker.readAll()).trimmed() == installWd.absolutePath();
-                marker.close();
-                if (pinnedHere) return true;
-            }
+            if (FallbackPinned(installWd, userWd)) return true;
 
             const QString installConfig = installWd.absoluteFilePath("config");
             if (ConfigDirIsUsable(QDir(installConfig))) return false;
@@ -246,6 +246,12 @@ namespace Engine::Bootstrap {
         AdoptEarlierData(res.wd);
         res.configDir = res.wd.absoluteFilePath("config");
         return res;
+    }
+
+    bool PinnedToUserDataDir() {
+        const QDir installWd(QApplication::applicationDirPath());
+        const QDir userWd(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+        return FallbackPinned(installWd, userWd);
     }
 
     QString InstanceServerName(const QDir &wd) {

@@ -27,6 +27,7 @@
 #include "include/engine/EditLocks.h"
 #include "include/engine/EngineHost.h"
 #include "include/engine/ThreadCheck.h"
+#include "include/engine/app/Bootstrap.h"
 #include "include/engine/app/ExitController.h"
 #include "include/engine/connection/ConnectionManager.h"
 #include "include/engine/services/Dashboard.h"
@@ -235,8 +236,10 @@ void MainWindow::on_menu_exit_triggered() {
         }
         relaunched = true;
     }
-    if (reason == ExitReason::RunUpdater && !Windows_IsInAdmin() && !Sys::CoreElevation::InstallDirWritable()) {
-        // This Rawline cannot replace its own files: the elevated helper starts the updater once this process has exited.
+    if (reason == ExitReason::RunUpdater && (Windows_IsInAdmin() ? Configs::dataManager->settingsRepo->flag_use_appdata
+                                                                 : !Sys::CoreElevation::InstallDirWritable())) {
+        // This Rawline cannot replace its own files, or its archive is in AppData, where the updater does not look: the elevated
+        // helper copies the archive over and starts the updater once this process has exited.
         const int code = Sys::CoreElevation::RunUpdater(Configs::GetBasePath() + "/Rawline.zip", QCoreApplication::applicationPid());
         if (code != Sys::CoreElevation::HelperOk) {
             exitController()->setExitInProgress(false);
@@ -479,7 +482,14 @@ void MainWindow::CheckUpdate() {
     runOnUiThread([=,this] {
         const auto headless = Sys::HostPresence::OtherHeadless();
         const bool headlessSameInstall = headless && Sys::HostPresence::SameInstall(*headless, QCoreApplication::applicationDirPath());
-        auto allow_updater = !Configs::dataManager->settingsRepo->flag_use_appdata && !headlessSameInstall;
+        bool allow_updater = !Configs::dataManager->settingsRepo->flag_use_appdata;
+#ifdef Q_OS_WIN
+        if (Sys::CoreElevation::InstallDirWritable() ? Windows_IsInAdmin() && Engine::Bootstrap::PinnedToUserDataDir()
+                                                     : Sys::CoreElevation::CanGrant()) {
+            allow_updater = true;
+        }
+#endif
+        allow_updater = allow_updater && !headlessSameInstall;
 #ifdef Q_OS_MACOS
         allow_updater = false;
 #endif

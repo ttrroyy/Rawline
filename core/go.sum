@@ -412,8 +412,8 @@ github.com/throneproj/sing v0.9.4-0.20261228151332-2c474626c5c6 h1:r63Iupcd6aCf+
 github.com/throneproj/sing v0.9.4-0.20261228151332-2c474626c5c6/go.mod h1:K3Owt3xPhHugvlnlPPxZJ/exXdaJfEPOTNorGk4AXjo=
 github.com/throneproj/sing-box v1.11.16-0.20261224121630-2cfd02932e41 h1:BdDdJblZTjoyM0+Y5y58ffE9m2NzV6UsCQN/W64evec=
 github.com/throneproj/sing-box v1.11.16-0.20261224121630-2cfd02932e41/go.mod h1:z5xLMURxM7CmLWj/yNOAqU/AWODsVnB4qP2UTPrclWw=
-github.com/throneproj/sing-box v1.11.16-0.20261228213547-7d5e7e22a5df h1:jVfLgoE8xVRy5yFetu2dauLkr01kSPqAHQMvCjXmAiM=
-github.com/throneproj/sing-box v1.11.16-0.20261228213547-7d5e7e22a5df/go.mod h1:qBVoK5px+8Fny9ATwFPDYkI7N8NFuan8UY6frOJY5sw=
+github.com/throneproj/sing-box v1.11.16-0.20261229152243-883b23561488 h1:ClLFocHsVJCyL3VQisMUsBUtGAtlEvtiKBPxS/FpmkE=
+github.com/throneproj/sing-box v1.11.16-0.20261229152243-883b23561488/go.mod h1:5DhN0r5dHyNwq+VzK7a/46SPQg12cbNaiom1eNpsuCk=
 github.com/throneproj/sing-netbird v0.0.0-20261228211450-f73c4e91e4d7 h1:54S+bt0BhxIN0Xus+6zpkNdzCxsgZIlnnTb4AGhKmkI=
 github.com/throneproj/sing-netbird v0.0.0-20261228211450-f73c4e91e4d7/go.mod h1:hEhPO1bsMCCpP4KwDUJZSPXTDb42nVgvCze/eVGaVmc=
 github.com/throneproj/sing-openconnect v0.1.1-0.20261228151342-57bd47389859 h1:4QR4G1PhCWe0FEifA346uIL7/rkdmkb2mK5Tq+JlRRQ=
@@ -424,8 +424,8 @@ github.com/throneproj/sing-openvpn v0.1.1-0.20261228151341-9ff963b79814 h1:wa7Ps
 github.com/throneproj/sing-openvpn v0.1.1-0.20261228151341-9ff963b79814/go.mod h1:fFI1S197VpSyYCjdjzrOv2JT3j3tLfUGEabYrHKzd1U=
 github.com/throneproj/sing-wireguard v0.0.0-20261223141057-ee19110c75f3 h1:3hCpJCLNUSnnl25PJDiukgvhNqj8/RiT7Y+LNyFocUs=
 github.com/throneproj/sing-wireguard v0.0.0-20261223141057-ee19110c75f3/go.mod h1:g/z+MvPyBRuM0mWYz5groVg/Ppup9RKtqVQel3eeDwE=
-github.com/throneproj/sing-wireguard v0.0.0-20261228160157-c8b065c96843 h1:unVdGPYPLFF71yttXPKkf5ldrWChAA+ezXnwXK8QwvI=
-github.com/throneproj/sing-wireguard v0.0.0-20261228160157-c8b065c96843/go.mod h1:g/z+MvPyBRuM0mWYz5groVg/Ppup9RKtqVQel3eeDwE=
+github.com/throneproj/sing-wireguard v0.0.0-20261229152156-b675d7e4e298 h1:CalmxywkZKJrSldL9a26q8iI5a2qs86in6L4L+U/hYo=
+github.com/throneproj/sing-wireguard v0.0.0-20261229152156-b675d7e4e298/go.mod h1:g/z+MvPyBRuM0mWYz5groVg/Ppup9RKtqVQel3eeDwE=
 github.com/throneproj/utls v0.0.0-20261122110438-55d28d9fd9a0 h1:OUAT4pL0I4+a8xwB4p2lbOSiqrvgsL4LXOaISJWbaxk=
 github.com/throneproj/utls v0.0.0-20261122110438-55d28d9fd9a0/go.mod h1:kncGGVhFaoGn5M3pFe3SXhZCzsbCJayNOH4UEqTKTko=
 github.com/throneproj/xray-core v1.251015.1-0.20261223140228-6347fce92e09 h1:jhnU2qfd2buYSmYchn1ZOxAJUK5jjQC9UoHHNixMpZQ=

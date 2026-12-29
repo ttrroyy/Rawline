@@ -20,6 +20,8 @@ namespace Ui {
 }
 QT_END_NAMESPACE
 
+class DnsServerListEdit;
+
 class DialogManageRoutes : public QDialog {
     Q_OBJECT
 
@@ -96,6 +98,8 @@ private:
     QString dns_object_text;
 
     QShortcut* deleteShortcut;
+    DnsServerListEdit *remoteDnsEdit = nullptr;
+    DnsServerListEdit *directDnsEdit = nullptr;
 public slots:
     void accept() override;
 
