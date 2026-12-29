@@ -29,7 +29,7 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     password->setEchoMode(QLineEdit::Normal);
     form->addRow(tr("Password"), password);
     version = new QComboBox(this);
-    version->addItem(QStringLiteral("CSQTT 2.5.0"), "2.5.0"); version->addItem(QStringLiteral("CSQTTR 2.5.3"), "2.5.3"); version->addItem(QStringLiteral("CSQTT 2.6 (SanityProtocol)"), "2.6.0"); version->addItem(QStringLiteral("2.1.9"), "2.1.9");
+    version->addItem(QStringLiteral("CSQTT 2.5.0"), "2.5.0"); version->addItem(QStringLiteral("CSQTTR 2.5.3"), "2.5.3"); version->addItem(QStringLiteral("CSQTTR 3.0"), "3.0.0"); version->addItem(QStringLiteral("CSQTT 2.6 (SanityProtocol)"), "2.6.0"); version->addItem(QStringLiteral("CSQTT 2.1.9"), "2.1.9");
     version->setToolTip(RuText("Версия клиента CSQTT, с которой работает сервер. 2.6 нужна серверам SanityProtocol и swg-panel. 2.1.9 привязывает сессию к устройству."));
     form->addRow(RuText("Версия CSQTT"), version);
     // Every account mode uses the shared qWDTT binding; a link may supply its own Auto JS token.
@@ -88,15 +88,25 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
         if (hashProcess->state() != QProcess::NotRunning) stopHashCheck();
         else startHashCheck();
     });
-    workers = new QComboBox(this);
+    auto *workersRow = new QWidget(this);
+    auto *workersLayout = new QHBoxLayout(workersRow);
+    workersLayout->setContentsMargins(0, 0, 0, 0);
+    workers = new QSlider(Qt::Horizontal, workersRow);
     workers->setObjectName("csqttWorkers");
+    workersValue = new QLabel(workersRow);
+    workersValue->setMinimumWidth(32);
+    workersValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(workers, &QSlider::valueChanged, this, [this](int index) {
+        if (index >= 0 && index < workerSteps.size()) workersValue->setText(QString::number(workerSteps[index]));
+    });
+    workersLayout->addWidget(workers, 1);
+    workersLayout->addWidget(workersValue);
     connect(hashSource, &QComboBox::currentIndexChanged, this, [this] { updateSource(); });
     connect(autoHashCount, &QSpinBox::valueChanged, this, [this] { updateWorkers(); });
     updateWorkers(10);
-    form->addRow(tr("Workers"), workers);
+    form->addRow(tr("Workers"), workersRow);
     transport = new QComboBox(this);
     transport->addItem("UDP", "udp");
-    transport->addItem("TCP", "tcp");
     transport->addItem("TCP/TLS", "tcp_tls");
     transport->setCurrentIndex(0);
     form->addRow(tr("TURN transport"), transport);
@@ -124,10 +134,20 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     dpiSplit->addItem(RuText("Среднее"), "medium"); dpiSplit->addItem(RuText("Сильное"), "heavy");
     dpiSplit->setToolTip(RuText("Дробит начало TURN-соединения TCP/TLS. Работает в CSQTT 2.6."));
     form->addRow(RuText("Дробление TCP/TLS"), dpiSplit);
-    const auto updateSplit = [this] { dpiSplit->setEnabled(version->currentData() == "2.6.0" && transport->currentData() == "tcp_tls"); };
-    connect(version, &QComboBox::currentIndexChanged, this, updateSplit);
-    connect(transport, &QComboBox::currentIndexChanged, this, updateSplit);
-    updateSplit();
+    const auto updateVersionOptions = [this] {
+        const auto ver = version->currentData().toString();
+        dpiSplit->setEnabled(ver == "2.6.0" && transport->currentData() == "tcp_tls");
+        const bool supportsUnified = ver != "2.1.9";
+        if (auto *model = qobject_cast<QStandardItemModel *>(obfs->model())) {
+            if (auto *item = model->item(0)) item->setEnabled(supportsUnified);
+        }
+        if (!supportsUnified && obfs->currentData() == "unified") {
+            obfs->setCurrentIndex(qMax(0, obfs->findData("audio")));
+        }
+    };
+    connect(version, &QComboBox::currentIndexChanged, this, updateVersionOptions);
+    connect(transport, &QComboBox::currentIndexChanged, this, updateVersionOptions);
+    updateVersionOptions();
     fingerprint = new QComboBox(this);
     // CSQTT's own TLS profiles (rust-client/profiles.rs); any other name falls back to Chrome there.
     fingerprint->addItems({"firefox", "chrome", "safari", "edge", "opera"});
@@ -268,13 +288,14 @@ void EditCSQTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     for (int i = 0; i < 6; ++i) hashes[i]->setText(i < o->hashes.size() ? o->hashes[i] : QString());
     updateSource();
     updateWorkers(o->workers);
-    transport->setCurrentIndex(transport->findData(o->turnTransport));
+    const auto effectiveTransport = o->turnTransport == "tcp" ? QStringLiteral("tcp_tls") : o->turnTransport;
+    transport->setCurrentIndex(qMax(0, transport->findData(effectiveTransport)));
     authorization->setCurrentIndex(qMax(0, authorization->findData(o->vkAnonPath)));
     captcha->setCurrentIndex(captcha->findData(o->captchaMode));
-    obfs->setCurrentIndex(obfs->findData(o->obfs));
+    version->setCurrentIndex(qMax(0, version->findData(o->version)));
+    obfs->setCurrentIndex(qMax(0, obfs->findData(o->version == "2.1.9" && o->obfs == "unified" ? QStringLiteral("audio") : o->obfs)));
     srtp->setCurrentIndex(srtp->findData(o->srtpMode));
     dpiSplit->setCurrentIndex(qMax(0, dpiSplit->findData(o->dpiSplit)));
-    version->setCurrentIndex(qMax(0, version->findData(o->version)));
     // A profile saved with a name CSQTT does not know keeps it until changed.
     if (fingerprint->findText(o->fingerprint) < 0 && !o->fingerprint.isEmpty()) fingerprint->addItem(o->fingerprint);
     fingerprint->setCurrentText(o->fingerprint);
@@ -313,7 +334,7 @@ bool EditCSQTT::onEnd() {
     o->autoHashCount = autoHashCount->value();
     if (!automatic && (values != o->hashes || previousHashSource != "manual")) o->manualRelayHashes = true;
     o->hashes = values;
-    o->workers = workers->currentData().toInt();
+    o->workers = selectedWorkers();
     o->turnTransport = transport->currentData().toString();
     o->turnTCP = o->turnTransport != "udp";
     o->vkAnonPath = o->hashSource == "auto_js" ? "auto_js" : authorization->currentData().toString();
@@ -329,16 +350,24 @@ bool EditCSQTT::onEnd() {
     return true;
 }
 
+int EditCSQTT::selectedWorkers() const {
+    const int idx = workers->value();
+    return (idx >= 0 && idx < workerSteps.size()) ? workerSteps[idx] : 10;
+}
+
 void EditCSQTT::updateWorkers(int requested) {
     QStringList values;
     for (auto *field : hashes) values.append(field->text());
     const int hashCount = hashSource->currentData() == "auto" ? autoHashCount->value() : Configs::csqtt::NormalizeHashes(values).size();
-    if (requested < 0) requested = workers->currentData().toInt();
+    if (requested < 0) requested = selectedWorkers();
     const int selected = Configs::csqtt::NormalizeWorkers(requested, hashCount);
     const QSignalBlocker blocker(workers);
-    workers->clear();
-    workers->addItem("5", 5);
+    workerSteps.clear();
+    workerSteps.append(5);
     for (int count = 10; count <= 100; count += 10)
-        workers->addItem(QString::number(count), count);
-    workers->setCurrentIndex(workers->findData(selected));
+        workerSteps.append(count);
+    workers->setRange(0, workerSteps.size() - 1);
+    const int idx = qMax(0, workerSteps.indexOf(selected));
+    workers->setValue(idx);
+    workersValue->setText(QString::number(workerSteps[idx]));
 }

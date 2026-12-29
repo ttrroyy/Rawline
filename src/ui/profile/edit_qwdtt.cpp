@@ -163,8 +163,19 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
     customTurnIps = new QLineEdit(this);
     customTurnIps->setPlaceholderText("IP:port, IP:port");
     form->addRow(tr("TURN addresses"), customTurnIps);
-    workers = new QComboBox(this);
+    auto *workersRow = new QWidget(this);
+    auto *workersLayout = new QHBoxLayout(workersRow);
+    workersLayout->setContentsMargins(0, 0, 0, 0);
+    workers = new QSlider(Qt::Horizontal, workersRow);
     workers->setObjectName("qwdttWorkers");
+    workersValue = new QLabel(workersRow);
+    workersValue->setMinimumWidth(32);
+    workersValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(workers, &QSlider::valueChanged, this, [this](int index) {
+        if (index >= 0 && index < workerSteps.size()) workersValue->setText(QString::number(workerSteps[index]));
+    });
+    workersLayout->addWidget(workers, 1);
+    workersLayout->addWidget(workersValue);
     const auto updateSource = [this] {
         stopHashCheck();
         RelayHideField(form, hashSource);
@@ -180,7 +191,7 @@ EditQWDTT::EditQWDTT(QWidget *parent) : QWidget(parent) {
         connect(field, &QLineEdit::textChanged, this, [this] { updateWorkers(); });
     updateWorkers(9);
     updateSource();
-    form->addRow(tr("Workers"), workers);
+    form->addRow(tr("Workers"), workersRow);
     transport = new QComboBox(this);
     transport->addItems({"UDP", "TCP"});
     transport->setCurrentIndex(1);
@@ -362,7 +373,7 @@ bool EditQWDTT::onEnd() {
     o->directPort = directPort->value();
     o->diagKey = diagKey->text().trimmed();
     o->customTurnIps = customTurnIps->text().trimmed();
-    o->workers = workers->currentData().toInt();
+    o->workers = selectedWorkers();
     o->turnTCP = transport->currentIndex() == 1;
     o->vkAnonPath = authorization->currentData().toString();
     o->captchaMode = captcha->currentData().toString();
@@ -375,14 +386,22 @@ bool EditQWDTT::onEnd() {
     return true;
 }
 
+int EditQWDTT::selectedWorkers() const {
+    const int idx = workers->value();
+    return (idx >= 0 && idx < workerSteps.size()) ? workerSteps[idx] : 9;
+}
+
 void EditQWDTT::updateWorkers(int requested) {
     constexpr int hashCount = Configs::qwdtt::MaxHashes;
     if (requested < 0)
-        requested = workers->currentData().toInt();
+        requested = selectedWorkers();
     const int selected = Configs::qwdtt::NormalizeWorkers(requested, hashCount);
     const QSignalBlocker blocker(workers);
-    workers->clear();
+    workerSteps.clear();
     for (int count = 9; count <= Configs::qwdtt::MaxWorkers(hashCount); count += 9)
-        workers->addItem(QString::number(count), count);
-    workers->setCurrentIndex(workers->findData(selected));
+        workerSteps.append(count);
+    workers->setRange(0, qMax(0, workerSteps.size() - 1));
+    const int idx = qMax(0, workerSteps.indexOf(selected));
+    workers->setValue(idx);
+    if (idx < workerSteps.size()) workersValue->setText(QString::number(workerSteps[idx]));
 }

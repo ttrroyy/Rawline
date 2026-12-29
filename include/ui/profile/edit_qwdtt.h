@@ -3,6 +3,7 @@
 #include "include/configs/outbounds/qwdtt.h"
 #include <QComboBox>
 #include <QLineEdit>
+#include <QSlider>
 #include <QSpinBox>
 #include <QWidget>
 #include <array>
@@ -46,7 +47,10 @@ class EditQWDTT : public QWidget, public ProfileEditor {
     QSpinBox *directPort;
     QLineEdit *diagKey;
     QLineEdit *customTurnIps;
-    QComboBox *workers;
+    QSlider *workers;
+    QLabel *workersValue;
+    QList<int> workerSteps;
+    int selectedWorkers() const;
     void updateWorkers(int requested = -1);
     QComboBox *transport;
     QComboBox *obfs;

@@ -117,7 +117,7 @@ const QList<Protocol> &Protocols() {
             {"obfs", RuText("Обфускация"), {{"unified", RuText("Аудио + видео")}, {"audio", RuText("Аудио")}, {"video", RuText("Видео")}}, "unified", {}, {}},
             {"captcha_mode", RuText("Обработка капчи"), captchaOptions(), "auto", {}, {}},
             {"fingerprint", RuText("Отпечаток TLS"), csqttFingerprintOptions(), "firefox", {}, {}},
-            {"csqtt_version", RuText("Версия"), {{"2.5.0", "CSQTT 2.5.0"}, {"2.5.3", "CSQTTR 2.5.3"}, {"2.6.0", "CSQTT 2.6 (SanityProtocol)"}, {"2.1.9", "CSQTT 2.1.9"}}, "2.5.0", {},
+            {"csqtt_version", RuText("Версия"), {{"2.5.0", "CSQTT 2.5.0"}, {"2.5.3", "CSQTTR 2.5.3"}, {"3.0.0", "CSQTTR 3.0"}, {"2.6.0", "CSQTT 2.6 (SanityProtocol)"}, {"2.1.9", "CSQTT 2.1.9"}}, "2.5.0", {},
                 RuText("Если ссылка не называет версию")},
             {"workers", RuText("Потоки"), numberOptions({5, 10, 20, 30, 40, 50, 100}), 10, {}, {}},
             {"dpi_split", RuText("Дробление TCP/TLS"), {{"off", RuText("Выключено")}, {"light", RuText("Лёгкое")},

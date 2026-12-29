@@ -268,7 +268,8 @@ namespace API {
         libcore::ErrorResp reply;
         std::vector<uint8_t> resp;
         const bool hasTransport = request.need_extra_process.value_or(false) || !request.routed_extra_processes.empty();
-        auto status = channel->Call("Start", spb::pb::serialize<std::string>(request), resp, hasTransport ? 360000 : 0);
+        // Auto-selector ranking and Wintun adapter startup on Windows 7 can exceed the 30 s default IPC timeout.
+        auto status = channel->Call("Start", spb::pb::serialize<std::string>(request), resp, hasTransport ? 360000 : 180000);
 
         if (status == LocalSocketChannel::CallOK && tryDeserialize(resp, reply)) {
             *rpcOK = true;

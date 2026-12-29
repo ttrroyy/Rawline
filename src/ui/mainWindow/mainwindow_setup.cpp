@@ -1,6 +1,12 @@
 #include "include/ui/utils/ServiceCheckHtml.h"
+#include "include/ui/utils/ShareBlocks.h"
+#include "include/global/LocalNetwork.hpp"
 #include <QDateTime>
+#include <QDialogButtonBox>
+#include <QHostInfo>
 #include <QPointer>
+#include <QUrl>
+#include <QUuid>
 
 #include <algorithm>
 #include <QAbstractTextDocumentLayout>
@@ -798,6 +804,48 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         Configs::dataManager->settingsRepo->inbound_address = checked ? "::" : "127.0.0.1";
         ui->actionAllow_LAN->setChecked(checked);
         MW_dialog_message(MwMessage::UpdateSettings, {});
+    });
+    auto *actionShareVpnQr = new QAction(RuText("Раздать VPN на устройство (QR)"), this);
+    ui->menu_program->insertAction(ui->actionCheck_For_Update, actionShareVpnQr);
+    trayMenu->addAction(actionShareVpnQr);
+    connect(actionShareVpnQr, &QAction::triggered, this, [this] {
+        auto *settings = Configs::dataManager->settingsRepo.get();
+        if (!LocalNetwork::LanInboundIsWildcard()) {
+            settings->inbound_address = "::";
+            if (!settings->inbound_auth && settings->inbound_user.trimmed().isEmpty() && settings->inbound_pass.isEmpty()) {
+                const auto rnd = QUuid::createUuid().toString(QUuid::Id128);
+                settings->inbound_user = "rawline-" + rnd.left(6);
+                settings->inbound_pass = rnd.mid(6, 16);
+                settings->inbound_auth = true;
+            }
+            ui->actionAllow_LAN->setChecked(true);
+            MW_dialog_message(MwMessage::UpdateSettings, {});
+        }
+        const QString lan = LocalNetwork::LanAddress();
+        if (lan.isEmpty()) {
+            MessageBoxWarning(RuText("Раздать VPN (QR)"), RuText("Не найден локальный IP-адрес в сети Wi-Fi или Ethernet."));
+            return;
+        }
+        QString creds;
+        if (settings->inbound_auth && (!settings->inbound_user.trimmed().isEmpty() || !settings->inbound_pass.isEmpty())) {
+            creds = QString::fromLatin1(QUrl::toPercentEncoding(settings->inbound_user.trimmed())) + ":" +
+                    QString::fromLatin1(QUrl::toPercentEncoding(settings->inbound_pass)) + "@";
+        }
+        const QString host = lan.contains(':') ? "[" + lan + "]" : lan;
+        const QString label = QString::fromLatin1(QUrl::toPercentEncoding(QHostInfo::localHostName().isEmpty() ? QStringLiteral("Rawline") : QHostInfo::localHostName()));
+        const QString link = QString("socks5://%1%2:%3#%4").arg(creds, host).arg(settings->inbound_socks_port).arg(label);
+        QDialog dlg(this);
+        dlg.setWindowTitle(RuText("Раздать VPN на устройство (QR)"));
+        auto *lay = new QVBoxLayout(&dlg);
+        auto *hint = new QLabel(RuText("Отсканируйте QR-код в Rawline на телефоне или другом ПК в этой же локальной сети."), &dlg);
+        hint->setWordWrap(true);
+        lay->addWidget(hint);
+        lay->addWidget(ShareBlocks::Qr(&dlg, QString("SOCKS5 · %1:%2").arg(lan).arg(settings->inbound_socks_port), link));
+        lay->addWidget(ShareBlocks::Text(&dlg, RuText("Ссылка для подключения"), link, true));
+        auto *btns = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        lay->addWidget(btns);
+        dlg.exec();
     });
     applyUiMode();
     connect(ui->checkBox_VPN, &QCheckBox::clicked, this, [=,this](bool checked) { connection()->setTun(checked); });

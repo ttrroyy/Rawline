@@ -191,8 +191,8 @@ def main():
     for old, new in [
         ('\tonDemand       bool\n', '\tonDemand       bool\n\tdetoured       bool\n'),
         ('\t\tonDemand:       options.OnDemand,\n', '\t\tonDemand:       options.OnDemand,\n\t\tdetoured:       options.Detour.Tag != "",\n'),
-        ('func (w *Endpoint) InterfaceUpdated(ctx context.Context) {\n\tif !w.started.Load() {',
-         'func (w *Endpoint) InterfaceUpdated(ctx context.Context) {\n\tif !w.started.Load() || w.detoured {'),
+        ('func (w *Endpoint) InterfaceUpdated(ctx context.Context) {\n\tif w.watchBind || !w.started.Load() {',
+         'func (w *Endpoint) InterfaceUpdated(ctx context.Context) {\n\tif w.watchBind || !w.started.Load() || w.detoured {'),
     ]:
         assert text.count(old) == 1, 'sing-box WireGuard endpoint changed; review script/reality_overlay.py'
         text = text.replace(old, new)

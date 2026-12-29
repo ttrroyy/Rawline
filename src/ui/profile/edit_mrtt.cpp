@@ -4,6 +4,7 @@
 #include "include/global/Configs.hpp"
 #include "include/ui/setting/dialog_vk_relay.h"
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
@@ -19,9 +20,18 @@ EditMRTT::EditMRTT(QWidget *parent) : QWidget(parent) {
     modeHint = new QLabel(this);
     modeHint->setWordWrap(true);
     form->addRow(modeHint);
-    workers = new QSpinBox(this);
+    auto *workersRow = new QWidget(this);
+    auto *workersLayout = new QHBoxLayout(workersRow);
+    workersLayout->setContentsMargins(0, 0, 0, 0);
+    workers = new QSlider(Qt::Horizontal, workersRow);
     workers->setRange(1, Configs::mrtt::MaxWorkers);
-    form->addRow(tr("Workers"), workers);
+    workersValue = new QLabel(QString::number(workers->value()), workersRow);
+    workersValue->setMinimumWidth(32);
+    workersValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(workers, &QSlider::valueChanged, this, [this](int value) { workersValue->setText(QString::number(value)); });
+    workersLayout->addWidget(workers, 1);
+    workersLayout->addWidget(workersValue);
+    form->addRow(tr("Workers"), workersRow);
     transport = new QComboBox(this);
     transport->addItem("UDP", "udp"); transport->addItem("TCP", "tcp");
     form->addRow(tr("TURN transport"), transport);
@@ -67,6 +77,7 @@ void EditMRTT::onStart(std::shared_ptr<Configs::Profile> profile) {
     if (o->provider == "vk" && !source.startsWith("account") && !source.startsWith("server:")) source.clear();
     RelaySelectAccount(account, source);
     workers->setValue(o->workers);
+    workersValue->setText(QString::number(workers->value()));
     transport->setCurrentIndex(qMax(0, transport->findData(o->turnTransport)));
     srtp->setCurrentIndex(qMax(0, srtp->findData(o->srtpMode)));
     customTurnIps->setText(o->customTurnIps);

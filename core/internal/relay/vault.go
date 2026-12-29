@@ -32,6 +32,13 @@ func vaultKey() ([]byte, error) {
 		}
 	}
 	if e == keyring.ErrNotFound {
+		// Never overwrite the vault key when encrypted account files already exist: a transient keyring error
+		// would otherwise generate a new random key and permanently lock out existing VK/MAX bindings.
+		if dir, dirErr := vaultPath("account"); dirErr == nil {
+			if matches, _ := filepath.Glob(filepath.Join(filepath.Dir(dir), "*.aes")); len(matches) > 0 {
+				return nil, fmt.Errorf("Ключ хранилища аккаунтов временно недоступен; проверьте диспетчер учётных данных системы")
+			}
+		}
 		b := make([]byte, 32)
 		if _, e = rand.Read(b); e != nil {
 			return nil, e

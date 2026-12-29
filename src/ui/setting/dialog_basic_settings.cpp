@@ -33,6 +33,7 @@
 #include <QUuid>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QScrollArea>
 #include <QLineEdit>
 #include <QTextEdit>
 #include <QPlainTextEdit>
@@ -565,11 +566,29 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
         if (RestoreDefaultsWithConfirmation(this)) QDialog::reject();
     });
 
+    // Wrap each tab page in a QScrollArea so the dialog fits 720p screens without overflowing vertically.
+    for (int i = 0; i < ui->tabWidget->count(); ++i) {
+        QWidget *page = ui->tabWidget->widget(i);
+        if (!page || qobject_cast<QScrollArea *>(page)) continue;
+        const QString title = ui->tabWidget->tabText(i);
+        const QIcon icon = ui->tabWidget->tabIcon(i);
+        auto *scroll = new QScrollArea(ui->tabWidget);
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        ui->tabWidget->removeTab(i);
+        page->setParent(scroll);
+        scroll->setWidget(page);
+        ui->tabWidget->insertTab(i, scroll, icon, title);
+    }
+
     // The .ui geometry underruns real font metrics/translations and Qt then overlaps the rows (#1671).
     QSize want = sizeHint();
     if (const QScreen *scr = parent ? parent->screen() : screen()) {
         const QRect avail = scr->availableGeometry();
         want = want.boundedTo(QSize(avail.width() - 24, avail.height() - 72));
+        setMinimumSize(minimumSize().boundedTo(want));
     }
     resize(want);
     initialFormState = formStateWithoutDecoration();

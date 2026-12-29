@@ -27,7 +27,15 @@ func accountsList() (map[string]any, error) {
 				continue
 			}
 			if e != nil {
-				return nil, e
+				// Keep a damaged/unreadable slot visible for re-login without hiding all other bound accounts.
+				entry := map[string]any{"id": slot, "linked": false, "ready": false}
+				if provider == "max" {
+					entry["provider"], entry["name"], entry["group"] = "max", "MAX", ""
+				} else {
+					entry["provider"], entry["name"], entry["user"], entry["hashes"] = "vk", "", "", 0
+				}
+				list = append(list, entry)
+				continue
 			}
 			entry := map[string]any{"id": slot}
 			if provider == "max" {

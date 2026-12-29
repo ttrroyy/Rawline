@@ -2,7 +2,7 @@
 #include <QWidget>
 #include <QLineEdit>
 #include <QComboBox>
-#include <QSpinBox>
+#include <QSlider>
 #include <memory>
 #include "profile_editor.h"
 class QFormLayout;
@@ -20,7 +20,8 @@ private:
     QLineEdit *password;
     QComboBox *account;
     QLabel *modeHint;
-    QSpinBox *workers;
+    QSlider *workers;
+    QLabel *workersValue;
     QComboBox *transport;
     QComboBox *srtp;
     QLineEdit *customTurnIps;

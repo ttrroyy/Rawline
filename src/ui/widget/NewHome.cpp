@@ -353,6 +353,10 @@ namespace {
             *result = msg->message == WM_NCACTIVATE ? TRUE : 0;
             return true;
         }
+        if (msg->message == WM_SYSCOMMAND && (msg->wParam & 0xFFF0) == SC_MINIMIZE && qobject_cast<QDialog *>(window)) {
+            *result = 0;
+            return true;
+        }
         if (msg->message != WM_NCHITTEST) return false;
         *result = HTCLIENT;
         if (window->isMaximized() || window->isFullScreen() || window->minimumSize() == window->maximumSize()) return true;
@@ -365,6 +369,17 @@ namespace {
             if (top) *result = left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
             else if (bottom) *result = left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
             else if (left || right) *result = left ? HTLEFT : HTRIGHT;
+        }
+        if (*result == HTCLIENT) {
+            if (auto *bar = window->findChild<NewTitleBar *>()) {
+                const QPoint local = bar->mapFromGlobal(QCursor::pos());
+                if (bar->rect().contains(local)) {
+                    QWidget *child = bar->childAt(local);
+                    if (!child || (!qobject_cast<QAbstractButton *>(child) && !child->inherits("QToolButton"))) {
+                        *result = HTCAPTION;
+                    }
+                }
+            }
         }
         return true;
     }

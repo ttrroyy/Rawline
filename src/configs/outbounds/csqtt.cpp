@@ -95,7 +95,7 @@ bool csqtt::ParseFromJson(const QJsonObject &source) {
         && vkAccessToken.size() <= 4096 && !vkAccessToken.contains(QRegularExpression("[\\s\\x00-\\x1f\\x7f]"))
         && (vkAnonPath == "vkcalls" || vkAnonPath == "legacy" || vkAnonPath == "auto_js")
         && (captchaMode == "auto" || captchaMode == "wv" || captchaMode == "rjs")
-        && (version == "2.5.0" || version == "2.5.3" || version == "2.6.0" || version == "2.1.9")
+        && (version == "2.5.0" || version == "2.5.3" || version == "3.0.0" || version == "2.6.0" || version == "2.1.9")
         && (dpiSplit == "off" || dpiSplit == "light" || dpiSplit == "medium" || dpiSplit == "heavy");
 }
 bool csqtt::ParseFromLink(const QString &link) {
@@ -236,7 +236,7 @@ QString csqtt::Prepare() {
     if (server.isEmpty() || server_port < 1 || server_port > 65535) return QObject::tr("CSQTT: invalid server address or port");
     if (password.isEmpty() || (password+deviceID).contains(QRegularExpression("[|\\r\\n]"))) return QObject::tr("CSQTT: invalid connection credentials");
     if (deviceID.isEmpty()) deviceID = RelayDeviceID();
-    QString helper = "qwdtt", transport = version == "2.5.3" ? "csqttr-transport" : version == "2.6.0" ? "csqtt26-transport" : version == "2.1.9" ? "csqtt-compat" : "csqtt-transport";
+    QString helper = "qwdtt", transport = (version == "2.5.3" || version == "3.0.0") ? "csqttr-transport" : version == "2.6.0" ? "csqtt26-transport" : version == "2.1.9" ? "csqtt-compat" : "csqtt-transport";
 #ifdef Q_OS_WIN
     helper += ".exe"; transport += ".exe";
 #endif
@@ -270,7 +270,7 @@ QString csqtt::Prepare() {
     }
     config.remove("auto_hash_count"); config.remove("turn_source");
     config["backend"] = "csqtt"; config["peer"] = endpoint(server,server_port);
-    config["protocol_variant"] = version == "2.1.9" ? "compat" : version == "2.5.3" ? "csqttr" : version == "2.6.0" ? "csqtt26" : "legacy";
+    config["protocol_variant"] = version == "2.1.9" ? "compat" : (version == "2.5.3" || version == "3.0.0") ? "csqttr" : version == "2.6.0" ? "csqtt26" : "legacy";
     config["listen"] = endpoint("127.0.0.1",udp.localPort()); config["socks"] = endpoint(socksAddress,socksPort);
     config["socks_user"] = bridgeAuth; config["socks_pass"] = bridgeAuth;
     extraCoreConf = QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact)); extraCoreArgs = "-csqtt-config %s";

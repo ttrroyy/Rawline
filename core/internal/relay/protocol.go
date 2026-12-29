@@ -102,6 +102,16 @@ func Run(input io.Reader, output io.Writer) (err error) {
 		if list, err = accountsList(); err == nil {
 			p.emit("result", "", list)
 		}
+	case "accounts-export":
+		var res map[string]any
+		if res, err = exportAccountsTransfer(r.Account, r.Value); err == nil {
+			p.emit("result", "", res)
+		}
+	case "accounts-import":
+		var res map[string]any
+		if res, err = importAccountsTransfer(r.ID, r.Value); err == nil {
+			p.emit("result", "", res)
+		}
 	case "account-turn":
 		var turn map[string]any
 		if turn, err = p.accountTurn(strings.HasPrefix(r.Account, "max")); err == nil {

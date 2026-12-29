@@ -90,11 +90,22 @@ EditWdttPlus::EditWdttPlus(QWidget *parent) : QWidget(parent) {
         if (hashProcess->state() != QProcess::NotRunning) stopHashCheck();
         else startHashCheck();
     });
-    workers = new QComboBox(this);
+    auto *workersRow = new QWidget(this);
+    auto *workersLayout = new QHBoxLayout(workersRow);
+    workersLayout->setContentsMargins(0, 0, 0, 0);
+    workers = new QSlider(Qt::Horizontal, workersRow);
     workers->setObjectName("wdttPlusWorkers");
+    workersValue = new QLabel(workersRow);
+    workersValue->setMinimumWidth(32);
+    workersValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(workers, &QSlider::valueChanged, this, [this](int index) {
+        if (index >= 0 && index < workerSteps.size()) workersValue->setText(QString::number(workerSteps[index]));
+    });
+    workersLayout->addWidget(workers, 1);
+    workersLayout->addWidget(workersValue);
     connect(hashSource, &QComboBox::currentIndexChanged, this, [this] { updateSource(); });
     updateWorkers(18);
-    form->addRow(tr("Workers"), workers);
+    form->addRow(tr("Workers"), workersRow);
     captcha = new QComboBox(this);
     captcha->setObjectName("wdttPlusCaptcha");
     captcha->addItem(tr("Automatic, with browser fallback"), "auto");
@@ -295,7 +306,7 @@ bool EditWdttPlus::onEnd() {
     o->autoHashCount = autoHashCount->value();
     if (!automatic && (values != o->hashes || previousHashSource != "manual")) o->manualRelayHashes = true;
     o->hashes = values;
-    o->workers = workers->currentData().toInt();
+    o->workers = selectedWorkers();
     o->captchaMode = captcha->currentData().toString();
     o->tcpOnly = tcpOnly->isChecked(); o->turnSni = turnSni->text().trimmed().toLower();
     o->rtMasque = rtMasque->isChecked(); o->rtMasqueServerBootstrap = serverBootstrap->isChecked();
@@ -314,12 +325,20 @@ bool EditWdttPlus::onEnd() {
     return true;
 }
 
+int EditWdttPlus::selectedWorkers() const {
+    const int idx = workers->value();
+    return (idx >= 0 && idx < workerSteps.size()) ? workerSteps[idx] : 18;
+}
+
 void EditWdttPlus::updateWorkers(int requested) {
-    if (requested < 0) requested = workers->currentData().toInt();
+    if (requested < 0) requested = selectedWorkers();
     const int selected = Configs::wdttplus::NormalizeWorkers(requested, maxWorkers);
     const QSignalBlocker blocker(workers);
-    workers->clear();
+    workerSteps.clear();
     for (int count = 9; count <= Configs::wdttplus::WorkerLimit(maxWorkers); count += 9)
-        workers->addItem(QString::number(count), count);
-    workers->setCurrentIndex(workers->findData(selected));
+        workerSteps.append(count);
+    workers->setRange(0, qMax(0, workerSteps.size() - 1));
+    const int idx = qMax(0, workerSteps.indexOf(selected));
+    workers->setValue(idx);
+    if (idx < workerSteps.size()) workersValue->setText(QString::number(workerSteps[idx]));
 }

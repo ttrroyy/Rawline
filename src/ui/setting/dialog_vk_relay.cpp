@@ -603,46 +603,6 @@ QWidget *RelaySourceRow(QComboBox *picker) {
     auto *layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(picker, 1);
-    auto *bind = new QPushButton(RuText("Привязать"), row);
-    bind->setObjectName("relayBindAccount");
-    bind->setToolTip(RuText("Привязка добавляет аккаунт в список. Источник TURN профиля она не меняет: выберите аккаунт в списке сами."));
-    auto *menu = new QMenu(bind);
-    bind->setMenu(menu);
-    layout->addWidget(bind);
-    auto *task = new RelayTask(row);
-    for (const auto &provider : {QStringLiteral("vk"), QStringLiteral("max")}) {
-        auto *action = menu->addAction(provider == "vk" ? RuText("Аккаунт VK") : RuText("Аккаунт MAX"));
-        action->setObjectName(provider == "vk" ? "relayAddVK" : "relayAddMax");
-        QObject::connect(action, &QAction::triggered, row, [=] {
-            if (task->running() || (provider == "max" && !ConfirmMaxRisk(row->window()))) return;
-            bind->setEnabled(false);
-            auto added = std::make_shared<QString>();
-            auto failure = std::make_shared<QString>();
-            auto first = std::make_shared<bool>(false);
-            relayAccountLogin(task, provider, relayLoginTheme(row), [=](const QJsonObject &event) {
-                if (event["type"] == "result" || event["type"] == "done") {
-                    *added = event["slot"].toString();
-                    *first = event["first"].toBool();
-                }
-                if (event["type"] == "error") *failure = RuText(event["text"].toString());
-                if (event["type"] == "error" || event["type"] == "cancelled") added->clear();
-                if (event["type"] != "finished") return;
-                bind->setEnabled(true);
-                if (!failure->isEmpty()) QMessageBox::warning(row->window(), RuText("Источник TURN"), *failure);
-                if (added->isEmpty()) return;
-                // The new account's name comes with the list.
-                task->start({{"operation", "accounts-list"}}, [=](const QJsonObject &event) {
-                    if (event["type"] != "result") return;
-                    const auto value = event["value"].toObject();
-                    relayRememberAccounts(value);
-                    for (const auto &entry : value["accounts"].toArray()) {
-                        const auto account = entry.toObject();
-                        if (account["id"] == *added && account["linked"].toBool()) RelayAccountBound(picker, account, *first);
-                    }
-                });
-            });
-        });
-    }
     return row;
 }
 // Puts a newly bound account in the picker's list. The chosen source stays what it was: with no account of the service
@@ -1819,7 +1779,11 @@ DialogAccountLab::DialogAccountLab(QWidget *parent) : RelayDialog(parent) {
     accountLayout->addLayout(accountButtons);
     auto *relink = new QPushButton(RuText("Войти заново"), this);
     auto *unlink = new QPushButton(RuText("Отвязать"), this);
-    for (auto *button : {relink, unlink}) accountButtons->addWidget(button);
+    auto *exportBtn = new QPushButton(RuText("Экспорт"), this);
+    exportBtn->setObjectName("accountLabExport");
+    auto *importBtn = new QPushButton(RuText("Импорт"), this);
+    importBtn->setObjectName("accountLabImport");
+    for (auto *button : {relink, unlink, exportBtn, importBtn}) accountButtons->addWidget(button);
     accountButtons->addStretch();
     relink->setEnabled(false);
     unlink->setEnabled(false);
@@ -1840,6 +1804,8 @@ DialogAccountLab::DialogAccountLab(QWidget *parent) : RelayDialog(parent) {
         const bool chosen = !*busy && !selectedAccount().isEmpty();
         relink->setEnabled(chosen);
         unlink->setEnabled(chosen);
+        exportBtn->setEnabled(!*busy && !(*shown)["accounts"].toArray().isEmpty());
+        importBtn->setEnabled(!*busy);
         // Before the first reading the free places are not known: the sign-in checks them itself.
         addVK->setEnabled(!*busy && (shown->isEmpty() || !(*shown)["free_vk"].toString().isEmpty()));
         addMax->setEnabled(!*busy && (shown->isEmpty() || !(*shown)["free_max"].toString().isEmpty()));
@@ -1958,6 +1924,107 @@ DialogAccountLab::DialogAccountLab(QWidget *parent) : RelayDialog(parent) {
             if (event["type"] == "finished") (*reloadAccounts)();
         });
     });
+    const auto runExport = [=, this](bool qrMode, bool allAccounts) {
+        if (*busy) return;
+        const auto acc = selectedAccount();
+        const QString slot = allAccounts ? QString() : acc["id"].toString();
+        if (!allAccounts && slot.isEmpty()) {
+            QMessageBox::information(this, RuText("Экспорт привязки"), RuText("Выберите аккаунт в списке."));
+            return;
+        }
+        bool ok = false;
+        const QString pass = QInputDialog::getText(this, RuText("Пароль для шифрования"),
+            RuText("Задайте пароль (не менее 4 символов). Он понадобится при импорте на другом устройстве:"),
+            QLineEdit::Password, QString(), &ok);
+        if (!ok || pass.isEmpty()) return;
+        if (pass.size() < 4) {
+            QMessageBox::warning(this, RuText("Экспорт привязки"), RuText("Пароль должен содержать не менее 4 символов."));
+            return;
+        }
+        *busy = true;
+        updateButtons();
+        status->clear();
+        QJsonObject req{{"operation", "accounts-export"}, {"value", pass}};
+        if (!slot.isEmpty()) req["account"] = slot;
+        accountTask->start(req, [=, this](const QJsonObject &event) {
+            if (event["type"] == "error") status->setText(RuText(event["text"].toString()));
+            if (event["type"] == "result") {
+                const QString payload = event["value"].toObject()["payload"].toString();
+                if (qrMode) {
+                    QDialog dlg(this);
+                    dlg.setWindowTitle(RuText("QR-код привязки"));
+                    auto *lay = new QVBoxLayout(&dlg);
+                    lay->addWidget(ShareBlocks::Qr(&dlg, RuText("Отсканируйте в Rawline на другом устройстве"), payload));
+                    lay->addWidget(ShareBlocks::Text(&dlg, RuText("Зашифрованный код"), payload, true));
+                    auto *closeBtn = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+                    connect(closeBtn, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+                    lay->addWidget(closeBtn);
+                    dlg.exec();
+                } else {
+                    const QString path = NativeFileDialog::GetSaveFileName(this, RuText("Сохранить привязку"),
+                        QDir::homePath() + "/rawline-accounts.rawacc", RuText("Привязка Rawline (*.rawacc);;Все файлы (*)"));
+                    if (!path.isEmpty()) {
+                        QFile f(path);
+                        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                            f.write(payload.toUtf8());
+                            f.close();
+                            status->setText(RuText("Привязка сохранена в зашифрованный файл."));
+                        } else {
+                            QMessageBox::warning(this, RuText("Экспорт привязки"), RuText("Не удалось записать файл."));
+                        }
+                    }
+                }
+            }
+            if (event["type"] == "finished") {
+                *busy = false;
+                updateButtons();
+            }
+        });
+    };
+    auto *exportMenu = new QMenu(exportBtn);
+    exportMenu->addAction(RuText("Выбранный аккаунт → QR-код"), this, [=] { runExport(true, false); });
+    exportMenu->addAction(RuText("Выбранный аккаунт → файл (.rawacc)"), this, [=] { runExport(false, false); });
+    exportMenu->addAction(RuText("Все аккаунты → файл (.rawacc)"), this, [=] { runExport(false, true); });
+    exportBtn->setMenu(exportMenu);
+
+    const auto runImportPayload = [=, this](const QString &payload) {
+        if (*busy || payload.trimmed().isEmpty()) return;
+        bool ok = false;
+        const QString pass = QInputDialog::getText(this, RuText("Импорт привязки"),
+            RuText("Введите пароль, заданный при экспорте:"), QLineEdit::Password, QString(), &ok);
+        if (!ok || pass.isEmpty()) return;
+        *busy = true;
+        updateButtons();
+        status->clear();
+        accountTask->start({{"operation", "accounts-import"}, {"id", payload.trimmed()}, {"value", pass}}, [=, this](const QJsonObject &event) {
+            if (event["type"] == "error") status->setText(RuText(event["text"].toString()));
+            if (event["type"] == "result") {
+                const int n = event["value"].toObject()["imported"].toInt();
+                status->setText(RuText("Импортировано аккаунтов: %1").arg(n));
+            }
+            if (event["type"] == "finished") (*reloadAccounts)();
+        });
+    };
+    auto *importMenu = new QMenu(importBtn);
+    importMenu->addAction(RuText("Из файла (.rawacc)"), this, [=, this] {
+        const QString path = NativeFileDialog::GetOpenFileName(this, RuText("Открыть файл привязки"),
+            QDir::homePath(), RuText("Привязка Rawline (*.rawacc);;Все файлы (*)"));
+        if (path.isEmpty()) return;
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) {
+            QMessageBox::warning(this, RuText("Импорт привязки"), RuText("Не удалось открыть файл."));
+            return;
+        }
+        runImportPayload(QString::fromUtf8(f.read(512 * 1024)));
+    });
+    importMenu->addAction(RuText("Вставить код (из QR / буфера)"), this, [=, this] {
+        bool ok = false;
+        const QString code = QInputDialog::getText(this, RuText("Импорт привязки"),
+            RuText("Вставьте код rawline-acc://v1/...:"), QLineEdit::Normal, QString(), &ok);
+        if (ok && !code.trimmed().isEmpty()) runImportPayload(code);
+    });
+    importBtn->setMenu(importMenu);
+
     connect(this, &QDialog::finished, accountTask, &RelayTask::cancel);
 }
 

@@ -2,6 +2,7 @@
 #include <QWidget>
 #include <QLineEdit>
 #include <QComboBox>
+#include <QSlider>
 #include <QSpinBox>
 #include <array>
 #include <memory>
@@ -44,7 +45,10 @@ private:
     void stopHashCheck();
     void consumeHashCheckOutput();
     void finishHashCheck();
-    QComboBox *workers;
+    QSlider *workers;
+    QLabel *workersValue;
+    QList<int> workerSteps;
+    int selectedWorkers() const;
     int maxWorkers = 0;
     void updateWorkers(int requested = -1);
     void updateSource();
