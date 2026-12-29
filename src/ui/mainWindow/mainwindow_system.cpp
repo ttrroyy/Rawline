@@ -399,6 +399,119 @@ void MainWindow::OpenDashboard() {
     });
 }
 
+namespace {
+    QString formatMarkdownInlineHtml(const QString &line) {
+        QString s = line.trimmed();
+        // Replace markdown links [label](url) with label.
+        static const QRegularExpression linkRe(QStringLiteral(R"(\[([^\]]+)\]\([^)]+\))"));
+        s.replace(linkRe, QStringLiteral(R"(\1)"));
+        // Escape HTML first, then restore **bold** and `code`.
+        s = s.toHtmlEscaped();
+        static const QRegularExpression boldRe(QStringLiteral(R"(\*\*([^*]+)\*\*)"));
+        s.replace(boldRe, QStringLiteral(R"(<b>\1</b>)"));
+        static const QRegularExpression codeRe(QStringLiteral(R"(`([^`]+)`)"));
+        s.replace(codeRe, QStringLiteral(R"(<code>\1</code>)"));
+        return s;
+    }
+
+    QString formatReleaseNotesHtml(const QString &versionLabel, const QString &rawBody) {
+        QString body = rawBody;
+        body.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+        // Strip HTML comments (e.g. update metadata blocks).
+        static const QRegularExpression commentRe(QStringLiteral(R"(<!--[\s\S]*?-->)"));
+        body.remove(commentRe);
+
+        const QStringList lines = body.split(QLatin1Char('\n'));
+        static const QRegularExpression headingRe(QStringLiteral(R"(^\s*(#{1,4})\s+(.+?)\s*$)"));
+        static const QRegularExpression bulletRe(QStringLiteral(R"(^\s*(?:[-*•]|\d+\.)\s+(.+?)\s*$)"));
+        static const QRegularExpression hrRe(QStringLiteral(R"(^\s*[-*_]{3,}\s*$)"));
+
+        auto isWhatsNewHeading = [](const QString &title) {
+            const QString low = title.toLower();
+            return low.contains(QStringLiteral("что нового")) ||
+                   low.contains(QStringLiteral("what's new")) ||
+                   low.contains(QStringLiteral("whats new")) ||
+                   low.contains(QStringLiteral("изменени")) ||
+                   low.contains(QStringLiteral("changelog"));
+        };
+        auto isStopHeading = [](const QString &title) {
+            const QString low = title.toLower();
+            return low.contains(QStringLiteral("sha256")) ||
+                   low.contains(QStringLiteral("checksum")) ||
+                   low.contains(QStringLiteral("контрольн")) ||
+                   low.contains(QStringLiteral("установк")) ||
+                   low.contains(QStringLiteral("скачать")) ||
+                   low.contains(QStringLiteral("download"));
+        };
+
+        QString sectionTitle;
+        QStringList items;
+        int startIdx = -1;
+        int startLevel = 0;
+
+        for (int i = 0; i < lines.size(); ++i) {
+            const auto m = headingRe.match(lines[i]);
+            if (m.hasMatch() && isWhatsNewHeading(m.captured(2))) {
+                startIdx = i + 1;
+                startLevel = m.captured(1).size();
+                sectionTitle = m.captured(2).trimmed();
+                break;
+            }
+        }
+
+        if (startIdx >= 0) {
+            for (int i = startIdx; i < lines.size(); ++i) {
+                const QString &line = lines[i];
+                if (hrRe.match(line).hasMatch()) break;
+                const auto hm = headingRe.match(line);
+                if (hm.hasMatch()) {
+                    const int lvl = hm.captured(1).size();
+                    if (lvl <= startLevel || isStopHeading(hm.captured(2))) break;
+                    continue;
+                }
+                const auto bm = bulletRe.match(line);
+                if (bm.hasMatch()) {
+                    items << bm.captured(1).trimmed();
+                }
+            }
+        }
+
+        if (items.isEmpty()) {
+            // Fallback: collect bullet items from the release body, ignoring badges/tables/checksums.
+            for (const QString &line : lines) {
+                const auto hm = headingRe.match(line);
+                if (hm.hasMatch() && isStopHeading(hm.captured(2))) break;
+                const auto bm = bulletRe.match(line);
+                if (bm.hasMatch()) {
+                    items << bm.captured(1).trimmed();
+                }
+            }
+        }
+
+        if (sectionTitle.isEmpty()) {
+            sectionTitle = versionLabel.isEmpty()
+                               ? RuText("Что нового")
+                               : RuText("Что нового в %1").arg(versionLabel);
+        }
+
+        QString html;
+        html += QStringLiteral("<p style=\"margin:0 0 8px 0;\"><b>%1</b> %2</p>")
+                    .arg(QObject::tr("Update found:").toHtmlEscaped(), versionLabel.toHtmlEscaped());
+        if (!items.isEmpty()) {
+            html += QStringLiteral("<p style=\"margin:0 0 6px 0;\"><b>%1</b></p>")
+                        .arg(formatMarkdownInlineHtml(sectionTitle));
+            html += QStringLiteral("<ul style=\"margin:0; padding-left:18px;\">");
+            const int limit = qMin(items.size(), 25);
+            for (int i = 0; i < limit; ++i) {
+                html += QStringLiteral("<li style=\"margin-bottom:4px;\">%1</li>")
+                            .arg(formatMarkdownInlineHtml(items[i]));
+            }
+            html += QStringLiteral("</ul>");
+        }
+        return html;
+    }
+}
+
 void MainWindow::CheckUpdate() {
     QString search;
 #ifdef Q_OS_WIN
@@ -452,7 +565,7 @@ void MainWindow::CheckUpdate() {
         return;
     }
 
-    QString assets_name, release_digest, release_download_url, release_url, release_note, note_pre_release;
+    QString assets_name, release_name, release_digest, release_download_url, release_url, release_note, note_pre_release;
     QJsonArray array = QString2QJsonArray(resp.data);
     for (const QJsonValue value : array) {
         QJsonObject release = value.toObject();
@@ -462,6 +575,8 @@ void MainWindow::CheckUpdate() {
                 if (!release_download_url.isEmpty() && !ReleaseVersion::IsNewer(
                         ReleaseVersion::FromAsset(asset["name"].toString()), ReleaseVersion::FromAsset(assets_name))) continue;
                 note_pre_release = release["prerelease"].toBool() ? " (Pre-release)" : "";
+                release_name = release["name"].toString().trimmed();
+                if (release_name.isEmpty()) release_name = release["tag_name"].toString().trimmed();
                 release_url = release["html_url"].toString();
                 release_note = release["body"].toString();
                 assets_name = asset["name"].toString();
@@ -493,8 +608,10 @@ void MainWindow::CheckUpdate() {
 #ifdef Q_OS_MACOS
         allow_updater = false;
 #endif
+        const QString displayVersion = release_name.isEmpty() ? assets_name : release_name;
         QMessageBox box(QMessageBox::Question, QObject::tr("Update") + note_pre_release,
-                        QObject::tr("Update found: %1\nRelease note:\n%2").arg(assets_name, release_note));
+                        formatReleaseNotesHtml(displayVersion, release_note));
+        box.setTextFormat(Qt::RichText);
         if (headlessSameInstall) {
             box.setInformativeText(tr("Update is unavailable while a background Rawline (PID %1) runs from this installation; stop it first.")
                                        .arg(headless->pid));
