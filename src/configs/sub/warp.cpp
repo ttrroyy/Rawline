@@ -289,21 +289,38 @@ namespace Configs_network {
                                             : RuText("Проверяю подключение через «%2»: %1…").arg(title, serverName));
             auto check = CheckWarp(profile, serverId, sessionId);
             if (!check.connected() && !check.unsupported && profile->Masque() != nullptr) {
-                // Many VPN servers block outbound UDP:443 (QUIC); Cloudflare MASQUE also listens on 2408, 4500, 500.
                 auto *masque = profile->Masque();
                 const int defaultPort = masque->server_port;
-                for (const int altPort : {2408, 4500, 500}) {
-                    if (altPort == defaultPort || cancelled()) continue;
-                    masque->server_port = altPort;
-                    progress(RuText("Проверяю MASQUE (порт %1)…").arg(altPort));
-                    const auto altCheck = CheckWarp(profile, serverId, sessionId);
-                    if (altCheck.connected() || altCheck.unsupported) {
-                        check = altCheck;
-                        break;
+                const int defaultHttpVersion = masque->http_version;
+                if (!masque->detour_handshake_only && masque->handshake_region.isEmpty() && !cancelled()) {
+                    // When a server blocks outbound UDP (QUIC), MASQUE over HTTP/2 (TCP:443) works over pure TCP.
+                    masque->http_version = 2;
+                    masque->server_port = 443;
+                    progress(RuText("Проверяю MASQUE (HTTP/2 TCP)…"));
+                    const auto h2Check = CheckWarp(profile, serverId, sessionId);
+                    if (h2Check.connected() || h2Check.unsupported) {
+                        check = h2Check;
+                    } else {
+                        details << QStringLiteral("%1 (HTTP/2): %2").arg(title, h2Check.error);
+                        masque->http_version = defaultHttpVersion;
+                        masque->server_port = defaultPort;
                     }
-                    details << QStringLiteral("%1 (:%2): %3").arg(title).arg(altPort).arg(altCheck.error);
                 }
-                if (!check.connected() && !check.unsupported) masque->server_port = defaultPort;
+                if (!check.connected() && !check.unsupported) {
+                    // Many VPN servers block outbound UDP:443 (QUIC); Cloudflare MASQUE also listens on 2408, 4500, 500.
+                    for (const int altPort : {2408, 4500, 500}) {
+                        if (altPort == defaultPort || cancelled()) continue;
+                        masque->server_port = altPort;
+                        progress(RuText("Проверяю MASQUE (порт %1)…").arg(altPort));
+                        const auto altCheck = CheckWarp(profile, serverId, sessionId);
+                        if (altCheck.connected() || altCheck.unsupported) {
+                            check = altCheck;
+                            break;
+                        }
+                        details << QStringLiteral("%1 (:%2): %3").arg(title).arg(altPort).arg(altCheck.error);
+                    }
+                    if (!check.connected() && !check.unsupported) masque->server_port = defaultPort;
+                }
             }
             // The plain WireGuard draft is the one an address search starts from.
             if (draft.profile == nullptr || check.connected() || check.unsupported) {
