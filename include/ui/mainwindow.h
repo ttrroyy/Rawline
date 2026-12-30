@@ -579,7 +579,8 @@ private:
     QHash<int, QString> m_scannerNames;
     bool m_scannerPanelShown = false;
 
-    void CheckUpdate();
+    void CheckUpdate(bool silent = false);
+    void setAvailableUpdate(const QString &version);
 
     void OpenDashboard();
 

@@ -13,6 +13,8 @@
 #include <QJsonObject>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPixmap>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QThread>
@@ -33,6 +35,7 @@
 #include "include/engine/services/Dashboard.h"
 #include "include/engine/supervisor/CoreSupervisor.h"
 #include "include/global/Configs.hpp"
+#include "include/global/RuText.h"
 #include "include/global/HTTPRequestHelper.hpp"
 #include "include/global/LocalNetwork.hpp"
 #include "include/global/Logger.hpp"
@@ -512,7 +515,35 @@ namespace {
     }
 }
 
-void MainWindow::CheckUpdate() {
+void MainWindow::setAvailableUpdate(const QString &version) {
+    const bool hasUpdate = !version.trimmed().isEmpty();
+    if (newHome) newHome->setUpdateAvailable(hasUpdate);
+    if (!ui || !ui->actionCheck_For_Update) return;
+    if (hasUpdate) {
+        QString label = version.trimmed();
+        if (label.startsWith(QStringLiteral("Rawline "), Qt::CaseInsensitive)) {
+            label = label.mid(8).trimmed();
+        }
+        ui->actionCheck_For_Update->setText(RuText("Обновить до %1").arg(label));
+        QPixmap pm(14, 14);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(NewStyle::light() ? NewStyle::accent() : Qt::white);
+        p.drawEllipse(QPointF(10.0, 4.0), 3.5, 3.5);
+        p.end();
+        const QIcon dotIcon(pm);
+        ui->actionCheck_For_Update->setIcon(dotIcon);
+        if (ui->menu_program) ui->menu_program->setIcon(dotIcon);
+    } else {
+        ui->actionCheck_For_Update->setText(tr("Check Update"));
+        ui->actionCheck_For_Update->setIcon(QIcon());
+        if (ui->menu_program) ui->menu_program->setIcon(QIcon());
+    }
+}
+
+void MainWindow::CheckUpdate(bool silent) {
     QString search;
 #ifdef Q_OS_WIN
 #  ifdef Q_PROCESSOR_ARM_64
@@ -543,9 +574,11 @@ void MainWindow::CheckUpdate() {
 #  endif
 #endif
     if (search.isEmpty()) {
-        runOnUiThread([=,this] {
-            MessageBoxWarning(QObject::tr("Update"), QObject::tr("Not official support platform"));
-        });
+        if (!silent) {
+            runOnUiThread([=,this] {
+                MessageBoxWarning(QObject::tr("Update"), QObject::tr("Not official support platform"));
+            });
+        }
         return;
     }
 
@@ -554,14 +587,18 @@ void MainWindow::CheckUpdate() {
     options.strictTls = true;
     const QString forkRepository = QStringLiteral(RAWLINE_REPOSITORY);
     if (forkRepository.isEmpty()) {
-        runOnUiThread([=,this] { MessageBoxInfo(tr("Update"), tr("This Rawline build has no update repository configured.")); });
+        if (!silent) {
+            runOnUiThread([=,this] { MessageBoxInfo(tr("Update"), tr("This Rawline build has no update repository configured.")); });
+        }
         return;
     }
     auto resp = NetworkRequestHelper::HttpGet("https://api.github.com/repos/" + forkRepository + "/releases", options);
     if (!resp.error.isEmpty()) {
-        runOnUiThread([=,this] {
-            MessageBoxWarning(QObject::tr("Update"), QObject::tr("Requesting update error: %1").arg(resp.error + "\n" + resp.data));
-        });
+        if (!silent) {
+            runOnUiThread([=,this] {
+                MessageBoxWarning(QObject::tr("Update"), QObject::tr("Requesting update error: %1").arg(resp.error + "\n" + resp.data));
+            });
+        }
         return;
     }
 
@@ -589,10 +626,15 @@ void MainWindow::CheckUpdate() {
 
     if (release_download_url.isEmpty() || !isNewer(assets_name)) {
         runOnUiThread([=,this] {
-            MessageBoxInfo(QObject::tr("Update"), QObject::tr("No update"));
+            setAvailableUpdate(QString());
+            if (!silent) MessageBoxInfo(QObject::tr("Update"), QObject::tr("No update"));
         });
         return;
     }
+
+    const QString foundVersion = release_name.isEmpty() ? assets_name : release_name;
+    runOnUiThread([this, foundVersion] { setAvailableUpdate(foundVersion); });
+    if (silent) return;
 
     runOnUiThread([=,this] {
         const auto headless = Sys::HostPresence::OtherHeadless();

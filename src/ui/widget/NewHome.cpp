@@ -1527,6 +1527,11 @@ void NewTile::paintEvent(QPaintEvent *) {
         p.drawText(r.adjusted(8, 0, -8, 0), Qt::AlignCenter, p.fontMetrics().elidedText(text(), Qt::ElideRight, int(r.width() - 16)));
         break;
     }
+    if (m_badgeDot) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(NewStyle::light() ? NewStyle::accent() : Qt::white);
+        p.drawEllipse(QPointF(r.right() - 7.0, r.top() + 7.0), 4.0, 4.0);
+    }
 }
 
 NewSwitch::NewSwitch(const QString &label, QWidget *parent) : QAbstractButton(parent) {
@@ -3363,6 +3368,10 @@ void NewHome::showGroupPicker() {
     QWidget *anchor = m_chip;
     guardReopen(popup, anchor);
     popup->showAt(anchor->mapToGlobal(QPoint(0, anchor->height() + 6)));
+}
+
+void NewHome::setUpdateAvailable(bool available) {
+    if (m_more) m_more->setBadgeDot(available);
 }
 
 void NewHome::showMoreMenu() {

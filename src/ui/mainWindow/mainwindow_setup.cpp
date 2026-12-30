@@ -398,7 +398,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         m_autoSelectorDialog->raise();
         m_autoSelectorDialog->activateWindow();
     });
-    connect(ui->actionCheck_For_Update, &QAction::triggered, this, [=,this] { runOnNewThread([=,this] { CheckUpdate(); }); });
+    connect(ui->actionCheck_For_Update, &QAction::triggered, this, [=,this] { runOnNewThread([=,this] { CheckUpdate(false); }); });
+    QTimer::singleShot(4000, this, [this] {
+        if (ui->actionCheck_For_Update->isEnabled()) {
+            runOnNewThread([this] { CheckUpdate(true); });
+        }
+    });
     connect(ui->actionAbout, &QAction::triggered, this, [this] { ShowAboutBox(this); });
     connect(ui->actionUpdate_Rule_Sets, &QAction::triggered, this, [] {
         Engine::AssetUpdates::UpdateRuleSets([](const Engine::AssetUpdates::RuleSetResult &result) {

@@ -95,6 +95,7 @@ public:
     void setSpinning(bool spinning);
     void setTextSize(qreal px) { m_textSize = px; updateGeometry(); update(); }
     void setFlat(bool flat) { m_flat = flat; update(); }
+    void setBadgeDot(bool on) { if (m_badgeDot != on) { m_badgeDot = on; update(); } }
     void setCompactTab(bool compact);
     bool compactTab() const { return m_compactTab; }
     int tabLabelWidth() const;
@@ -116,6 +117,7 @@ private:
     bool m_selected = false;
     bool m_hover = false;
     bool m_flat = false;
+    bool m_badgeDot = false;
     bool m_compactTab = false;
     qreal m_textSize = 14;
     qreal m_press = 0;
@@ -266,6 +268,7 @@ public:
     bool attached() const { return m_attached; }
     void groupChanged();
     void refreshWarpMark();
+    void setUpdateAvailable(bool available);
 
     // Opens the tab of a page of the lower panel; nothing while the classic interface is on.
     void showPage(const QWidget *page);
