@@ -255,10 +255,11 @@ void MainWindow::on_menu_export_config_triggered() {
     if (const auto *wg = dynamic_cast<const Configs::wireguard *>(ent->outbound.get())) {
         const auto config = wg->ExportWireGuardConf();
         if (!config.isEmpty()) {
-            auto *save = buttons->addButton(tr("Export WireGuard (.conf)"), QDialogButtonBox::ActionRole);
-            connect(save, &QPushButton::clicked, &dialog, [this, &dialog, config] {
-                const auto path = NativeFileDialog::getSaveFileName(&dialog, tr("Export WireGuard (.conf)"),
-                    QStringLiteral("wireguard.conf"), QStringLiteral("WireGuard (*.conf)"));
+            const QString label = wg->enable_amnezia ? tr("Export AmneziaWG (.conf)") : tr("Export WireGuard (.conf)");
+            const QString defaultFile = wg->enable_amnezia ? QStringLiteral("amneziawg.conf") : QStringLiteral("wireguard.conf");
+            auto *save = buttons->addButton(label, QDialogButtonBox::ActionRole);
+            connect(save, &QPushButton::clicked, &dialog, [this, &dialog, config, label, defaultFile] {
+                const auto path = NativeFileDialog::getSaveFileName(&dialog, label, defaultFile, QStringLiteral("WireGuard / AmneziaWG (*.conf)"));
                 if (path.isEmpty()) return;
                 QSaveFile file(path);
                 const auto data = config.toUtf8();

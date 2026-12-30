@@ -292,7 +292,20 @@ namespace Configs_network {
                 auto *masque = profile->Masque();
                 const int defaultPort = masque->server_port;
                 const int defaultHttpVersion = masque->http_version;
-                if (!masque->detour_handshake_only && masque->handshake_region.isEmpty() && !cancelled()) {
+                const QString defaultSni = masque->tls != nullptr ? masque->tls->server_name : QString();
+                if (masque->tls != nullptr && defaultSni.isEmpty() && !cancelled()) {
+                    // Some networks reject a TLS ClientHello without SNI with handshake_failure.
+                    masque->tls->server_name = QStringLiteral("masque.cloudflareclient.com");
+                    progress(RuText("Проверяю MASQUE (SNI: masque.cloudflareclient.com)…"));
+                    const auto sniCheck = CheckWarp(profile, serverId, sessionId);
+                    if (sniCheck.connected() || sniCheck.unsupported) {
+                        check = sniCheck;
+                    } else {
+                        details << QStringLiteral("%1 (SNI): %2").arg(title, sniCheck.error);
+                        masque->tls->server_name = defaultSni;
+                    }
+                }
+                if (!check.connected() && !check.unsupported && !masque->detour_handshake_only && masque->handshake_region.isEmpty() && !cancelled()) {
                     // When a server blocks outbound UDP (QUIC), MASQUE over HTTP/2 (TCP:443) works over pure TCP.
                     masque->http_version = 2;
                     masque->server_port = 443;

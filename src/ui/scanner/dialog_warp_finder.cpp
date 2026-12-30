@@ -355,13 +355,17 @@ void DialogWarpFinder::showHits(const QList<Scanner::WarpHit> &hits) {
     const QString unknown(QChar(0x2014));
     const QColor mutedToken = themeManager()->tokens.muted;
     const QBrush muted(mutedToken.isValid() ? mutedToken : resultsView->palette().color(QPalette::Disabled, QPalette::Text));
+    const QColor warnToken = themeManager()->tokens.warning.isValid() ? themeManager()->tokens.warning : QColor(0xF5, 0x9E, 0x0B);
+    const QBrush warnBrush(warnToken);
     QTreeWidgetItem *select = nullptr;
     for (const auto &hit : ordered) {
         const auto &entry = hit.entry;
         auto *item = new QTreeWidgetItem(resultsView);
         item->setSizeHint(kWarpFinderEndpointColumn, QSize(0, resultsView->fontMetrics().height() + 10));
         item->setText(kWarpFinderEndpointColumn, Scanner::FormatTarget(entry.cidr, entry.port));
-        item->setText(kWarpFinderNodeColumn, hit.node.isEmpty() ? unknown : hit.node);
+        const bool isDme = hit.node.compare(QLatin1String("DME"), Qt::CaseInsensitive) == 0;
+        item->setText(kWarpFinderNodeColumn, isDme ? QStringLiteral("DME (DPI)") : (hit.node.isEmpty() ? unknown : hit.node));
+        if (isDme) item->setForeground(kWarpFinderNodeColumn, warnBrush);
         item->setText(kWarpFinderLatencyColumn, entry.latencyMs > 0 ? IpEntriesModel::tr("%1 ms").arg(entry.latencyMs) : unknown);
         item->setText(kWarpFinderLossColumn, entry.lossPct >= 0 ? QStringLiteral("%1%").arg(entry.lossPct) : unknown);
         for (const int column : {kWarpFinderLatencyColumn, kWarpFinderLossColumn}) {

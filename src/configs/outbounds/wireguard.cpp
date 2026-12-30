@@ -1015,20 +1015,53 @@ namespace Configs {
     }
 
     QString wireguard::ExportWireGuardConf() const {
-        if (enable_amnezia || !obfs_type.isEmpty() || !peer->reserved.isEmpty()) return {};
-        bool numeric = false;
-        peer->persistent_keepalive.toInt(&numeric);
-        if (!peer->persistent_keepalive.isEmpty() && !numeric) return {};
+        if (!obfs_type.isEmpty() || peer == nullptr) return {};
+        const QString keepalive = peer->persistent_keepalive.trimmed();
+        if (!keepalive.isEmpty() && !Checks::WireguardKeepalive(keepalive).isEmpty()) return {};
         const QString endpoint = ::DisplayAddress(peer->address, peer->port);
-        const QStringList values{private_key, peer->public_key, peer->pre_shared_key, address.join(','), dns.join(','), endpoint};
+        const QStringList values{private_key, peer->public_key, peer->pre_shared_key, address.join(','), dns.join(','), endpoint,
+                                 h1, h2, h3, h4, i1, i2, i3, i4, i5, header_protection_key, content_padding_addition,
+                                 rekey_after_time, rekey_timeout, reject_after_time, keepalive_timeout, max_handshake_attempts};
         for (const auto &value : values) if (value.contains(u'\r') || value.contains(u'\n')) return {};
         QStringList conf{"[Interface]", "PrivateKey = " + private_key, "Address = " + address.join(", ")};
         if (!dns.isEmpty()) conf << "DNS = " + dns.join(", ");
         if (mtu > 0) conf << "MTU = " + QString::number(mtu);
+        if (enable_amnezia) {
+            if (jc > 0) conf << "Jc = " + QString::number(jc);
+            if (jmin > 0) conf << "Jmin = " + QString::number(jmin);
+            if (jmax > 0) conf << "Jmax = " + QString::number(jmax);
+            if (s1 > 0) conf << "S1 = " + QString::number(s1);
+            if (s2 > 0) conf << "S2 = " + QString::number(s2);
+            if (s3 > 0) conf << "S3 = " + QString::number(s3);
+            if (s4 > 0) conf << "S4 = " + QString::number(s4);
+            if (!h1.isEmpty()) conf << "H1 = " + h1;
+            if (!h2.isEmpty()) conf << "H2 = " + h2;
+            if (!h3.isEmpty()) conf << "H3 = " + h3;
+            if (!h4.isEmpty()) conf << "H4 = " + h4;
+            if (!i1.isEmpty()) conf << "I1 = " + i1;
+            if (!i2.isEmpty()) conf << "I2 = " + i2;
+            if (!i3.isEmpty()) conf << "I3 = " + i3;
+            if (!i4.isEmpty()) conf << "I4 = " + i4;
+            if (!i5.isEmpty()) conf << "I5 = " + i5;
+            if (!header_protection_key.isEmpty()) conf << "HeaderProtectionKey = " + header_protection_key;
+            if (!content_padding_addition.isEmpty()) conf << "ContentPaddingAddition = " + content_padding_addition;
+            if (!rekey_after_time.isEmpty()) conf << "RekeyAfterTime = " + rekey_after_time;
+            if (!rekey_timeout.isEmpty()) conf << "RekeyTimeout = " + rekey_timeout;
+            if (!reject_after_time.isEmpty()) conf << "RejectAfterTime = " + reject_after_time;
+            if (!keepalive_timeout.isEmpty()) conf << "KeepaliveTimeout = " + keepalive_timeout;
+            if (!max_handshake_attempts.isEmpty()) conf << "MaxHandshakeAttempts = " + max_handshake_attempts;
+            if (random_trailers) conf << "RandomTrailers = true";
+            if (disable_cookies) conf << "DisableCookies = true";
+        }
         conf << "" << "[Peer]" << "PublicKey = " + peer->public_key;
         if (!peer->pre_shared_key.isEmpty()) conf << "PresharedKey = " + peer->pre_shared_key;
         conf << "AllowedIPs = " + peer->AllowedNetworks().join(", ") << "Endpoint = " + endpoint;
-        if (!peer->persistent_keepalive.isEmpty()) conf << "PersistentKeepalive = " + peer->persistent_keepalive;
+        if (!keepalive.isEmpty()) conf << "PersistentKeepalive = " + keepalive;
+        if (!peer->reserved.isEmpty()) {
+            QStringList bytes;
+            for (const auto b : peer->reserved) bytes << QString::number(b);
+            conf << "# Reserved = " + bytes.join(',');
+        }
         return conf.join('\n') + '\n';
     }
 
