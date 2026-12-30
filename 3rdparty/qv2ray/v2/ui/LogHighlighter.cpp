@@ -13,11 +13,11 @@ namespace Qv2ray::ui {
 
         if (darkMode) {
             tcpudpFormat.setForeground(QColor(0, 200, 230));
-            ipHostFormat.setForeground(Qt::yellow);
+            ipHostFormat.setForeground(QColor(100, 181, 246));
             warningFormat.setForeground(QColor(255, 160, 15));
             warningFormat2.setForeground(Qt::cyan);
         } else {
-            ipHostFormat.setForeground(QColor(0, 52, 130));
+            ipHostFormat.setForeground(QColor(21, 101, 192));
             tcpudpFormat.setForeground(QColor(0, 52, 130));
             warningFormat.setBackground(QColor(255, 160, 15));
             warningFormat.setForeground(Qt::white);
