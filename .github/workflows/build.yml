@@ -440,7 +440,7 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with:
           path: csqtt-artifact
-          key: Transports-${{ matrix.platform }}-${{ matrix.target }}-${{ hashFiles('script/build_csqtt.sh', 'script/prepare_csqtt.py', 'script/prepare_csqtt_compat.py', 'script/csqtt_turn_account.py', 'script/build_slipstream.sh', 'script/slipstream/**', 'script/build_aivpn.sh', 'script/aivpn/*.py', 'script/aivpn/*.rs', 'script/fetch_pinned_source.py', 'transport-sources.lock.json', 'script/check_static_crt.sh', 'script/rust_target.sh', 'script/check_win7_imports.sh') }}
+          key: Transports-${{ matrix.platform }}-${{ matrix.target }}-${{ hashFiles('script/build_csqtt.sh', 'script/prepare_csqtt.py', 'script/prepare_csqtt_compat.py', 'script/csqtt_turn_account.py', 'script/build_slipstream.sh', 'script/slipstream/**', 'script/build_aivpn.sh', 'script/aivpn/*.py', 'script/aivpn/*.rs', 'script/build_psiphon.sh', 'script/fetch_pinned_source.py', 'transport-sources.lock.json', 'script/check_static_crt.sh', 'script/rust_target.sh', 'script/check_win7_imports.sh') }}
       - name: Install NASM for 32-bit CSQTT cryptography
         if: steps.transports.outputs.cache-hit != 'true' && runner.os == 'Windows' && matrix.target == 'x86'
         shell: pwsh
@@ -465,12 +465,16 @@ jobs:
         if: steps.transports.outputs.cache-hit != 'true'
         shell: bash
         run: bash script/build_aivpn.sh
+      - name: Build Psiphon helper
+        if: steps.transports.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash script/build_psiphon.sh
       - name: Check the transport programs are all here
         shell: bash
         run: |
           extension=''
           if [ "$RUNNER_OS" = Windows ]; then extension=.exe; fi
-          programs="csqtt-transport csqtt-compat csqttr-transport csqtt26-transport aivpn-client slipstream-client"
+          programs="csqtt-transport csqtt-compat csqttr-transport csqtt26-transport aivpn-client slipstream-client psiphon-tunnel-core"
           for program in $programs; do test -s "csqtt-artifact/$program$extension"; done
       - name: Keep the transport programs for the next build
         if: steps.transports.outputs.cache-hit != 'true'

@@ -218,7 +218,8 @@ namespace Configs_network {
 
         // One handshake, one request, one trace, the start of the box and some slack.
         const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;
-        const int timeout = 2 * requestMs + 45000 + (server != nullptr ? Configs::DnsTunnelStartupAllowanceMs(server) : 0);
+        const int psiphonAllowance = (profile != nullptr && profile->Masque() != nullptr && !profile->Masque()->handshake_region.isEmpty()) ? 55000 : 0;
+        const int timeout = 2 * requestMs + 45000 + psiphonAllowance + (server != nullptr ? Configs::DnsTunnelStartupAllowanceMs(server) : 0);
         bool ok = false;
         QString coreError;
         const auto response = API::defaultClient->ScanURLTest(&ok, request, &coreError, timeout);
@@ -235,7 +236,7 @@ namespace Configs_network {
 
     WarpDraft PrepareWarp(const QString &mode, const QString &name, int serverId, QHash<QString, std::shared_ptr<WarpIdentity>> &identities,
                           const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled,
-                          const QString &sessionId, bool handshakeOnly) {
+                          const QString &sessionId, bool handshakeOnly, const QString &handshakeRegion) {
         const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;
         // A server in a program of its own cannot be tried in advance; MASQUE also passes where only TCP does.
         const bool separate = server != nullptr && server->outbound != nullptr && server->outbound->IsExtraCore();
@@ -272,10 +273,16 @@ namespace Configs_network {
                 details << QStringLiteral("%1: %2").arg(title, error);
                 continue;
             }
-            if (auto *masque = profile->Masque(); masque != nullptr) masque->detour_handshake_only = handshakeOnly;
+            if (auto *masque = profile->Masque(); masque != nullptr) {
+                const QString region = handshakeRegion.trimmed().toUpper();
+                masque->handshake_region = region;
+                masque->detour_handshake_only = region.isEmpty() && handshakeOnly;
+            }
             if (cancelled()) return draft;
-            progress(serverName.isEmpty() ? RuText("Проверяю подключение: %1…").arg(title)
-                                          : RuText("Проверяю подключение через «%2»: %1…").arg(title, serverName));
+            const QString region = handshakeRegion.trimmed().toUpper();
+            progress(!region.isEmpty() ? RuText("Проверяю подключение через Psiphon (%1): %2…").arg(region, title)
+                     : serverName.isEmpty() ? RuText("Проверяю подключение: %1…").arg(title)
+                                            : RuText("Проверяю подключение через «%2»: %1…").arg(title, serverName));
             auto check = CheckWarp(profile, serverId, sessionId);
             if (!check.connected() && !check.unsupported && profile->Masque() != nullptr) {
                 // Many VPN servers block outbound UDP:443 (QUIC); Cloudflare MASQUE also listens on 2408, 4500, 500.

@@ -58,7 +58,10 @@ namespace {
     QString warpPageModeName(const Configs::Profile &profile) {
         auto &copy = const_cast<Configs::Profile &>(profile);
         const auto *wireguard = copy.Wireguard();
-        if (const auto *masque = copy.Masque(); masque != nullptr && masque->detour_handshake_only) return RuText("MASQUE, смена региона");
+        if (const auto *masque = copy.Masque(); masque != nullptr) {
+            if (!masque->handshake_region.isEmpty()) return RuText("MASQUE · %1 (напрямую)").arg(masque->handshake_region);
+            if (masque->detour_handshake_only) return RuText("MASQUE, смена региона");
+        }
         return wireguard == nullptr ? QStringLiteral("MASQUE") : wireguard->enable_amnezia ? QStringLiteral("AmneziaWG") : QStringLiteral("WireGuard");
     }
 
@@ -589,12 +592,48 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     server->setInsertPolicy(QComboBox::NoInsert);
     server->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     server->setMinimumContentsLength(24);
+    constexpr int kWarpPsiphonServerId = -2;
     server->addItem(RuText("Напрямую, без сервера"), -1);
+    server->addItem(RuText("Смена региона через Psiphon (напрямую)"), kWarpPsiphonServerId);
     for (const auto &[id, title] : Configs::dataManager->profilesRepo->GetAllProfileIDNameMapped()) server->addItem(title, id);
     server->completer()->setCompletionMode(QCompleter::PopupCompletion);
     server->completer()->setFilterMode(Qt::MatchContains);
     server->setCurrentIndex(std::max(0, server->findData(serverId)));
     form->addRow(RuText("Подключать"), server);
+    regionLabel = new QLabel(RuText("Страна"), fields);
+    region = new QComboBox(fields);
+    region->setObjectName(QStringLiteral("warpPsiphonRegion"));
+    region->setIconSize(QSize(20, 14));
+    const QList<QPair<QString, QString>> psiphonRegions = {
+        {QStringLiteral("DE"), RuText("Германия (DE)")},
+        {QStringLiteral("NL"), RuText("Нидерланды (NL)")},
+        {QStringLiteral("US"), RuText("США (US)")},
+        {QStringLiteral("GB"), RuText("Великобритания (GB)")},
+        {QStringLiteral("FR"), RuText("Франция (FR)")},
+        {QStringLiteral("FI"), RuText("Финляндия (FI)")},
+        {QStringLiteral("SE"), RuText("Швеция (SE)")},
+        {QStringLiteral("CH"), RuText("Швейцария (CH)")},
+        {QStringLiteral("PL"), RuText("Польша (PL)")},
+        {QStringLiteral("AT"), RuText("Австрия (AT)")},
+        {QStringLiteral("CA"), RuText("Канада (CA)")},
+        {QStringLiteral("JP"), RuText("Япония (JP)")},
+        {QStringLiteral("SG"), RuText("Сингапур (SG)")},
+        {QStringLiteral("CZ"), RuText("Чехия (CZ)")},
+        {QStringLiteral("ES"), RuText("Испания (ES)")},
+        {QStringLiteral("IT"), RuText("Италия (IT)")},
+        {QStringLiteral("NO"), RuText("Норвегия (NO)")},
+        {QStringLiteral("RO"), RuText("Румыния (RO)")},
+        {QStringLiteral("EE"), RuText("Эстония (EE)")},
+        {QStringLiteral("LV"), RuText("Латвия (LV)")},
+        {QStringLiteral("LT"), RuText("Литва (LT)")},
+        {QStringLiteral("BG"), RuText("Болгария (BG)")},
+        {QStringLiteral("IE"), RuText("Ирландия (IE)")},
+        {QStringLiteral("AU"), RuText("Австралия (AU)")},
+    };
+    for (const auto &[code, label] : psiphonRegions) {
+        region->addItem(QIcon(QStringLiteral(":/newstyle/flags/%1.png").arg(code.toLower())), label, code);
+    }
+    form->addRow(regionLabel, region);
     chain = new QCheckBox(RuText("Добавить и готовую цепочку «сервер → WARP»"), fields);
     chain->setChecked(true);
     form->addRow(QString(), chain);
@@ -640,7 +679,20 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     layout->addWidget(buttons);
 
     const auto syncChain = [this] {
-        const bool through = server->currentText() != server->itemText(0);
+        const int picked = server->itemText(server->currentIndex()) == server->currentText()
+            ? server->itemData(server->currentIndex()).toInt() : -1;
+        const bool psiphon = picked == -2;
+        if (psiphon && selectedMode() != QLatin1String("masque")) {
+            for (auto *button : modes) {
+                if (button->property("warpMode").toString() == QLatin1String("masque")) {
+                    button->setChecked(true);
+                    break;
+                }
+            }
+        }
+        regionLabel->setVisible(psiphon);
+        region->setVisible(psiphon);
+        const bool through = picked >= 0;
         chain->setVisible(through);
         const bool masque = through && selectedMode() == QLatin1String("masque");
         handshakeOnly->setVisible(masque);
@@ -648,8 +700,9 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
         // Only a connection that starts at the server changes the region.
         if (direct) chain->setChecked(true);
         chain->setEnabled(!direct);
-        handshakeHint->setText(!through ? RuText("Регион останется вашим. Чтобы сменить его, выберите сервер в нужной стране.")
-            : direct ? RuText("Регион станет как у сервера, а трафик пойдёт напрямую, на скорости вашего интернета. Сервер нужен только на время подключения и должен пропускать UDP. Подключайтесь к готовой цепочке.")
+        handshakeHint->setText(psiphon ? RuText("Psiphon откроет туннель в выбранной стране, а весь трафик пойдёт напрямую через Cloudflare WARP. Свой сервер не нужен.")
+            : !through ? RuText("Регион останется вашим. Чтобы сменить его, выберите Psiphon или сервер в нужной стране.")
+            : direct ? RuText("Регион станет как у сервера, а трафик пойдёт напрямую, на скорости вашего интернета. Сервер нужен только на время подключения. Подключайтесь к готовой цепочке.")
             : masque ? RuText("Регион станет как у сервера, но весь трафик пойдёт через него. Включите галку выше, чтобы трафик шёл напрямую.")
                      : RuText("Регион станет как у сервера, но весь трафик пойдёт через него. Менять регион и пускать трафик напрямую умеет только MASQUE."));
     };
@@ -703,11 +756,14 @@ void WarpAddDialog::start() {
             return;
         }
     }
-    choice.mode = selectedMode();
+    const bool usePsiphon = choice.serverId == -2;
+    if (usePsiphon) choice.serverId = -1;
+    choice.mode = usePsiphon ? QStringLiteral("masque") : selectedMode();
     choice.name = name->text().trimmed().isEmpty() ? warpPageFreeName() : name->text().trimmed();
     choice.groupId = group->currentData().toInt();
     choice.chain = choice.serverId >= 0 && chain->isChecked();
-    choice.handshakeOnly = choice.serverId >= 0 && choice.mode == QLatin1String("masque") && handshakeOnly->isChecked();
+    choice.handshakeRegion = usePsiphon ? region->currentData().toString().trimmed().toUpper() : QString();
+    choice.handshakeOnly = !usePsiphon && choice.serverId >= 0 && choice.mode == QLatin1String("masque") && handshakeOnly->isChecked();
     if (!Configs_network::ConfirmWarpTerms(this)) return;
 
     setBusy(true);
@@ -717,7 +773,7 @@ void WarpAddDialog::start() {
     runOnNewThread([self = QPointer<WarpAddDialog>(this), choice = choice, identities = identities, cancelled = cancelled, session = checkSession] {
         const auto result = Configs_network::PrepareWarp(choice.mode, choice.name, choice.serverId, *identities,
             [self](const QString &text) { runOnUiThread([self, text] { if (self != nullptr) self->status->setText(text); }); },
-            [cancelled] { return cancelled->load(); }, session, choice.handshakeOnly);
+            [cancelled] { return cancelled->load(); }, session, choice.handshakeOnly, choice.handshakeRegion);
         runOnUiThread([self, result, cancelled] { if (self != nullptr && !cancelled->load()) self->finished(result); });
     });
 }

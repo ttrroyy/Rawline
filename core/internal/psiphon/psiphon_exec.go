@@ -1,0 +1,201 @@
+//go:build !ios
+
+package psiphon
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	masquetransport "github.com/sagernet/sing-box/transport/warpmasque"
+	E "github.com/sagernet/sing/common/exceptions"
+	M "github.com/sagernet/sing/common/metadata"
+	N "github.com/sagernet/sing/common/network"
+	"github.com/sagernet/sing/protocol/socks"
+)
+
+var (
+	binPathMu   sync.RWMutex
+	binPathHint string
+)
+
+// SetBinaryPath overrides or hints where psiphon-tunnel-core / libpsiphon.so lives (e.g. Android nativeLibraryDir).
+func SetBinaryPath(path string) {
+	binPathMu.Lock()
+	binPathHint = strings.TrimSpace(path)
+	binPathMu.Unlock()
+}
+
+func init() {
+	masquetransport.PsiphonHandshakeDialer = startExecHandshake
+}
+
+func findBinary() (string, error) {
+	binPathMu.RLock()
+	hint := binPathHint
+	binPathMu.RUnlock()
+
+	ext := ""
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	candidates := make([]string, 0, 12)
+	if env := strings.TrimSpace(os.Getenv("RAWLINE_PSIPHON_BIN")); env != "" {
+		candidates = append(candidates, env)
+	}
+	if hint != "" {
+		if info, err := os.Stat(hint); err == nil && info.IsDir() {
+			candidates = append(candidates,
+				filepath.Join(hint, "libpsiphon.so"),
+				filepath.Join(hint, "libpsiphon-tunnel-core.so"),
+				filepath.Join(hint, "psiphon-tunnel-core"+ext),
+			)
+		} else {
+			candidates = append(candidates, hint)
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		dir := filepath.Dir(exe)
+		candidates = append(candidates,
+			filepath.Join(dir, "psiphon-tunnel-core"+ext),
+			filepath.Join(dir, "pt", "psiphon-tunnel-core"+ext),
+			filepath.Join(dir, "libpsiphon.so"),
+		)
+	}
+	for _, c := range candidates {
+		if info, err := os.Stat(c); err == nil && !info.IsDir() {
+			return c, nil
+		}
+	}
+	if found, err := exec.LookPath("psiphon-tunnel-core" + ext); err == nil {
+		return found, nil
+	}
+	return "", E.New("psiphon-tunnel-core binary not found")
+}
+
+type noticeEnvelope struct {
+	NoticeType string          `json:"noticeType"`
+	Data       json.RawMessage `json:"data"`
+}
+
+func startExecHandshake(ctx context.Context, region string, _ N.Dialer) (N.Dialer, func(), error) {
+	bin, err := findBinary()
+	if err != nil {
+		return nil, nil, err
+	}
+	stateDir, err := os.MkdirTemp("", "rawline-psiphon-*")
+	if err != nil {
+		return nil, nil, err
+	}
+	cfgBytes, err := BuildConfigJSON(region, stateDir, 0)
+	if err != nil {
+		_ = os.RemoveAll(stateDir)
+		return nil, nil, err
+	}
+	cfgPath := filepath.Join(stateDir, "psiphon.json")
+	if err = os.WriteFile(cfgPath, cfgBytes, 0o600); err != nil {
+		_ = os.RemoveAll(stateDir)
+		return nil, nil, err
+	}
+
+	procCtx, procCancel := context.WithCancel(context.Background())
+	cmd := exec.CommandContext(procCtx, bin, "-config", cfgPath)
+	cmd.Dir = stateDir
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		procCancel()
+		_ = os.RemoveAll(stateDir)
+		return nil, nil, err
+	}
+	if err = cmd.Start(); err != nil {
+		procCancel()
+		_ = os.RemoveAll(stateDir)
+		return nil, nil, E.Cause(err, "start psiphon-tunnel-core")
+	}
+
+	var stopOnce sync.Once
+	stopFn := func() {
+		stopOnce.Do(func() {
+			procCancel()
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+			_ = cmd.Wait()
+			_ = os.RemoveAll(stateDir)
+		})
+	}
+
+	readyCh := make(chan int, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		scanner := bufio.NewScanner(stderr)
+		scanner.Buffer(make([]byte, 64*1024), 512*1024)
+		var socksPort int
+		for scanner.Scan() {
+			var env noticeEnvelope
+			if json.Unmarshal(scanner.Bytes(), &env) != nil {
+				continue
+			}
+			switch env.NoticeType {
+			case "ListeningSocksProxyPort":
+				var d struct {
+					Port int `json:"port"`
+				}
+				if json.Unmarshal(env.Data, &d) == nil && d.Port > 0 {
+					socksPort = d.Port
+				}
+			case "Tunnels":
+				var d struct {
+					Count int `json:"count"`
+				}
+				if json.Unmarshal(env.Data, &d) == nil && d.Count > 0 && socksPort > 0 {
+					select {
+					case readyCh <- socksPort:
+					default:
+					}
+					return
+				}
+			}
+		}
+		select {
+		case errCh <- E.New("psiphon exited before establishing a tunnel"):
+		default:
+		}
+	}()
+
+	waitCtx, waitCancel := context.WithTimeout(ctx, 50*time.Second)
+	defer waitCancel()
+
+	select {
+	case port := <-readyCh:
+		addr := M.ParseSocksaddrHostPort("127.0.0.1", uint16(port))
+		socksClient := socks.NewClient(&localTCPDialer{}, addr, socks.Version5, "", "")
+		return socksClient, stopFn, nil
+	case err := <-errCh:
+		stopFn()
+		return nil, nil, err
+	case <-waitCtx.Done():
+		stopFn()
+		return nil, nil, E.Cause(waitCtx.Err(), "psiphon tunnel timed out ("+strings.ToUpper(region)+")")
+	}
+}
+
+type localTCPDialer struct{}
+
+func (*localTCPDialer) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+	var d net.Dialer
+	return d.DialContext(ctx, "tcp", net.JoinHostPort(destination.AddrString(), strconv.Itoa(int(destination.Port))))
+}
+
+func (*localTCPDialer) ListenPacket(_ context.Context, _ M.Socksaddr) (net.PacketConn, error) {
+	return nil, E.New("localTCPDialer does not support UDP")
+}

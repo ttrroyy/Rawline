@@ -68,6 +68,9 @@ namespace Configs {
             const auto flag = value("detour_handshake_only");
             detour_handshake_only = flag == "true" || flag == "1";
         }
+        if (query.hasQueryItem("handshake_region")) {
+            handshake_region = value("handshake_region").trimmed().toUpper();
+        }
         outbound::ParseFromLink(link);
         server_port = url.port(443);
         tls->ParseFromLink(link); tls->enabled = true;
@@ -133,6 +136,7 @@ namespace Configs {
         }
         if (object.contains("disable_version_fallback")) disable_version_fallback = object["disable_version_fallback"].toBool();
         if (object.contains("detour_handshake_only")) detour_handshake_only = object["detour_handshake_only"].toBool();
+        if (object.contains("handshake_region")) handshake_region = object["handshake_region"].toString().trimmed().toUpper();
         if (object.contains("tls")) {
             auto tlsObject = object["tls"].toObject();
             tls->ParseFromJson(tlsObject);
@@ -195,6 +199,7 @@ namespace Configs {
         query.addQueryItem("http_version", QString::number(http_version));
         query.addQueryItem("disable_version_fallback", disable_version_fallback ? "true" : "false");
         if (detour_handshake_only) query.addQueryItem("detour_handshake_only", "true");
+        if (!handshake_region.isEmpty()) query.addQueryItem("handshake_region", handshake_region);
         mergeUrlQuery(query, outbound::ExportToLink());
         mergeUrlQuery(query, tls->ExportToLink());
         mergeUrlQuery(query, quic->ExportToLink());
@@ -214,6 +219,7 @@ namespace Configs {
         if (http_version != 0) object["http_version"] = http_version;
         if (disable_version_fallback) object["disable_version_fallback"] = true;
         if (detour_handshake_only) object["detour_handshake_only"] = true;
+        if (!handshake_region.isEmpty()) object["handshake_region"] = handshake_region;
         object["tls"] = tls->ExportToJson();
         mergeJsonObjects(object, quic->ExportToJson());
         return object;
@@ -231,9 +237,9 @@ namespace Configs {
     {
         if (private_key.isEmpty()) return {{}, QObject::tr("%1: the private key is empty").arg(DisplayTypeAndName())};
         if (address.isEmpty()) return {{}, QObject::tr("%1: no address is set").arg(DisplayTypeAndName())};
-        if (detour_handshake_only && http_version == 2)
-            return {{}, RuText("%1: перейти на прямое подключение умеет только HTTP/3. Поставьте в WARP HTTP/3 и сервер, который пропускает UDP, "
-                               "или снимите галку «Сменить регион через сервер».").arg(DisplayTypeAndName())};
+        if ((detour_handshake_only || !handshake_region.isEmpty()) && http_version == 2)
+            return {{}, RuText("%1: перейти на прямое подключение умеет только HTTP/3. Поставьте в WARP HTTP/3 "
+                               "или отключите смену региона.").arg(DisplayTypeAndName())};
 
         tls->enabled = true;
         QJsonObject object;
@@ -249,6 +255,7 @@ namespace Configs {
         if (http_version != 0) object["http_version"] = http_version;
         if (disable_version_fallback) object["disable_version_fallback"] = true;
         if (detour_handshake_only) object["detour_handshake_only"] = true;
+        if (!handshake_region.isEmpty()) object["handshake_region"] = handshake_region;
         // TLS::Build fails only on REALITY, which is dropped here.
         auto tlsObject = tls->Build().object;
         tlsObject.remove("reality");

@@ -99,6 +99,7 @@ private:
         int serverId = -1;
         bool chain = false;
         bool handshakeOnly = false;
+        QString handshakeRegion;
     };
 
     [[nodiscard]] QString selectedMode() const;
@@ -120,6 +121,8 @@ private:
     QWidget *fields;
     QList<QRadioButton *> modes;
     QComboBox *server;
+    QLabel *regionLabel;
+    QComboBox *region;
     QCheckBox *chain;
     QCheckBox *handshakeOnly;
     QLabel *handshakeHint;

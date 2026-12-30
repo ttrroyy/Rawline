@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"RawlineCore/internal/psiphon"
 	"RawlineCore/internal/warp"
 
 	E "github.com/sagernet/sing/common/exceptions"
@@ -80,6 +81,11 @@ func WarpRegister(request *WarpRegisterRequest) (*WarpIdentity, error) {
 		Endpoint:      identity.Endpoint,
 		Reserved:      strings.Join(reserved, ","),
 	}, nil
+}
+
+// SetPsiphonBinaryPath points the Psiphon handshake helper at libpsiphon.so / nativeLibraryDir on Android.
+func SetPsiphonBinaryPath(path string) {
+	psiphon.SetBinaryPath(path)
 }
 
 func GenerateWireGuardKeyPair() (*WireGuardKeyPair, error) {

@@ -59,7 +59,7 @@ namespace Configs_network {
     // Blocking; never call on the UI thread. progress runs on the calling thread.
     WarpDraft PrepareWarp(const QString &mode, const QString &name, int serverId, QHash<QString, std::shared_ptr<WarpIdentity>> &identities,
                           const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled,
-                          const QString &sessionId, bool handshakeOnly = false);
+                          const QString &sessionId, bool handshakeOnly = false, const QString &handshakeRegion = {});
 
     // Whether the profile is a WARP one, wherever it came from.
     bool IsWarpProfile(const Configs::Profile &profile);

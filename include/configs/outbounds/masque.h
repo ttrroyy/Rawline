@@ -21,6 +21,8 @@ namespace Configs
         bool disable_version_fallback = false;
         // The server before it in a chain only opens the tunnel: the exit region stays, the traffic goes directly. HTTP/3 only.
         bool detour_handshake_only = false;
+        // 2-letter ISO country code for Psiphon region handover (e.g. "DE"): opens tunnel via Psiphon, traffic goes directly. HTTP/3 only.
+        QString handshake_region;
 
         std::shared_ptr<TLS> tls = std::make_shared<TLS>();
         std::shared_ptr<QUICFields> quic = std::make_shared<QUICFields>();
