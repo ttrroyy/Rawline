@@ -11,6 +11,8 @@
 #include <optional>
 
 #include "include/api/RPC.h"
+#include "include/configs/sub/warp.h"
+#include "include/global/RuText.h"
 #include "include/ui/utils/GuiUtils.hpp"
 #include "include/global/Utils.hpp"
 #include "include/ui/utils/ValidationForm.h"
@@ -68,6 +70,8 @@ EditWireguardAmnezia::EditWireguardAmnezia(QWidget *parent, const std::shared_pt
     connect(ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(ui->generate_signature, &QPushButton::clicked, this, [this] { generateSignature(); });
+    connect(ui->auto_tune_masking, &QPushButton::clicked, this, [this] { autoTuneMasking(); });
+    ui->auto_tune_masking->setText(RuText("Подобрать маскировку AWG"));
 
     ADD_ASTERISK(this)
     form->markAll();
@@ -121,6 +125,105 @@ void EditWireguardAmnezia::generateSignature() {
                                        ? QString::fromStdString(reply.packets[i])
                                        : QString());
             }
+        });
+    });
+}
+
+void EditWireguardAmnezia::autoTuneMasking() {
+    if (ent == nullptr || ent->Wireguard() == nullptr) return;
+    if (!form->validateAll()) return;
+    const auto base = ent->Wireguard();
+    if (base->private_key.trimmed().isEmpty() || base->peer == nullptr || base->peer->public_key.trimmed().isEmpty() ||
+        base->peer->address.trimmed().isEmpty() || base->peer->port <= 0) {
+        MessageBoxWarning(RuText("Подбор маскировки AWG"), RuText("Сначала заполните ключи и адрес сервера в основных настройках WireGuard."));
+        return;
+    }
+
+    // Snapshot current profile + dialog's server-matched fields (S1-S4, H1-H4 stay untouched).
+    auto snapshot = std::make_shared<Configs::Profile>();
+    snapshot->type = ent->type;
+    auto snapWg = std::make_shared<Configs::wireguard>();
+    *snapWg = *base;
+    snapWg->peer = std::make_shared<Configs::Peer>(*base->peer);
+    snapWg->enable_amnezia = true;
+    snapWg->s1 = ui->s1->text().trimmed().toInt();
+    snapWg->s2 = ui->s2->text().trimmed().toInt();
+    snapWg->s3 = ui->s3->text().trimmed().toInt();
+    snapWg->s4 = ui->s4->text().trimmed().toInt();
+    snapWg->h1 = ui->h1->text().trimmed();
+    snapWg->h2 = ui->h2->text().trimmed();
+    snapWg->h3 = ui->h3->text().trimmed();
+    snapWg->h4 = ui->h4->text().trimmed();
+    snapWg->header_protection_key = ui->header_protection_key->text().trimmed();
+    snapWg->content_padding_addition = ui->content_padding_addition->text().trimmed();
+    snapWg->rekey_after_time = ui->rekey_after_time->text().trimmed();
+    snapWg->rekey_timeout = ui->rekey_timeout->text().trimmed();
+    snapWg->reject_after_time = ui->reject_after_time->text().trimmed();
+    snapWg->keepalive_timeout = ui->keepalive_timeout->text().trimmed();
+    snapWg->max_handshake_attempts = ui->max_handshake_attempts->text().trimmed();
+    snapWg->random_trailers = ui->random_trailers->isChecked();
+    snapWg->disable_cookies = ui->disable_cookies->isChecked();
+    snapshot->outbound = snapWg;
+
+    const QString originalText = ui->auto_tune_masking->text();
+    ui->auto_tune_masking->setEnabled(false);
+    ui->generate_signature->setEnabled(false);
+
+    struct Preset { QString name; int jc; int jmin; int jmax; QStringList packets; };
+    QPointer<EditWireguardAmnezia> self(this);
+    runOnNewThread([self, snapshot, originalText] {
+        QString sigError;
+        const QStringList quicPackets = Configs_network::GenerateWarpCamouflage(sigError);
+        QList<Preset> presets;
+        if (!quicPackets.isEmpty()) {
+            presets << Preset{QStringLiteral("QUIC"), 4, 40, 70, quicPackets};
+            presets << Preset{QStringLiteral("QUIC+"), 6, 50, 150, quicPackets};
+        }
+        presets << Preset{QStringLiteral("DNS"), 4, 40, 80, {QStringLiteral("<r 2><b 0x01000001000000000000037777770a636c6f7564666c61726503636f6d0000010001>")}};
+        presets << Preset{QStringLiteral("STUN"), 5, 40, 100, {QStringLiteral("<b 0x000100002112a442><r 12>")}};
+        presets << Preset{QStringLiteral("Random"), 8, 64, 256, {}};
+
+        const QString sessionId = Configs_network::NewWarpCheckSession();
+        for (const auto &preset : presets) {
+            if (self == nullptr) return;
+            runOnUiThread([self, name = preset.name] {
+                if (self != nullptr) self->ui->auto_tune_masking->setText(RuText("Проверяю %1…").arg(name));
+            });
+            auto *wg = snapshot->Wireguard();
+            wg->jc = preset.jc;
+            wg->jmin = preset.jmin;
+            wg->jmax = preset.jmax;
+            wg->i1 = preset.packets.value(0);
+            wg->i2 = preset.packets.value(1);
+            wg->i3 = preset.packets.value(2);
+            wg->i4 = preset.packets.value(3);
+            wg->i5 = preset.packets.value(4);
+
+            const auto check = Configs_network::CheckWarp(snapshot, -1, sessionId);
+            if (check.connected()) {
+                runOnUiThread([self, originalText, preset, ms = check.latencyMs] {
+                    if (self == nullptr) return;
+                    self->ui->jc->setText(Int2String(preset.jc));
+                    self->ui->jmin->setText(Int2String(preset.jmin));
+                    self->ui->jmax->setText(Int2String(preset.jmax));
+                    const QList<QLineEdit *> fields = {self->ui->i1, self->ui->i2, self->ui->i3, self->ui->i4, self->ui->i5};
+                    for (qsizetype i = 0; i < fields.size(); ++i) fields[i]->setText(preset.packets.value(i));
+                    self->ui->auto_tune_masking->setText(originalText);
+                    self->ui->auto_tune_masking->setEnabled(true);
+                    self->ui->generate_signature->setEnabled(true);
+                    MessageBoxInfo(RuText("Подбор маскировки AWG"),
+                                   RuText("Подошёл вариант %1 (%2 мс). Параметры Jc/Jmin/Jmax и I1–I5 заполнены.").arg(preset.name).arg(ms));
+                });
+                return;
+            }
+        }
+        runOnUiThread([self, originalText] {
+            if (self == nullptr) return;
+            self->ui->auto_tune_masking->setText(originalText);
+            self->ui->auto_tune_masking->setEnabled(true);
+            self->ui->generate_signature->setEnabled(true);
+            MessageBoxWarning(RuText("Подбор маскировки AWG"),
+                              RuText("Ни один клиентский пресет (QUIC, QUIC+, DNS, STUN, Random) не подключился. Возможно, в сети полностью закрыт UDP – попробуйте WARP MASQUE или другой адрес."));
         });
     });
 }

@@ -52,6 +52,11 @@ EditWireguard::EditWireguard(QWidget *parent) : QWidget(parent), ui(new Ui::Edit
         amnezia->setAttribute(Qt::WA_DeleteOnClose);
         // The dialog writes into the profile, which the Enable Amnezia rule reads.
         connect(amnezia, &QDialog::accepted, this, [this] {
+            if (ent != nullptr && ent->Wireguard() != nullptr &&
+                (ent->Wireguard()->jc > 0 || !ent->Wireguard()->i1.isEmpty()) &&
+                !ui->enable_amnezia->isChecked()) {
+                ui->enable_amnezia->setChecked(true);
+            }
             if (form) form->revalidate(ui->enable_amnezia);
         });
         amnezia->show();

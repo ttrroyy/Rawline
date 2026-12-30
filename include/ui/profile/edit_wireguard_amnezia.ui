@@ -257,6 +257,16 @@
           </widget>
          </item>
          <item>
+          <widget class="QPushButton" name="auto_tune_masking">
+           <property name="toolTip">
+            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Tries client-side AmneziaWG presets (QUIC, QUIC+, DNS, STUN, random junk) without changing S1-S4 or H1-H4 and applies the first one that connects.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+           </property>
+           <property name="text">
+            <string>Auto-tune AWG...</string>
+           </property>
+          </widget>
+         </item>
+         <item>
           <spacer name="signature_spacer">
            <property name="orientation">
             <enum>Qt::Horizontal</enum>
