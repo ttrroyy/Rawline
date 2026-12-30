@@ -3427,6 +3427,7 @@ namespace Configs {
 
             struct InjectedRules {
                 QJsonObject sniff;
+                QJsonObject sniffTcpDns;
                 QJsonObject torOnion;
                 QJsonObject resolve;
                 QJsonObject dnsHijack;
@@ -3615,7 +3616,53 @@ namespace Configs {
             // they would go back to 127.0.0.53 unanswered. The DNS rules still resolve them through dns-direct.
             appendIfSet(injected.dnsSystem, Kind::SystemDns);
             if (!extraCoreDirect.isEmpty()) append(extraCoreDirect, Kind::ExtraCore);
+            auto rulesNeedTcpSniff = [](const QJsonArray &rules) {
+                auto check = [](auto &self, const QJsonArray &arr) -> bool {
+                    for (const auto &v : arr) {
+                        const auto obj = v.toObject();
+                        if (obj.value("type").toString() == "logical") {
+                            if (self(self, obj.value("rules").toArray())) return true;
+                            continue;
+                        }
+                        if (obj.contains("network")) {
+                            const auto nv = obj.value("network");
+                            bool allowsTcp = false;
+                            if (nv.isString()) allowsTcp = (nv.toString().compare("tcp", Qt::CaseInsensitive) == 0);
+                            else if (nv.isArray()) {
+                                for (const auto &item : nv.toArray())
+                                    if (item.toString().compare("tcp", Qt::CaseInsensitive) == 0) { allowsTcp = true; break; }
+                            } else {
+                                allowsTcp = true;
+                            }
+                            if (!allowsTcp) continue;
+                        }
+                        if (obj.contains("domain") || obj.contains("domain_suffix") || obj.contains("domain_keyword") ||
+                            obj.contains("domain_regex") || obj.contains("geosite") || obj.contains("rule_set") ||
+                            obj.contains("client")) return true;
+                        if (obj.contains("protocol")) {
+                            const auto pv = obj.value("protocol");
+                            if (pv.isString()) {
+                                if (pv.toString().compare("dns", Qt::CaseInsensitive) != 0) return true;
+                            } else if (pv.isArray()) {
+                                for (const auto &item : pv.toArray())
+                                    if (item.toString().compare("dns", Qt::CaseInsensitive) != 0) return true;
+                            } else {
+                                return true;
+                            }
+                        }
+                    }
+                    return false;
+                };
+                return check(check, rules);
+            };
+            if (!routeChain->isRaw && settings.sniff_route_only && !ctx.endpoints.isEmpty() && !torExit() && !rulesNeedTcpSniff(profileRules)) {
+                // Keep UDP (DNS/QUIC) and TCP/53 DNS sniffing, while letting non-DNS TCP flows use sing-box's
+                // L3 PreMatchFlow directly into WireGuard/VPN endpoints without double TCP termination.
+                injected.sniff = QJsonObject{{"network", "udp"}, {"action", "sniff"}};
+                injected.sniffTcpDns = QJsonObject{{"network", "tcp"}, {"port", 53}, {"action", "sniff"}};
+            }
             appendIfSet(injected.sniff, Kind::Sniff);
+            appendIfSet(injected.sniffTcpDns, Kind::Sniff);
             appendIfSet(injected.torOnion, Kind::TorOnion);
             appendIfSet(injected.resolve, Kind::Resolve);
             appendIfSet(injected.dnsHijack, Kind::DnsHijack);
