@@ -41,7 +41,7 @@ func init() {
 	masquetransport.PsiphonHandshakeDialer = startIOSHandshake
 }
 
-func startIOSHandshake(ctx context.Context, region string, _ N.Dialer) (N.Dialer, func(), error) {
+func startIOSHandshake(ctx context.Context, region string, carrier N.Dialer) (N.Dialer, func(), error) {
 	bridgeMu.RLock()
 	b := bridge
 	bridgeMu.RUnlock()
@@ -52,8 +52,14 @@ func startIOSHandshake(ctx context.Context, region string, _ N.Dialer) (N.Dialer
 	if err != nil {
 		return nil, nil, err
 	}
-	cfgBytes, err := BuildConfigJSON(region, stateDir, 0)
+	upstreamURL, closeUpstream, err := startUpstreamProxy(ctx, carrier)
 	if err != nil {
+		_ = os.RemoveAll(stateDir)
+		return nil, nil, err
+	}
+	cfgBytes, err := BuildConfigJSON(region, stateDir, 0, upstreamURL)
+	if err != nil {
+		closeUpstream()
 		_ = os.RemoveAll(stateDir)
 		return nil, nil, err
 	}
@@ -69,11 +75,13 @@ func startIOSHandshake(ctx context.Context, region string, _ N.Dialer) (N.Dialer
 	select {
 	case <-ctx.Done():
 		b.Stop()
+		closeUpstream()
 		_ = os.RemoveAll(stateDir)
 		return nil, nil, ctx.Err()
 	case res := <-ch:
 		if res.err != nil || res.port <= 0 {
 			b.Stop()
+			closeUpstream()
 			_ = os.RemoveAll(stateDir)
 			if res.err != nil {
 				return nil, nil, res.err
@@ -84,6 +92,7 @@ func startIOSHandshake(ctx context.Context, region string, _ N.Dialer) (N.Dialer
 		stopFn := func() {
 			once.Do(func() {
 				b.Stop()
+				closeUpstream()
 				_ = os.RemoveAll(stateDir)
 			})
 		}

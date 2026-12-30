@@ -631,9 +631,11 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
         {QStringLiteral("IE"), RuText("Ирландия (IE)")},
         {QStringLiteral("AU"), RuText("Австралия (AU)")},
     };
+    region->addItem(RuText("Как у сервера (без Psiphon)"), QString());
     for (const auto &[code, label] : psiphonRegions) {
         region->addItem(QIcon(QStringLiteral(":/newstyle/flags/%1.png").arg(code.toLower())), label, code);
     }
+    region->setCurrentIndex(0);
     form->addRow(regionLabel, region);
     chain = new QCheckBox(RuText("Добавить и готовую цепочку «сервер → WARP»"), fields);
     chain->setChecked(true);
@@ -703,11 +705,14 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
                 }
             }
         }
-        regionLabel->setVisible(psiphon);
-        region->setVisible(psiphon);
         const bool through = picked >= 0;
-        chain->setVisible(through);
         const bool masque = through && selectedMode() == QLatin1String("masque");
+        regionLabel->setVisible(psiphon || masque);
+        region->setVisible(psiphon || masque);
+        if (psiphon && region->currentData().toString().isEmpty()) {
+            region->setCurrentIndex(region->findData(QStringLiteral("DE")));
+        }
+        chain->setVisible(through);
         handshakeOnly->setVisible(masque);
         const bool direct = masque && handshakeOnly->isChecked();
         // Only a connection that starts at the server changes the region.
@@ -776,7 +781,8 @@ void WarpAddDialog::start() {
     choice.name = name->text().trimmed().isEmpty() ? warpPageFreeName() : name->text().trimmed();
     choice.groupId = group->currentData().toInt();
     choice.chain = choice.serverId >= 0 && chain->isChecked();
-    choice.handshakeRegion = usePsiphon ? region->currentData().toString().trimmed().toUpper() : QString();
+    choice.handshakeRegion = (usePsiphon || (choice.serverId >= 0 && choice.mode == QLatin1String("masque")))
+        ? region->currentData().toString().trimmed().toUpper() : QString();
     choice.handshakeOnly = !usePsiphon && choice.serverId >= 0 && choice.mode == QLatin1String("masque") && handshakeOnly->isChecked();
     if (!Configs_network::ConfirmWarpTerms(this)) return;
 

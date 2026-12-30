@@ -87,7 +87,7 @@ type noticeEnvelope struct {
 	Data       json.RawMessage `json:"data"`
 }
 
-func startExecHandshake(ctx context.Context, region string, _ N.Dialer) (N.Dialer, func(), error) {
+func startExecHandshake(ctx context.Context, region string, carrier N.Dialer) (N.Dialer, func(), error) {
 	bin, err := findBinary()
 	if err != nil {
 		return nil, nil, err
@@ -96,27 +96,39 @@ func startExecHandshake(ctx context.Context, region string, _ N.Dialer) (N.Diale
 	if err != nil {
 		return nil, nil, err
 	}
-	cfgBytes, err := BuildConfigJSON(region, stateDir, 0)
-	if err != nil {
-		_ = os.RemoveAll(stateDir)
-		return nil, nil, err
-	}
-	cfgPath := filepath.Join(stateDir, "psiphon.json")
-	if err = os.WriteFile(cfgPath, cfgBytes, 0o600); err != nil {
-		_ = os.RemoveAll(stateDir)
-		return nil, nil, err
-	}
-
 	procCtx, procCancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(procCtx, bin, "-config", cfgPath)
-	cmd.Dir = stateDir
-	stderr, err := cmd.StderrPipe()
+	upstreamURL, closeUpstream, err := startUpstreamProxy(procCtx, carrier)
 	if err != nil {
 		procCancel()
 		_ = os.RemoveAll(stateDir)
 		return nil, nil, err
 	}
+	cfgBytes, err := BuildConfigJSON(region, stateDir, 0, upstreamURL)
+	if err != nil {
+		closeUpstream()
+		procCancel()
+		_ = os.RemoveAll(stateDir)
+		return nil, nil, err
+	}
+	cfgPath := filepath.Join(stateDir, "psiphon.json")
+	if err = os.WriteFile(cfgPath, cfgBytes, 0o600); err != nil {
+		closeUpstream()
+		procCancel()
+		_ = os.RemoveAll(stateDir)
+		return nil, nil, err
+	}
+
+	cmd := exec.CommandContext(procCtx, bin, "-config", cfgPath)
+	cmd.Dir = stateDir
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		closeUpstream()
+		procCancel()
+		_ = os.RemoveAll(stateDir)
+		return nil, nil, err
+	}
 	if err = cmd.Start(); err != nil {
+		closeUpstream()
 		procCancel()
 		_ = os.RemoveAll(stateDir)
 		return nil, nil, E.Cause(err, "start psiphon-tunnel-core")
@@ -125,6 +137,7 @@ func startExecHandshake(ctx context.Context, region string, _ N.Dialer) (N.Diale
 	var stopOnce sync.Once
 	stopFn := func() {
 		stopOnce.Do(func() {
+			closeUpstream()
 			procCancel()
 			if cmd.Process != nil {
 				_ = cmd.Process.Kill()

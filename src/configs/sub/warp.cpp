@@ -280,7 +280,7 @@ namespace Configs_network {
             if (auto *masque = profile->Masque(); masque != nullptr) {
                 const QString region = handshakeRegion.trimmed().toUpper();
                 masque->handshake_region = region;
-                masque->detour_handshake_only = region.isEmpty() && handshakeOnly;
+                masque->detour_handshake_only = handshakeOnly;
             }
             if (cancelled()) return draft;
             const QString region = handshakeRegion.trimmed().toUpper();
@@ -306,7 +306,7 @@ namespace Configs_network {
                         masque->server_port = defaultPort;
                     }
                 }
-                if (!check.connected() && !check.unsupported && defaultPort != 2408 && !cancelled()) {
+                if (!check.connected() && !check.unsupported && defaultPort != 2408 && masque->handshake_region.isEmpty() && !cancelled()) {
                     // Fallback to Cloudflare's alternate MASQUE port 2408 when 443 is blocked.
                     masque->server_port = 2408;
                     progress(RuText("Проверяю MASQUE (порт 2408)…"));

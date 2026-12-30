@@ -208,26 +208,23 @@ def patch_masque_handover(copy):
     replace_once(copy / 'protocol/warpmasque/endpoint.go', [
         ('\thandshakeDialer N.Dialer\n',
          '\thandshakeDialer N.Dialer\n'
-         '\thandshakeRegion string\n'),
+         '\thandshakeRegion string\n'
+         '\thasDetour       bool\n'),
         ('\tif options.HandshakeDetour.Tag != "" {\n\t\tif options.Detour.Tag != "" {\n',
          '\tif options.DetourHandshakeOnly && options.Detour.Tag != "" && options.HandshakeDetour.Tag == "" {\n'
          '\t\toptions.HandshakeDetour = options.Detour\n'
          '\t\toptions.Detour = option.OutboundReference{}\n'
          '\t}\n'
-         '\tif options.HandshakeRegion != "" {\n'
-         '\t\tif options.Detour.Tag != "" {\n'
-         '\t\t\treturn nil, E.New("`handshake_region` is conflict with `detour`")\n'
-         '\t\t}\n'
-         '\t\tif options.HTTPVersion == 2 {\n'
-         '\t\t\treturn nil, E.New("`handshake_region` requires HTTP/3")\n'
-         '\t\t}\n'
+         '\tif options.HandshakeRegion != "" && options.HTTPVersion == 2 {\n'
+         '\t\treturn nil, E.New("`handshake_region` requires HTTP/3")\n'
          '\t}\n'
          '\tif options.HandshakeDetour.Tag != "" {\n\t\tif options.Detour.Tag != "" {\n'),
         ('\tuseHTTP2 := options.HTTPVersion == 2 || !options.DisableVersionFallback && options.HandshakeDetour.Tag == ""\n',
          '\tuseHTTP2 := options.HTTPVersion == 2 || !options.DisableVersionFallback && options.HandshakeDetour.Tag == "" && options.HandshakeRegion == ""\n'),
         ('\t\thandshakeDialer: handshakeDialer,\n',
          '\t\thandshakeDialer: handshakeDialer,\n'
-         '\t\thandshakeRegion: options.HandshakeRegion,\n'),
+         '\t\thandshakeRegion: options.HandshakeRegion,\n'
+         '\t\thasDetour:       options.Detour.Tag != "" || options.HandshakeDetour.Tag != "",\n'),
     ])
 
     replace_once(copy / 'protocol/warpmasque/connection.go', [
@@ -249,7 +246,13 @@ def patch_masque_handover(copy):
          '\t\tif masquetransport.PsiphonHandshakeDialer == nil {\n'
          '\t\t\treturn nil, E.New("Psiphon handshake provider is not available in this build")\n'
          '\t\t}\n'
-         '\t\tpsiphonDialer, stopPsiphon, err := masquetransport.PsiphonHandshakeDialer(ctx, e.handshakeRegion, e.outboundDialer)\n'
+         '\t\tvar psiphonCarrier N.Dialer\n'
+         '\t\tif e.handshakeDialer != nil {\n'
+         '\t\t\tpsiphonCarrier = e.handshakeDialer\n'
+         '\t\t} else if e.hasDetour {\n'
+         '\t\t\tpsiphonCarrier = e.outboundDialer\n'
+         '\t\t}\n'
+         '\t\tpsiphonDialer, stopPsiphon, err := masquetransport.PsiphonHandshakeDialer(ctx, e.handshakeRegion, psiphonCarrier)\n'
          '\t\tif err != nil {\n'
          '\t\t\treturn nil, E.Cause(err, "psiphon handshake (", e.handshakeRegion, ")")\n'
          '\t\t}\n'

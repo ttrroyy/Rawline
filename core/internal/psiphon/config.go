@@ -56,7 +56,8 @@ func clientPlatform() string {
 }
 
 // BuildConfigJSON constructs the Psiphon JSON config (matching Aether) for a temporary region handover.
-func BuildConfigJSON(region, dataDir string, socksPort int) ([]byte, error) {
+// When upstreamProxyURL is supplied, Psiphon routes all of its own traffic through that proxy (e.g. the user's VPN server).
+func BuildConfigJSON(region, dataDir string, socksPort int, upstreamProxyURL ...string) ([]byte, error) {
 	code := strings.ToUpper(strings.TrimSpace(region))
 	cfg := map[string]any{
 		"PropagationChannelId":               propagationChannelID,
@@ -76,6 +77,9 @@ func BuildConfigJSON(region, dataDir string, socksPort int) ([]byte, error) {
 	}
 	if len(code) == 2 {
 		cfg["EgressRegion"] = code
+	}
+	if len(upstreamProxyURL) > 0 && strings.TrimSpace(upstreamProxyURL[0]) != "" {
+		cfg["UpstreamProxyURL"] = strings.TrimSpace(upstreamProxyURL[0])
 	}
 	return json.Marshal(cfg)
 }

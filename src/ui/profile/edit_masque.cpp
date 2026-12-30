@@ -23,7 +23,7 @@ EditMasque::EditMasque(QWidget *parent) : QWidget(parent), ui(new Ui::EditMasque
     ui->detour_handshake_only->setText(RuText("Сменить регион через сервер, а трафик пускать напрямую"));
     ui->detour_handshake_only->setToolTip(RuText("Для цепочки «сервер → WARP»: сайты видят регион сервера, а трафик идёт напрямую, без его скорости и лимитов. "
                                                  "Нужны HTTP/3 и сервер, который пропускает UDP."));
-    ui->handshake_region_l->setText(RuText("Регион Psiphon (напрямую)"));
+    ui->handshake_region_l->setText(RuText("Регион Psiphon"));
     ui->handshake_region->addItem(RuText("Выкл."), QString());
     for (const auto &[code, label] : QList<QPair<QString, QString>>{
         {QStringLiteral("DE"), RuText("Германия (DE)")}, {QStringLiteral("NL"), RuText("Нидерланды (NL)")},
@@ -78,7 +78,7 @@ bool EditMasque::onEnd() {
     outbound->address = Configs::masque::HostPrefixed(ui->address->text().remove(' ').split(",", Qt::SkipEmptyParts));
     outbound->mtu = ui->mtu->text().trimmed().toInt();
     outbound->handshake_region = ui->http_version->currentIndex() != kHttp2 ? ui->handshake_region->currentData().toString().trimmed().toUpper() : QString();
-    outbound->detour_handshake_only = outbound->handshake_region.isEmpty() && ui->detour_handshake_only->isChecked() && ui->http_version->currentIndex() != kHttp2;
+    outbound->detour_handshake_only = ui->detour_handshake_only->isChecked() && ui->http_version->currentIndex() != kHttp2;
     switch (ui->http_version->currentIndex()) {
         case kHttp3Only:
             outbound->http_version = 3;
