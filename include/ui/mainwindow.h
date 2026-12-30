@@ -580,7 +580,10 @@ private:
     bool m_scannerPanelShown = false;
 
     void CheckUpdate(bool silent = false);
+    void maybeCheckUpdateSilent();
     void setAvailableUpdate(const QString &version);
+    qint64 m_lastSilentUpdateCheckMs = 0;
+    std::atomic_bool m_silentUpdateChecking{false};
 
     void OpenDashboard();
 

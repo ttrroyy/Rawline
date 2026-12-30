@@ -515,6 +515,18 @@ namespace {
     }
 }
 
+void MainWindow::maybeCheckUpdateSilent() {
+    if (!ui || !ui->actionCheck_For_Update || !ui->actionCheck_For_Update->isEnabled()) return;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_lastSilentUpdateCheckMs > 0 && (now - m_lastSilentUpdateCheckMs) < 30 * 60 * 1000) return;
+    if (m_silentUpdateChecking.exchange(true)) return;
+    m_lastSilentUpdateCheckMs = now;
+    runOnNewThread([this] {
+        CheckUpdate(true);
+        m_silentUpdateChecking.store(false);
+    });
+}
+
 void MainWindow::setAvailableUpdate(const QString &version) {
     const bool hasUpdate = !version.trimmed().isEmpty();
     if (newHome) newHome->setUpdateAvailable(hasUpdate);

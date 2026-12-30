@@ -99,6 +99,7 @@ void MainWindow::showEvent(QShowEvent *event) {
 #endif
     syncConnectionViewState();
     scheduleProxyListRefresh();
+    maybeCheckUpdateSilent();
 }
 
 void MainWindow::hideEvent(QHideEvent *event) {
