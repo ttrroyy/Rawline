@@ -15,6 +15,7 @@ namespace Configs {
 }
 
 class NewHome;
+class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QProgressBar;
@@ -64,6 +65,7 @@ private:
     QLabel *foundLabel;
     QLabel *noticeLabel;
     QLineEdit *filterEdit;
+    QCheckBox *extendedPortsCheck;
     QTreeWidget *resultsView;
     QLabel *placeholderLabel;
     QPushButton *runButton;

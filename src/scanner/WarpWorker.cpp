@@ -176,13 +176,15 @@ namespace Scanner {
         }
     } // namespace
 
-    WarpWorker::WarpWorker(int finderId, std::shared_ptr<Configs::Profile> base, QList<Configs::IpListEntry> seeds, ScanRunHooks hooks)
+    WarpWorker::WarpWorker(int finderId, std::shared_ptr<Configs::Profile> base, QList<Configs::IpListEntry> seeds, ScanRunHooks hooks,
+                           bool extendedPorts)
         : sessionId_(QStringLiteral("warp-%1-%2-%3")
                          .arg(finderId)
                          .arg(QDateTime::currentMSecsSinceEpoch())
                          .arg(warpWorkerSessionCounter.fetch_add(1))),
           hooks_(std::move(hooks)),
           seeds_(std::move(seeds)),
+          extendedPorts_(extendedPorts),
           base_(std::move(base)) {
         live_.running = true;
         live_.stage = ScanManager::tr("Preparing");
@@ -411,7 +413,9 @@ namespace Scanner {
 
     QString WarpWorker::discoverPorts(QList<Target> &seeds) {
         const bool masque = isMasque();
-        const auto &primary = masque ? WarpPresets::kMasquePorts : WarpPresets::kWireGuardPorts;
+        const auto &primary = masque
+            ? (extendedPorts_ ? WarpPresets::kMasquePorts : WarpPresets::kMasquePrimaryPorts)
+            : WarpPresets::kWireGuardPorts;
         // .1 of each /24 answers WireGuard; for MASQUE it is a plain CDN edge.
         if (!slow_) discoveryHosts_ = discoveryAddresses(kWarpWorkerDiscoveryAddresses, !masque);
         const auto addresses = slow_ ? slowDiscoveryAddresses() : discoveryHosts_;
@@ -436,8 +440,8 @@ namespace Scanner {
         } else {
             // Junk on the usual ports comes before the rarer ports: where plain WireGuard is blocked, it answers within seconds.
             if (auto error = tryJunk(usual, found); !error.isEmpty() || stop_) return error;
-            // At the slow pace the rarer ports take two long waves each for plain and junk, so one address and only with room left.
-            if (found.isEmpty() && !stopRuleMet() && (!slow_ || budgetLeftMs() >= kWarpWorkerSlowFallbackMinMs)) {
+            // Extended ports are probed only when the user opts in via "Extended ports".
+            if (extendedPorts_ && found.isEmpty() && !stopRuleMet() && (!slow_ || budgetLeftMs() >= kWarpWorkerSlowFallbackMinMs)) {
                 QList<int> extra;
                 for (const int port : WarpPresets::kWireGuardAllPorts) {
                     if (!primary.contains(port)) extra << port;

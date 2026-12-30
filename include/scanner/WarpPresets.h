@@ -30,7 +30,8 @@ namespace Scanner::WarpPresets {
         QStringLiteral("2606:4700:104::2"),
     };
     // HTTP/3 over UDP and HTTP/2 over TCP alike.
-    inline const QList<int> kMasquePorts = {443, 500, 1701, 4500, 4443, 8443, 8095};
+    inline const QList<int> kMasquePrimaryPorts = {443, 500, 1701, 4500};
+    inline const QList<int> kMasquePorts = {443, 2408, 500, 1701, 4500, 4443, 8443, 8095};
 
     // AmneziaWG junk in front of the handshake; WARP ignores it, and it gets past filters that know plain WireGuard.
     inline constexpr int kJunkCount = 4;

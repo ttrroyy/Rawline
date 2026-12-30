@@ -19,7 +19,8 @@ namespace Scanner {
     // longer timeouts and more attempts. It counts seconds of its time budget as tested/total; hits stay in LiveState().hits.
     class WarpWorker : public ScanRun, public std::enable_shared_from_this<WarpWorker> {
     public:
-        WarpWorker(int finderId, std::shared_ptr<Configs::Profile> base, QList<Configs::IpListEntry> seeds, ScanRunHooks hooks);
+        WarpWorker(int finderId, std::shared_ptr<Configs::Profile> base, QList<Configs::IpListEntry> seeds, ScanRunHooks hooks,
+                   bool extendedPorts = false);
 
         WarpWorker(const WarpWorker &) = delete;
         WarpWorker &operator=(const WarpWorker &) = delete;
@@ -138,6 +139,7 @@ namespace Scanner {
         const QString sessionId_;
         const ScanRunHooks hooks_;
         const QList<Configs::IpListEntry> seeds_;
+        const bool extendedPorts_ = false;
 
         // Run thread only.
         // A deep copy; junk and HTTP/2 mode swap in a copy with junk or the HTTP/2 fallback on.

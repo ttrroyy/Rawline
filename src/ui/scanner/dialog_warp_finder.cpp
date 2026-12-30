@@ -1,5 +1,6 @@
 #include "include/ui/scanner/dialog_warp_finder.h"
 
+#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -118,6 +119,10 @@ DialogWarpFinder::DialogWarpFinder(std::shared_ptr<Configs::Profile> base_, cons
     filterLabel->setBuddy(filterEdit);
     filterRow->addWidget(filterLabel);
     filterRow->addWidget(filterEdit, 1);
+    extendedPortsCheck = new QCheckBox(RuText("Расширенные порты"), this);
+    extendedPortsCheck->setToolTip(RuText("Включить дополнительные порты Cloudflare (MASQUE: 2408, 4443, 8443, 8095; WireGuard/AWG: ещё 50 резервных портов)."));
+    extendedPortsCheck->setChecked(false);
+    filterRow->addWidget(extendedPortsCheck);
     layout->addLayout(filterRow);
 
     resultsView = new QTreeWidget(this);
@@ -163,6 +168,7 @@ DialogWarpFinder::DialogWarpFinder(std::shared_ptr<Configs::Profile> base_, cons
     connect(refreshTimer, &QTimer::timeout, this, [this] { refresh(); });
 
     connect(filterEdit, &QLineEdit::textChanged, this, [this] { filterChanged(); });
+    connect(extendedPortsCheck, &QCheckBox::toggled, this, [this] { start(); });
     connect(runButton, &QPushButton::clicked, this, [this] { runClicked(); });
     connect(useButton, &QPushButton::clicked, this, [this] { useSelected(); });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -249,7 +255,7 @@ void DialogWarpFinder::start() {
     showHits({});
     clock.start();
     QString error;
-    if (const int id = Scanner::ScanManager::instance()->StartWarpFinder(base, nodeFilter, &error); id < 0) {
+    if (const int id = Scanner::ScanManager::instance()->StartWarpFinder(base, nodeFilter, &error, extendedPortsCheck->isChecked()); id < 0) {
         runId = id;
     } else {
         startError = error.isEmpty() ? tr("The search could not be started") : error;

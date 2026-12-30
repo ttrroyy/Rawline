@@ -144,7 +144,8 @@ namespace Scanner {
 
         // A one-off WARP search on a deep copy of base: it writes nothing to the database, and hits arrive in LiveState(id).hits.
         // Returns the run id (< 0), or 0 with *error set. nodeFilter: see SetWarpFinderNodeFilter.
-        int StartWarpFinder(const std::shared_ptr<Configs::Profile> &base, const NodeFilter &nodeFilter, QString *error);
+        int StartWarpFinder(const std::shared_ptr<Configs::Profile> &base, const NodeFilter &nodeFilter, QString *error,
+                            bool extendedPorts = false);
 
         // The run keeps searching until enough hits pass it.
         void SetWarpFinderNodeFilter(int id, const NodeFilter &nodeFilter);

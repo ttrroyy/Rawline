@@ -332,12 +332,13 @@ namespace Scanner {
         return scanId >= 0 || workers.contains(scanId);
     }
 
-    int ScanManager::StartWarpFinder(const std::shared_ptr<Configs::Profile> &base, const NodeFilter &nodeFilter, QString *error) {
+    int ScanManager::StartWarpFinder(const std::shared_ptr<Configs::Profile> &base, const NodeFilter &nodeFilter, QString *error,
+                                     bool extendedPorts) {
         auto copy = CloneWarpScanBase(base, error);
         if (copy == nullptr) return 0;
         auto seeds = scanManagerWarpSeeds(WarpCarrier(*copy) == QLatin1String("masque"));
         const int id = nextFinderId--;
-        const auto worker = std::make_shared<WarpWorker>(id, std::move(copy), std::move(seeds), hooksFor(id));
+        const auto worker = std::make_shared<WarpWorker>(id, std::move(copy), std::move(seeds), hooksFor(id), extendedPorts);
         worker->SetNodeFilter(nodeFilter);
         workers.insert(id, worker);
         emit statusChanged(id);
