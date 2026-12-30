@@ -3,6 +3,7 @@
 #include "include/global/Validation.hpp"
 
 #include <QObject>
+#include <QAbstractButton>
 #include <QPointer>
 
 #include <functional>
@@ -70,6 +71,11 @@ namespace Validation {
                      Severity severity = Severity::Error, const QString &label = {});
 
         void addIssueSource(std::function<QList<FormIssue>()> source, QObject *owner = nullptr);
+
+        void addSection(QAbstractButton *toggle, QWidget *body) {
+            Q_UNUSED(body);
+            if (toggle) connect(toggle, &QAbstractButton::toggled, this, [this](bool) { refresh(); });
+        }
 
         // One elided line beside the buttons showing the latest focus-out problem; no layout growth.
         void attachStatus(QDialogButtonBox *buttons);

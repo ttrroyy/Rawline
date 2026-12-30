@@ -43,6 +43,8 @@ public:
 
     virtual bool usesQuic() { return false; }
 
+    virtual bool usesTls() { return false; }
+
     // The outer Port / Address may be left empty because the editor's own input supplies them (port ranges, realm, server lists).
     virtual bool serverPortOptional() { return false; }
 
