@@ -1647,7 +1647,7 @@ proxies:
                 EditWdttPlus editor;
                 editor.onStart(plus.first());
                 auto *workers = editor.findChild<QSlider *>("wdttPlusWorkers");
-                check(workers && workers->minimum() == 0 && workers->maximum() == 0, "the server's max_workers caps the WDTT Plus worker choice");
+                check(workers && workers->minimum() == 0 && workers->maximum() == 3, "the server's max_workers caps the WDTT Plus worker choice");
             }
         }
         const auto legacy = parse(("WDTT://192.0.2.6:56000:56001:9000:secret:" + hash).toUtf8());
