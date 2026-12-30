@@ -46,23 +46,33 @@ namespace {
         return {};
     }
 
-    // The hops above a selector and the ones below it are built as two separate chains.
+    // Auto selectors and multiple full Xray configs split the chain into independent segments.
     QString editChainScanError(const QList<std::shared_ptr<Configs::Profile>> &topFirst) {
-        qsizetype selectorAt = -1;
-        for (qsizetype i = 0; i < topFirst.size(); ++i) {
-            if (topFirst[i]->type != "autoselector") continue;
-            if (selectorAt >= 0) return EditChain::tr("A chain can hold only one auto selector.");
-            selectorAt = i;
-        }
-        if (selectorAt < 0) return editChainSegmentError(topFirst);
+        int selectorCount = 0, xrayFullCount = 0;
         for (const auto &hop : topFirst) {
             const bool customFullConfig = hop->type == "custom" && hop->Custom() != nullptr && hop->Custom()->type == Configs::Custom::CustomFullConfig;
-            if (hop->outbound->IsExtraCore() || hop->outbound->IsXrayFullConfig() || customFullConfig)
-                return EditChain::tr("An auto selector cannot share a chain with an Extra Core profile or a custom config.");
+            if (customFullConfig) return EditChain::tr("A custom %1 config cannot be a hop; only custom outbounds can.").arg(software_core_name);
+            if (hop->type == "autoselector") selectorCount++;
+            if (hop->outbound->IsXrayFullConfig()) xrayFullCount++;
         }
-        // The selector stays in the lower part: an Xray hop below it switches back to sing-box to reach it.
-        if (auto error = editChainSegmentError(topFirst.mid(selectorAt)); !error.isEmpty()) return error;
-        return editChainSegmentError(topFirst.mid(0, selectorAt));
+        if (selectorCount == 0 && xrayFullCount <= 1) return editChainSegmentError(topFirst);
+        for (const auto &hop : topFirst) {
+            if (hop->outbound->IsExtraCore())
+                return EditChain::tr("An Extra Core profile cannot share a chain with an auto selector or multiple custom Xray configs.");
+        }
+        QList<std::shared_ptr<Configs::Profile>> segment;
+        for (const auto &hop : topFirst) {
+            if (hop->type == "autoselector" || hop->outbound->IsXrayFullConfig()) {
+                if (!segment.isEmpty()) {
+                    if (auto error = editChainSegmentError(segment); !error.isEmpty()) return error;
+                    segment.clear();
+                }
+                continue;
+            }
+            segment.append(hop);
+        }
+        if (!segment.isEmpty()) return editChainSegmentError(segment);
+        return {};
     }
 
     using StepResult = Engine::TestRunner::ChainStepResult;

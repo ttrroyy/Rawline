@@ -857,13 +857,27 @@ namespace Configs {
             return ids;
         }
 
-        std::shared_ptr<Profile> chainSelectorHop(const std::shared_ptr<Profile> &ent) {
+        bool chainUsesSegmentedBuild(const std::shared_ptr<Profile> &ent) {
             const auto *chain = ent != nullptr ? ent->Chain() : nullptr;
-            if (chain == nullptr) return nullptr;
+            if (chain == nullptr) return false;
+            int selectors = 0, xrayFull = 0;
             for (int id : chain->list) {
-                if (auto hop = getProfile(id); hop != nullptr && hop->type == "autoselector") return hop;
+                const auto hop = getProfile(id);
+                if (hop == nullptr) continue;
+                if (hop->type == "autoselector") selectors++;
+                if (hop->outbound != nullptr && hop->outbound->IsXrayFullConfig()) xrayFull++;
             }
-            return nullptr;
+            return selectors > 0 || xrayFull > 1;
+        }
+
+        QList<std::shared_ptr<Profile>> chainSelectorHops(const std::shared_ptr<Profile> &ent) {
+            QList<std::shared_ptr<Profile>> out;
+            const auto *chain = ent != nullptr ? ent->Chain() : nullptr;
+            if (chain == nullptr) return out;
+            for (int id : chain->list) {
+                if (auto hop = getProfile(id); hop != nullptr && hop->type == "autoselector") out.append(hop);
+            }
+            return out;
         }
 
         // Decided up front: the sidecar's DNS carve-outs must be in place before the first connection.
@@ -1193,7 +1207,7 @@ namespace Configs {
                 auto entGroupProxyIDs = ctx.ent->type == "autoselector"
                                             ? memberGroupProxyIDs(PlanAutoSelector(ctx.ent).build)
                                             : groupProxyIDs(ctx.ent->gid);
-                if (const auto selectorHop = chainSelectorHop(ctx.ent); selectorHop != nullptr)
+                for (const auto &selectorHop : chainSelectorHops(ctx.ent))
                     entGroupProxyIDs << memberGroupProxyIDs(PlanAutoSelector(selectorHop).build);
                 for (int proxyID : entGroupProxyIDs) usedProfileIDs << proxyID;
                 int auxSuffix = 0;
@@ -2466,7 +2480,195 @@ namespace Configs {
             // The directly dialed hop detours here instead; an Xray one is bridged back into sing-box for it.
             QString tailDetour;
             bool tailResolvesViaDns = false;
+            // False when building a segment of a multi-selector / multi-full-config chain.
+            bool allowEmbed = true;
         };
+
+        void injectXrayUpstream(QJsonObject &userXrayConfig, const coreBridgeConfig &upstreamBridge) {
+            auto outbounds = userXrayConfig["outbounds"].toArray();
+            QSet<QString> existingTags;
+            QSet<QString> dialed;
+            auto isInfraProto = [](const QString &proto) {
+                const auto p = proto.toLower();
+                return p == "freedom" || p == "direct" || p == "blackhole" || p == "block" || p == "dns" || p == "loopback";
+            };
+            auto dialerOf = [](const QJsonObject &o) {
+                const auto d = o["streamSettings"].toObject()["sockopt"].toObject()["dialerProxy"].toString();
+                return d.isEmpty() ? o["proxySettings"].toObject()["tag"].toString() : d;
+            };
+            for (const auto &item : outbounds) {
+                const auto o = item.toObject();
+                if (const auto t = o["tag"].toString(); !t.isEmpty()) existingTags.insert(t);
+                if (const auto d = dialerOf(o); !d.isEmpty()) dialed.insert(d);
+            }
+            QString upstreamTag = QStringLiteral("rawline-upstream");
+            for (int n = 1; existingTags.contains(upstreamTag); ++n)
+                upstreamTag = QStringLiteral("rawline-upstream-%1").arg(n);
+
+            // Narrow prefix selectors so they never accidentally grab the synthetic upstream SOCKS outbound.
+            auto narrow = [&](QJsonObject &owner, const QString &key) {
+                const auto val = owner[key];
+                QStringList selectors;
+                if (val.isString()) selectors << val.toString();
+                else for (const auto &v : val.toArray()) selectors << v.toString();
+                if (std::none_of(selectors.begin(), selectors.end(), [&](const QString &s) { return upstreamTag.startsWith(s); })) return;
+                QJsonArray exact;
+                for (const auto &item : outbounds) {
+                    const auto o = item.toObject();
+                    const auto t = o["tag"].toString();
+                    if (t.isEmpty() || isInfraProto(o["protocol"].toString())) continue;
+                    if (std::any_of(selectors.begin(), selectors.end(), [&](const QString &s) { return t.startsWith(s); })) exact.append(t);
+                }
+                owner[key] = exact;
+            };
+            auto routing = userXrayConfig["routing"].toObject();
+            if (routing.contains("balancers")) {
+                auto list = routing["balancers"].toArray();
+                for (qsizetype i = 0; i < list.size(); ++i) {
+                    auto b = list[i].toObject();
+                    narrow(b, "selector");
+                    list[i] = b;
+                }
+                routing["balancers"] = list;
+                userXrayConfig["routing"] = routing;
+            }
+            for (const QString key : {"observatory", "burstObservatory"}) {
+                if (!userXrayConfig.contains(key)) continue;
+                auto obs = userXrayConfig[key].toObject();
+                narrow(obs, "subjectSelector");
+                userXrayConfig[key] = obs;
+            }
+
+            for (qsizetype i = 0; i < outbounds.size(); ++i) {
+                if (!outbounds[i].isObject()) continue;
+                auto o = outbounds[i].toObject();
+                const auto t = o["tag"].toString();
+                if (dialerOf(o).isEmpty() && (!isInfraProto(o["protocol"].toString()) || dialed.contains(t))) {
+                    SetXrayDialerProxy(o, upstreamTag);
+                    outbounds[i] = o;
+                }
+            }
+            outbounds.append(QJsonObject{
+                {"tag", upstreamTag},
+                {"protocol", "socks"},
+                {"settings", QJsonObject{
+                    {"address", upstreamBridge.host},
+                    {"port", upstreamBridge.port},
+                    {"user", upstreamBridge.auth},
+                    {"pass", upstreamBridge.auth},
+                }},
+            });
+            userXrayConfig["outbounds"] = outbounds;
+        }
+
+        QString buildIsolatedXrayFullConfig(BuildContext &ctx, const std::shared_ptr<Profile> &fullEnt, const QString &tag,
+                                            int prePort, int preUpstreamPort, const QString &tailDetour, bool allowExplicit) {
+            auto custom = fullEnt->Custom();
+            if (custom == nullptr) {
+                ctx.error = "Failed to cast to Custom for Xray full config hop";
+                return tag;
+            }
+            auto userXrayConfig = custom->XrayRuntimeConfig();
+            if (userXrayConfig.isEmpty()) {
+                ctx.error = "Custom Xray full config is not valid JSON";
+                return tag;
+            }
+            QJsonObject geoDocument;
+            if (const auto sourceGroup = dataManager->groupsRepo->GetGroup(fullEnt->gid); sourceGroup && !sourceGroup->sub_options.routing_provider.isEmpty()) {
+                geoDocument = Subscription::ProviderRouting::SourceDocument(sourceGroup->sub_options);
+            }
+            if (geoDocument.isEmpty()) geoDocument = ctx.providerRouting;
+            ctx.error = Subscription::ProviderRouting::ResolveXrayGeo(geoDocument, userXrayConfig, ctx.forTest);
+            if (!ctx.error.isEmpty() && ctx.forTest) {
+                Subscription::ProviderRouting::DropGeoRules(userXrayConfig);
+                ctx.error.clear();
+            }
+            if (!ctx.error.isEmpty()) return tag;
+
+            int port = prePort > 0 ? prePort : MkManyPorts(1, custom->bridgeHost)[0];
+            if (port <= 0) {
+                ctx.error = "Could not reserve a local port for the custom Xray full config bridge";
+                return tag;
+            }
+            custom->bridgePort = port;
+            custom->bridgeAuth = GetRandomString(32);
+
+            auto bridgeInbound = xraySocksInbound(tags::xrayFullConfigIn,
+                {true, custom->bridgePort, custom->bridgeAuth, custom->bridgeHost});
+            bridgeInbound["sniffing"] = QJsonObject{
+                {"enabled", true},
+                {"destOverride", QJsonArray{"http", "tls", "quic"}},
+                {"routeOnly", false}
+            };
+            QJsonArray inbounds{bridgeInbound};
+            if (allowExplicit && !ctx.forTest && XrayExplicitRouting::needed(userXrayConfig)) {
+                const int explicitPort = MkManyPorts(1, custom->bridgeHost)[0];
+                if (explicitPort > 0 && XrayExplicitRouting::apply(userXrayConfig, tags::xrayExplicitIn)) {
+                    const coreBridgeConfig explicitBridge{true, explicitPort, GetRandomString(32), custom->bridgeHost};
+                    auto explicitInbound = xraySocksInbound(tags::xrayExplicitIn, explicitBridge);
+                    explicitInbound["sniffing"] = bridgeInbound["sniffing"];
+                    inbounds.append(explicitInbound);
+                    ctx.outbounds.append(QJsonObject{
+                        {"type", "socks"}, {"tag", tags::proxyExplicit}, {"server", explicitBridge.host},
+                        {"server_port", explicitBridge.port}, {"username", explicitBridge.auth}, {"password", explicitBridge.auth},
+                    });
+                    ctx.explicitProxyTag = tags::proxyExplicit;
+                }
+            }
+            userXrayConfig["inbounds"] = inbounds;
+            if (dataManager->settingsRepo->xray_use_system_ca) {
+                auto outbounds = userXrayConfig["outbounds"].toArray();
+                for (qsizetype i = 0; i < outbounds.size(); ++i) {
+                    if (!outbounds[i].isObject()) continue;
+                    auto outbound = outbounds[i].toObject();
+                    UseXraySystemCA(outbound);
+                    outbounds[i] = outbound;
+                }
+                userXrayConfig["outbounds"] = outbounds;
+            }
+            auto routing = userXrayConfig["routing"].toObject();
+            auto rules = routing["rules"].toArray();
+            for (qsizetype i = 0; i < rules.size(); ++i) {
+                auto rule = rules[i].toObject();
+                auto inboundTags = rule["inboundTag"].toArray();
+                bool migrated = false;
+                for (qsizetype j = 0; j < inboundTags.size(); ++j) {
+                    if (inboundTags[j].toString() == "rawline-bridge") {
+                        inboundTags[j] = tags::xrayFullConfigIn;
+                        migrated = true;
+                    }
+                }
+                if (migrated) {
+                    rule["inboundTag"] = inboundTags;
+                    rules[i] = rule;
+                }
+            }
+            if (routing.contains("rules")) {
+                routing["rules"] = rules;
+                userXrayConfig["routing"] = routing;
+            }
+            if (!tailDetour.isEmpty()) {
+                const int upPort = preUpstreamPort > 0 ? preUpstreamPort : MkManyPorts(1)[0];
+                if (upPort <= 0) {
+                    ctx.error = "Could not reserve a local port for the Xray full config upstream bridge";
+                    return tag;
+                }
+                const coreBridgeConfig upBridge{true, upPort, GetRandomString(32)};
+                ctx.xrayToSingBridges << upBridge;
+                ctx.singIngressTags << tailDetour;
+                injectXrayUpstream(userXrayConfig, upBridge);
+            }
+            ctx.result->xrayFullConfigs << QJsonObject2QString(userXrayConfig, false);
+            auto [object, err] = fullEnt->outbound->Build();
+            if (!err.isEmpty()) {
+                ctx.error += err;
+                return tag;
+            }
+            // Never detour the loopback bridge socket through tailDetour: Xray itself dials through rawline-upstream.
+            object["tag"] = tag;
+            ctx.outbounds.append(object);
+            return tag;
+        }
 
         QString buildOutboundChain(BuildContext &ctx, const ChainBuildRequest &req)
         {
@@ -2475,12 +2677,22 @@ namespace Configs {
             ctx.singToXrayTransitioned = false;
             ctx.xrayToSingTransitioned = false;
             QList<std::shared_ptr<Profile>> ents;
-            // Only the main chain: selector members and tests share one generated Xray config between many chains.
-            const bool embed = req.includeProxy && !ctx.forTest && req.tailDetour.isEmpty() && embedsFullConfig(req.hopIDs);
+            // Only the main chain: selector members, segmented chains and tests share one generated Xray config between many chains.
+            const bool embed = req.allowEmbed && req.includeProxy && !ctx.forTest && req.tailDetour.isEmpty() && embedsFullConfig(req.hopIDs);
             entIDListtoEntList(ctx, req.hopIDs, ents, ctx.error, embed);
             if (!ctx.error.isEmpty()) return ingressTag;
 
-            const bool tcpOnly = chainIsTcpOnly(ents);
+            if (!embed && ents.size() == 1 && ents.first()->outbound != nullptr && ents.first()->outbound->IsXrayFullConfig() && !req.tailDetour.isEmpty()) {
+                const auto tag = buildIsolatedXrayFullConfig(ctx, ents.first(), ingressTag, req.xrayFullConfigPort, req.xrayToSingPort, req.tailDetour, false);
+                if (!ctx.error.isEmpty()) return ingressTag;
+                TrafficChainGroup group;
+                group.profiles << generateEndpointLive(ents.first());
+                group.watchTag = tag;
+                ctx.result->chainGroups.append(group);
+                return tag;
+            }
+
+            const bool tcpOnly = chainIsTcpOnly(ents) || (!req.tailDetour.isEmpty() && ctx.tcpOnlyTags.contains(req.tailDetour));
             if (tcpOnly) ctx.tcpOnlyTags.insert(ingressTag);
             for (const auto &ent : ents) if (ent->id == warpProfileID && !adaptWarpToTransport(ctx, ent, tcpOnly)) return ingressTag;
             // A WARP of the user's own keeps its settings: MASQUE falls back to HTTP/2 by itself, WireGuard cannot work there.
@@ -2730,13 +2942,17 @@ namespace Configs {
                 if (!xray && inXray) needed.xrayToSing = true;
                 inXray = xray;
             }
-            if (tailIntoSing && inXray) needed.xrayToSing = true;
+            if (tailIntoSing && (inXray || needed.xrayFullConfig)) needed.xrayToSing = true;
             return needed;
         }
 
         // entIDListtoEntList's budget with the shared upstream counted as one more sing-box hop.
         bool fitsBeforeUpstream(const QList<int> &hopIDs)
         {
+            if (hopIDs.size() == 1) {
+                const auto only = getProfile(hopIDs.first());
+                if (only != nullptr && only->outbound != nullptr && only->outbound->IsXrayFullConfig()) return true;
+            }
             int transitions = 0;
             bool inXray = false;
             for (int id : hopIDs)
@@ -2780,6 +2996,7 @@ namespace Configs {
         struct SelectorGroupRequest
         {
             QString groupTag;
+            QString poolPrefix;
             // Every member dials through this outbound; empty when they are dialed directly.
             QString upstreamTag;
             bool upstreamResolvesViaDns = false;
@@ -2890,6 +3107,7 @@ namespace Configs {
             QJsonArray memberTags;
             QList<QJsonArray> tierTags(selector->Prioritized() ? selector->tiers.size() : 0);
             int idx = 0;
+            const QString poolPrefix = req.poolPrefix.isEmpty() ? QString(tags::poolChainPrefix) : req.poolPrefix;
             for (const auto &[member, hopIDs, bridges, runningTag] : planned)
             {
                 const int singToXrayPort = bridges.singToXray ? bridgePorts[portIdx++] : -1;
@@ -2898,7 +3116,7 @@ namespace Configs {
 
                 const auto tag = !runningTag.isEmpty() ? runningTag : buildOutboundChain(ctx, {
                     .hopIDs = hopIDs,
-                    .prefix = hopTag(tags::poolChainPrefix, idx),
+                    .prefix = hopTag(poolPrefix, idx),
                     .singToXrayPort = singToXrayPort,
                     .xrayToSingPort = xrayToSingPort,
                     .xrayFullConfigPort = xrayFullConfigPort,
@@ -2906,8 +3124,8 @@ namespace Configs {
                     .tailResolvesViaDns = req.upstreamResolvesViaDns,
                 });
                 if (!ctx.error.isEmpty()) return {};
-                // buildOutboundChain has one xrayConfig slot; drain it per member.
-                if (bridges.xrayFullConfig)
+                // buildOutboundChain has one xrayConfig slot; drain it per member (isolated upstream builds push directly).
+                if (bridges.xrayFullConfig && !viaUpstream)
                 {
                     if (ctx.result->xrayConfig.isEmpty())
                     {
@@ -3031,75 +3249,147 @@ namespace Configs {
             else ctx.outbounds.append(warpObject);
         }
 
-        // The hops above the selector are built once and every member detours into them; the hops below detour into the group.
-        void buildChainAroundSelector(BuildContext &ctx, const Group &group, const std::shared_ptr<Profile> &selectorEnt, bool warpWrap)
+        // Split chains containing one or more auto selectors and/or multiple full Xray configs into sequential segments.
+        void buildSegmentedChain(BuildContext &ctx, const Group &group, bool warpWrap)
         {
             const auto list = ctx.ent->Chain()->list;
-            const auto at = list.indexOf(selectorEnt->id);
-            QList<int> exitIDs;
-            if (warpWrap) exitIDs << warpProfileID;
-            if (group.landing_proxy_id >= 0) exitIDs << group.landing_proxy_id;
-            for (auto i = list.size() - 1; i > at; --i) exitIDs << list[i];
-            QList<int> upstreamIDs;
-            for (auto i = at - 1; i >= 0; --i) upstreamIDs << list[i];
-            if (group.front_proxy_id >= 0) upstreamIDs << group.front_proxy_id;
+            QList<int> entryToExit;
+            if (group.front_proxy_id >= 0) entryToExit << group.front_proxy_id;
+            for (const int id : list) entryToExit << id;
+            if (group.landing_proxy_id >= 0) entryToExit << group.landing_proxy_id;
+            if (warpWrap) entryToExit << warpProfileID;
 
-            for (const int id : QList<int>(exitIDs) << upstreamIDs) {
-                if (id == warpProfileID) continue;
+            enum class SegKind { Regular, Selector, XrayFull };
+            struct Segment {
+                SegKind kind;
+                QList<int> ids; // entry -> exit order
+                std::shared_ptr<Profile> ent;
+            };
+            QList<Segment> segments;
+            QList<std::shared_ptr<Profile>> selectorEnts;
+            int totalSelectors = 0;
+
+            auto flushRegular = [&](QList<int> &buf) {
+                if (!buf.isEmpty()) {
+                    segments.append({SegKind::Regular, buf, nullptr});
+                    buf.clear();
+                }
+            };
+            QList<int> regularBuf;
+            for (const int id : entryToExit) {
+                if (id == warpProfileID) {
+                    regularBuf << id;
+                    continue;
+                }
                 const auto hop = getProfile(id);
                 if (hop == nullptr) {
                     ctx.error = missingHopError(ctx, id);
                     return;
                 }
+                if (hop->type == "chain") {
+                    ctx.error = QObject::tr("Chain in Chain is not allowed");
+                    return;
+                }
+                if (isCustomFullConfig(hop)) {
+                    ctx.error = QObject::tr("Custom full config profiles cannot be used in a chain");
+                    return;
+                }
+                if (hop->outbound != nullptr && hop->outbound->IsExtraCore()) {
+                    ctx.error = QObject::tr("An Extra Core profile cannot share a chain with an auto selector or multiple custom Xray configs");
+                    return;
+                }
                 if (hop->type == "autoselector") {
-                    ctx.error = QObject::tr("A chain can hold only one auto selector");
-                    return;
+                    flushRegular(regularBuf);
+                    segments.append({SegKind::Selector, {id}, hop});
+                    selectorEnts.append(hop);
+                    totalSelectors++;
+                } else if (hop->outbound != nullptr && hop->outbound->IsXrayFullConfig()) {
+                    flushRegular(regularBuf);
+                    segments.append({SegKind::XrayFull, {id}, hop});
+                } else {
+                    regularBuf << id;
                 }
-                if ((hop->outbound != nullptr && hop->outbound->IsExtraCore()) || isCustomFullConfig(hop) || isXrayFullConfig(hop)) {
-                    ctx.error = QObject::tr("Extra Core profiles and custom configs cannot share a chain with an auto selector");
-                    return;
-                }
+            }
+            flushRegular(regularBuf);
+            if (segments.isEmpty()) {
+                ctx.error = "The chain has no hops";
+                return;
             }
 
             QList<std::shared_ptr<Profile>> credited{ctx.ent};
-            QString upstreamTag;
-            bool upstreamResolvesViaDns = false;
-            if (!upstreamIDs.isEmpty()) {
-                const auto groupsBefore = ctx.result->chainGroups.size();
-                upstreamTag = buildOutboundChain(ctx, {.hopIDs = upstreamIDs, .prefix = tags::selectorUpstreamPrefix});
-                if (!ctx.error.isEmpty()) return;
-                // No connection names the upstream as its outbound, so its bytes go to whatever carried them.
-                while (ctx.result->chainGroups.size() > groupsBefore) credited << ctx.result->chainGroups.takeLast().profiles;
-                const auto nearest = getProfile(upstreamIDs.first());
-                upstreamResolvesViaDns = nearest != nullptr && resolvesHostnamesViaDnsRules(*nearest);
+            QString prevTag;
+            bool prevResolvesViaDns = false;
+            int selectorIdx = 0;
+            for (qsizetype s = 0; s < segments.size(); ++s) {
+                const auto &seg = segments[s];
+                const bool isLast = (s == segments.size() - 1);
+                const bool onlyWarpLeft = (s == segments.size() - 2 && warpWrap && segments.last().kind == SegKind::Regular && segments.last().ids == QList<int>{warpProfileID});
+                if (seg.kind == SegKind::Selector) {
+                    const QString groupTag = isLast ? QString(tags::proxy)
+                        : onlyWarpLeft ? QString(tags::warpBypass)
+                        : (totalSelectors == 1 ? QString(tags::chainSelector) : hopTag(tags::chainSelector, selectorIdx));
+                    const QString poolPrefix = totalSelectors == 1 ? QString(tags::poolChainPrefix)
+                        : QString(tags::poolChainPrefix) + Int2String(selectorIdx);
+                    const auto memberGroupsBefore = ctx.result->chainGroups.size();
+                    bool headsResolveViaDns = false;
+                    buildAutoSelectorGroup(ctx, seg.ent, {
+                        .groupTag = groupTag,
+                        .poolPrefix = poolPrefix,
+                        .upstreamTag = prevTag,
+                        .upstreamResolvesViaDns = prevResolvesViaDns,
+                        .credited = credited,
+                        .headsResolveViaDns = &headsResolveViaDns,
+                    });
+                    if (!ctx.error.isEmpty()) return;
+                    if (!isLast) ctx.result->chainGroups.resize(memberGroupsBefore);
+                    prevTag = groupTag;
+                    prevResolvesViaDns = headsResolveViaDns;
+                    selectorIdx++;
+                } else if (seg.kind == SegKind::XrayFull) {
+                    const QString segTag = isLast ? QString(tags::proxy)
+                        : onlyWarpLeft ? QString(tags::warpBypass)
+                        : hopTag("seg", static_cast<int>(s));
+                    buildIsolatedXrayFullConfig(ctx, seg.ent, segTag, -1, -1, prevTag, false);
+                    if (!ctx.error.isEmpty()) return;
+                    if (isLast) {
+                        TrafficChainGroup cg;
+                        cg.watchTag = segTag;
+                        cg.profiles << seg.ent << selectorEnts << credited;
+                        ctx.result->chainGroups.append(cg);
+                    } else {
+                        credited << seg.ent;
+                    }
+                    prevTag = segTag;
+                    prevResolvesViaDns = false;
+                } else {
+                    QList<int> exitFirst;
+                    exitFirst.reserve(seg.ids.size());
+                    for (auto i = seg.ids.size() - 1; i >= 0; --i) exitFirst << seg.ids[i];
+                    const QString segPrefix = isLast ? QString(tags::mainChainPrefix)
+                        : (s == 0 && totalSelectors > 0 ? QString(tags::selectorUpstreamPrefix) : hopTag("seg", static_cast<int>(s)));
+                    const auto groupsBefore = ctx.result->chainGroups.size();
+                    const auto outTag = buildOutboundChain(ctx, {
+                        .hopIDs = exitFirst,
+                        .prefix = segPrefix,
+                        .includeProxy = isLast,
+                        .warpWrap = isLast && warpWrap,
+                        .tailDetour = prevTag,
+                        .tailResolvesViaDns = prevResolvesViaDns,
+                        .allowEmbed = false,
+                    });
+                    if (!ctx.error.isEmpty()) return;
+                    if (isLast) {
+                        if (ctx.result->chainGroups.size() > groupsBefore)
+                            ctx.result->chainGroups.last().profiles << selectorEnts << credited;
+                    } else {
+                        while (ctx.result->chainGroups.size() > groupsBefore)
+                            credited << ctx.result->chainGroups.takeLast().profiles;
+                    }
+                    prevTag = outTag;
+                    const auto nearest = getProfile(exitFirst.first());
+                    prevResolvesViaDns = nearest != nullptr && resolvesHostnamesViaDnsRules(*nearest);
+                }
             }
-
-            const bool onlyWarp = exitIDs == QList<int>{warpProfileID};
-            const QString groupTag = exitIDs.isEmpty() ? tags::proxy : onlyWarp ? tags::warpBypass : tags::chainSelector;
-            const auto memberGroupsBefore = ctx.result->chainGroups.size();
-            bool headsResolveViaDns = false;
-            buildAutoSelectorGroup(ctx, selectorEnt, {
-                .groupTag = groupTag,
-                .upstreamTag = upstreamTag,
-                .upstreamResolvesViaDns = upstreamResolvesViaDns,
-                .credited = credited,
-                .headsResolveViaDns = &headsResolveViaDns,
-            });
-            if (!ctx.error.isEmpty() || exitIDs.isEmpty()) return;
-
-            // Connections name the exit hop, which cannot tell the members apart.
-            ctx.result->chainGroups.resize(memberGroupsBefore);
-            const auto exitGroupsBefore = ctx.result->chainGroups.size();
-            buildOutboundChain(ctx, {
-                .hopIDs = exitIDs,
-                .prefix = tags::mainChainPrefix,
-                .includeProxy = true,
-                .warpWrap = warpWrap,
-                .tailDetour = groupTag,
-                .tailResolvesViaDns = headsResolveViaDns,
-            });
-            if (!ctx.error.isEmpty()) return;
-            if (ctx.result->chainGroups.size() > exitGroupsBefore) ctx.result->chainGroups.last().profiles << selectorEnt << credited;
         }
 
         void buildOutboundsSection(BuildContext &ctx) {
@@ -3121,9 +3411,9 @@ namespace Configs {
                     if (!ctx.error.isEmpty()) return;
                 }
             }
-            else if (const auto selectorHop = chainSelectorHop(ctx.ent); selectorHop != nullptr)
+            else if (chainUsesSegmentedBuild(ctx.ent))
             {
-                buildChainAroundSelector(ctx, *group, selectorHop, warpWrap);
+                buildSegmentedChain(ctx, *group, warpWrap);
                 if (!ctx.error.isEmpty()) return;
             }
             else
