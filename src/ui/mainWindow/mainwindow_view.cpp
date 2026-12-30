@@ -11,8 +11,12 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QHeaderView>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QListWidget>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
@@ -32,6 +36,7 @@
 #include "include/engine/connection/ConnectionManager.h"
 #include "include/engine/vpn/VpnAuthController.h"
 #include "include/engine/vpn/VpnEndpoints.h"
+#include "include/global/HTTPRequestHelper.hpp"
 #include "include/global/LocalNetwork.hpp"
 #include "include/global/RunningProfiles.hpp"
 #include "include/stats/autoselector/AutoSelectorMonitor.hpp"
@@ -690,6 +695,39 @@ void MainWindow::url_test_current() {
         last_test_time = QDateTime::currentSecsSinceEpoch();
         // Blocking RPC, so it has to resolve here rather than on the UI thread.
         const auto vpnText = latency <= 0 ? Stats::LiveVpnStateText() : QString();
+        QString exitIp;
+        if (latency > 0) {
+            static QMutex exitMu;
+            static int cachedProfileId = -1;
+            static qint64 cachedAt = 0;
+            static QString cachedIp;
+            const int pid = profile ? profile->id : -1;
+            const qint64 now = QDateTime::currentSecsSinceEpoch();
+            {
+                QMutexLocker lk(&exitMu);
+                if (cachedProfileId == pid && (now - cachedAt) < 30 && !cachedIp.isEmpty()) {
+                    exitIp = cachedIp;
+                }
+            }
+            if (exitIp.isEmpty()) {
+                for (const QString &ep : {QStringLiteral("https://ipwho.is/"), QStringLiteral("https://ipinfo.io/json")}) {
+                    const auto resp = NetworkRequestHelper::HttpGet(ep, true);
+                    if (!resp.error.isEmpty() || resp.data.isEmpty()) continue;
+                    const auto obj = QJsonDocument::fromJson(resp.data).object();
+                    const QString ip = obj.value(QStringLiteral("ip")).toString().trimmed();
+                    if (!ip.isEmpty()) {
+                        exitIp = ip;
+                        break;
+                    }
+                }
+                if (!exitIp.isEmpty()) {
+                    QMutexLocker lk(&exitMu);
+                    cachedProfileId = pid;
+                    cachedAt = now;
+                    cachedIp = exitIp;
+                }
+            }
+        }
 
         runOnUiThread([=,this] {
             if (!result.results[0].error.value().empty()) {
@@ -698,7 +736,10 @@ void MainWindow::url_test_current() {
             if (latency <= 0) {
                 ui->label_running->setText(tr("Test Result") + ": " + (vpnText.isEmpty() ? tr("Unavailable") : vpnText));
             } else if (latency > 0) {
-                ui->label_running->setText(tr("Test Result") + ": " + QString("%1 ms").arg(latency));
+                const QString detail = exitIp.isEmpty()
+                    ? QString("%1 ms").arg(latency)
+                    : QString("%1 ms · %2").arg(latency).arg(exitIp);
+                ui->label_running->setText(tr("Test Result") + ": " + detail);
             }
         });
     });
