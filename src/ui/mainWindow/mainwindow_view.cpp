@@ -79,9 +79,12 @@ void MainWindow::applyTopBarMetrics() {
     for (auto* b : menuButtons) b->setMinimumWidth(0);
 
     int uniformButtonWidth = 0;
+    int uniformButtonHeight = 0;
     for (auto* b : menuButtons) {
         b->ensurePolished();
-        uniformButtonWidth = qMax(uniformButtonWidth, b->sizeHint().width());
+        const QSize hint = b->sizeHint();
+        uniformButtonWidth = qMax(uniformButtonWidth, hint.width());
+        uniformButtonHeight = qMax(uniformButtonHeight, hint.height());
     }
 
     // CJK glyphs and long RU labels fill QToolButton's one-space slack and run into the chevron (#1665, #1829).
@@ -89,6 +92,9 @@ void MainWindow::applyTopBarMetrics() {
         uniformButtonWidth += 2 * fontMetrics().horizontalAdvance(' ');
     }
     for (auto* b : menuButtons) b->setMinimumWidth(uniformButtonWidth);
+    if (ui->toolButton_startstop != nullptr && uniformButtonHeight > 0) {
+        ui->toolButton_startstop->setFixedSize(uniformButtonHeight, uniformButtonHeight);
+    }
 
     auto* centralLayout = centralWidget()->layout();
     // Nested layouts keep stale minimums until the next layout pass.

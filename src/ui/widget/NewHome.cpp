@@ -411,14 +411,15 @@ namespace {
         if (!custom) clipNativeFrame(window, hwnd, false);
         if (newStyle != oldStyle) SetWindowLongPtrW(hwnd, GWL_STYLE, newStyle);
         NewStyle::themeFrame(window);
-        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
-                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+        const UINT swpFlags = SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                              (custom ? SWP_NOREDRAW : 0);
+        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, swpFlags);
         if (custom) {
             clipNativeFrame(window, hwnd, true);
             if (window->updatesEnabled()) window->update();
         } else {
             NewStyle::themeFrame(window);
-            if (window->updatesEnabled()) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME);
+            if (window->updatesEnabled()) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
         }
     }
 
@@ -440,7 +441,7 @@ namespace {
             if (clear && !window->property("rawlineClearingRegion").toBool()) {
                 window->setProperty("rawlineClearingRegion", true);
                 window->setProperty("rawlineNativeFrameRegion", QVariant());
-                if (!SetWindowRgn(hwnd, nullptr, FALSE)) window->setProperty("rawlineNativeFrameRegion", previous);
+                if (!SetWindowRgn(hwnd, nullptr, !themed ? TRUE : FALSE)) window->setProperty("rawlineNativeFrameRegion", previous);
                 window->setProperty("rawlineClearingRegion", false);
             }
             return;
