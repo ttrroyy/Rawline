@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15-intel]
+        os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -197,16 +197,15 @@ jobs:
           - cross_os: darwin
             cross_arch: amd64
             go_version: "1.27.2"
-            runner: macos-15-intel
+            runner: macos-15
           - cross_os: darwin
             cross_arch: arm64
             go_version: "1.27.2"
-            # GitHub often has no free Apple Silicon machine for us (five times on 24.12.2026), an Intel one builds the same.
-            runner: macos-15-intel
+            runner: macos-15
           - cross_os: darwinlegacy
             cross_arch: amd64
             go_version: "1.27.2"
-            runner: macos-15-intel
+            runner: macos-15
           - cross_os: windowslegacy
             cross_arch: amd64
             go_version: "1.27.2"
@@ -350,16 +349,15 @@ jobs:
       contents: read
       actions: write # deletes its previous compiler cache
     needs:
-      - test-qwdtt
       - build-go
       - verify-common
       - verify-cpp
-    if: always() && inputs.pack_run_id == '' && (needs.verify-cpp.result == 'success' || needs.verify-cpp.result == 'skipped') && ((needs.test-qwdtt.result == 'success' && needs.build-go.result == 'success' && needs.verify-common.result == 'skipped') || (needs.build-go.result == 'skipped' && needs.verify-common.result == 'success'))
+    if: always() && inputs.pack_run_id == '' && (needs.verify-cpp.result == 'success' || needs.verify-cpp.result == 'skipped') && ((needs.build-go.result == 'success' && needs.verify-common.result == 'skipped') || (needs.build-go.result == 'skipped' && needs.verify-common.result == 'success'))
     strategy:
       matrix:
         include: >-
           ${{ fromJSON(inputs.cpp_run_id != '' &&
-          '[{"platform":"macos-15-intel","qt_version":"6.12.0","target":"arm64","dest_suffix":"darwin-arm64","common":"darwin-arm64","launcher":"ccache"}]' ||
+          '[{"platform":"macos-15","qt_version":"6.12.0","target":"arm64","dest_suffix":"darwin-arm64","common":"darwin-arm64","launcher":"ccache"}]' ||
           '[
           {"platform":"windows-latest","qt_version":"6.12.0","target":"x64","dest_suffix":"windows-amd64","common":"windows-amd64","launcher":"sccache"},
           {"platform":"windows-11-arm","qt_version":"6.12.0","target":"arm64","dest_suffix":"windows-arm64","common":"windows-arm64","launcher":""},
@@ -367,9 +365,9 @@ jobs:
           {"platform":"ubuntu-22.04","qt_version":"6.2.0","target":"x86_64","dest_suffix":"linux-amd64-system-qt","common":"linux-amd64","launcher":"ccache"},
           {"platform":"ubuntu-24.04-arm","qt_version":"6.12.0","target":"aarch64","dest_suffix":"linux-arm64","common":"linux-arm64","launcher":"ccache"},
           {"platform":"ubuntu-22.04-arm","qt_version":"6.2.0","target":"aarch64","dest_suffix":"linux-arm64-system-qt","common":"linux-arm64","launcher":"ccache"},
-          {"platform":"macos-15-intel","qt_version":"6.12.0","target":"x86_64","dest_suffix":"darwin-amd64","common":"darwin-amd64","launcher":"ccache"},
-          {"platform":"macos-15-intel","qt_version":"6.12.0","target":"arm64","dest_suffix":"darwin-arm64","common":"darwin-arm64","launcher":"ccache"},
-          {"platform":"macos-15-intel","qt_version":"6.4.3","target":"x86_64","dest_suffix":"darwinlegacy-amd64","common":"darwinlegacy-amd64","launcher":"ccache"},
+          {"platform":"macos-15","qt_version":"6.12.0","target":"x86_64","dest_suffix":"darwin-amd64","common":"darwin-amd64","launcher":"ccache"},
+          {"platform":"macos-15","qt_version":"6.12.0","target":"arm64","dest_suffix":"darwin-arm64","common":"darwin-arm64","launcher":"ccache"},
+          {"platform":"macos-15","qt_version":"6.4.3","target":"x86_64","dest_suffix":"darwinlegacy-amd64","common":"darwinlegacy-amd64","launcher":"ccache"},
           {"platform":"windows-2022","qt_version":"6.2.13","target":"x64","dest_suffix":"windowslegacy-amd64","common":"windowslegacy-amd64","launcher":"sccache"},
           {"platform":"windows-2022","qt_version":"6.2.13","target":"x86","dest_suffix":"windowslegacy-386","common":"windowslegacy-386","launcher":"sccache"}
           ]') }}
@@ -670,10 +668,11 @@ jobs:
     name: Pack ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     needs:
+      - test-qwdtt
       - build-cpp
       - verify-cpp
       - verify-pack
-    if: always() && (needs.build-cpp.result == 'success' || needs.verify-pack.result == 'success') && (needs.verify-cpp.result == 'success' || needs.verify-cpp.result == 'skipped')
+    if: always() && (needs.test-qwdtt.result == 'success' || needs.test-qwdtt.result == 'skipped') && (needs.build-cpp.result == 'success' || needs.verify-pack.result == 'success') && (needs.verify-cpp.result == 'success' || needs.verify-cpp.result == 'skipped')
     permissions:
       contents: read
       actions: read
