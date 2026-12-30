@@ -15,6 +15,7 @@
 #include "include/ui/utils/TestResultDelegate.hpp"
 #include "include/ui/widget/RestartNotice.hpp"
 #include <QStandardItemModel>
+#include <QSlider>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QUrlQuery>
@@ -69,6 +70,7 @@
 #include "include/ui/profile/edit_mrtt.h"
 #include "include/ui/setting/dialog_vk_relay.h"
 #include <QStandardItemModel>
+#include <QSlider>
 #include "include/ui/profile/edit_csqtt.h"
 #include "include/ui/profile/edit_wdttplus.h"
 #include "include/ui/utils/ShareBlocks.h"
@@ -1560,13 +1562,13 @@ proxies:
         }
         EditCSQTT csEditor;
         csEditor.onStart(csProfiles.first());
-        auto *csWorkers = csEditor.findChild<QComboBox *>("csqttWorkers");
+        auto *csWorkers = csEditor.findChild<QSlider *>("csqttWorkers");
         for (int count = 1; count <= 6; ++count) {
             auto *hash = csEditor.findChild<QLineEdit *>(QString("csqttHash%1").arg(count));
             check(hash != nullptr, "CSQTT editor exposes six hash fields");
             if (hash) hash->setText(QString("abcdefghijklmnop%1").arg(count));
         }
-        check(csWorkers && csWorkers->count() == 11 && csWorkers->itemData(10).toInt() == 100, "CSQTT Legacy selector offers 5 and 10..100 workers independent of hashes");
+        check(csWorkers && csWorkers->minimum() == 0 && csWorkers->maximum() == 10, "CSQTT Legacy slider offers 5 and 10..100 workers independent of hashes");
     }
     check(parse("csqtt://connect?v=3&host=203.0.113.7&peer=46000&password=secret").isEmpty(), "unknown CSQTT link version rejected");
     const auto excessCSQTT = parse("csqtt://connect?v=2&host=203.0.113.7&peer=46000&password=secret&hashes=abcdefghijklmnop1+abcdefghijklmnop2+abcdefghijklmnop3+abcdefghijklmnop4+abcdefghijklmnop5+abcdefghijklmnop6+ignored");
@@ -1644,8 +1646,8 @@ proxies:
                 check(disabledSni.ParseFromJson(withoutSni) && disabledSni.turnSni.isEmpty() && disabledSni.ExportToJson()["turn_sni"] == "", "explicitly disabled WDTT Plus TURN SNI survives storage");
                 EditWdttPlus editor;
                 editor.onStart(plus.first());
-                auto *workers = editor.findChild<QComboBox *>("wdttPlusWorkers");
-                check(workers && workers->count() == 4 && workers->itemData(3).toInt() == 36, "the server's max_workers caps the WDTT Plus worker choice");
+                auto *workers = editor.findChild<QSlider *>("wdttPlusWorkers");
+                check(workers && workers->minimum() == 1 && workers->maximum() == 4, "the server's max_workers caps the WDTT Plus worker choice");
             }
         }
         const auto legacy = parse(("WDTT://192.0.2.6:56000:56001:9000:secret:" + hash).toUtf8());
@@ -1894,8 +1896,8 @@ proxies:
             EditQWDTT editor;
             editor.onStart(repo->GetProfile(first));
             auto *picker = editor.findChild<QComboBox *>("relayAccountPicker");
-            check(picker && picker->currentData() == "account" && editor.findChild<QAction *>("relayAddVK") && editor.findChild<QAction *>("relayAddMax"),
-                  "the editor keeps an unlinked account chosen and adds accounts of both services");
+            check(picker && picker->currentData() == "account" && !editor.findChild<QAction *>("relayAddVK") && !editor.findChild<QAction *>("relayAddMax"),
+                  "the editor keeps an unlinked account chosen and delegates binding to Account Lab");
         }
         {
             // Binding an account changes no source: neither a stored profile's nor the one open in the editor.
@@ -2486,17 +2488,17 @@ proxies:
         check(!quicLeft, "QUIC blocking can be switched off");
     }
     EditQWDTT editor;
-    auto *workers = editor.findChild<QComboBox *>("qwdttWorkers");
-    check(workers != nullptr, "worker dropdown exists");
+    auto *workers = editor.findChild<QSlider *>("qwdttWorkers");
+    check(workers != nullptr, "worker slider exists");
     const int maximum = Configs::qwdtt::MaxWorkers(Configs::qwdtt::MaxHashes);
-    check(workers && workers->count() == maximum / 9 && workers->itemData(workers->count()-1).toInt() == maximum,
+    check(workers && workers->maximum() == maximum / 9,
           "worker choices use the full account range");
-    if (workers) workers->setCurrentIndex(workers->findData(maximum));
+    if (workers) workers->setValue(workers->maximum());
     for (int i = 1; i <= Configs::qwdtt::MaxHashes; ++i) {
         auto *field = editor.findChild<QLineEdit *>(QString("qwdttHash%1").arg(i));
         check(!field || !field->isVisibleTo(&editor), "manual hashes are not offered");
         if (field) field->setText(QString("legacy%1").arg(i));
-        check(workers && workers->currentData().toInt() == maximum, "legacy hashes do not change worker selection");
+        check(workers && workers->value() == workers->maximum(), "legacy hashes do not change worker selection");
     }
     for (const auto &body : {android, android.toBase64(), QByteArray("`") + android + "`", QByteArray("QWDTT://CONFIG") + android.mid(14)}) {
         const auto profiles = parse(body);
