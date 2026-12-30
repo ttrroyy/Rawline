@@ -256,7 +256,7 @@ def patch_masque_handover(copy):
          '\t\treturn e.handshakeViaH2Bootstrap(ctx, psiphonDialer, tlsOptions, tlsConfig, stopPsiphon)\n'
          '\t}\n'
          '\tif e.handshakeDialer != nil {\n'
-         '\t\tudpCtx, udpCancel := context.WithTimeout(ctx, 4*time.Second)\n'
+         '\t\tudpCtx, udpCancel := context.WithTimeout(ctx, 2500*time.Millisecond)\n'
          '\t\tpacketConn, serverAddr, err := e.listenPacket(udpCtx, e.handshakeDialer)\n'
          '\t\tif err == nil {\n'
          '\t\t\tlistenDirect := func(ctx context.Context) (net.PacketConn, error) {\n'

@@ -210,7 +210,10 @@ namespace Configs_network {
         auto test = testRequest(*build.build);
         for (qsizetype i = 0; i < build.build->outboundTags.size(); ++i) request.target_labels.push_back(std::string("WARP"));
         const auto &settings = Configs::dataManager->settingsRepo;
-        const int requestMs = std::max(settings->url_test_timeout_ms, 8000);
+        const auto *masqueOut = profile != nullptr ? profile->Masque() : nullptr;
+        const int minCheckMs = (masqueOut != nullptr && !masqueOut->handshake_region.isEmpty()) ? 30000
+            : (masqueOut != nullptr && masqueOut->detour_handshake_only) ? 20000 : 12000;
+        const int requestMs = std::max(settings->url_test_timeout_ms, minCheckMs);
         test.url = settings->test_latency_url.toStdString();
         test.max_concurrency = 1;
         test.test_timeout_ms = requestMs;
@@ -258,7 +261,8 @@ namespace Configs_network {
             QString error;
             if (!identities.contains(tunnel)) {
                 progress(RuText("Регистрирую WARP в Cloudflare…"));
-                if (const auto identity = RegisterWarp(tunnel, &error, serverId); identity != nullptr) identities.insert(tunnel, identity);
+                const int regServerId = (!handshakeRegion.trimmed().isEmpty() && serverId < 0) ? WarpAsApp : serverId;
+                if (const auto identity = RegisterWarp(tunnel, &error, regServerId); identity != nullptr) identities.insert(tunnel, identity);
             }
             const auto identity = identities.value(tunnel);
             if (identity == nullptr) {

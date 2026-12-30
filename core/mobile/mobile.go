@@ -58,6 +58,11 @@ func Setup(options *SetupOptions) error {
 			return E.Cause(err, "set Xray asset location")
 		}
 	}
+	// Android leaves TMPDIR unset so os.TempDir() falls back to /data/local/tmp (unwritable by apps),
+	// breaking helpers like psiphon_exec that call os.MkdirTemp("", ...).
+	if sTempPath != "" {
+		_ = os.Setenv("TMPDIR", sTempPath)
+	}
 	return nil
 }
 

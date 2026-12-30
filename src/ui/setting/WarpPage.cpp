@@ -18,6 +18,7 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QSignalBlocker>
+#include <QStandardItemModel>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -679,10 +680,22 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     layout->addWidget(buttons);
 
     const auto syncChain = [this] {
-        const int picked = server->itemText(server->currentIndex()) == server->currentText()
+        const QString modeNow = selectedMode();
+        const bool allowPsiphon = modeNow == QLatin1String("auto") || modeNow == QLatin1String("masque");
+        if (auto *model = qobject_cast<QStandardItemModel *>(server->model())) {
+            const int psiphonIdx = server->findData(-2);
+            if (psiphonIdx >= 0) {
+                if (auto *item = model->item(psiphonIdx)) item->setEnabled(allowPsiphon);
+            }
+        }
+        int picked = server->itemText(server->currentIndex()) == server->currentText()
             ? server->itemData(server->currentIndex()).toInt() : -1;
+        if (picked == -2 && !allowPsiphon) {
+            server->setCurrentIndex(0);
+            picked = -1;
+        }
         const bool psiphon = picked == -2;
-        if (psiphon && selectedMode() != QLatin1String("masque")) {
+        if (psiphon && modeNow == QLatin1String("auto")) {
             for (auto *button : modes) {
                 if (button->property("warpMode").toString() == QLatin1String("masque")) {
                     button->setChecked(true);
@@ -701,7 +714,8 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
         if (direct) chain->setChecked(true);
         chain->setEnabled(!direct);
         handshakeHint->setText(psiphon ? RuText("Psiphon откроет туннель в выбранной стране, а весь трафик пойдёт напрямую через Cloudflare WARP. Свой сервер не нужен.")
-            : !through ? RuText("Регион останется вашим. Чтобы сменить его, выберите Psiphon или сервер в нужной стране.")
+            : !through ? (allowPsiphon ? RuText("Регион останется вашим. Чтобы сменить его, выберите Psiphon или сервер в нужной стране.")
+                                       : RuText("Регион останется вашим. Смена региона через Psiphon доступна только для MASQUE."))
             : direct ? RuText("Регион станет как у сервера, а трафик пойдёт напрямую, на скорости вашего интернета. Сервер нужен только на время подключения. Подключайтесь к готовой цепочке.")
             : masque ? RuText("Регион станет как у сервера, но весь трафик пойдёт через него. Включите галку выше, чтобы трафик шёл напрямую.")
                      : RuText("Регион станет как у сервера, но весь трафик пойдёт через него. Менять регион и пускать трафик напрямую умеет только MASQUE."));

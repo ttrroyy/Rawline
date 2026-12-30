@@ -716,7 +716,16 @@ void MainWindow::url_test_current() {
                     const auto obj = QJsonDocument::fromJson(resp.data).object();
                     const QString ip = obj.value(QStringLiteral("ip")).toString().trimmed();
                     if (!ip.isEmpty()) {
-                        exitIp = ip;
+                        QString cc = obj.value(QStringLiteral("country_code")).toString().trimmed();
+                        if (cc.isEmpty()) cc = obj.value(QStringLiteral("country")).toString().trimmed();
+                        cc = cc.toUpper();
+                        QString flag;
+                        if (cc.size() == 2 && cc[0].isLetter() && cc[1].isLetter()) {
+                            char32_t c1 = 0x1F1E6 + (cc[0].unicode() - 'A');
+                            char32_t c2 = 0x1F1E6 + (cc[1].unicode() - 'A');
+                            flag = QString::fromUcs4(&c1, 1) + QString::fromUcs4(&c2, 1);
+                        }
+                        exitIp = flag.isEmpty() ? ip : (flag + QStringLiteral(" ") + ip);
                         break;
                     }
                 }
