@@ -300,7 +300,7 @@ def patch_masque_handover(copy):
          '\t}\n'
          '\treturn M.SocksaddrFrom(addresses[0], e.serverAddr.Port), nil\n'
          '}\n\n'
-         'func (e *Endpoint) handshakeViaH2Bootstrap(ctx context.Context, detourDialer N.Dialer, tlsOptions option.OutboundTLSOptions, stdTLS tls.STDConfig, onClose func()) (carrierHandshake, error) {\n'
+         'func (e *Endpoint) handshakeViaH2Bootstrap(ctx context.Context, detourDialer N.Dialer, tlsOptions option.OutboundTLSOptions, stdTLS tls.Config, onClose func()) (carrierHandshake, error) {\n'
          '\tcleanup := func() {\n'
          '\t\tif onClose != nil {\n'
          '\t\t\tonClose()\n'
