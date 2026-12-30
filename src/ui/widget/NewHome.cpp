@@ -903,7 +903,7 @@ void NewStyle::themeFrame(QWidget *window) {
     set(hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof caption);
     set(hwnd, 36 /* DWMWA_TEXT_COLOR */, &ink, sizeof ink);
     set(hwnd, 34 /* DWMWA_BORDER_COLOR */, &border, sizeof border);
-    const DWORD cornerPreference = custom && qobject_cast<MainWindow *>(window) ? 2 /* DWMWCP_ROUND */ : 0 /* DWMWCP_DEFAULT */;
+    const DWORD cornerPreference = 2 /* DWMWCP_ROUND */;
     set(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &cornerPreference, sizeof cornerPreference);
     if (custom) clipNativeFrame(window, hwnd, true);
 #else

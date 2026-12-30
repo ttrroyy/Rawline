@@ -147,7 +147,7 @@ static const QMap<QString, ThemeColors> &customThemes() {
             .runningRow = "#092738",
         };
 
-        m["throne win legacy"] = {
+        m["throne legacy"] = {
             .window = "#F0F0F0", .windowText = "#000000",
             .base = "#FFFFFF", .alternateBase = "#F4F4F4",
             .text = "#000000",
@@ -158,6 +158,19 @@ static const QMap<QString, ThemeColors> &customThemes() {
             .tooltipBase = "#FFFFE1", .tooltipText = "#000000",
             .placeholder = "#6D6D6D", .disabledText = "#808080",
             .runningRow = "#D8EAFA",
+        };
+
+        m["throne legacy dark"] = {
+            .window = "#202020", .windowText = "#E8E8E8",
+            .base = "#181818", .alternateBase = "#222222",
+            .text = "#E8E8E8",
+            .button = "#2D2D2D", .buttonText = "#E8E8E8",
+            .brightText = "#FFFFFF",
+            .highlight = "#0078D7", .highlightedText = "#FFFFFF",
+            .link = "#4CC2FF",
+            .tooltipBase = "#2A2A2A", .tooltipText = "#F0F0F0",
+            .placeholder = "#8A8A8A", .disabledText = "#6E6E6E",
+            .runningRow = "#163046",
         };
 
         return m;
@@ -489,7 +502,8 @@ QStringList ThemeManager::ClassicThemeNames() {
         QStringLiteral("throne win11 oled"),
         QStringLiteral("throne win10"),
         QStringLiteral("throne win10 oled"),
-        QStringLiteral("throne win legacy"),
+        QStringLiteral("throne legacy"),
+        QStringLiteral("throne legacy dark"),
     };
 }
 
@@ -509,8 +523,12 @@ QString ThemeManager::NormalizeTheme(const QString &theme) {
     if (lower == QLatin1String("throne win10 oled")) {
         return QStringLiteral("throne win10 oled");
     }
-    if (lower == QLatin1String("throne win legacy") || lower == QLatin1String("windows")) {
-        return QStringLiteral("throne win legacy");
+    if (lower == QLatin1String("throne legacy") || lower == QLatin1String("throne win legacy") ||
+        lower == QLatin1String("windows")) {
+        return QStringLiteral("throne legacy");
+    }
+    if (lower == QLatin1String("throne legacy dark") || lower == QLatin1String("throne win legacy dark")) {
+        return QStringLiteral("throne legacy dark");
     }
     return QStringLiteral("throne win11");
 }
@@ -591,7 +609,7 @@ void ThemeManager::ApplyTheme(const QString &rawTheme, bool force) {
                                               resolveAvailableStyle(QStringLiteral("Fusion"), system_style_name));
         } else if (lowerTheme == QLatin1String("throne win10 oled")) {
             baseStyle = resolveAvailableStyle(QStringLiteral("Fusion"), system_style_name);
-        } else if (lowerTheme == QLatin1String("throne win legacy")) {
+        } else if (lowerTheme == QLatin1String("throne legacy") || lowerTheme == QLatin1String("throne legacy dark")) {
             baseStyle = resolveAvailableStyle(QStringLiteral("Windows"), system_style_name);
         }
         qApp->setStyleSheet("");
