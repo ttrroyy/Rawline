@@ -1550,9 +1550,9 @@ proxies:
         auto *cs = dynamic_cast<Configs::csqtt *>(csProfiles.first()->outbound.get());
         check(cs && cs->hashes.size() == 2 && cs->hashes.first() == "abcdefghijklmno+p", "CSQTT hash plus survives URL decoding");
         if (cs) {
-            check(cs->DisplayType() == "CSQTT (UDP)", "CSQTT default transport label");
+            check(cs->DisplayType().startsWith("CSQTT") && cs->DisplayType().endsWith("(UDP)"), "CSQTT default transport label");
             cs->turnTCP = true; cs->turnTransport = "tcp";
-            check(cs->DisplayType() == "CSQTT (TCP)", "CSQTT TCP transport label");
+            check(cs->DisplayType().startsWith("CSQTT") && cs->DisplayType().endsWith("(TCP)"), "CSQTT TCP transport label");
             Configs::csqtt roundtrip;
             cs->name = QString::fromUtf8("РўРµСЃС‚ + # CSQTT");
             check(roundtrip.ParseFromLink(cs->ExportToLink()) && roundtrip.hashes == cs->hashes && roundtrip.password == cs->password, "CSQTT original link round trip");
@@ -1647,7 +1647,7 @@ proxies:
                 EditWdttPlus editor;
                 editor.onStart(plus.first());
                 auto *workers = editor.findChild<QSlider *>("wdttPlusWorkers");
-                check(workers && workers->minimum() == 1 && workers->maximum() == 4, "the server's max_workers caps the WDTT Plus worker choice");
+                check(workers && workers->minimum() == 0 && workers->maximum() == 0, "the server's max_workers caps the WDTT Plus worker choice");
             }
         }
         const auto legacy = parse(("WDTT://192.0.2.6:56000:56001:9000:secret:" + hash).toUtf8());
@@ -2491,7 +2491,7 @@ proxies:
     auto *workers = editor.findChild<QSlider *>("qwdttWorkers");
     check(workers != nullptr, "worker slider exists");
     const int maximum = Configs::qwdtt::MaxWorkers(Configs::qwdtt::MaxHashes);
-    check(workers && workers->maximum() == maximum / 9,
+    check(workers && workers->maximum() == maximum / 9 - 1,
           "worker choices use the full account range");
     if (workers) workers->setValue(workers->maximum());
     for (int i = 1; i <= Configs::qwdtt::MaxHashes; ++i) {

@@ -335,8 +335,10 @@ void EditWdttPlus::updateWorkers(int requested) {
     const int selected = Configs::wdttplus::NormalizeWorkers(requested, maxWorkers);
     const QSignalBlocker blocker(workers);
     workerSteps.clear();
-    for (int count = 9; count <= Configs::wdttplus::WorkerLimit(maxWorkers); count += 9)
+    const int limit = qMax(1, Configs::wdttplus::WorkerLimit(maxWorkers));
+    for (int count = 9; count <= limit; count += 9)
         workerSteps.append(count);
+    if (workerSteps.isEmpty()) workerSteps.append(limit);
     workers->setRange(0, qMax(0, workerSteps.size() - 1));
     const int idx = qMax(0, workerSteps.indexOf(selected));
     workers->setValue(idx);
