@@ -34,6 +34,9 @@ func RegisterIOSBridge(b IOSBridge) {
 	bridgeMu.Unlock()
 }
 
+// SetBinaryPath is a no-op on iOS (which uses IOSBridge instead of executing a child binary).
+func SetBinaryPath(_ string) {}
+
 func init() {
 	masquetransport.PsiphonHandshakeDialer = startIOSHandshake
 }
