@@ -16,6 +16,19 @@ esac
 
 python3 script/fetch_pinned_source.py https://github.com/CluvexStudio/psiphon-tunnel-core.git "$revision" psiphon-source
 
+# Go 1.27 added LocalCertificate [][]byte to crypto/tls.ConnectionState; psiphon-tls asserts exact struct match in init().
+if go version | grep -Eq 'go1\.(2[7-9]|[3-9][0-9])'; then
+    python3 - <<'PY'
+from pathlib import Path
+p = Path("psiphon-source/vendor/github.com/Psiphon-Labs/psiphon-tls/common.go")
+text = p.read_text(encoding="utf-8")
+if "LocalCertificate [][]byte" not in text:
+    anchor = "\tHelloRetryRequest bool\n"
+    assert text.count(anchor) == 1, "psiphon-tls ConnectionState anchor changed"
+    p.write_text(text.replace(anchor, anchor + "\n\tLocalCertificate [][]byte\n", 1), encoding="utf-8", newline="\n")
+PY
+fi
+
 mkdir -p csqtt-artifact
 ext=''
 if [ "$goos" = windows ]; then ext=.exe; fi
