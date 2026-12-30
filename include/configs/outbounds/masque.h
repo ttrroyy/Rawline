@@ -31,7 +31,10 @@ namespace Configs
         {
             server_port = 443;
             tls->enabled = true;
-            tls->server_name = "consumer-masque.cloudflareclient.com";
+            // Leave SNI empty for IP endpoints: consumer-masque.cloudflareclient.com has no DNS record,
+            // so servers with TLS sniffing drop the connection on NXDOMAIN. 162.159.198.2 returns the
+            // exact pinned CN=masque.cloudflareclient.com certificate without SNI.
+            tls->server_name = "";
         }
 
         bool HasTLS() override {

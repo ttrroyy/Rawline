@@ -120,7 +120,20 @@
       <item row="5" column="0" colspan="2">
        <widget class="QCheckBox" name="detour_handshake_only"/>
       </item>
-      <item row="6" column="0" colspan="2">
+      <item row="6" column="0">
+       <widget class="QLabel" name="handshake_region_l">
+        <property name="text">
+         <string>Psiphon region</string>
+        </property>
+        <property name="buddy">
+         <cstring>handshake_region</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="6" column="1">
+       <widget class="QComboBox" name="handshake_region"/>
+      </item>
+      <item row="7" column="0" colspan="2">
        <widget class="QPushButton" name="warp_autogen">
         <property name="toolTip">
          <string>Register a new Cloudflare WARP device for MASQUE and fill the key, address and server fields.</string>

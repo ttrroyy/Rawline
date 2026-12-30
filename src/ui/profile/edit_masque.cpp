@@ -1,5 +1,8 @@
 #include "include/ui/profile/edit_masque.h"
 
+#include <QComboBox>
+#include <QList>
+#include <QPair>
 #include <QPointer>
 
 #include "include/configs/sub/warp.h"
@@ -20,7 +23,28 @@ EditMasque::EditMasque(QWidget *parent) : QWidget(parent), ui(new Ui::EditMasque
     ui->detour_handshake_only->setText(RuText("Сменить регион через сервер, а трафик пускать напрямую"));
     ui->detour_handshake_only->setToolTip(RuText("Для цепочки «сервер → WARP»: сайты видят регион сервера, а трафик идёт напрямую, без его скорости и лимитов. "
                                                  "Нужны HTTP/3 и сервер, который пропускает UDP."));
-    connect(ui->http_version, &QComboBox::currentIndexChanged, this, [this](int index) { ui->detour_handshake_only->setEnabled(index != kHttp2); });
+    ui->handshake_region_l->setText(RuText("Регион Psiphon (напрямую)"));
+    ui->handshake_region->addItem(RuText("Выкл."), QString());
+    for (const auto &[code, label] : QList<QPair<QString, QString>>{
+        {QStringLiteral("DE"), RuText("Германия (DE)")}, {QStringLiteral("NL"), RuText("Нидерланды (NL)")},
+        {QStringLiteral("US"), RuText("США (US)")}, {QStringLiteral("GB"), RuText("Великобритания (GB)")},
+        {QStringLiteral("FR"), RuText("Франция (FR)")}, {QStringLiteral("FI"), RuText("Финляндия (FI)")},
+        {QStringLiteral("SE"), RuText("Швеция (SE)")}, {QStringLiteral("CH"), RuText("Швейцария (CH)")},
+        {QStringLiteral("PL"), RuText("Польша (PL)")}, {QStringLiteral("AT"), RuText("Австрия (AT)")},
+        {QStringLiteral("CA"), RuText("Канада (CA)")}, {QStringLiteral("JP"), RuText("Япония (JP)")},
+        {QStringLiteral("SG"), RuText("Сингапур (SG)")}, {QStringLiteral("CZ"), RuText("Чехия (CZ)")},
+        {QStringLiteral("ES"), RuText("Испания (ES)")}, {QStringLiteral("IT"), RuText("Италия (IT)")},
+        {QStringLiteral("NO"), RuText("Норвегия (NO)")}, {QStringLiteral("RO"), RuText("Румыния (RO)")},
+        {QStringLiteral("EE"), RuText("Эстония (EE)")}, {QStringLiteral("LV"), RuText("Латвия (LV)")},
+        {QStringLiteral("LT"), RuText("Литва (LT)")}, {QStringLiteral("BG"), RuText("Болгария (BG)")},
+        {QStringLiteral("IE"), RuText("Ирландия (IE)")}, {QStringLiteral("AU"), RuText("Австралия (AU)")},
+    }) {
+        ui->handshake_region->addItem(label, code);
+    }
+    connect(ui->http_version, &QComboBox::currentIndexChanged, this, [this](int index) {
+        ui->detour_handshake_only->setEnabled(index != kHttp2);
+        ui->handshake_region->setEnabled(index != kHttp2);
+    });
     connect(ui->warp_autogen, &QPushButton::clicked, this, [this] { generateWarpIdentity(); });
 }
 
@@ -41,6 +65,9 @@ void EditMasque::onStart(std::shared_ptr<Configs::Profile> _ent) {
     else ui->http_version->setCurrentIndex(kHttp3Fallback);
     ui->detour_handshake_only->setChecked(outbound->detour_handshake_only);
     ui->detour_handshake_only->setEnabled(ui->http_version->currentIndex() != kHttp2);
+    const int regIdx = ui->handshake_region->findData(outbound->handshake_region.trimmed().toUpper());
+    ui->handshake_region->setCurrentIndex(regIdx >= 0 ? regIdx : 0);
+    ui->handshake_region->setEnabled(ui->http_version->currentIndex() != kHttp2);
 }
 
 bool EditMasque::onEnd() {
@@ -50,7 +77,8 @@ bool EditMasque::onEnd() {
     outbound->peer_public_key = ui->peer_public_key->text().trimmed();
     outbound->address = Configs::masque::HostPrefixed(ui->address->text().remove(' ').split(",", Qt::SkipEmptyParts));
     outbound->mtu = ui->mtu->text().trimmed().toInt();
-    outbound->detour_handshake_only = ui->detour_handshake_only->isChecked() && ui->http_version->currentIndex() != kHttp2;
+    outbound->handshake_region = ui->http_version->currentIndex() != kHttp2 ? ui->handshake_region->currentData().toString().trimmed().toUpper() : QString();
+    outbound->detour_handshake_only = outbound->handshake_region.isEmpty() && ui->detour_handshake_only->isChecked() && ui->http_version->currentIndex() != kHttp2;
     switch (ui->http_version->currentIndex()) {
         case kHttp3Only:
             outbound->http_version = 3;

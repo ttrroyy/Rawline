@@ -390,7 +390,7 @@ namespace Configs {
                     if (wireguardKeep(rawKey, value, Validation::Rules::Int(0, kWireguardIntMax))) mtu = value.toInt();
                 }
                 // Remote lookups go to these servers, as the official client does: some servers only pass what they resolved.
-                else if (key == "dns") dns += value.replace(" ", "").split(",", Qt::SkipEmptyParts);
+                else if (key == "dns") dns += value.replace('+', ' ').replace(" ", "").split(",", Qt::SkipEmptyParts);
                 else if (key == "publickey") peer->public_key = value;
                 else if (key == "presharedkey" || key == "preshared_key" || key == "psk") peer->pre_shared_key = value;
                 else if (key == "persistentkeepalive" || key == "persistent_keepalive") {
@@ -493,7 +493,7 @@ namespace Configs {
         } else if (query.hasQueryItem("address")) {
             address = QueryValue(query, "address").replace(" ", "").split(",", Qt::SkipEmptyParts);
         } else if (query.hasQueryItem("ip")) {
-            address = QueryValue(query, "ip").replace(" ", "").split(",", Qt::SkipEmptyParts);
+            address = QueryValue(query, "ip").replace('+', ' ').replace(" ", "").split(",", Qt::SkipEmptyParts);
         }
         
         for (const auto &[key, target] : {std::pair{"mtu", &mtu}, std::pair{"workers", &worker_count}}) {
@@ -506,7 +506,7 @@ namespace Configs {
             const auto value = QueryValue(query, "udp_timeout").trimmed();
             if (wireguardKeep("udp_timeout", value, Validation::Rules::Duration())) udp_timeout = value;
         }
-        if (query.hasQueryItem("dns")) dns = QueryValue(query, "dns").replace(" ", "").split(",", Qt::SkipEmptyParts);
+        if (query.hasQueryItem("dns")) dns = QueryValue(query, "dns").replace('+', ' ').replace(" ", "").split(",", Qt::SkipEmptyParts);
 
         if (QueryValue(query, "enable_amnezia") == "true") enable_amnezia = true;
         for (const auto &[key, target, max, mustMatchServer] :

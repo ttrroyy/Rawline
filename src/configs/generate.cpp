@@ -3655,9 +3655,9 @@ namespace Configs {
                 };
                 return check(check, rules);
             };
-            if (!routeChain->isRaw && settings.sniff_route_only && !ctx.endpoints.isEmpty() && !torExit() && !rulesNeedTcpSniff(profileRules)) {
-                // Keep UDP (DNS/QUIC) and TCP/53 DNS sniffing, while letting non-DNS TCP flows use sing-box's
-                // L3 PreMatchFlow directly into WireGuard/VPN endpoints without double TCP termination.
+            if (!routeChain->isRaw && settings.sniff_route_only && !torExit() && !rulesNeedTcpSniff(profileRules)) {
+                // Keep UDP (DNS/QUIC) and TCP/53 DNS sniffing, while letting non-DNS TCP flows bypass extra TCP
+                // sniffing/termination across all protocols (WireGuard, qWDTT, relays, etc.) when no domain/protocol rules follow.
                 injected.sniff = QJsonObject{{"network", "udp"}, {"action", "sniff"}};
                 injected.sniffTcpDns = QJsonObject{{"network", "tcp"}, {"port", 53}, {"action", "sniff"}};
             }
