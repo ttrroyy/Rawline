@@ -678,7 +678,18 @@ namespace Configs {
         void appendDnsRoutingRules(QJsonArray &rules, const DomainSelectors &selectors,
                                    const QString &server, bool disableIPv6, DnsRace &race) {
             if (!selectors.ruleSets.isEmpty()) {
-                appendDnsRoute(rules, QJsonObject{{"rule_set", selectors.ruleSets}}, server, disableIPv6, race);
+                // sing-box 1.14+ rejects IP/geoip rule-sets inside dns.rules ("Legacy Address Filter Fields").
+                QJsonArray domainRuleSets;
+                for (const auto &item : selectors.ruleSets) {
+                    const QString tag = item.toString();
+                    if (!tag.startsWith(QLatin1String("geoip-"), Qt::CaseInsensitive) &&
+                        !tag.startsWith(QLatin1String("geoip:"), Qt::CaseInsensitive)) {
+                        domainRuleSets += item;
+                    }
+                }
+                if (!domainRuleSets.isEmpty()) {
+                    appendDnsRoute(rules, QJsonObject{{"rule_set", domainRuleSets}}, server, disableIPv6, race);
+                }
             }
             if (selectors.hasInlineConditions()) {
                 appendDnsRoute(rules, QJsonObject{

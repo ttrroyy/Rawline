@@ -276,7 +276,24 @@ namespace Configs_network {
             if (cancelled()) return draft;
             progress(serverName.isEmpty() ? RuText("Проверяю подключение: %1…").arg(title)
                                           : RuText("Проверяю подключение через «%2»: %1…").arg(title, serverName));
-            const auto check = CheckWarp(profile, serverId, sessionId);
+            auto check = CheckWarp(profile, serverId, sessionId);
+            if (!check.connected() && !check.unsupported && profile->Masque() != nullptr) {
+                // Many VPN servers block outbound UDP:443 (QUIC); Cloudflare MASQUE also listens on 2408, 4500, 500.
+                auto *masque = profile->Masque();
+                const int defaultPort = masque->server_port;
+                for (const int altPort : {2408, 4500, 500}) {
+                    if (altPort == defaultPort || cancelled()) continue;
+                    masque->server_port = altPort;
+                    progress(RuText("Проверяю MASQUE (порт %1)…").arg(altPort));
+                    const auto altCheck = CheckWarp(profile, serverId, sessionId);
+                    if (altCheck.connected() || altCheck.unsupported) {
+                        check = altCheck;
+                        break;
+                    }
+                    details << QStringLiteral("%1 (:%2): %3").arg(title).arg(altPort).arg(altCheck.error);
+                }
+                if (!check.connected() && !check.unsupported) masque->server_port = defaultPort;
+            }
             // The plain WireGuard draft is the one an address search starts from.
             if (draft.profile == nullptr || check.connected() || check.unsupported) {
                 draft.profile = profile;
