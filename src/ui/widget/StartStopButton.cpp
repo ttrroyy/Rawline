@@ -167,6 +167,8 @@ void StartStopButton::changeEvent(QEvent *e) {
             // The cached chrome was rendered through the old style/palette.
             m_chromeCache = QPixmap();
             m_lockCache = QPixmap();
+            m_ringColorAnim->stop();
+            m_ringColor = targetRingColor();
             break;
         default:
             break;
@@ -191,7 +193,7 @@ QColor StartStopButton::modeColor(Mode m) const {
 QColor StartStopButton::idleRingColor() const {
     const bool dark = palette().color(QPalette::Window).lightness() < 128;
     QColor c = dark ? QColor(0xF5, 0xF7, 0xFA) : QColor(0x1E, 0x22, 0x28);
-    c.setAlphaF(0.42);
+    c.setAlphaF(0.45);
     return c;
 }
 
