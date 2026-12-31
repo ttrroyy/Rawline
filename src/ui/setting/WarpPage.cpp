@@ -60,8 +60,12 @@ namespace {
         auto &copy = const_cast<Configs::Profile &>(profile);
         const auto *wireguard = copy.Wireguard();
         if (const auto *masque = copy.Masque(); masque != nullptr) {
-            if (!masque->handshake_region.isEmpty()) return RuText("MASQUE · %1 (напрямую)").arg(masque->handshake_region);
-            if (masque->detour_handshake_only) return RuText("MASQUE, смена региона");
+            if (!masque->handshake_region.isEmpty()) {
+                return masque->detour_handshake_only
+                    ? RuText("MASQUE · %1 (регион через Psiphon, трафик напрямую)").arg(masque->handshake_region)
+                    : RuText("MASQUE · %1 (весь трафик через Psiphon)").arg(masque->handshake_region);
+            }
+            if (masque->detour_handshake_only) return RuText("MASQUE (регион через сервер, трафик напрямую)");
         }
         return wireguard == nullptr ? QStringLiteral("MASQUE") : wireguard->enable_amnezia ? QStringLiteral("AmneziaWG") : QStringLiteral("WireGuard");
     }
@@ -756,8 +760,8 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
         const QString regCode = region->currentData().toString();
         handshakeHint->setText(
             routeNow == QLatin1String("direct_psiphon") ? RuText("User → Psiphon (%1) → WARP. Свой сервер не нужен: Psiphon откроет WARP в выбранной стране, трафик пойдёт напрямую.").arg(regCode)
-            : routeNow == QLatin1String("server_psiphon") && direct ? RuText("User → Server → Psiphon (%1) → WARP (трафик напрямую). Работает даже если WARP и Psiphon заблокированы, сам трафик пойдёт напрямую.").arg(regCode)
-            : routeNow == QLatin1String("server_psiphon") ? RuText("User → Server → Psiphon (%1) → WARP. Сначала ваш сервер, затем Psiphon нужной страны и WARP – весь трафик пойдёт через цепочку.").arg(regCode)
+            : routeNow == QLatin1String("server_psiphon") && direct ? RuText("Рукопожатие идёт через Server → Psiphon (%1) → Cloudflare (чтобы получить регион %1), а затем трафик данных идёт напрямую на скорости вашего интернета.").arg(regCode)
+            : routeNow == QLatin1String("server_psiphon") ? RuText("Весь трафик идёт через цепочку: ваш сервер → Psiphon (%1) → Cloudflare WARP. Медленнее, но скрывает домашний IP даже от Cloudflare.").arg(regCode)
             : usesServer && direct ? RuText("User → Server → WARP (трафик напрямую). Регион станет как у сервера, трафик пойдёт напрямую. Нужен сервер с UDP.")
             : usesServer && isMasqueMode ? RuText("User → Server → WARP. Регион станет как у сервера, весь трафик пойдёт через него.")
             : usesServer ? RuText("User → Server → WARP. Регион станет как у сервера, трафик пойдёт через него. Смена региона без пропуска трафика доступна только в MASQUE.")
