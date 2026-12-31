@@ -94,6 +94,7 @@ func main() {
 		addrs = append(addrs, ensureCIDR(id.IPv6, "/128"))
 	}
 	fmt.Printf("==> Registered MASQUE endpoint %s:%d (addresses=%d)\n", host, port, len(addrs))
+	maskSecret(id.PrivateKey)
 
 	var serverOutbound map[string]any
 	var serverLabel string
@@ -104,6 +105,15 @@ func main() {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "FAIL: subscription parse failed: %v\n", err)
 			os.Exit(1)
+		}
+		maskSecret(ob["server"])
+		maskSecret(ob["uuid"])
+		if tlsObj, ok := ob["tls"].(map[string]any); ok {
+			maskSecret(tlsObj["server_name"])
+			if rObj, ok := tlsObj["reality"].(map[string]any); ok {
+				maskSecret(rObj["public_key"])
+				maskSecret(rObj["short_id"])
+			}
 		}
 		serverOutbound = ob
 		serverLabel = label
@@ -499,6 +509,20 @@ func freePort() (int, error) {
 	port := ln.Addr().(*net.TCPAddr).Port
 	_ = ln.Close()
 	return port, nil
+}
+
+func maskSecret(v any) {
+	if os.Getenv("GITHUB_ACTIONS") != "true" {
+		return
+	}
+	s, ok := v.(string)
+	if !ok {
+		return
+	}
+	s = strings.TrimSpace(s)
+	if len(s) >= 4 {
+		fmt.Printf("::add-mask::%s\n", s)
+	}
 }
 
 func truncate(s string, max int) string {

@@ -4,11 +4,6 @@ name: Psiphon + MASQUE E2E (manual)
 on:
   workflow_dispatch:
     inputs:
-      sub_url:
-        description: "Subscription URL to test server-chained modes (optional; never stored in repo)"
-        required: false
-        type: string
-        default: ""
       regions:
         description: "Comma-separated 2-letter Psiphon regions"
         required: false
@@ -50,7 +45,7 @@ jobs:
       - name: Run WARP + Psiphon end-to-end suite
         working-directory: core
         env:
-          E2E_SUB_URL: ${{ inputs.sub_url }}
+          E2E_SUB_URL: ${{ secrets.E2E_SUB_URL }}
           E2E_REGIONS: ${{ inputs.regions }}
         run: |
           export RAWLINE_PSIPHON_BIN="$GITHUB_WORKSPACE/csqtt-artifact/psiphon-tunnel-core"
