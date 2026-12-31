@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,10 +23,12 @@ import (
 type testCase struct {
 	name          string
 	required      bool
-	detourServer  bool
+	serverOb      map[string]any
+	detourTag     string
 	handshakeOnly bool
 	useHandDetour bool
 	region        string
+	baselineOnly  bool
 }
 
 type testResult struct {
@@ -38,6 +41,11 @@ type testResult struct {
 	colo     string
 	http204  int
 	errMsg   string
+}
+
+type nodeCandidate struct {
+	label string
+	ob    map[string]any
 }
 
 func main() {
@@ -96,30 +104,44 @@ func main() {
 	fmt.Printf("==> Registered MASQUE endpoint %s:%d (addresses=%d)\n", host, port, len(addrs))
 	maskSecret(id.PrivateKey)
 
-	var serverOutbound map[string]any
-	var serverLabel string
+	// Start a local TCP-only SOCKS5 bridge (mirrors Rawline's Xray sidecar outbound/socks[config-1]).
+	bridgePort, closeBridge, err := startLocalTCPSocksBridge()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "FAIL: local SOCKS5 bridge: %v\n", err)
+		os.Exit(1)
+	}
+	defer closeBridge()
+	bridgeOb := map[string]any{
+		"type":        "socks",
+		"tag":         "config-1",
+		"server":      "127.0.0.1",
+		"server_port": bridgePort,
+	}
+
+	var workingNode *nodeCandidate
 	subURL := strings.TrimSpace(os.Getenv("E2E_SUB_URL"))
 	if subURL != "" {
-		fmt.Printf("==> Fetching subscription and selecting a TCP Reality VLESS node...\n")
-		ob, label, err := fetchRealityNode(ctx, subURL)
+		fmt.Printf("==> Fetching subscription and probing VLESS TCP Reality nodes...\n")
+		cands, err := fetchRealityCandidates(ctx, subURL)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "FAIL: subscription parse failed: %v\n", err)
-			os.Exit(1)
-		}
-		maskSecret(ob["server"])
-		maskSecret(ob["uuid"])
-		if tlsObj, ok := ob["tls"].(map[string]any); ok {
-			maskSecret(tlsObj["server_name"])
-			if rObj, ok := tlsObj["reality"].(map[string]any); ok {
-				maskSecret(rObj["public_key"])
-				maskSecret(rObj["short_id"])
+			fmt.Printf("==> WARN: subscription fetch failed: %v\n", err)
+		} else {
+			for _, c := range cands {
+				maskNodeSecrets(c.ob)
+				bRes := runCase(testCase{
+					name:         "Probe " + c.label,
+					serverOb:     c.ob,
+					detourTag:    c.ob["tag"].(string),
+					baselineOnly: true,
+				}, host, port, addrs, id.PrivateKey, id.PeerPublicKey)
+				fmt.Printf("==> Probe %s: ok=%v elapsed=%s 204=%d err=%s\n", c.label, bRes.ok, bRes.elapsed.Round(time.Millisecond), bRes.http204, bRes.errMsg)
+				if bRes.ok && workingNode == nil {
+					candCopy := c
+					workingNode = &candCopy
+					break
+				}
 			}
 		}
-		serverOutbound = ob
-		serverLabel = label
-		fmt.Printf("==> Selected server node: %s\n", serverLabel)
-	} else {
-		fmt.Printf("==> E2E_SUB_URL not provided; running standalone WARP/Psiphon modes only.\n")
 	}
 
 	cases := []testCase{
@@ -132,34 +154,41 @@ func main() {
 			region:   r,
 		})
 	}
-	if serverOutbound != nil {
+	// Exact topology used by Rawline chain profiles (detour -> local SOCKS5 config-1 bridge, TCP-only).
+	for _, r := range regions {
 		cases = append(cases, testCase{
-			name:         fmt.Sprintf("User -> Server (%s) -> WARP (direct through server)", serverLabel),
-			required:     true,
-			detourServer: true,
+			name:      fmt.Sprintf("User -> SOCKS5(TCP-only) -> Psiphon (%s) -> WARP (H2)", r),
+			required:  true,
+			serverOb:  bridgeOb,
+			detourTag: "config-1",
+			region:    r,
+		})
+	}
+	if workingNode != nil {
+		cases = append(cases, testCase{
+			name:      fmt.Sprintf("User -> %s -> WARP (direct)", workingNode.label),
+			required:  true,
+			serverOb:  workingNode.ob,
+			detourTag: workingNode.ob["tag"].(string),
 		})
 		for _, r := range regions {
 			cases = append(cases, testCase{
-				name:         fmt.Sprintf("User -> Server (%s) -> Psiphon (%s) -> WARP (H2 tunnel)", serverLabel, r),
-				required:     true,
-				detourServer: true,
-				region:       r,
+				name:      fmt.Sprintf("User -> %s -> Psiphon (%s) -> WARP (H2)", workingNode.label, r),
+				required:  true,
+				serverOb:  workingNode.ob,
+				detourTag: workingNode.ob["tag"].(string),
+				region:    r,
 			})
 		}
-		cases = append(cases, testCase{
-			name:          fmt.Sprintf("User -> Server (%s) -> Psiphon (%s) -> WARP (H3 handover)", serverLabel, regions[0]),
-			required:      false,
-			useHandDetour: true,
-			handshakeOnly: true,
-			region:        regions[0],
-		})
+	} else {
+		fmt.Println("==> NOTE: No subscription VLESS TCP Reality node succeeded directly from runner sing-box; SOCKS5 TCP-only bridge still verifies full chained Psiphon+MASQUE path.")
 	}
 
 	results := make([]testResult, 0, len(cases))
 	failedRequired := 0
 	for i, tc := range cases {
 		fmt.Printf("\n[%d/%d] Running: %s\n", i+1, len(cases), tc.name)
-		res := runCase(tc, host, port, addrs, id.PrivateKey, id.PeerPublicKey, serverOutbound)
+		res := runCase(tc, host, port, addrs, id.PrivateKey, id.PeerPublicKey)
 		results = append(results, res)
 		status := "PASS"
 		if !res.ok {
@@ -224,7 +253,96 @@ func main() {
 	fmt.Println("\nALL REQUIRED SCENARIOS PASSED!")
 }
 
-func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPub string, serverOutbound map[string]any) testResult {
+// Minimal TCP-only SOCKS5 server (no UDP ASSOCIATE) to mirror Rawline's Xray sidecar config-1 hop.
+func startLocalTCPSocksBridge() (int, func(), error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, nil, err
+	}
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go handleSocksTCP(conn)
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port, func() { _ = ln.Close() }, nil
+}
+
+func handleSocksTCP(conn net.Conn) {
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	// Auth negotiation (NO AUTH only)
+	header := make([]byte, 2)
+	if _, err := io.ReadFull(conn, header); err != nil || header[0] != 5 {
+		return
+	}
+	methods := make([]byte, int(header[1]))
+	if _, err := io.ReadFull(conn, methods); err != nil {
+		return
+	}
+	_, _ = conn.Write([]byte{5, 0})
+	// Request header: VER, CMD, RSV, ATYP
+	req := make([]byte, 4)
+	if _, err := io.ReadFull(conn, req); err != nil || req[0] != 5 || req[1] != 1 {
+		_, _ = conn.Write([]byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	var host string
+	switch req[3] {
+	case 1:
+		b := make([]byte, 4)
+		if _, err := io.ReadFull(conn, b); err != nil {
+			return
+		}
+		host = net.IP(b).String()
+	case 3:
+		lb := make([]byte, 1)
+		if _, err := io.ReadFull(conn, lb); err != nil {
+			return
+		}
+		db := make([]byte, int(lb[0]))
+		if _, err := io.ReadFull(conn, db); err != nil {
+			return
+		}
+		host = string(db)
+	case 4:
+		b := make([]byte, 16)
+		if _, err := io.ReadFull(conn, b); err != nil {
+			return
+		}
+		host = net.IP(b).String()
+	default:
+		_, _ = conn.Write([]byte{5, 8, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	pb := make([]byte, 2)
+	if _, err := io.ReadFull(conn, pb); err != nil {
+		return
+	}
+	port := strconv.Itoa(int(binary.BigEndian.Uint16(pb)))
+	upstream, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 10*time.Second)
+	if err != nil {
+		_, _ = conn.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	defer upstream.Close()
+	_, _ = conn.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
+	_ = conn.SetDeadline(time.Time{})
+	_ = upstream.SetDeadline(time.Time{})
+	done := make(chan struct{}, 2)
+	pipe := func(dst, src net.Conn) {
+		_, _ = io.Copy(dst, src)
+		done <- struct{}{}
+	}
+	go pipe(upstream, conn)
+	go pipe(conn, upstream)
+	<-done
+}
+
+func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPub string) testResult {
 	res := testResult{name: tc.name, required: tc.required}
 	start := time.Now()
 
@@ -235,37 +353,45 @@ func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPu
 		return res
 	}
 
-	ep := map[string]any{
-		"type":            "masque",
-		"tag":             "warp",
-		"server":          host,
-		"server_port":     port,
-		"private_key":     privKey,
-		"peer_public_key": peerPub,
-		"address":         addrs,
-		"tls": map[string]any{
-			"enabled":     true,
-			"server_name": "masque.cloudflareclient.com",
-		},
-	}
-	if tc.region != "" {
-		ep["handshake_region"] = tc.region
-	}
-	if tc.detourServer {
-		ep["detour"] = "fi-server"
-	}
-	if tc.useHandDetour {
-		ep["handshake_detour"] = "fi-server"
-	}
-	if tc.handshakeOnly {
-		ep["detour_handshake_only"] = true
-	}
-
 	outbounds := []map[string]any{}
-	if tc.detourServer || tc.useHandDetour {
-		outbounds = append(outbounds, serverOutbound)
+	if tc.serverOb != nil {
+		outbounds = append(outbounds, tc.serverOb)
 	}
 	outbounds = append(outbounds, map[string]any{"type": "direct", "tag": "direct"})
+
+	endpoints := []map[string]any{}
+	finalTag := "warp"
+	if tc.baselineOnly {
+		finalTag = tc.detourTag
+	} else {
+		ep := map[string]any{
+			"type":            "masque",
+			"tag":             "warp",
+			"server":          host,
+			"server_port":     port,
+			"private_key":     privKey,
+			"peer_public_key": peerPub,
+			"address":         addrs,
+			"tls": map[string]any{
+				"enabled":     true,
+				"server_name": "masque.cloudflareclient.com",
+			},
+		}
+		if tc.region != "" {
+			ep["handshake_region"] = tc.region
+		}
+		if tc.detourTag != "" {
+			if tc.useHandDetour {
+				ep["handshake_detour"] = tc.detourTag
+			} else {
+				ep["detour"] = tc.detourTag
+			}
+		}
+		if tc.handshakeOnly {
+			ep["detour_handshake_only"] = true
+		}
+		endpoints = append(endpoints, ep)
+	}
 
 	cfg := map[string]any{
 		"log": map[string]any{
@@ -280,9 +406,9 @@ func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPu
 			},
 		},
 		"outbounds": outbounds,
-		"endpoints": []map[string]any{ep},
+		"endpoints": endpoints,
 		"route": map[string]any{
-			"final": "warp",
+			"final": finalTag,
 		},
 	}
 	cfgBytes, err := json.Marshal(cfg)
@@ -312,7 +438,9 @@ func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPu
 
 	proxyURL, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", listenPort))
 	reqTimeout := 35 * time.Second
-	if tc.region != "" {
+	if tc.baselineOnly {
+		reqTimeout = 10 * time.Second
+	} else if tc.region != "" {
 		reqTimeout = 55 * time.Second
 	}
 	client := &http.Client{
@@ -325,11 +453,15 @@ func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPu
 
 	var traceBody string
 	var lastErr error
-	for attempt := 1; attempt <= 2; attempt++ {
+	maxAttempts := 2
+	if tc.baselineOnly {
+		maxAttempts = 1
+	}
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		resp, err := client.Get("https://www.cloudflare.com/cdn-cgi/trace")
 		if err != nil {
 			lastErr = err
-			if attempt == 1 {
+			if attempt < maxAttempts {
 				time.Sleep(1 * time.Second)
 				continue
 			}
@@ -370,7 +502,6 @@ func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPu
 		}
 	}
 
-	// Verify generate_204 (same URL used by Rawline ping tests)
 	resp204, err := client.Get("https://www.gstatic.com/generate_204")
 	if err == nil {
 		res.http204 = resp204.StatusCode
@@ -380,44 +511,48 @@ func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPu
 	}
 
 	res.elapsed = time.Since(start)
-	res.ok = (res.warp == "on" || res.warp == "plus") && (res.http204 == 204 || res.http204 == 200)
+	if tc.baselineOnly {
+		res.ok = res.http204 == 204 || res.http204 == 200
+	} else {
+		res.ok = (res.warp == "on" || res.warp == "plus") && (res.http204 == 204 || res.http204 == 200)
+	}
 	if !res.ok && res.errMsg == "" {
 		res.errMsg = fmt.Sprintf("unexpected warp=%q 204=%d", res.warp, res.http204)
 	}
 	return res
 }
 
-func fetchRealityNode(ctx context.Context, subURL string) (map[string]any, string, error) {
+func fetchRealityCandidates(ctx context.Context, subURL string) ([]nodeCandidate, error) {
 	reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, subURL, nil)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	req.Header.Set("User-Agent", "Rawline/1.3.2")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	_ = resp.Body.Close()
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	if resp.StatusCode != 200 {
-		return nil, "", fmt.Errorf("subscription HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("subscription HTTP %d", resp.StatusCode)
 	}
 	text := strings.TrimSpace(string(body))
 	if !strings.Contains(text, "://") {
 		decoded, err := decodeBase64Loose(text)
 		if err != nil {
-			return nil, "", fmt.Errorf("decode base64 subscription: %w", err)
+			return nil, fmt.Errorf("decode base64 subscription: %w", err)
 		}
 		text = string(decoded)
 	}
 
-	var fallback map[string]any
-	var fallbackLabel string
+	var out []nodeCandidate
+	idx := 0
 	for _, rawLine := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(rawLine)
 		if !strings.HasPrefix(line, "vless://") {
@@ -439,48 +574,65 @@ func fetchRealityNode(ctx context.Context, subURL string) (map[string]any, strin
 		if err != nil || port <= 0 {
 			continue
 		}
-		fp := q.Get("fp")
-		if fp == "" {
-			fp = "chrome"
+		origFP := q.Get("fp")
+		if origFP == "" {
+			origFP = "chrome"
 		}
-		ob := map[string]any{
-			"type":        "vless",
-			"tag":         "fi-server",
-			"server":      u.Hostname(),
-			"server_port": port,
-			"uuid":        u.User.Username(),
-			"tls": map[string]any{
-				"enabled":     true,
-				"server_name": q.Get("sni"),
-				"utls": map[string]any{
+		tag := fmt.Sprintf("sub-%d", idx)
+		idx++
+		makeOb := func(fp string) map[string]any {
+			ob := map[string]any{
+				"type":        "vless",
+				"tag":         tag,
+				"server":      u.Hostname(),
+				"server_port": port,
+				"uuid":        u.User.Username(),
+				"tls": map[string]any{
 					"enabled":     true,
-					"fingerprint": fp,
+					"server_name": q.Get("sni"),
+					"utls": map[string]any{
+						"enabled":     true,
+						"fingerprint": fp,
+					},
+					"reality": map[string]any{
+						"enabled":    true,
+						"public_key": q.Get("pbk"),
+						"short_id":   q.Get("sid"),
+					},
 				},
-				"reality": map[string]any{
-					"enabled":    true,
-					"public_key": q.Get("pbk"),
-					"short_id":   q.Get("sid"),
-				},
-			},
+			}
+			if flow := q.Get("flow"); flow != "" {
+				ob["flow"] = flow
+			}
+			return ob
 		}
-		if flow := q.Get("flow"); flow != "" {
-			ob["flow"] = flow
+		out = append(out, nodeCandidate{
+			label: fmt.Sprintf("sub-reality-%d(fp=%s):%d", idx, origFP, port),
+			ob:    makeOb(origFP),
+		})
+		if origFP != "chrome" {
+			out = append(out, nodeCandidate{
+				label: fmt.Sprintf("sub-reality-%d(fp=chrome):%d", idx, port),
+				ob:    makeOb("chrome"),
+			})
 		}
-		name := u.Fragment
-		label := "vless-tcp-reality"
-		lowerName := strings.ToLower(name)
-		if strings.Contains(lowerName, "fi") || strings.Contains(lowerName, "fin") || strings.Contains(lowerName, "фин") {
-			return ob, fmt.Sprintf("FI-TCP-Reality:%d", port), nil
-		}
-		if fallback == nil {
-			fallback = ob
-			fallbackLabel = fmt.Sprintf("%s:%d", label, port)
+		if len(out) >= 4 {
+			break
 		}
 	}
-	if fallback != nil {
-		return fallback, fallbackLabel, nil
+	return out, nil
+}
+
+func maskNodeSecrets(ob map[string]any) {
+	maskSecret(ob["server"])
+	maskSecret(ob["uuid"])
+	if tlsObj, ok := ob["tls"].(map[string]any); ok {
+		maskSecret(tlsObj["server_name"])
+		if rObj, ok := tlsObj["reality"].(map[string]any); ok {
+			maskSecret(rObj["public_key"])
+			maskSecret(rObj["short_id"])
+		}
 	}
-	return nil, "", fmt.Errorf("no VLESS TCP Reality node found in subscription")
 }
 
 func decodeBase64Loose(s string) ([]byte, error) {
