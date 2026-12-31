@@ -259,8 +259,7 @@ func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPu
 
 	cfg := map[string]any{
 		"log": map[string]any{
-			"level":         "info",
-			"disable_color": true,
+			"level": "info",
 		},
 		"inbounds": []map[string]any{
 			{
@@ -285,7 +284,13 @@ func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPu
 
 	instance, cancel, err := boxmain.Create(cfgBytes, nil)
 	if err != nil {
-		res.errMsg = fmt.Sprintf("box start: %v", err)
+		msg := err.Error()
+		if idx := strings.Index(msg, "decode config at "); idx >= 0 {
+			if colon := strings.LastIndex(msg, "}: "); colon > idx {
+				msg = "decode config: " + msg[colon+3:]
+			}
+		}
+		res.errMsg = fmt.Sprintf("box start: %s", msg)
 		res.elapsed = time.Since(start)
 		return res
 	}
