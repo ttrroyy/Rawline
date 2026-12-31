@@ -153,6 +153,29 @@ func (c *h2BootstrapPacketConn) SetDeadline(_ time.Time) error      { return nil
 func (c *h2BootstrapPacketConn) SetReadDeadline(_ time.Time) error  { return nil }
 func (c *h2BootstrapPacketConn) SetWriteDeadline(_ time.Time) error { return nil }
 
+type ownedConn struct {
+	Conn
+	onClose   func()
+	closeOnce sync.Once
+}
+
+// WrapConnWithCleanup keeps a helper (e.g. Psiphon) alive for the lifetime of conn and stops it on Close.
+func WrapConnWithCleanup(conn Conn, onClose func()) Conn {
+	if onClose == nil {
+		return conn
+	}
+	return &ownedConn{Conn: conn, onClose: onClose}
+}
+
+func (c *ownedConn) Close() error {
+	var err error
+	c.closeOnce.Do(func() {
+		err = c.Conn.Close()
+		c.onClose()
+	})
+	return err
+}
+
 func ipChecksum(data []byte) uint16 {
 	var sum uint32
 	for i := 0; i+1 < len(data); i += 2 {
@@ -209,14 +232,15 @@ def patch_masque_handover(copy):
         ('\thandshakeDialer N.Dialer\n',
          '\thandshakeDialer N.Dialer\n'
          '\thandshakeRegion string\n'
+         '\thandshakeOnly   bool\n'
          '\thasDetour       bool\n'),
         ('\tif options.HandshakeDetour.Tag != "" {\n\t\tif options.Detour.Tag != "" {\n',
          '\tif options.DetourHandshakeOnly && options.Detour.Tag != "" && options.HandshakeDetour.Tag == "" {\n'
          '\t\toptions.HandshakeDetour = options.Detour\n'
          '\t\toptions.Detour = option.OutboundReference{}\n'
          '\t}\n'
-         '\tif options.HandshakeRegion != "" && options.HTTPVersion == 2 {\n'
-         '\t\treturn nil, E.New("`handshake_region` requires HTTP/3")\n'
+         '\tif options.HandshakeRegion != "" && options.HTTPVersion == 2 && (options.DetourHandshakeOnly || options.HandshakeDetour.Tag != "") {\n'
+         '\t\treturn nil, E.New("`handshake_region` with `detour_handshake_only` requires HTTP/3")\n'
          '\t}\n'
          '\tif options.HandshakeDetour.Tag != "" {\n\t\tif options.Detour.Tag != "" {\n'),
         ('\tuseHTTP2 := options.HTTPVersion == 2 || !options.DisableVersionFallback && options.HandshakeDetour.Tag == ""\n',
@@ -224,10 +248,28 @@ def patch_masque_handover(copy):
         ('\t\thandshakeDialer: handshakeDialer,\n',
          '\t\thandshakeDialer: handshakeDialer,\n'
          '\t\thandshakeRegion: options.HandshakeRegion,\n'
+         '\t\thandshakeOnly:   options.DetourHandshakeOnly || options.HandshakeDetour.Tag != "",\n'
          '\t\thasDetour:       options.Detour.Tag != "" || options.HandshakeDetour.Tag != "",\n'),
     ])
 
     replace_once(copy / 'protocol/warpmasque/connection.go', [
+        ('\t"strings"\n\t"time"\n',
+         '\t"strings"\n\t"sync"\n\t"time"\n'),
+        ('\tctx, cancel := context.WithTimeout(ctx, C.TCPTimeout)\n\tdefer cancel()\n\thandshake, err := e.handshake(ctx, e.http2Only)\n',
+         '\ttimeout := C.TCPTimeout\n'
+         '\tif e.handshakeRegion != "" {\n'
+         '\t\ttimeout = 45 * time.Second\n'
+         '\t}\n'
+         '\tctx, cancel := context.WithTimeout(ctx, timeout)\n'
+         '\tdefer cancel()\n'
+         '\thandshake, err := e.handshake(ctx, e.http2Only)\n'),
+        ('\ttimer := time.NewTimer(C.TCPConnectTimeout)\n\tdefer timer.Stop()\n',
+         '\twaitTimeout := C.TCPConnectTimeout\n'
+         '\tif e.handshakeRegion != "" || e.handshakeDialer != nil {\n'
+         '\t\twaitTimeout = 30 * time.Second\n'
+         '\t}\n'
+         '\ttimer := time.NewTimer(waitTimeout)\n'
+         '\tdefer timer.Stop()\n'),
         ('\tif e.handshakeDialer != nil {\n'
          '\t\tpacketConn, serverAddr, err := e.listenPacket(ctx, e.handshakeDialer)\n'
          '\t\tif err != nil {\n'
@@ -252,10 +294,16 @@ def patch_masque_handover(copy):
          '\t\t} else if e.hasDetour {\n'
          '\t\t\tpsiphonCarrier = e.outboundDialer\n'
          '\t\t}\n'
+         '\t\te.logger.Info("starting Psiphon (", e.handshakeRegion, ") carrier=", psiphonCarrier != nil, " handover=", e.handshakeOnly)\n'
          '\t\tpsiphonDialer, stopPsiphon, err := masquetransport.PsiphonHandshakeDialer(ctx, e.handshakeRegion, psiphonCarrier)\n'
          '\t\tif err != nil {\n'
          '\t\t\treturn nil, E.Cause(err, "psiphon handshake (", e.handshakeRegion, ")")\n'
          '\t\t}\n'
+         '\t\tif !e.handshakeOnly {\n'
+         '\t\t\te.logger.Info("Psiphon (", e.handshakeRegion, ") ready, opening MASQUE HTTP/2 tunnel")\n'
+         '\t\t\treturn e.handshakeViaH2Tunnel(ctx, psiphonDialer, tlsOptions, stopPsiphon)\n'
+         '\t\t}\n'
+         '\t\te.logger.Info("Psiphon (", e.handshakeRegion, ") ready, bootstrapping HTTP/3 handover")\n'
          '\t\treturn e.handshakeViaH2Bootstrap(ctx, psiphonDialer, tlsOptions, tlsConfig, stopPsiphon)\n'
          '\t}\n'
          '\tif e.handshakeDialer != nil {\n'
@@ -357,6 +405,59 @@ def patch_masque_handover(copy):
          '\t\treturn nil, err\n'
          '\t}\n'
          '\treturn handshake, nil\n'
+         '}\n\n'
+         'type ownedHTTP2Handshake struct {\n'
+         '\thttp2Handshake\n'
+         '\tonClose func()\n'
+         '\tonce    sync.Once\n'
+         '}\n\n'
+         'func (h *ownedHTTP2Handshake) Open(ctx context.Context) (masquetransport.Conn, error) {\n'
+         '\tconn, err := h.http2Handshake.Open(ctx)\n'
+         '\tif err != nil {\n'
+         '\t\th.once.Do(func() {\n'
+         '\t\t\tif h.onClose != nil {\n'
+         '\t\t\t\th.onClose()\n'
+         '\t\t\t}\n'
+         '\t\t})\n'
+         '\t\treturn nil, err\n'
+         '\t}\n'
+         '\treturn masquetransport.WrapConnWithCleanup(conn, h.onClose), nil\n'
+         '}\n\n'
+         'func (h *ownedHTTP2Handshake) Close() error {\n'
+         '\terr := h.http2Handshake.Close()\n'
+         '\th.once.Do(func() {\n'
+         '\t\tif h.onClose != nil {\n'
+         '\t\t\th.onClose()\n'
+         '\t\t}\n'
+         '\t})\n'
+         '\treturn err\n'
+         '}\n\n'
+         'func (e *Endpoint) handshakeViaH2Tunnel(ctx context.Context, detourDialer N.Dialer, tlsOptions option.OutboundTLSOptions, onClose func()) (carrierHandshake, error) {\n'
+         '\tcleanup := func() {\n'
+         '\t\tif onClose != nil {\n'
+         '\t\t\tonClose()\n'
+         '\t\t}\n'
+         '\t}\n'
+         '\tserverAddr, err := e.resolveIPv4Server(ctx)\n'
+         '\tif err != nil {\n'
+         '\t\tcleanup()\n'
+         '\t\treturn nil, err\n'
+         '\t}\n'
+         '\th2TLSConfig, err := tls.NewClient(e.ctx, e.logger, e.serverName, tlsOptions)\n'
+         '\tif err != nil {\n'
+         '\t\tcleanup()\n'
+         '\t\treturn nil, err\n'
+         '\t}\n'
+         '\th2Addr := M.SocksaddrFrom(serverAddr.Addr, 443)\n'
+         '\th2HS, err := masquetransport.HandshakeHTTP2(ctx, detourDialer, h2Addr, h2TLSConfig)\n'
+         '\tif err != nil {\n'
+         '\t\tcleanup()\n'
+         '\t\treturn nil, E.Cause(err, "MASQUE HTTP/2 handshake over Psiphon")\n'
+         '\t}\n'
+         '\treturn &ownedHTTP2Handshake{\n'
+         '\t\thttp2Handshake: http2Handshake{HTTP2Handshake: h2HS, lifetime: e.loopContext, h2Transport: e.h2Transport},\n'
+         '\t\tonClose:        onClose,\n'
+         '\t}, nil\n'
          '}\n\n'
          '// listenPacket resolves the server itself: the resolve dialer would hide the socket behind a NAT wrapper.\n'),
     ])

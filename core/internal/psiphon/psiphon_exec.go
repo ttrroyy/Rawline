@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -146,6 +147,8 @@ func startExecHandshake(ctx context.Context, region string, carrier N.Dialer) (N
 			_ = os.RemoveAll(stateDir)
 		})
 	}
+	startedAt := time.Now()
+	fmt.Fprintf(os.Stderr, "[psiphon] starting region=%s upstream=%v bin=%s\n", strings.ToUpper(region), upstreamURL != "", bin)
 
 	readyCh := make(chan int, 1)
 	errCh := make(chan error, 1)
@@ -189,9 +192,12 @@ func startExecHandshake(ctx context.Context, region string, carrier N.Dialer) (N
 				if json.Unmarshal(env.Data, &d) == nil && d.Count > 0 {
 					tunnelsUp = true
 				}
+			case "Alert", "Exiting":
+				fmt.Fprintf(os.Stderr, "[psiphon] %s after %s: %s\n", env.NoticeType, time.Since(startedAt).Round(time.Millisecond), string(env.Data))
 			}
 			if tunnelsUp && socksPort > 0 {
 				signaled = true
+				fmt.Fprintf(os.Stderr, "[psiphon] ready region=%s port=%d elapsed=%s\n", strings.ToUpper(region), socksPort, time.Since(startedAt).Round(time.Millisecond))
 				select {
 				case readyCh <- socksPort:
 				default:
@@ -225,6 +231,7 @@ func startExecHandshake(ctx context.Context, region string, carrier N.Dialer) (N
 		stopFn()
 		return nil, nil, err
 	case <-waitCtx.Done():
+		fmt.Fprintf(os.Stderr, "[psiphon] timeout region=%s elapsed=%s err=%v\n", strings.ToUpper(region), time.Since(startedAt).Round(time.Millisecond), waitCtx.Err())
 		stopFn()
 		return nil, nil, E.Cause(waitCtx.Err(), "psiphon tunnel timed out ("+strings.ToUpper(region)+")")
 	}
