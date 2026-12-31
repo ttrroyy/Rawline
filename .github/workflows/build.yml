@@ -463,6 +463,12 @@ jobs:
         if: steps.transports.outputs.cache-hit != 'true'
         shell: bash
         run: bash script/build_aivpn.sh
+      - name: Set up Go for Psiphon helper
+        if: steps.transports.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version: "1.27.2"
+          cache: false
       - name: Build Psiphon helper
         if: steps.transports.outputs.cache-hit != 'true'
         shell: bash
