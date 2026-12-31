@@ -25,6 +25,7 @@ public slots:
 private:
     void generateSignature();
     void autoTuneMasking();
+    void manageTemplates();
 
     void bindValidation();
 

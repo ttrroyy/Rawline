@@ -113,12 +113,35 @@ namespace Scanner {
         }
         HttpGetOptions options;
         options.maxBytes = kIpListUpdaterMaxBytes;
-        const auto response = NetworkRequestHelper::HttpGet(Configs::get_jsdelivr_link(url), options);
-        if (!response.error.isEmpty()) {
-            outcome.error = response.error;
-            return outcome;
+        QStringList candidates;
+        candidates << Configs::get_jsdelivr_link(url);
+        if (parsed.host().compare(QLatin1String("raw.githubusercontent.com"), Qt::CaseInsensitive) == 0) {
+            const QStringList parts = parsed.path().split('/', Qt::SkipEmptyParts);
+            const QStringList hosts = {
+                QStringLiteral("fastly.jsdelivr.net"),
+                QStringLiteral("testingcf.jsdelivr.net"),
+                QStringLiteral("gcore.jsdelivr.net"),
+                QStringLiteral("cdn.jsdelivr.net"),
+                QStringLiteral("quantil.jsdelivr.net"),
+            };
+            if (parts.size() >= 4) {
+                const QString tail = parts[0] + '/' + parts[1] + '@' + parts[2] + '/' + parts.mid(3).join('/');
+                for (const auto &host : hosts) {
+                    const QString mirror = QStringLiteral("https://") + host + QStringLiteral("/gh/") + tail;
+                    if (!candidates.contains(mirror)) candidates << mirror;
+                }
+            }
+            if (!candidates.contains(url)) candidates << url;
         }
-        return ParseImportBytes(response.data);
+        while (candidates.size() > 5) candidates.removeLast();
+        QString lastError;
+        for (const auto &candidate : candidates) {
+            const auto response = NetworkRequestHelper::HttpGet(candidate, options);
+            if (response.error.isEmpty()) return ParseImportBytes(response.data);
+            lastError = response.error;
+        }
+        outcome.error = lastError;
+        return outcome;
     }
 
     ImportOutcome ParseImportBytes(const QByteArray &bytes) {

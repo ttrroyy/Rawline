@@ -2,10 +2,15 @@
 
 #include <QGuiApplication>
 #include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLayout>
+#include <QMenu>
 #include <QPointer>
 #include <QScreen>
 #include <QScrollBar>
+#include <QSettings>
 
 #include <limits>
 #include <optional>
@@ -72,6 +77,8 @@ EditWireguardAmnezia::EditWireguardAmnezia(QWidget *parent, const std::shared_pt
     connect(ui->generate_signature, &QPushButton::clicked, this, [this] { generateSignature(); });
     connect(ui->auto_tune_masking, &QPushButton::clicked, this, [this] { autoTuneMasking(); });
     ui->auto_tune_masking->setText(RuText("Подобрать маскировку AWG"));
+    connect(ui->templates_button, &QPushButton::clicked, this, [this] { manageTemplates(); });
+    ui->templates_button->setText(RuText("Шаблоны AWG"));
 
     ADD_ASTERISK(this)
     form->markAll();
@@ -226,6 +233,79 @@ void EditWireguardAmnezia::autoTuneMasking() {
                               RuText("Ни один клиентский пресет (QUIC, QUIC+, DNS, STUN, Random) не подключился. Возможно, в сети полностью закрыт UDP – попробуйте WARP MASQUE или другой адрес."));
         });
     });
+}
+
+void EditWireguardAmnezia::manageTemplates() {
+    QSettings store;
+    auto readList = [&]() -> QJsonArray {
+        const auto doc = QJsonDocument::fromJson(store.value(QStringLiteral("awg_templates")).toByteArray());
+        return doc.isArray() ? doc.array() : QJsonArray{};
+    };
+    auto writeList = [&](const QJsonArray &arr) {
+        store.setValue(QStringLiteral("awg_templates"), QJsonDocument(arr).toJson(QJsonDocument::Compact));
+    };
+
+    QMenu menu(this);
+    auto *saveAct = menu.addAction(RuText("Сохранить текущие как шаблон…"));
+    connect(saveAct, &QAction::triggered, this, [&] {
+        bool ok = false;
+        const QString title = QInputDialog::getText(this, RuText("Сохранить шаблон AWG"), RuText("Название шаблона:"), QLineEdit::Normal, {}, &ok).trimmed();
+        if (!ok || title.isEmpty()) return;
+        QJsonArray next;
+        for (const auto &v : readList()) {
+            if (v.toObject().value(QLatin1String("name")).toString() != title) next.append(v);
+        }
+        QJsonArray packets;
+        for (auto *edit : {ui->i1, ui->i2, ui->i3, ui->i4, ui->i5}) packets.append(edit->text().trimmed());
+        QJsonObject obj{
+            {QStringLiteral("name"), title},
+            {QStringLiteral("jc"), ui->jc->text().trimmed().toInt()},
+            {QStringLiteral("jmin"), ui->jmin->text().trimmed().toInt()},
+            {QStringLiteral("jmax"), ui->jmax->text().trimmed().toInt()},
+            {QStringLiteral("packets"), packets},
+        };
+        next.append(obj);
+        writeList(next);
+    });
+
+    const QJsonArray templates = readList();
+    if (!templates.isEmpty()) {
+        menu.addSeparator();
+        for (const auto &v : templates) {
+            const QJsonObject obj = v.toObject();
+            const QString title = obj.value(QLatin1String("name")).toString();
+            const QString label = QStringLiteral("%1 (Jc=%2, %3–%4)")
+                .arg(title)
+                .arg(obj.value(QLatin1String("jc")).toInt())
+                .arg(obj.value(QLatin1String("jmin")).toInt())
+                .arg(obj.value(QLatin1String("jmax")).toInt());
+            auto *applyAct = menu.addAction(label);
+            connect(applyAct, &QAction::triggered, this, [this, obj] {
+                ui->jc->setText(QString::number(obj.value(QLatin1String("jc")).toInt()));
+                ui->jmin->setText(QString::number(obj.value(QLatin1String("jmin")).toInt()));
+                ui->jmax->setText(QString::number(obj.value(QLatin1String("jmax")).toInt()));
+                const QJsonArray pkts = obj.value(QLatin1String("packets")).toArray();
+                const QList<QLineEdit *> fields = {ui->i1, ui->i2, ui->i3, ui->i4, ui->i5};
+                for (int i = 0; i < fields.size(); ++i) {
+                    fields[i]->setText(i < pkts.size() ? pkts[i].toString() : QString());
+                }
+            });
+        }
+        menu.addSeparator();
+        auto *delMenu = menu.addMenu(RuText("Удалить шаблон"));
+        for (int i = 0; i < templates.size(); ++i) {
+            const QString title = templates[i].toObject().value(QLatin1String("name")).toString();
+            auto *delAct = delMenu->addAction(title);
+            connect(delAct, &QAction::triggered, this, [&, title] {
+                QJsonArray next;
+                for (const auto &v : readList()) {
+                    if (v.toObject().value(QLatin1String("name")).toString() != title) next.append(v);
+                }
+                writeList(next);
+            });
+        }
+    }
+    menu.exec(ui->templates_button->mapToGlobal(QPoint(0, ui->templates_button->height())));
 }
 
 void EditWireguardAmnezia::bindValidation() {

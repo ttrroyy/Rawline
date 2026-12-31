@@ -3,7 +3,10 @@
 #include "include/ui/profile/edit_wireguard_amnezia.h"
 #include "include/ui/profile/edit_wireguard_obfs.h"
 
+#include <QFormLayout>
+#include <QMenu>
 #include <QPointer>
+#include <QPushButton>
 
 #include <limits>
 
@@ -133,6 +136,31 @@ void EditWireguard::onStart(std::shared_ptr<Configs::Profile> _ent) {
     ui->mtu->setText(Int2String(outbound->mtu));
     ui->sys_ifc->setChecked(outbound->system);
     ui->tunnelDns->setText(outbound->dns.join(", "));
+    if (findChild<QPushButton *>(QStringLiteral("dnsPresetsBtn")) == nullptr) {
+        auto *btn = new QPushButton(QStringLiteral("Пресеты DNS"), this);
+        btn->setObjectName(QStringLiteral("dnsPresetsBtn"));
+        if (auto *formLayout = findChild<QFormLayout *>()) {
+            formLayout->addRow(QString(), btn);
+        }
+        connect(btn, &QPushButton::clicked, this, [this, btn] {
+            QMenu menu(this);
+            const QList<QPair<QString, QString>> presets = {
+                {QStringLiteral("Cloudflare (IP) – 1.1.1.1, 1.0.0.1"), QStringLiteral("1.1.1.1, 1.0.0.1")},
+                {QStringLiteral("Cloudflare (DoH)"), QStringLiteral("https://cloudflare-dns.com/dns-query")},
+                {QStringLiteral("Google (IP) – 8.8.8.8, 8.8.4.4"), QStringLiteral("8.8.8.8, 8.8.4.4")},
+                {QStringLiteral("Google (DoH)"), QStringLiteral("https://dns.google/dns-query")},
+                {QStringLiteral("Quad9 (IP) – 9.9.9.9, 149.112.112.112"), QStringLiteral("9.9.9.9, 149.112.112.112")},
+                {QStringLiteral("Quad9 (DoH)"), QStringLiteral("https://dns.quad9.net/dns-query")},
+                {QStringLiteral("AdGuard (IP) – 94.140.14.14, 94.140.15.15"), QStringLiteral("94.140.14.14, 94.140.15.15")},
+                {QStringLiteral("AdGuard (DoH)"), QStringLiteral("https://dns.adguard-dns.com/dns-query")},
+            };
+            for (const auto &[label, val] : presets) {
+                auto *act = menu.addAction(label);
+                connect(act, &QAction::triggered, this, [this, val] { ui->tunnelDns->setText(val); });
+            }
+            menu.exec(btn->mapToGlobal(QPoint(0, btn->height())));
+        });
+    }
     ui->local_addr->setText(outbound->address.join(","));
     ui->workers->setText(Int2String(outbound->worker_count));
 

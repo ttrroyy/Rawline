@@ -1,6 +1,7 @@
 #include "include/ui/scanner/dialog_warp_finder.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -11,6 +12,7 @@
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QScreen>
+#include <QSettings>
 #include <QStyle>
 #include <QTimer>
 #include <QTreeWidget>
@@ -123,6 +125,20 @@ DialogWarpFinder::DialogWarpFinder(std::shared_ptr<Configs::Profile> base_, cons
     extendedPortsCheck->setToolTip(RuText("Включить дополнительные порты Cloudflare (MASQUE: 2408, 4443, 8443, 8095; WireGuard/AWG: ещё 50 резервных портов)."));
     extendedPortsCheck->setChecked(false);
     filterRow->addWidget(extendedPortsCheck);
+    auto *presetCombo = new QComboBox(this);
+    presetCombo->addItem(QStringLiteral("Turbo"), QStringLiteral("turbo"));
+    presetCombo->addItem(QStringLiteral("Fast"), QStringLiteral("fast"));
+    presetCombo->addItem(QStringLiteral("Balanced"), QStringLiteral("balanced"));
+    presetCombo->addItem(QStringLiteral("Thorough"), QStringLiteral("thorough"));
+    presetCombo->addItem(QStringLiteral("Ironclad"), QStringLiteral("ironclad"));
+    const QString savedPreset = QSettings().value(QStringLiteral("warp_finder_preset"), QStringLiteral("balanced")).toString();
+    presetCombo->setCurrentIndex(std::max(0, presetCombo->findData(savedPreset)));
+    presetCombo->setToolTip(RuText("Профиль сканирования: от самого быстрого (Turbo) до максимально надёжного (Ironclad)."));
+    filterRow->addWidget(presetCombo);
+    connect(presetCombo, &QComboBox::currentIndexChanged, this, [this, presetCombo] {
+        QSettings().setValue(QStringLiteral("warp_finder_preset"), presetCombo->currentData().toString());
+        start();
+    });
     layout->addLayout(filterRow);
 
     resultsView = new QTreeWidget(this);

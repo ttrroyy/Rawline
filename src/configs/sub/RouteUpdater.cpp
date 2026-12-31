@@ -338,7 +338,33 @@ namespace RouteUpdate {
         const QString url = profile->remoteURL.trimmed();
         if (url.isEmpty()) return QObject::tr("remote URL is empty");
 
-        auto resp = NetworkRequestHelper::HttpGet(Configs::get_jsdelivr_link(url));
+        QStringList candidates;
+        candidates << Configs::get_jsdelivr_link(url);
+        const QUrl parsed(url);
+        if (parsed.host().compare(QLatin1String("raw.githubusercontent.com"), Qt::CaseInsensitive) == 0) {
+            const QStringList parts = parsed.path().split('/', Qt::SkipEmptyParts);
+            const QStringList hosts = {
+                QStringLiteral("fastly.jsdelivr.net"),
+                QStringLiteral("testingcf.jsdelivr.net"),
+                QStringLiteral("gcore.jsdelivr.net"),
+                QStringLiteral("cdn.jsdelivr.net"),
+                QStringLiteral("quantil.jsdelivr.net"),
+            };
+            if (parts.size() >= 4) {
+                const QString tail = parts[0] + '/' + parts[1] + '@' + parts[2] + '/' + parts.mid(3).join('/');
+                for (const auto &host : hosts) {
+                    const QString mirror = QStringLiteral("https://") + host + QStringLiteral("/gh/") + tail;
+                    if (!candidates.contains(mirror)) candidates << mirror;
+                }
+            }
+            if (!candidates.contains(url)) candidates << url;
+        }
+        while (candidates.size() > 5) candidates.removeLast();
+        HTTPResponse resp;
+        for (const auto &candidate : candidates) {
+            resp = NetworkRequestHelper::HttpGet(candidate);
+            if (resp.error.isEmpty()) break;
+        }
         if (!resp.error.isEmpty()) return resp.error;
 
         QString fatal, warn;

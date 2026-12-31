@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QRandomGenerator>
 #include <QScopeGuard>
+#include <QSettings>
 #include <QThread>
 
 #include <algorithm>
@@ -1014,8 +1015,14 @@ namespace Scanner {
     }
 
     int WarpWorker::concurrencyFor(bool discovery) const {
-        if (isMasque()) return slow_ ? kWarpWorkerSlowMasqueConcurrency : kWarpWorkerMasqueConcurrency;
-        return discovery && !slow_ ? kWarpWorkerDiscoveryConcurrency : kWarpWorkerConcurrency;
+        const int base = isMasque() ? (slow_ ? kWarpWorkerSlowMasqueConcurrency : kWarpWorkerMasqueConcurrency)
+            : (discovery && !slow_ ? kWarpWorkerDiscoveryConcurrency : kWarpWorkerConcurrency);
+        const QString preset = QSettings().value(QStringLiteral("warp_finder_preset"), QStringLiteral("balanced")).toString();
+        if (preset == QLatin1String("turbo")) return std::min(64, base * 3 / 2);
+        if (preset == QLatin1String("fast")) return std::min(48, base * 5 / 4);
+        if (preset == QLatin1String("thorough")) return std::max(4, base * 3 / 4);
+        if (preset == QLatin1String("ironclad")) return std::max(4, base / 2);
+        return base;
     }
 
     // Discovery calls hold two waves, so its usual targets go out at once; other calls stay small, so data checks start early.
@@ -1026,19 +1033,35 @@ namespace Scanner {
     }
 
     int WarpWorker::attemptsFor(bool discovery) const {
-        if (slow_) return kWarpWorkerSlowAttempts;
-        return discovery ? kWarpWorkerDiscoveryAttempts : kWarpWorkerAttempts;
+        const int base = slow_ ? kWarpWorkerSlowAttempts : (discovery ? kWarpWorkerDiscoveryAttempts : kWarpWorkerAttempts);
+        const QString preset = QSettings().value(QStringLiteral("warp_finder_preset"), QStringLiteral("balanced")).toString();
+        if (preset == QLatin1String("turbo")) return discovery ? 1 : std::max(1, base - 1);
+        if (preset == QLatin1String("thorough")) return std::min(4, base + 1);
+        if (preset == QLatin1String("ironclad")) return std::min(5, base + 2);
+        return base;
     }
 
     int WarpWorker::handshakeTimeoutMs() const {
-        if (!slow_) return kWarpWorkerHandshakeTimeoutMs;
-        return isMasque() ? kWarpWorkerSlowMasqueHandshakeTimeoutMs : kWarpWorkerSlowHandshakeTimeoutMs;
+        const int base = !slow_ ? kWarpWorkerHandshakeTimeoutMs
+            : (isMasque() ? kWarpWorkerSlowMasqueHandshakeTimeoutMs : kWarpWorkerSlowHandshakeTimeoutMs);
+        const QString preset = QSettings().value(QStringLiteral("warp_finder_preset"), QStringLiteral("balanced")).toString();
+        if (preset == QLatin1String("turbo")) return std::max(500, base * 7 / 10);
+        if (preset == QLatin1String("fast")) return std::max(700, base * 85 / 100);
+        if (preset == QLatin1String("thorough")) return std::min(6000, base * 13 / 10);
+        if (preset == QLatin1String("ironclad")) return std::min(8000, base * 18 / 10);
+        return base;
     }
 
     // A slow check near the end gets what is left of the budget, but never less than a fast one.
     int WarpWorker::dataTimeoutMs() const {
-        if (!slow_) return kWarpWorkerDataTimeoutMs;
-        return static_cast<int>(std::clamp<qint64>(budgetLeftMs(), kWarpWorkerDataTimeoutMs, kWarpWorkerSlowDataTimeoutMs));
+        const QString preset = QSettings().value(QStringLiteral("warp_finder_preset"), QStringLiteral("balanced")).toString();
+        const int mult = preset == QLatin1String("turbo") ? 7
+            : preset == QLatin1String("fast") ? 8
+            : preset == QLatin1String("thorough") ? 13
+            : preset == QLatin1String("ironclad") ? 16 : 10;
+        const int cap = (!slow_ ? kWarpWorkerDataTimeoutMs : kWarpWorkerSlowDataTimeoutMs) * mult / 10;
+        if (!slow_) return std::max(1800, cap);
+        return static_cast<int>(std::clamp<qint64>(budgetLeftMs(), kWarpWorkerDataTimeoutMs, std::max(kWarpWorkerDataTimeoutMs, cap)));
     }
 
     qint64 WarpWorker::budgetLeftMs() const {

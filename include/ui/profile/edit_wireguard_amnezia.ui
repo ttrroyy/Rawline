@@ -267,6 +267,16 @@
           </widget>
          </item>
          <item>
+          <widget class="QPushButton" name="templates_button">
+           <property name="toolTip">
+            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Save or apply reusable Jc/Jmin/Jmax and I1-I5 templates in one click.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+           </property>
+           <property name="text">
+            <string>AWG Templates...</string>
+           </property>
+          </widget>
+         </item>
+         <item>
           <spacer name="signature_spacer">
            <property name="orientation">
             <enum>Qt::Horizontal</enum>
