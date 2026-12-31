@@ -129,6 +129,7 @@ private:
     QLabel *regionLabel;
     QComboBox *region;
     QCheckBox *chain;
+    bool userChainChoice = false;
     QCheckBox *usePsiphon;
     QCheckBox *handshakeOnly;
     QLabel *handshakeHint;

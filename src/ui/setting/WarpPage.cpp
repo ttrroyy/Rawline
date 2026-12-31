@@ -744,8 +744,12 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
         chain->setVisible(usesServer);
         handshakeOnly->setVisible(canHandshakeOnly);
         const bool direct = canHandshakeOnly && handshakeOnly->isChecked();
-        if (direct) chain->setChecked(true);
+        {
+            const QSignalBlocker block(chain);
+            chain->setChecked(direct ? true : userChainChoice);
+        }
         chain->setEnabled(!direct);
+        const bool willChain = direct || userChainChoice;
         masqueSniLabel->setVisible(isMasqueMode);
         masqueSni->setVisible(isMasqueMode);
         masquePortLabel->setVisible(isMasqueMode);
@@ -761,19 +765,26 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
         }
         if (requiresH3 && masqueHttp->currentData().toInt() == 2) masqueHttp->setCurrentIndex(0);
         const QString regCode = region->currentData().toString();
+        const QString savedNote = (usesServer && !willChain)
+            ? RuText("\nСохранится 1 профиль WARP (для цепочки или «Весь трафик через WARP»).")
+            : QString();
         handshakeHint->setText(
             routeNow == QLatin1String("direct_psiphon") ? RuText("Рукопожатие: вы → Psiphon (%1) → Cloudflare WARP\nТрафик: вы → Cloudflare WARP (регион %1, напрямую на вашей скорости)").arg(regCode)
             : usesServer && usesPsiphon && direct ? RuText("Рукопожатие: вы → сервер → Psiphon (%1) → Cloudflare WARP\nТрафик: вы → Cloudflare WARP (регион %1, напрямую на вашей скорости)").arg(regCode)
-            : usesServer && usesPsiphon ? RuText("Рукопожатие и трафик: вы → сервер → Psiphon (%1) → Cloudflare WARP\nМедленнее, но скрывает ваш IP даже от Cloudflare").arg(regCode)
+            : usesServer && usesPsiphon ? RuText("Рукопожатие и трафик: вы → сервер → Psiphon (%1) → Cloudflare WARP\nМедленнее, но скрывает ваш IP даже от Cloudflare%2").arg(regCode, savedNote)
             : usesServer && direct ? RuText("Рукопожатие: вы → сервер → Cloudflare WARP\nТрафик: вы → Cloudflare WARP (регион как у сервера, напрямую). Нужен сервер с UDP.")
-            : usesServer && isMasqueMode ? RuText("Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера, весь трафик идёт через него.")
-            : usesServer ? RuText("Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера. Psiphon и режим «трафик напрямую» доступны только в MASQUE.")
+            : usesServer && isMasqueMode ? RuText("Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера, весь трафик идёт через него.%1").arg(savedNote)
+            : usesServer ? RuText("Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера. Psiphon и режим «трафик напрямую» доступны только в MASQUE.%1").arg(savedNote)
             : allowPsiphon ? RuText("Рукопожатие и трафик: вы → Cloudflare WARP\nРегион останется вашим. Для смены страны выберите режим с Psiphon или сервером.")
                            : RuText("Рукопожатие и трафик: вы → Cloudflare WARP\nРегион останется вашим. Режимы с Psiphon доступны только для MASQUE."));
     };
     connect(routeMode, &QComboBox::currentIndexChanged, this, syncChain);
     connect(usePsiphon, &QCheckBox::toggled, this, syncChain);
     connect(handshakeOnly, &QCheckBox::toggled, this, syncChain);
+    connect(chain, &QCheckBox::toggled, this, [this, syncChain](bool checked) {
+        userChainChoice = checked;
+        syncChain();
+    });
     connect(region, &QComboBox::currentIndexChanged, this, syncChain);
     for (auto *button : modes) connect(button, &QRadioButton::toggled, this, syncChain);
     connect(server, &QComboBox::currentTextChanged, this, syncChain);
