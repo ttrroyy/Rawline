@@ -285,7 +285,10 @@ namespace Configs_network {
             if (auto *masque = profile->Masque(); masque != nullptr) {
                 masque->handshake_region = region;
                 masque->detour_handshake_only = handshakeOnly && (region.isEmpty() || serverId >= 0);
+                // Through Psiphon (or directly to Cloudflare), NO-SNI gets handshake_failure whereas
+                // masque.cloudflareclient.com succeeds; direct server detours stay NO-SNI first to avoid TLS sniffing.
                 if (!explicitSni.isEmpty() && masque->tls != nullptr) masque->tls->server_name = explicitSni;
+                else if (!region.isEmpty() && masque->tls != nullptr) masque->tls->server_name = QStringLiteral("masque.cloudflareclient.com");
                 if (explicitPort > 0) masque->server_port = explicitPort;
                 if (explicitHttp == 2 && region.isEmpty() && !masque->detour_handshake_only) {
                     masque->http_version = 2;
@@ -306,15 +309,16 @@ namespace Configs_network {
                 const int defaultPort = masque->server_port;
                 const int defaultHttpVersion = masque->http_version;
                 const QString defaultSni = masque->tls != nullptr ? masque->tls->server_name : QString();
-                if (masque->tls != nullptr && explicitSni.isEmpty() && defaultSni.isEmpty() && !cancelled()) {
-                    // Some networks reject a TLS ClientHello without SNI with handshake_failure.
-                    masque->tls->server_name = QStringLiteral("masque.cloudflareclient.com");
-                    progress(RuText("Проверяю MASQUE (SNI: masque.cloudflareclient.com)…"));
+                if (masque->tls != nullptr && explicitSni.isEmpty() && !cancelled()) {
+                    const QString altSni = defaultSni.isEmpty() ? QStringLiteral("masque.cloudflareclient.com") : QString();
+                    masque->tls->server_name = altSni;
+                    progress(altSni.isEmpty() ? RuText("Проверяю MASQUE (без SNI)…")
+                                              : RuText("Проверяю MASQUE (SNI: %1)…").arg(altSni));
                     const auto sniCheck = CheckWarp(profile, serverId, sessionId);
                     if (sniCheck.connected() || sniCheck.unsupported) {
                         check = sniCheck;
                     } else {
-                        details << QStringLiteral("%1 (SNI): %2").arg(title, sniCheck.error);
+                        details << QStringLiteral("%1 (%2): %3").arg(title, altSni.isEmpty() ? QStringLiteral("NO-SNI") : QStringLiteral("SNI"), sniCheck.error);
                         masque->tls->server_name = defaultSni;
                     }
                 }
