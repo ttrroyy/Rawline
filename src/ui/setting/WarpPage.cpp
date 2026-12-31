@@ -645,6 +645,21 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     form->addRow(QString(), handshakeOnly);
     handshakeHint = warpPageHint(QString(), fields);
     form->addRow(QString(), handshakeHint);
+    masqueSniLabel = new QLabel(RuText("SNI MASQUE"), fields);
+    masqueSni = new QLineEdit(fields);
+    masqueSni->setPlaceholderText(RuText("Пусто – без SNI"));
+    form->addRow(masqueSniLabel, masqueSni);
+    masquePortLabel = new QLabel(RuText("Порт MASQUE"), fields);
+    masquePort = new QLineEdit(fields);
+    masquePort->setPlaceholderText(QStringLiteral("443"));
+    masquePort->setValidator(new QIntValidator(1, 65535, masquePort));
+    form->addRow(masquePortLabel, masquePort);
+    masqueHttpLabel = new QLabel(RuText("Версия HTTP"), fields);
+    masqueHttp = new QComboBox(fields);
+    masqueHttp->addItem(RuText("Авто (HTTP/3 → HTTP/2)"), 0);
+    masqueHttp->addItem(QStringLiteral("HTTP/3 (UDP)"), 3);
+    masqueHttp->addItem(QStringLiteral("HTTP/2 (TCP)"), 2);
+    form->addRow(masqueHttpLabel, masqueHttp);
     name = new QLineEdit(warpPageFreeName(), fields);
     form->addRow(RuText("Название"), name);
     group = new QComboBox(fields);
@@ -707,6 +722,7 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
         }
         const bool through = picked >= 0;
         const bool masque = through && selectedMode() == QLatin1String("masque");
+        const bool isMasqueMode = psiphon || selectedMode() == QLatin1String("masque");
         regionLabel->setVisible(psiphon || masque);
         region->setVisible(psiphon || masque);
         if (psiphon && region->currentData().toString().isEmpty()) {
@@ -718,14 +734,31 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
         // Only a connection that starts at the server changes the region.
         if (direct) chain->setChecked(true);
         chain->setEnabled(!direct);
+        masqueSniLabel->setVisible(isMasqueMode);
+        masqueSni->setVisible(isMasqueMode);
+        masquePortLabel->setVisible(isMasqueMode);
+        masquePort->setVisible(isMasqueMode);
+        masqueHttpLabel->setVisible(isMasqueMode);
+        masqueHttp->setVisible(isMasqueMode);
+        const bool requiresH3 = psiphon || (masque && (handshakeOnly->isChecked() || !region->currentData().toString().isEmpty()));
+        if (auto *httpModel = qobject_cast<QStandardItemModel *>(masqueHttp->model())) {
+            const int h2Idx = masqueHttp->findData(2);
+            if (h2Idx >= 0) {
+                if (auto *item = httpModel->item(h2Idx)) item->setEnabled(!requiresH3);
+            }
+        }
+        if (requiresH3 && masqueHttp->currentData().toInt() == 2) masqueHttp->setCurrentIndex(0);
         handshakeHint->setText(psiphon ? RuText("Psiphon откроет туннель в выбранной стране, а весь трафик пойдёт напрямую через Cloudflare WARP. Свой сервер не нужен.")
             : !through ? (allowPsiphon ? RuText("Регион останется вашим. Чтобы сменить его, выберите Psiphon или сервер в нужной стране.")
                                        : RuText("Регион останется вашим. Смена региона через Psiphon доступна только для MASQUE."))
+            : direct && !region->currentData().toString().isEmpty() ? RuText("Сначала через сервер откроется Psiphon (%1), затем трафик пойдёт напрямую через WARP.").arg(region->currentData().toString())
             : direct ? RuText("Регион станет как у сервера, а трафик пойдёт напрямую, на скорости вашего интернета. Сервер нужен только на время подключения. Подключайтесь к готовой цепочке.")
+            : masque && !region->currentData().toString().isEmpty() ? RuText("Через сервер откроется Psiphon (%1) и WARP, весь трафик пойдёт через эту цепочку.").arg(region->currentData().toString())
             : masque ? RuText("Регион станет как у сервера, но весь трафик пойдёт через него. Включите галку выше, чтобы трафик шёл напрямую.")
                      : RuText("Регион станет как у сервера, но весь трафик пойдёт через него. Менять регион и пускать трафик напрямую умеет только MASQUE."));
     };
     connect(handshakeOnly, &QCheckBox::toggled, this, syncChain);
+    connect(region, &QComboBox::currentIndexChanged, this, syncChain);
     for (auto *button : modes) connect(button, &QRadioButton::toggled, this, syncChain);
     connect(server, &QComboBox::currentTextChanged, this, syncChain);
     syncChain();
@@ -784,6 +817,12 @@ void WarpAddDialog::start() {
     choice.handshakeRegion = (usePsiphon || (choice.serverId >= 0 && choice.mode == QLatin1String("masque")))
         ? region->currentData().toString().trimmed().toUpper() : QString();
     choice.handshakeOnly = !usePsiphon && choice.serverId >= 0 && choice.mode == QLatin1String("masque") && handshakeOnly->isChecked();
+    choice.masqueSni = choice.mode == QLatin1String("masque") ? masqueSni->text().trimmed() : QString();
+    const int parsedPort = masquePort->text().trimmed().toInt();
+    choice.masquePort = (choice.mode == QLatin1String("masque") && parsedPort >= 1 && parsedPort <= 65535) ? parsedPort : 0;
+    const bool requiresH3 = !choice.handshakeRegion.isEmpty() || choice.handshakeOnly;
+    const int pickedHttp = masqueHttp->currentData().toInt();
+    choice.masqueHttpVersion = choice.mode == QLatin1String("masque") ? ((requiresH3 && pickedHttp == 2) ? 0 : pickedHttp) : 0;
     if (!Configs_network::ConfirmWarpTerms(this)) return;
 
     setBusy(true);
@@ -793,7 +832,8 @@ void WarpAddDialog::start() {
     runOnNewThread([self = QPointer<WarpAddDialog>(this), choice = choice, identities = identities, cancelled = cancelled, session = checkSession] {
         const auto result = Configs_network::PrepareWarp(choice.mode, choice.name, choice.serverId, *identities,
             [self](const QString &text) { runOnUiThread([self, text] { if (self != nullptr) self->status->setText(text); }); },
-            [cancelled] { return cancelled->load(); }, session, choice.handshakeOnly, choice.handshakeRegion);
+            [cancelled] { return cancelled->load(); }, session, choice.handshakeOnly, choice.handshakeRegion,
+            choice.masqueSni, choice.masquePort, choice.masqueHttpVersion);
         runOnUiThread([self, result, cancelled] { if (self != nullptr && !cancelled->load()) self->finished(result); });
     });
 }

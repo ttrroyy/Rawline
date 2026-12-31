@@ -100,6 +100,9 @@ private:
         bool chain = false;
         bool handshakeOnly = false;
         QString handshakeRegion;
+        QString masqueSni;
+        int masquePort = 0;
+        int masqueHttpVersion = 0;
     };
 
     [[nodiscard]] QString selectedMode() const;
@@ -126,6 +129,12 @@ private:
     QCheckBox *chain;
     QCheckBox *handshakeOnly;
     QLabel *handshakeHint;
+    QLabel *masqueSniLabel;
+    QLineEdit *masqueSni;
+    QLabel *masquePortLabel;
+    QLineEdit *masquePort;
+    QLabel *masqueHttpLabel;
+    QComboBox *masqueHttp;
     QLineEdit *name;
     QComboBox *group;
     QLabel *status;

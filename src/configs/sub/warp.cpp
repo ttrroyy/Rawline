@@ -239,7 +239,8 @@ namespace Configs_network {
 
     WarpDraft PrepareWarp(const QString &mode, const QString &name, int serverId, QHash<QString, std::shared_ptr<WarpIdentity>> &identities,
                           const std::function<void(const QString &)> &progress, const std::function<bool()> &cancelled,
-                          const QString &sessionId, bool handshakeOnly, const QString &handshakeRegion) {
+                          const QString &sessionId, bool handshakeOnly, const QString &handshakeRegion,
+                          const QString &masqueSni, int masquePort, int masqueHttpVersion) {
         const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;
         // A server in a program of its own cannot be tried in advance; MASQUE also passes where only TCP does.
         const bool separate = server != nullptr && server->outbound != nullptr && server->outbound->IsExtraCore();
@@ -277,14 +278,26 @@ namespace Configs_network {
                 details << QStringLiteral("%1: %2").arg(title, error);
                 continue;
             }
+            const QString region = handshakeRegion.trimmed().toUpper();
+            const QString explicitSni = masqueSni.trimmed();
+            const int explicitPort = (masquePort >= 1 && masquePort <= 65535) ? masquePort : 0;
+            const int explicitHttp = (masqueHttpVersion == 2 || masqueHttpVersion == 3) ? masqueHttpVersion : 0;
             if (auto *masque = profile->Masque(); masque != nullptr) {
-                const QString region = handshakeRegion.trimmed().toUpper();
                 masque->handshake_region = region;
-                masque->detour_handshake_only = handshakeOnly;
+                masque->detour_handshake_only = handshakeOnly && (region.isEmpty() || serverId >= 0);
+                if (!explicitSni.isEmpty() && masque->tls != nullptr) masque->tls->server_name = explicitSni;
+                if (explicitPort > 0) masque->server_port = explicitPort;
+                if (explicitHttp == 2 && region.isEmpty() && !masque->detour_handshake_only) {
+                    masque->http_version = 2;
+                    masque->disable_version_fallback = false;
+                } else if (explicitHttp == 3) {
+                    masque->http_version = 3;
+                    masque->disable_version_fallback = true;
+                }
             }
             if (cancelled()) return draft;
-            const QString region = handshakeRegion.trimmed().toUpper();
-            progress(!region.isEmpty() ? RuText("Проверяю подключение через Psiphon (%1): %2…").arg(region, title)
+            progress((!region.isEmpty() && !serverName.isEmpty()) ? RuText("Проверяю подключение через «%1» → Psiphon (%2): %3…").arg(serverName, region, title)
+                     : !region.isEmpty() ? RuText("Проверяю подключение через Psiphon (%1): %2…").arg(region, title)
                      : serverName.isEmpty() ? RuText("Проверяю подключение: %1…").arg(title)
                                             : RuText("Проверяю подключение через «%2»: %1…").arg(title, serverName));
             auto check = CheckWarp(profile, serverId, sessionId);
@@ -293,7 +306,7 @@ namespace Configs_network {
                 const int defaultPort = masque->server_port;
                 const int defaultHttpVersion = masque->http_version;
                 const QString defaultSni = masque->tls != nullptr ? masque->tls->server_name : QString();
-                if (masque->tls != nullptr && defaultSni.isEmpty() && !cancelled()) {
+                if (masque->tls != nullptr && explicitSni.isEmpty() && defaultSni.isEmpty() && !cancelled()) {
                     // Some networks reject a TLS ClientHello without SNI with handshake_failure.
                     masque->tls->server_name = QStringLiteral("masque.cloudflareclient.com");
                     progress(RuText("Проверяю MASQUE (SNI: masque.cloudflareclient.com)…"));
@@ -305,10 +318,10 @@ namespace Configs_network {
                         masque->tls->server_name = defaultSni;
                     }
                 }
-                if (!check.connected() && !check.unsupported && !masque->detour_handshake_only && masque->handshake_region.isEmpty() && !cancelled()) {
+                if (!check.connected() && !check.unsupported && explicitHttp == 0 && !masque->detour_handshake_only && masque->handshake_region.isEmpty() && !cancelled()) {
                     // When a server blocks outbound UDP (QUIC), MASQUE over HTTP/2 (TCP:443) works over pure TCP.
                     masque->http_version = 2;
-                    masque->server_port = 443;
+                    masque->server_port = explicitPort > 0 ? explicitPort : 443;
                     progress(RuText("Проверяю MASQUE (HTTP/2 TCP)…"));
                     const auto h2Check = CheckWarp(profile, serverId, sessionId);
                     if (h2Check.connected() || h2Check.unsupported) {
@@ -319,7 +332,7 @@ namespace Configs_network {
                         masque->server_port = defaultPort;
                     }
                 }
-                if (!check.connected() && !check.unsupported && defaultPort != 2408 && masque->handshake_region.isEmpty() && !cancelled()) {
+                if (!check.connected() && !check.unsupported && explicitPort == 0 && defaultPort != 2408 && masque->handshake_region.isEmpty() && !cancelled()) {
                     // Fallback to Cloudflare's alternate MASQUE port 2408 when 443 is blocked.
                     masque->server_port = 2408;
                     progress(RuText("Проверяю MASQUE (порт 2408)…"));

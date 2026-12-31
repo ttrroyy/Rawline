@@ -152,8 +152,24 @@ func startExecHandshake(ctx context.Context, region string, carrier N.Dialer) (N
 	go func() {
 		scanner := bufio.NewScanner(stderr)
 		scanner.Buffer(make([]byte, 64*1024), 512*1024)
-		var socksPort int
+		var (
+			socksPort int
+			tunnelsUp bool
+			signaled  bool
+			tail      []string
+		)
 		for scanner.Scan() {
+			line := scanner.Text()
+			if !signaled && line != "" {
+				tail = append(tail, line)
+				if len(tail) > 8 {
+					tail = tail[len(tail)-8:]
+				}
+			}
+			if signaled {
+				// Keep draining stderr until process exit so the pipe never fills and deadlocks Psiphon.
+				continue
+			}
 			var env noticeEnvelope
 			if json.Unmarshal(scanner.Bytes(), &env) != nil {
 				continue
@@ -170,17 +186,29 @@ func startExecHandshake(ctx context.Context, region string, carrier N.Dialer) (N
 				var d struct {
 					Count int `json:"count"`
 				}
-				if json.Unmarshal(env.Data, &d) == nil && d.Count > 0 && socksPort > 0 {
-					select {
-					case readyCh <- socksPort:
-					default:
-					}
-					return
+				if json.Unmarshal(env.Data, &d) == nil && d.Count > 0 {
+					tunnelsUp = true
+				}
+			}
+			if tunnelsUp && socksPort > 0 {
+				signaled = true
+				select {
+				case readyCh <- socksPort:
+				default:
 				}
 			}
 		}
+		if signaled {
+			return
+		}
+		msg := "psiphon exited before establishing a tunnel"
+		if err := scanner.Err(); err != nil {
+			msg += ": " + err.Error()
+		} else if len(tail) > 0 {
+			msg += ": " + strings.Join(tail, " | ")
+		}
 		select {
-		case errCh <- E.New("psiphon exited before establishing a tunnel"):
+		case errCh <- E.New(msg):
 		default:
 		}
 	}()
