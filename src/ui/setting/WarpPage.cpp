@@ -589,10 +589,10 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
     auto *form = new QFormLayout();
     routeMode = new QComboBox(fields);
     routeMode->setObjectName(QStringLiteral("warpRouteMode"));
-    routeMode->addItem(RuText("Напрямую → WARP"), QStringLiteral("direct"));
-    routeMode->addItem(RuText("Напрямую → Psiphon → WARP"), QStringLiteral("direct_psiphon"));
-    routeMode->addItem(RuText("Сервер → WARP"), QStringLiteral("server"));
-    routeMode->addItem(RuText("Сервер → Psiphon → WARP"), QStringLiteral("server_psiphon"));
+    routeMode->addItem(QStringLiteral("User → WARP"), QStringLiteral("direct"));
+    routeMode->addItem(QStringLiteral("User → Psiphon → WARP"), QStringLiteral("direct_psiphon"));
+    routeMode->addItem(QStringLiteral("User → Server → WARP"), QStringLiteral("server"));
+    routeMode->addItem(QStringLiteral("User → Server → Psiphon → WARP"), QStringLiteral("server_psiphon"));
     routeMode->setCurrentIndex(serverId >= 0 ? 2 : 0);
     form->addRow(RuText("Режим"), routeMode);
 
@@ -755,14 +755,14 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
         if (requiresH3 && masqueHttp->currentData().toInt() == 2) masqueHttp->setCurrentIndex(0);
         const QString regCode = region->currentData().toString();
         handshakeHint->setText(
-            routeNow == QLatin1String("direct_psiphon") ? RuText("Схема: Вы → Psiphon (%1) → WARP. Свой сервер не нужен: Psiphon откроет WARP в выбранной стране, трафик пойдёт напрямую.").arg(regCode)
-            : routeNow == QLatin1String("server_psiphon") && direct ? RuText("Схема: Вы → сервер → Psiphon (%1) → WARP (только смена региона). Работает даже если WARP и Psiphon заблокированы, сам трафик пойдёт напрямую.").arg(regCode)
-            : routeNow == QLatin1String("server_psiphon") ? RuText("Схема: Вы → сервер → Psiphon (%1) → WARP. Сначала ваш сервер, затем Psiphon нужной страны и WARP – весь трафик пойдёт через цепочку.").arg(regCode)
-            : usesServer && direct ? RuText("Схема: Вы → сервер → WARP (только смена региона). Регион станет как у сервера, трафик пойдёт напрямую. Нужен сервер с UDP.")
-            : usesServer && isMasqueMode ? RuText("Схема: Вы → сервер → WARP. Регион станет как у сервера, весь трафик пойдёт через него.")
-            : usesServer ? RuText("Схема: Вы → сервер → WARP. Регион станет как у сервера, трафик пойдёт через него. Смена региона без пропуска трафика доступна только в MASQUE.")
-            : allowPsiphon ? RuText("Схема: Вы → WARP. Регион останется вашим. Для смены страны выберите режим с Psiphon или сервером.")
-                           : RuText("Схема: Вы → WARP. Регион останется вашим. Режимы с Psiphon доступны только для MASQUE."));
+            routeNow == QLatin1String("direct_psiphon") ? RuText("User → Psiphon (%1) → WARP. Свой сервер не нужен: Psiphon откроет WARP в выбранной стране, трафик пойдёт напрямую.").arg(regCode)
+            : routeNow == QLatin1String("server_psiphon") && direct ? RuText("User → Server → Psiphon (%1) → WARP (трафик напрямую). Работает даже если WARP и Psiphon заблокированы, сам трафик пойдёт напрямую.").arg(regCode)
+            : routeNow == QLatin1String("server_psiphon") ? RuText("User → Server → Psiphon (%1) → WARP. Сначала ваш сервер, затем Psiphon нужной страны и WARP – весь трафик пойдёт через цепочку.").arg(regCode)
+            : usesServer && direct ? RuText("User → Server → WARP (трафик напрямую). Регион станет как у сервера, трафик пойдёт напрямую. Нужен сервер с UDP.")
+            : usesServer && isMasqueMode ? RuText("User → Server → WARP. Регион станет как у сервера, весь трафик пойдёт через него.")
+            : usesServer ? RuText("User → Server → WARP. Регион станет как у сервера, трафик пойдёт через него. Смена региона без пропуска трафика доступна только в MASQUE.")
+            : allowPsiphon ? RuText("User → WARP. Регион останется вашим. Для смены страны выберите режим с Psiphon или сервером.")
+                           : RuText("User → WARP. Регион останется вашим. Режимы с Psiphon доступны только для MASQUE."));
     };
     connect(routeMode, &QComboBox::currentIndexChanged, this, syncChain);
     connect(handshakeOnly, &QCheckBox::toggled, this, syncChain);

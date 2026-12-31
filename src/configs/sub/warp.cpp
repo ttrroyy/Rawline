@@ -285,10 +285,10 @@ namespace Configs_network {
             if (auto *masque = profile->Masque(); masque != nullptr) {
                 masque->handshake_region = region;
                 masque->detour_handshake_only = handshakeOnly && (region.isEmpty() || serverId >= 0);
-                // Through Psiphon (or directly to Cloudflare), NO-SNI gets handshake_failure whereas
-                // masque.cloudflareclient.com succeeds; direct server detours stay NO-SNI first to avoid TLS sniffing.
+                // Direct to Cloudflare or through Psiphon, NO-SNI gets handshake_failure whereas
+                // masque.cloudflareclient.com succeeds; plain server detours stay NO-SNI first to avoid TLS sniffing.
                 if (!explicitSni.isEmpty() && masque->tls != nullptr) masque->tls->server_name = explicitSni;
-                else if (!region.isEmpty() && masque->tls != nullptr) masque->tls->server_name = QStringLiteral("masque.cloudflareclient.com");
+                else if ((!region.isEmpty() || serverId < 0) && masque->tls != nullptr) masque->tls->server_name = QStringLiteral("masque.cloudflareclient.com");
                 if (explicitPort > 0) masque->server_port = explicitPort;
                 if (explicitHttp == 2 && region.isEmpty() && !masque->detour_handshake_only) {
                     masque->http_version = 2;
