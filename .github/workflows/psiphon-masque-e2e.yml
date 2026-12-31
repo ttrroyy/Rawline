@@ -1,0 +1,62 @@
+name: Psiphon + MASQUE E2E (manual)
+# Manual-only end-to-end test covering all WARP + Psiphon modes against a live subscription.
+# Deliberately has NO push/pull_request triggers so it never lengthens normal CI or release builds.
+on:
+  workflow_dispatch:
+    inputs:
+      sub_url:
+        description: "Subscription URL to test server-chained modes (optional; never stored in repo)"
+        required: false
+        type: string
+        default: ""
+      regions:
+        description: "Comma-separated 2-letter Psiphon regions"
+        required: false
+        type: string
+        default: "CH,DE"
+permissions:
+  contents: read
+concurrency:
+  group: psiphon-masque-e2e-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CGO_ENABLED: '0'
+  TAGS: with_gvisor,with_clash_api,with_quic,with_wireguard,with_utls,with_dhcp,with_tailscale,with_netbird,with_openvpn,with_openconnect,badlinkname,tfogo_checklinkname0
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: "1.27.2"
+          cache: false
+      - uses: arduino/setup-protoc@v3
+        with:
+          version: "31.1"
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate RPC code
+        working-directory: core
+        run: |
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+          protoc -I gen --go_out=gen --go-grpc_out=gen gen/libcore.proto
+      - name: Build psiphon-tunnel-core (Linux x86_64)
+        env:
+          RUNNER_OS: Linux
+          ARCH: x86_64
+        run: bash script/build_psiphon.sh
+      - name: Run WARP + Psiphon end-to-end suite
+        working-directory: core
+        env:
+          E2E_SUB_URL: ${{ inputs.sub_url }}
+          E2E_REGIONS: ${{ inputs.regions }}
+        run: |
+          export RAWLINE_PSIPHON_BIN="$GITHUB_WORKSPACE/csqtt-artifact/psiphon-tunnel-core"
+          GOFLAGS=$(python3 ../script/reality_overlay.py)
+          export GOFLAGS
+          mkdir -p cmd/psiphon_e2e
+          cp ../script/psiphon_masque_e2e/main.go cmd/psiphon_e2e/main.go
+          trap 'rm -rf cmd/psiphon_e2e' EXIT
+          go run -ldflags=-checklinkname=0 -tags "$TAGS" ./cmd/psiphon_e2e
