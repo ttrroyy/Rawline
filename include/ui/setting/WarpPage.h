@@ -123,6 +123,8 @@ private:
 
     QWidget *fields;
     QList<QRadioButton *> modes;
+    QComboBox *routeMode;
+    QLabel *serverLabel;
     QComboBox *server;
     QLabel *regionLabel;
     QComboBox *region;
