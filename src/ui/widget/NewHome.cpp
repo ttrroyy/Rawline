@@ -436,11 +436,17 @@ namespace {
         }
     }
 
+    // Windows 11 rounds these itself. A region would also drop its frame for good: an open dialog then keeps
+    // the one of Windows 7 after a switch to a theme with system frames.
+    bool nativeCorners(const QWidget *window) {
+        static const bool windows11 = WinVersion::IsBuildNumGreaterOrEqual(BuildNumber::Windows_11_21H2);
+        return windows11 && !(window->windowFlags() & Qt::FramelessWindowHint);
+    }
+
     void clipNativeFrame(QWidget *window, HWND hwnd, bool themed) {
         const auto previous = window->property("rawlineNativeFrameRegion").toRect();
-        static const bool nativeMainCorners = WinVersion::IsBuildNumGreaterOrEqual(BuildNumber::Windows_11_21H2);
         if (!themed || window->isMaximized() || window->isFullScreen() ||
-            (nativeMainCorners && qobject_cast<MainWindow *>(window))) {
+            nativeCorners(window)) {
             // Windows can install a caption region during SWP_FRAMECHANGED even if Qt never set a mask.
             // Any lingering HRGN on a native caption window forces Windows 10/11 back to the Win7 basic frame.
             bool clear = previous.isValid();
@@ -899,7 +905,7 @@ void NewStyle::themeFrame(QWidget *window) {
     // Only native captions should be drawn by DWM.
     // DWMNCRP_USEWINDOWSTYLE (0) lets DWM render the standard Win10/11 frame; DWMNCRP_ENABLED (2)
     // after DWMNCRP_DISABLED can leave dialogs stuck in the classic Win7 basic frame.
-    const DWORD policy = (custom && !qobject_cast<MainWindow *>(window)) ? 1 /* DWMNCRP_DISABLED */
+    const DWORD policy = (custom && !qobject_cast<MainWindow *>(window) && !nativeCorners(window)) ? 1 /* DWMNCRP_DISABLED */
                                                                          : 0 /* DWMNCRP_USEWINDOWSTYLE */;
     set(hwnd, 2 /* DWMWA_NCRENDERING_POLICY */, &policy, sizeof policy);
     const BOOL dark = themed ? !light() : qApp->palette().color(QPalette::Window).lightness() < 128;

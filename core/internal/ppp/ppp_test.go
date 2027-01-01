@@ -128,7 +128,9 @@ func TestLive(t *testing.T) {
 				size, err := io.Copy(io.Discard, reply.Body)
 				_ = reply.Body.Close()
 				if err != nil || size != reply.ContentLength {
-					t.Fatalf("%d of %d bytes, %v", size, reply.ContentLength, err)
+					waitCtx, stop := context.WithTimeout(ctx, time.Second)
+					defer stop()
+					t.Fatalf("%d of %d bytes, %v; the link: %v", size, reply.ContentLength, err, session.Wait(waitCtx))
 				}
 				t.Logf("%s: %d MB, %.0f Mbit/s", session.Addresses()[0], size>>20, float64(size)*8/1e6/time.Since(started).Seconds())
 			}

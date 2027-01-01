@@ -36,6 +36,13 @@ jobs:
           docker run -d --name vpn --privileged -v "$PWD:/vpn" debian:trixie sleep infinity
           docker exec vpn sh -ec 'apt-get update -q; apt-get install -yq --no-install-recommends pptpd xl2tpd ppp python3 iproute2 > /dev/null
             cp /vpn/chap-secrets /etc/ppp/; chmod 600 /etc/ppp/chap-secrets; mkdir -p /run/xl2tpd; ip addr add 10.98.0.1/32 dev lo; ls -l /dev/ppp'
+          cat > syslog.py <<'E'
+          import socket
+          s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); s.bind('/dev/log')
+          with open('/vpn/syslog', 'w') as out:
+              while True: print(s.recv(4096).decode(errors='replace').strip(), file=out, flush=True)
+          E
+          docker exec -d vpn python3 /vpn/syslog.py; sleep 1
           docker exec -d vpn pptpd -f -c /vpn/pptpd.conf
           docker exec -d vpn sh -c 'xl2tpd -D -c /vpn/xl2tpd.conf > /vpn/xl2tpd.log 2>&1'
           docker exec -d vpn python3 -m http.server -d /vpn -b 10.98.0.1 8080
@@ -46,4 +53,4 @@ jobs:
           sudo PPP_SERVER="$server" PPP_URL=http://10.98.0.1:8080/file "$RUNNER_TEMP/ppp/ppp.test" -test.run TestLive -test.v -test.timeout 5m
       - name: Server logs
         if: always()
-        run: sudo tail -n 120 "$RUNNER_TEMP/vpn/pppd.log" "$RUNNER_TEMP/vpn/xl2tpd.log" || true
+        run: sudo tail -n 120 "$RUNNER_TEMP/vpn/pppd.log" "$RUNNER_TEMP/vpn/xl2tpd.log" "$RUNNER_TEMP/vpn/syslog" || true
