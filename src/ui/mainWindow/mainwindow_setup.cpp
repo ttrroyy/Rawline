@@ -57,7 +57,6 @@
 #include "include/sys/UrlScheme.hpp"
 
 #include "include/ui/app/dialog_about.h"
-#include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/setting/Icon.hpp"
 #include "include/ui/stats/dialog_traffic_stats.h"
 #include "include/ui/stats/RuntimeStatsWidget.h"
@@ -73,6 +72,7 @@
 
 #include "include/ui/utils/ProfilesTableFilterHeader.h"
 #include "include/ui/utils/ProfilesTableModel.h"
+#include "include/ui/utils/ProfilesTableMotion.h"
 #include "include/ui/utils/UiMode.h"
 
 #include "include/ui/group/dialog_edit_group.h"
@@ -91,10 +91,15 @@
 #include <QTimer>
 #include <QMessageBox>
 #include <QDir>
+#include <QFileDialog>
+#include <array>
+#include "include/ui/setting/ThemeManager.hpp"
+#include "include/ui/utils/PaneMask.h"
+#include <QStackedWidget>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
 #include <QStyleHints>
 #endif
-#include <QFileDialog>
+#include "include/ui/utils/ThemedIcon.hpp"
 #include <QToolButton>
 #include <QTextBrowser>
 #include <include/global/HTTPRequestHelper.hpp>
@@ -108,11 +113,12 @@ MainWindow *UI_InitMainWindow() {
 
 static bool themeUsesDarkLog(const QString &theme) {
     if (NewStyle::isTheme(theme)) return !NewStyle::light();
-    const auto lower = theme.toLower();
+    if (const auto *look = themeManager()->look()) return look->dark;
+    const auto lower = ThemeManager::NormalizeTheme(theme).toLower();
     if (lower.contains("vista") || lower.contains("flatgray") || lower.contains("lightblue") || lower.contains("softpink")) {
         return false;
     }
-    if (lower.contains("qdarkstyle") || lower.contains("blacksoft") || lower == "system oled") {
+    if (lower.contains("qdarkstyle") || lower.contains("blacksoft")) {
         return true;
     }
     return isDarkMode();
@@ -135,6 +141,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(host->connection(), &Engine::ConnectionManager::busyChanged, this, [this] {
         profilesTableModel->setPendingProfileId(connection()->pendingProfileId());
     });
+    connect(host->connection(), &Engine::ConnectionManager::startDispatching, this, [this](quint64, int profileId) {
+        ui->profilesTableView->motion()->startDispatched(profileId);
+    }, Qt::DirectConnection);
     connect(host->connection(), &Engine::ConnectionManager::profileRowsChanged, this, [this](const QList<int> &ids) { refresh_proxy_list(ids); });
     connect(host->connection(), &Engine::ConnectionManager::runMarker, this, &MainWindow::addRunMarker);
     connect(host->connection(), &Engine::ConnectionManager::restartReasonsChanged, this, &MainWindow::showRestartReasons);
@@ -236,6 +245,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     themeManager()->ApplyTheme(Configs::dataManager->settingsRepo->theme);
     ui->setupUi(this);
 
+    ui->stats_widget->setAutoFillBackground(false);
+    for (auto *tabs : {ui->tabWidget, ui->stats_widget}) {
+        auto *stack = tabs->findChild<QStackedWidget *>(QString(), Qt::FindDirectChildrenOnly);
+        if (!stack) continue;
+        auto *mask = new PaneMask(stack, themeManager()->paneCornerRadius());
+        connect(themeManager(), &ThemeManager::themeChanged, mask, [mask] {
+            mask->setRadius(themeManager()->paneCornerRadius());
+        });
+    }
+
     setupCommandPalette();
     setActionsData();
     loadShortcuts();
@@ -248,6 +267,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->splitter->restoreState(DecodeB64IfValid(Configs::dataManager->settingsRepo->splitter_state));
     setLogHighlighter(themeUsesDarkLog(Configs::dataManager->settingsRepo->theme));
     setupLogView();
+    setupThemedIcons();
     updateLogFilterFields();
     runOnThread([=, this] {
         log_process_loop();
@@ -263,10 +283,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         last = scheme;
         const auto theme = Configs::dataManager->settingsRepo->theme;
         if (!themeManager()->FollowsSystemColorScheme(theme)) return;
-        setLogHighlighter(scheme == Qt::ColorScheme::Dark);
         themeManager()->ApplyTheme(theme, true);
+        setLogHighlighter(themeUsesDarkLog(theme));
     });
 #endif
+
     connect(themeManager(), &ThemeManager::themeChanged, this, [=,this](const QString& theme){
         applyInterfaceStyle(true);
         setLogHighlighter(themeUsesDarkLog(theme));
@@ -323,7 +344,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(ui->tabWidget->tabBar(), &QWidget::customContextMenuRequested, this,
             [this](const QPoint& pos) { show_group_tab_menu(pos); });
     auto btnFilter = new QToolButton(this);
-    btnFilter->setIcon(QIcon(":/icon/filter.png"));
+    btnFilter->setIcon(ThemedIcon(QStringLiteral("funnel")));
     btnFilter->setToolTip(QString("%1\n%2").arg(tr("Enable Filter"), QKeySequence(QKeySequence::Find).toString(QKeySequence::NativeText)));
     btnFilter->setShortcut(QKeySequence::Find);
     btnFilter->setCheckable(true);
@@ -369,6 +390,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->stats_widget->setMinimumHeight(100);
     setMinimumHeight(qMax(minimumHeight(), 360));
     designMinimumSize = minimumSize();
+    ui->checkBox_VPN->setProperty("lookMode", static_cast<int>(ThroneLook::Mode::Tun));
+    ui->checkBox_SystemProxy->setProperty("lookMode", static_cast<int>(ThroneLook::Mode::SystemProxy));
+    for (int i = 0; i < 3; ++i) m_statusStretch[i] = ui->horizontalLayout->stretch(ui->horizontalLayout->indexOf(std::array<QWidget *, 3>{ui->label_running, ui->label_inbound, ui->label_speed}[i]));
+    applyThemeLayout();
     applyTopBarMetrics();
 
     ui->menubar->setVisible(false);

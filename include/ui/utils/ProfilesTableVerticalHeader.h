@@ -4,6 +4,8 @@
 
 class ProfilesTableModel;
 class ProfilesFilterProxyModel;
+class ProfilesTableMotion;
+struct ThroneLook;
 
 class ProfilesTableVerticalHeader : public QHeaderView {
     Q_OBJECT
@@ -15,11 +17,19 @@ public:
     ProfilesTableModel *profilesModel() const { return m_model; }
 
     void updateWidthFromRowCount();
+    bool setPinnedVisible(bool visible);
+    void setMotion(const ProfilesTableMotion *motion) { m_motion = motion; }
 
 protected:
     void paintSection(QPainter *painter, const QRect &rect, int logicalIndex) const override;
 
 private:
+    void paintMovingSection(QPainter *painter, const QRect &rect, int logicalIndex) const;
+    void paintLookSection(QPainter *painter, const QRect &rect, int logicalIndex, const ThroneLook &look) const;
+    void paintPin(QPainter *painter, const QRect &box, const QColor &color) const;
+
+    const ProfilesTableMotion *m_motion = nullptr;
     ProfilesTableModel *m_model = nullptr;
     ProfilesFilterProxyModel *m_proxy = nullptr;
+    bool m_pinnedVisible = false;
 };

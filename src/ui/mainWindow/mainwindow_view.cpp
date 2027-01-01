@@ -1,4 +1,5 @@
 #include "include/ui/mainwindow.h"
+#include "include/ui/utils/ProfilesTableMotion.h"
 #include "include/configs/generate.h"
 #include "include/ui/setting/WarpPage.h"
 #include "NkrVersion.h"
@@ -43,6 +44,7 @@
 #include "include/sys/KillSwitch.hpp"
 #include "include/ui/app/GuiStartup.h"
 #include "include/ui/setting/Icon.hpp"
+#include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/stats/dialog_auto_selector.h"
 #include "include/ui/utils/ProfilesTableFilterHeader.h"
 #include "include/ui/utils/ProfilesTableModel.h"
@@ -54,32 +56,48 @@ bool MainWindow::usesTightLabels() const {
     return locale.startsWith("zh") || locale.startsWith("ru");
 }
 
-void MainWindow::applyTopBarMetrics() {
-    const QList<QPair<QToolButton*, QString>> menuButtonsWithIcons = {
-        {ui->toolButton_program, QStringLiteral(":/icon/b-system-run.png")},
-        {ui->toolButton_preferences, QStringLiteral(":/icon/b-preferences.png")},
-        {ui->toolButton_testing, QStringLiteral(":/icon/b-testing-button.png")},
-        {ui->toolButton_routing, QStringLiteral(":/icon/b-network-routing.png")},
-        {ui->toolButton_tools, QStringLiteral(":/icon/b-tools-button.png")},
-    };
-    const bool darkBg = qApp->palette().color(QPalette::Window).lightness() < 128;
-    const QColor iconTint = darkBg ? QColor(0xF5, 0xF7, 0xFA) : QColor(0x1E, 0x22, 0x28);
-    QList<QToolButton*> menuButtons;
-    menuButtons.reserve(menuButtonsWithIcons.size());
-    for (const auto& [b, resPath] : menuButtonsWithIcons) {
-        menuButtons.append(b);
-        QPixmap src(resPath);
-        if (!src.isNull()) {
-            QPixmap tinted(src.size());
-            tinted.fill(Qt::transparent);
-            QPainter tp(&tinted);
-            tp.drawPixmap(0, 0, src);
-            tp.setCompositionMode(QPainter::CompositionMode_SourceIn);
-            tp.fillRect(tinted.rect(), iconTint);
-            tp.end();
-            b->setIcon(QIcon(tinted));
-        }
+void MainWindow::applyThemeLayout() {
+    ui->profilesTableView->applyLook();
+    const bool look = themeManager()->look() != nullptr;
+    if (look == m_lookLayout) return;
+    m_lookLayout = look;
+
+    // The classic page itself: centralWidget() is the frame that holds both interfaces.
+    auto *rows = static_cast<QBoxLayout *>(ui->centralwidget->layout());
+    auto *top = ui->horizontalLayout_2;
+    auto *status = ui->horizontalLayout;
+    if (look) {
+        m_toolButtonSheet = ui->toolButton_program->styleSheet();
+        rows->setContentsMargins(10, 8, 10, 6);
+        status->setContentsMargins(2, 0, 2, 0);
+        const int start = top->indexOf(ui->toolButton_startstop);
+        top->insertSpacing(start + 1, 6);
+        top->insertSpacing(start, 8);
+    } else {
+        rows->unsetContentsMargins();
+        status->unsetContentsMargins();
+        const int start = top->indexOf(ui->toolButton_startstop);
+        delete top->takeAt(start + 1);
+        delete top->takeAt(start - 1);
     }
+    rows->setSpacing(look ? 5 : -1);
+    top->setSpacing(look ? 4 : -1);
+
+    status->setStretchFactor(ui->label_running, look ? 8 : m_statusStretch[0]);
+    status->setStretchFactor(ui->label_inbound, look ? 7 : m_statusStretch[1]);
+    status->setStretchFactor(ui->label_speed, look ? 5 : m_statusStretch[2]);
+
+    // The panes frame them.
+    for (QFrame *view : std::initializer_list<QFrame *>{ui->masterLogBrowser, ui->connections}) view->setFrameShape(look ? QFrame::NoFrame : QFrame::StyledPanel);
+    for (QToolButton *button : topBarButtons()) button->setStyleSheet(look ? QString() : m_toolButtonSheet);
+}
+
+QList<QToolButton *> MainWindow::topBarButtons() const {
+    return {ui->toolButton_program, ui->toolButton_preferences, ui->toolButton_testing, ui->toolButton_routing, ui->toolButton_tools};
+}
+
+void MainWindow::applyTopBarMetrics() {
+    const QList<QToolButton*> menuButtons = topBarButtons();
     // Drop the previous run's floor: a stale minimum gets baked into minimumSizeHint() below.
     for (auto* b : menuButtons) b->setMinimumWidth(0);
 
@@ -97,9 +115,12 @@ void MainWindow::applyTopBarMetrics() {
         uniformButtonWidth += 2 * fontMetrics().horizontalAdvance(' ');
     }
     for (auto* b : menuButtons) b->setMinimumWidth(uniformButtonWidth);
-    if (ui->toolButton_startstop != nullptr && uniformButtonHeight > 0) {
-        ui->toolButton_startstop->setFixedSize(uniformButtonHeight, uniformButtonHeight);
-    }
+    if (m_lookLayout) ui->toolButton_startstop->setFixedSize(54, 54);
+    else if (uniformButtonHeight > 0) ui->toolButton_startstop->setFixedSize(uniformButtonHeight, uniformButtonHeight);
+
+    // Without room for long speeds, the row would shift with every digit.
+    const QString speed = QStringLiteral("888.88 KiB↑ 888.88 KiB↓");
+    ui->label_speed->setMinimumWidth(m_lookLayout ? ui->label_speed->fontMetrics().size(0, QObject::tr("Proxy: %1\nDirect: %2").arg(speed, speed)).width() : 0);
 
     auto* centralLayout = centralWidget()->layout();
     // Nested layouts keep stale minimums until the next layout pass.
@@ -397,6 +418,8 @@ void MainWindow::refresh_startstop_button() {
     }
     btn->setMode(mode);
 
+    const int pending = connection()->pendingProfileId();
+    ui->profilesTableView->motion()->sync(pending >= 0 ? pending : settings->started_id, connecting);
     StartStopButton::State state;
     if (connecting) state = StartStopButton::State::Connecting;
     else if (disconnecting) state = StartStopButton::State::Disconnecting;
@@ -667,6 +690,8 @@ void MainWindow::refresh_proxy_list_impl_refresh_data(const QList<int>& ids, boo
         for (const auto &id : Configs::dataManager->settingsRepo->pinned_profiles.split(',', Qt::SkipEmptyParts)) profilesTableModel->pinned.insert(id.toInt());
         std::stable_partition(order.begin(), order.end(), [this](int id) { return profilesTableModel->pinned.contains(id); });
         profilesTableModel->refreshTable(order, mayNeedReset);
+        // A pin can change without moving a row.
+        ui->profilesTableView->updatePinnedIndicator();
     }
 }
 

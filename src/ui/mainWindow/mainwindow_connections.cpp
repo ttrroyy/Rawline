@@ -1,4 +1,5 @@
 #include "include/ui/mainwindow.h"
+#include "include/ui/utils/ThemedIcon.hpp"
 #include "include/api/RPC.h"
 #include "include/configs/outbounds/chain.h"
 #include "include/configs/outbounds/custom.h"
@@ -303,7 +304,7 @@ void MainWindow::applyConnectionSort(Stats::ConnectionSort sort)
 void MainWindow::setupConnectionFilter()
 {
     auto* btnFilter = new QToolButton(this);
-    btnFilter->setIcon(QIcon(":/icon/filter.png"));
+    btnFilter->setIcon(ThemedIcon(QStringLiteral("funnel")));
     btnFilter->setToolTip(tr("Enable Filter"));
     btnFilter->setCheckable(true);
     connect(btnFilter, &QToolButton::toggled, connectionFilterHeader, &ConnectionsFilterHeader::setFiltersVisible);

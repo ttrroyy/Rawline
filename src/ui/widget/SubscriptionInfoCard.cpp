@@ -14,7 +14,6 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QStyle>
-#include <QStyleFactory>
 #include <QTextDocument>
 #include <QTimer>
 #include <algorithm>
@@ -140,13 +139,7 @@ namespace {
 
     // Mirrors ThemeManager::ApplyTheme, which installs its chip sheet only for the windows11 style.
     bool themeDrawsChips() {
-        const auto *tm = themeManager();
-        const QString normalized = ThemeManager::NormalizeTheme(tm->current_theme).toLower();
-        if (normalized == QLatin1String("throne win11") || normalized == QLatin1String("throne win11 oled")) {
-            return QStyleFactory::keys().contains(QStringLiteral("windows11"), Qt::CaseInsensitive) ||
-                   tm->system_style_name.compare(QLatin1String("windows11"), Qt::CaseInsensitive) == 0;
-        }
-        return false;
+        return ThemeManager::NormalizeTheme(themeManager()->current_theme).compare(QLatin1String("throne windows11"), Qt::CaseInsensitive) == 0;
     }
 
     // Attribute selectors are only re-evaluated on polish.
@@ -547,10 +540,11 @@ void SubscriptionInfoCard::updateData() {
 void SubscriptionInfoCard::applyTheme() {
     const auto &tk = themeManager()->tokens;
     const QPalette pal = qApp->palette();
-    QColor surface = pal.color(QPalette::Active, QPalette::Window);
+    const auto *look = themeManager()->look();
+    QColor surface = look ? look->sheet : pal.color(QPalette::Active, QPalette::Window);
     surface.setAlpha(255);
     const auto solid = [&](const QColor &color) { return opaqueOn(color, surface).name(); };
-    const QString line = solid(pal.color(QPalette::Active, QPalette::Mid));
+    const QString line = solid(look ? look->wash(look->fieldLine) : pal.color(QPalette::Active, QPalette::Mid));
     QColor hover = tk.accent;
     hover.setAlphaF(0.15f);
     const int radius = std::max(2, m_progressBar->maximumHeight() / 4);
@@ -568,6 +562,11 @@ void SubscriptionInfoCard::applyTheme() {
                         "QPushButton#subLink { padding: 0px 6px; }")
                         .arg(surface.name(), line, QString::number(radius), solid(pal.color(QPalette::Active, QPalette::AlternateBase)),
                              QString::number(std::max(1, radius - 1)), tk.success.name(), tk.danger.name(), solid(hover));
+    if (look) {
+        sheet += QStringLiteral("QProgressBar#subQuotaBar { border: none; border-radius: 3px; margin: %1px 0px; background-color: %2; }"
+                                "QProgressBar#subQuotaBar::chunk { border-radius: 3px; background-color: %3; }")
+                     .arg(QString::number((m_progressBar->maximumHeight() - 6) / 2), solid(look->wash(0.12)), look->fill.name());
+    }
     if (themeDrawsChips()) {
         sheet += QStringLiteral(
                      "QFrame#subExpiryBadge, QFrame#subIntervalBadge, QFrame#subAnnounceBadge, QPushButton#subLink {"

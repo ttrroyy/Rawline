@@ -77,6 +77,7 @@ namespace Configs {
             {"test_defaults_182_migrated", &test_defaults_182_migrated},
             {"test_url_https_199_migrated", &test_url_https_199_migrated},
             {"theme_rawline_110_migrated", &theme_rawline_110_migrated},
+            {"ui_animations", &ui_animations},
             {"vk_relay_linked", &vk_relay_linked},
             {"mrtt_max_risk_acknowledged", &mrtt_max_risk_acknowledged},
             {"disable_tray",                  &disable_tray},

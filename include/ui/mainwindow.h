@@ -394,6 +394,8 @@ private:
 
     void setupLogView();
 
+    void setupThemedIcons();
+
     void releaseHeldLogs();
 
     // Caps both queues at max_log_line; returns how many dropped lines were visible (rendered blocks).
@@ -516,6 +518,13 @@ private:
     void dropEvent(QDropEvent* event) override;
 
     void applyLogBrowserFont();
+
+    // The win11 family's margins, spacings and frames, on and off.
+    void applyThemeLayout();
+    bool m_lookLayout = false;
+    int m_statusStretch[3] = {};
+    QString m_toolButtonSheet;
+    [[nodiscard]] QList<QToolButton *> topBarButtons() const;
 
     void applyTopBarMetrics();
     bool usesTightLabels() const;

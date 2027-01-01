@@ -17,7 +17,9 @@ class ProfilesTableModel : public QAbstractTableModel {
     Q_OBJECT
 public:
     // GeoCountryRole: the stored ISO code of the egress country from the last IP or speed test.
-    enum { ProfileIdRole = Qt::UserRole, TestStateRole, TestCountryRole, TestSinceRole, GeoCountryRole, PinnedRole, WarpRole };
+    enum { ProfileIdRole = Qt::UserRole, TestStateRole, TestCountryRole, TestSinceRole, GeoCountryRole, PinnedRole, WarpRole,
+           // ForegroundRole as the row would show it stopped or running, for the fade between the two.
+           IdleForegroundRole, RunningForegroundRole };
     void setTestState(const QList<int> &ids, int state, const QString &country = {}, const QString &text = {});
     void clearLatencyTestAnimations();
     bool hasLatencyTestAnimation(const QList<int> &ids) const;
@@ -77,6 +79,16 @@ public:
 
     bool isStartedRow(int sourceRow) const;
 
+    int profileIdAt(int sourceRow) const { return sourceRow >= 0 && sourceRow < m_profileIds.size() ? m_profileIds[sourceRow] : -1; }
+    const QList<int> &profileIds() const { return m_profileIds; }
+    // The row the table marks: the profile a start is under way for, or the running one.
+    int shownRunningId() const;
+    // Pinned servers stand first in every group.
+    bool isPinnedRow(int sourceRow) const { return pinned.contains(profileIdAt(sourceRow)); }
+    int pinnedCount() const;
+    // A pinned row followed by an unpinned one in `index`'s model (this one or a proxy over it): the divider goes under it.
+    static bool endsPinnedBlock(const QModelIndex &index);
+
     QString rowLabel(int sourceRow, int displayRow) const;
 
     // Null if the profile could not be loaded; valid until the next model change.
@@ -87,6 +99,11 @@ public:
 
     // Raw for a column that does not sort.
     static GroupSortMethod::GroupSortMethod sortOfColumn(int column);
+
+signals:
+    // Around a change that only reorders the same profiles.
+    void aboutToReorder();
+    void reordered();
 
 private:
     QHash<int, QPair<int, QString>> testStates;

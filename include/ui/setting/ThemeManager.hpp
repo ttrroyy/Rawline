@@ -1,13 +1,26 @@
 #pragma once
 
+#include "include/ui/setting/ThroneLook.hpp"
+
 #include <QObject>
 #include <QPalette>
 #include <QColor>
 #include <QHash>
 #include <QIcon>
 #include <QStyle>
+#include <QStyleOptionViewItem>
 
 #include <array>
+#include <optional>
+
+// Semantic text colours for one kind of profile row, each 4.5:1 against that row's background.
+struct RowTextColors {
+    QColor success;
+    QColor warning;
+    QColor danger;
+    QColor muted;
+    QColor info;
+};
 
 // UI colours resolved from the installed palette, then contrast-repaired against `surface`.
 // Use these rather than palette(...) in a QSS: stylesheet palette() resolves against
@@ -24,11 +37,15 @@ struct ThemeTokens {
     QColor info;
     std::array<QColor, 5> chartSeries;
     QColor chartContext;
+    QColor pinnedRow; // translucent, painted over the row stripe
+    RowTextColors rowText;
+    RowTextColors pinnedRowText;
     // Custom themes only; invalid under a Qt style, which keeps the Link-coloured running row.
     QColor runningRow;
     QColor onRunningRow;
     QColor runningMark;
     QColor onRunningMark;
+    RowTextColors runningRowText;
 };
 
 class ThemeManager : public QObject {
@@ -43,9 +60,13 @@ public:
     void ApplyTheme(const QString &theme, bool force = false);
     static QString NormalizeTheme(const QString &theme);
     static QStringList ClassicThemeNames();
-    // False for the themes that set their own colours (custom ones and the new interface): an OS light/dark
-    // switch changes nothing for them, so it must not restyle the whole window.
+    // False for the new interface and the coloured sheets, whose colours are their own.
     bool FollowsSystemColorScheme(const QString &theme) const;
+    // The Throne look's colours, for widgets that paint themselves; null under every other theme.
+    const ThroneLook *look() const { return m_look ? &*m_look : nullptr; }
+    int paneCornerRadius() const { return m_paneCornerRadius; }
+    // Selected table cells wear SoftSelectionFill under the usual Text colour, not Highlight under HighlightedText.
+    bool softTableSelection() const { return m_softTableSelection; }
 
     // QStyle::standardIcon loads from the system on every call: about 9 ms for a message box icon on Windows.
     QIcon standardIcon(QStyle::StandardPixmap pixmap);
@@ -53,8 +74,20 @@ signals:
     void themeChanged(QString themeName);
 
 private:
+    std::optional<ThroneLook> m_look;
+    int m_paneCornerRadius = 0;
+    bool m_softTableSelection = false;
     QHash<int, QIcon> standardIcons; // the current style's; ApplyTheme() reloads the message box icons
     bool applying = false;
 };
 
 ThemeManager *themeManager();
+
+// Walks color's HSL lightness away from surface until their contrast ratio reaches ratio; hue and saturation stay.
+QColor ContrastSeparated(const QColor &color, const QColor &surface, double ratio);
+
+// The calm colour the toolbar icons wear: hue at low saturation, kept 3:1 off surface.
+QColor MutedTint(int hue, const QColor &surface);
+
+// A selected table row's band: translucent Highlight, so the row's own fill shows through.
+QColor SoftSelectionFill(const QStyleOptionViewItem &option);

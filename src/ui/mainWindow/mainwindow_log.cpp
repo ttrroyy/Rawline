@@ -20,8 +20,11 @@
 #include <QTextCursor>
 
 #include <algorithm>
+#include <array>
 
 #include "3rdparty/qv2ray/v2/ui/LogHighlighter.hpp"
+#include "include/ui/setting/ThemeManager.hpp"
+#include "include/ui/utils/ThemedIcon.hpp"
 
 namespace {
     constexpr qsizetype MAX_PENDING_LOG_CHARS = 2 * 1024 * 1024;
@@ -43,6 +46,40 @@ namespace {
         if (!doc->isEmpty()) cursor.insertBlock();
         cursor.insertText(lines);
         cursor.endEditBlock();
+    }
+
+    QColor mixColors(const QColor &a, const QColor &b, float amount) {
+        return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * amount, a.greenF() + (b.greenF() - a.greenF()) * amount,
+                                a.blueF() + (b.blueF() - a.blueF()) * amount);
+    }
+
+    // Level colours read calmer desaturated and drawn toward the text colour.
+    QColor calmLogColor(const QColor &color, const QColor &text, float maxSaturation = 0.38f) {
+        float h = 0, s = 0, l = 0, a = 1;
+        color.getHslF(&h, &s, &l, &a);
+        return mixColors(QColor::fromHslF(h, std::min(s, maxSaturation), l, a), text, 0.2f);
+    }
+
+    // Debug, Info, Warn, Error.
+    std::array<QColor, 4> logLevelColors(const ThemeTokens &tokens) {
+        if (const auto *look = themeManager()->look())
+            return {tokens.muted, look->mutedTint(tokens.info, 0.55), look->mutedTint(tokens.warning, 0.8), look->mutedTint(tokens.danger, 0.8)};
+        return {tokens.muted, calmLogColor(tokens.info, tokens.onSurface), calmLogColor(tokens.warning, tokens.onSurface, 0.55f),
+                calmLogColor(tokens.danger, tokens.onSurface, 0.55f)};
+    }
+
+    // Evenly spaced hues at one lightness, each walked to the same contrast so no connection reads louder.
+    QList<QColor> connectionColors(const QColor &surface) {
+        constexpr int count = 16;
+        const float lightness = surface.lightnessF() < 0.5f ? 0.66f : 0.42f;
+        const auto *look = themeManager()->look();
+        QList<QColor> colors;
+        colors.reserve(count);
+        for (int i = 0; i < count; ++i) {
+            const QColor color = QColor::fromHslF(static_cast<float>(i) / count, 0.5f, lightness);
+            colors.append(look != nullptr ? look->mutedTint(color, 0.7) : ContrastSeparated(color, surface, 4.0));
+        }
+        return colors;
     }
 
     void removeLeadingBlocks(QTextDocument *doc, int count) {
@@ -73,9 +110,24 @@ void MainWindow::applyLogBrowserFont() {
 }
 
 void MainWindow::setLogHighlighter(bool darkMode) {
+    const auto &tokens = themeManager()->tokens;
+    const auto levels = logLevelColors(tokens);
+    Qv2ray::ui::LogColors colors;
+    colors.muted = levels[0];
+    colors.info = levels[1];
+    colors.warn = levels[2];
+    colors.error = levels[3];
+    colors.connections = connectionColors(tokens.surface);
+    // Cyan, so it never reads as the blue INFO word.
+    const QColor cyan = QColor::fromHslF(190.0f / 360.0f, 0.6f, 0.5f);
+    const auto *look = themeManager()->look();
+    colors.address = look != nullptr ? look->mutedTint(cyan, 0.6) : ContrastSeparated(calmLogColor(cyan, tokens.onSurface, 0.5f), tokens.surface, 4.5);
+    colors.searchBackground = darkMode ? QColor(150, 110, 0) : QColor(255, 225, 90);
+    colors.searchForeground = darkMode ? QColor(Qt::white) : QColor(Qt::black);
+
     // A QSyntaxHighlighter is never evicted by constructing another, so the old one must be deleted.
     delete logHighlighter;
-    logHighlighter = new SyntaxHighlighter(darkMode, qvLogDocument);
+    logHighlighter = new SyntaxHighlighter(colors, qvLogDocument);
     logHighlighter->setSearchPattern(m_logSearch);
 }
 
@@ -113,7 +165,7 @@ void MainWindow::setupLogView() {
     logSendButton->setToolTip(tr("Save the log with the app and system details, secrets hidden, and copy the file to paste into a chat"));
     connect(logSendButton, &QToolButton::clicked, this, [this] { sendLogs(); });
     logFilterButton = new QToolButton(this);
-    logFilterButton->setIcon(QIcon(":/icon/filter.png"));
+    logFilterButton->setIcon(ThemedIcon(QStringLiteral("funnel")));
     logFilterButton->setCheckable(true);
     connect(logFilterButton, &QToolButton::toggled, this, &MainWindow::setLogFilterVisible);
     for (auto *w : ui->logToolbar->findChildren<QWidget*>()) w->installEventFilter(this);

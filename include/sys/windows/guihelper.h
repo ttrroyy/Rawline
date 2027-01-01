@@ -13,3 +13,6 @@ QString Windows_FinalPath(const QString& path);
 
 // The program's icon in device pixels, or what Task Manager shows for one without an icon; null on failure.
 QPixmap Windows_ProgramPixmap(const QString& path, int size);
+
+// Settings, Accessibility: "Animation effects".
+bool Windows_ClientAreaAnimation();

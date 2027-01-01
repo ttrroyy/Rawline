@@ -61,3 +61,9 @@ QPixmap Windows_ProgramPixmap(const QString &path, int size) {
     if (FAILED(SHGetStockIconInfo(SIID_APPLICATION, SHGSI_ICONLOCATION, &info))) return {};
     return extract(info.szPath, info.iIcon);
 }
+
+bool Windows_ClientAreaAnimation() {
+    BOOL animates = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animates, 0);
+    return animates != FALSE;
+}

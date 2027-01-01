@@ -1321,6 +1321,8 @@ Rawline will restart to complete the restore.</source>
         <source>Backup restored successfully. Rawline will now restart for the changes to take effect.</source>
         <translation>备份成功恢复。 Rawline 现在将要重启以使得更改生效。</translation>
     </message>
+    <message><source>Animations</source><translation>动画</translation></message>
+    <message><source>Animate starts, tests and sorting. Off when the system reduces motion.</source><translation>为启动、测试和排序添加动画。系统减少动态效果时关闭。</translation></message>
     <message><source>Seasonal decoration</source><translation>季节装饰</translation></message>
     <message><source>Disabled</source><translation>关闭</translation></message>
     <message><source>Halloween</source><translation>万圣节</translation></message>

@@ -414,12 +414,13 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     ui->seasonal_decoration->addItem(tr("Лето"), "kupala");
     const int decorationIndex = ui->seasonal_decoration->findData(Configs::dataManager->settingsRepo->seasonal_decoration);
     ui->seasonal_decoration->setCurrentIndex(decorationIndex >= 0 ? decorationIndex : ui->seasonal_decoration->findData("auto"));
+    ui->ui_animations->setChecked(Configs::dataManager->settingsRepo->ui_animations);
     const QString normalizedTheme = ThemeManager::NormalizeTheme(Configs::dataManager->settingsRepo->theme);
     if (NewStyle::isTheme(normalizedTheme)) {
         ui->theme->setCurrentIndex(ui->theme->findData(normalizedTheme));
     } else {
         const int idx = ui->theme->findText(normalizedTheme, Qt::MatchFixedString);
-        ui->theme->setCurrentIndex(idx >= 0 ? idx : ui->theme->findText(QStringLiteral("throne win11")));
+        ui->theme->setCurrentIndex(idx >= 0 ? idx : ui->theme->findText(QStringLiteral("Throne")));
     }
     // The new interface has no seasonal decoration.
     // The new interface's layout is changed next to its theme: the settings close and the window enters arranging.
@@ -739,7 +740,7 @@ QJsonObject DialogBasicSettings::formStateWithoutDecoration() const {
     for (auto *widget : findChildren<QWidget *>()) {
         if (widget == ui->seasonal_decoration || ui->seasonal_decoration->isAncestorOf(widget)) continue;
         // The theme applies at once and touches no connection, so it asks for no restart.
-        if (widget == ui->theme || ui->theme->isAncestorOf(widget)) continue;
+        if (widget == ui->theme || ui->theme->isAncestorOf(widget) || widget == ui->ui_animations) continue;
         const auto key = widget->objectName();
         if (key.isEmpty()) continue;
         if (auto *combo = qobject_cast<QComboBox *>(widget)) {
@@ -759,11 +760,13 @@ void DialogBasicSettings::accept() {
         !CACHE.needRestart && !CACHE.updateDisableTray && !CACHE.updateTrayIcon &&
         !CACHE.updateMaxLogLines && !CACHE.updateDisableAdmin) {
         Configs::dataManager->settingsRepo->seasonal_decoration = ui->seasonal_decoration->currentData().toString();
+        Configs::dataManager->settingsRepo->ui_animations = ui->ui_animations->isChecked();
         MW_dialog_message(MwMessage::UpdateSettings, {QStringLiteral("decorationOnly")});
         QDialog::accept();
         return;
     }
     Configs::dataManager->settingsRepo->seasonal_decoration = ui->seasonal_decoration->currentData().toString();
+    Configs::dataManager->settingsRepo->ui_animations = ui->ui_animations->isChecked();
     bool needChoosePort = false;
 
     Configs::dataManager->settingsRepo->inbound_address = ui->inbound_address->text().trimmed();

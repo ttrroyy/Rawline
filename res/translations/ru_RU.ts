@@ -1398,6 +1398,8 @@ Rawline will restart to complete the restore.</source>
         <source>Select at least one part to restore.</source>
         <translation>Выберите хотя бы один раздел для восстановления.</translation>
     </message>
+    <message><source>Animations</source><translation>Анимации</translation></message>
+    <message><source>Animate starts, tests and sorting. Off when the system reduces motion.</source><translation>Плавные запуск, проверки и сортировка. Выключены, если система просит меньше движения.</translation></message>
     <message><source>Seasonal decoration</source><translation>Сезонное украшение</translation></message>
     <message><source>Disabled</source><translation>Отключено</translation></message>
     <message><source>Halloween</source><translation>Хэллоуин</translation></message>
@@ -15828,6 +15830,7 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>StartStopButton</name>
+    <message><source>Cancel connection</source><translation>Отменить подключение</translation></message>
     <message>
         <source>Stopping</source>
         <translation>Отключение</translation>

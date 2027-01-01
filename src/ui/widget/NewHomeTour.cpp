@@ -892,8 +892,8 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 DialogBasicSettings settings(mw);
                 settings.show();
                 auto *picker = settings.findChild<QComboBox *>(QStringLiteral("theme"));
-                check(picker && picker->findText(QStringLiteral("throne win11")) >= 0, "settings theme selector missing");
-                picker->setCurrentIndex(picker->findText(QStringLiteral("throne win11")));
+                check(picker && picker->findText(QStringLiteral("Throne")) >= 0, "settings theme selector missing");
+                picker->setCurrentIndex(picker->findText(QStringLiteral("Throne")));
                 QEventLoop settle;
                 QTimer::singleShot(1200, &settle, &QEventLoop::quit);
                 settle.exec();
@@ -922,7 +922,7 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 checkMainCaption(classicUsesCustomMainCaption);
 #endif
                 tour->shoot(QStringLiteral("theme-to-") + classic);
-                if (classic == QLatin1String("throne win11 oled")) {
+                if (classic == QLatin1String("Throne")) {
                     // The current row without a selection used to get a white frame.
                     auto *table = mw->ui->profilesTableView;
                     table->setFocus();

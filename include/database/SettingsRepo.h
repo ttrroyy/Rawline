@@ -115,6 +115,7 @@ namespace Configs {
         bool quic_disable_path_mtu_discovery = false;
         QString theme = "NewOLED";
         QString seasonal_decoration = "auto";
+        bool ui_animations = true;
         bool seasonal_auto_13_migrated = false;
         bool dns_optimistic_164_migrated = false;
         bool test_defaults_182_migrated = false;

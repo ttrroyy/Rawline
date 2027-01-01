@@ -4096,12 +4096,14 @@ void MainWindow::applyInterfaceStyle(bool animated) {
             newHome = new NewHome(this);
             rootStack->addWidget(newHome);
         }
+        applyThemeLayout();
         newHome->attach();
         rootStack->setCurrentWidget(newHome);
         newHome->update();
     } else {
         if (newHome) newHome->detach();
         rootStack->setCurrentIndex(0);
+        applyThemeLayout();
     }
     applyTopBarMetrics();
     syncWindowFrame();

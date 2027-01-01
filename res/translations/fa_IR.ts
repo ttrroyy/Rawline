@@ -587,6 +587,8 @@ Release note:
         <source>Image Files (*.png)</source>
         <translation type="unfinished"></translation>
     </message>
+    <message><source>Animations</source><translation>پویانمایی‌ها</translation></message>
+    <message><source>Animate starts, tests and sorting. Off when the system reduces motion.</source><translation>پویانمایی شروع، آزمایش‌ها و مرتب‌سازی. اگر سیستم حرکت را کم کند خاموش است.</translation></message>
     <message><source>Seasonal decoration</source><translation>تزئینات فصلی</translation></message>
     <message><source>Disabled</source><translation>غیرفعال</translation></message>
     <message><source>Halloween</source><translation>هالووین</translation></message>

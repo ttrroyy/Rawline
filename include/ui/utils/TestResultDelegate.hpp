@@ -1,5 +1,7 @@
 #pragma once
 #include "include/ui/utils/ProfilesTableModel.h"
+#include "include/ui/utils/ProfilesTableView.h"
+#include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/widget/NewHome.hpp"
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
@@ -26,8 +28,10 @@ public:
     }
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         auto plain = option;
-        plain.state &= ~QStyle::State_HasFocus;
+        ProfilesTableView::prepareCell(painter, &plain);
+        if (const QVariant fill = index.data(Qt::BackgroundRole); fill.canConvert<QBrush>()) painter->fillRect(option.rect, qvariant_cast<QBrush>(fill));
         QStyledItemDelegate::paint(painter, plain, index);
+        ProfilesTableView::paintPinnedEnd(painter, option, index);
         const int state = index.data(ProfilesTableModel::TestStateRole).toInt();
         if (!state || (state == 2 && !index.data(ProfilesTableModel::TestCountryRole).toString().isEmpty())) return;
         active = true;
@@ -36,7 +40,7 @@ public:
         const int left = option.rect.left()+4+(text.isEmpty() ? 0 : option.fontMetrics.horizontalAdvance(text)+6);
         const QRectF box(left, option.rect.center().y()-side/2., side, side);
         painter->save(); painter->setClipRect(option.rect); painter->setRenderHint(QPainter::Antialiasing);
-        const auto color = option.palette.color(option.state & QStyle::State_Selected ? QPalette::HighlightedText : QPalette::Text);
+        const auto color = option.palette.color(plain.state & QStyle::State_Selected && !themeManager()->softTableSelection() ? QPalette::HighlightedText : QPalette::Text);
         painter->setPen(QPen(color, qBound(1., side / 11., 1.5), Qt::SolidLine, Qt::RoundCap));
         if (state == 1) {
             const qint64 since = index.data(ProfilesTableModel::TestSinceRole).toLongLong();

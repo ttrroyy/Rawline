@@ -135,8 +135,8 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
         return profileId;
     }
     if (role == PinnedRole) return pinned.contains(profileId);
-    // The classic table marks a pinned server beside its name; the new theme paints its own mark.
-    if (role == Qt::DecorationRole && index.column() == ColName && pinned.contains(profileId)) {
+    // The classic table marks a pinned server beside its number.
+    if (role == Qt::DecorationRole && NewStyle::active() && index.column() == ColName && pinned.contains(profileId)) {
         static QIcon pinIcon;
         static QColor pinColor;
         // Redrawn when the theme changes the text colour.
@@ -157,13 +157,9 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
     if (role == TestSinceRole) return testSince.value(profileId);
     if (role == GeoCountryRole) return profile->test_country;
 
-    const int startedId = Configs::dataManager->settingsRepo->started_id;
-    const bool isRunning = profile->id == (m_pendingProfileId >= 0 ? m_pendingProfileId : startedId);
+    const bool isRunning = profile->id == shownRunningId();
     if (role == WarpRole) return Configs_network::UsesWarp(*profile) || (isRunning && Configs_network::ConnectionUsesWarp());
     const ThemeTokens &tokens = themeManager()->tokens;
-    QColor linkColor = !isRunning                  ? QColor()
-                       : tokens.runningRow.isValid() ? tokens.onRunningRow
-                                                     : QApplication::palette().link().color();
 
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
@@ -205,16 +201,19 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
         if (index.column() == ColTestResult && !profile->service_checks.isEmpty()) return ServiceCheckHtml::details(*profile);
         return {};
     }
-    if (role == Qt::ForegroundRole) {
+    if (role == Qt::ForegroundRole || role == IdleForegroundRole || role == RunningForegroundRole) {
+        const bool running = role == Qt::ForegroundRole ? isRunning : role == RunningForegroundRole;
         if (index.column() == ColTestResult) {
-            QColor latencyColor = profile->DisplayLatencyColor();
+            const QColor latencyColor = profile->DisplayLatencyColor();
             if (latencyColor.isValid()) return latencyColor;
         }
-        if (isRunning && linkColor.isValid()) return linkColor;
-        return {};
+        if (!running) return {};
+        if (const auto *look = themeManager()->look()) return index.column() == ColName ? look->runningInk() : QVariant();
+        return tokens.runningRow.isValid() ? tokens.onRunningRow : QApplication::palette().link().color();
     }
-    if (role == Qt::BackgroundRole && isRunning && tokens.runningRow.isValid()) {
-        return tokens.runningRow;
+    if (role == Qt::BackgroundRole) {
+        if (isRunning && tokens.runningRow.isValid()) return tokens.runningRow;
+        if (!NewStyle::active() && pinned.contains(profileId)) return tokens.pinnedRow;
     }
     return {};
 }
@@ -235,6 +234,9 @@ QVariant ProfilesTableModel::headerData(int section, Qt::Orientation orientation
 }
 
 void ProfilesTableModel::setProfileIds(const QList<int> &ids) {
+    const bool reorder = ids.size() == m_profileIds.size() && ids != m_profileIds
+                         && QSet<int>(ids.cbegin(), ids.cend()) == QSet<int>(m_profileIds.cbegin(), m_profileIds.cend());
+    if (reorder) emit aboutToReorder();
     beginResetModel();
     m_profileIds = ids;
     id2row.clear();
@@ -248,6 +250,7 @@ void ProfilesTableModel::setProfileIds(const QList<int> &ids) {
     m_filterKeys.clear();
     m_filterIndexBuilt = false;
     endResetModel();
+    if (reorder) emit reordered();
 }
 
 namespace {
@@ -358,6 +361,7 @@ void ProfilesTableModel::invalidateAddresses() {
 
 void ProfilesTableModel::emplaceProfiles(int row1, int row2) {
     if (m_profileIds.size() <= row1 || m_profileIds.size() <= row2) return;
+    emit aboutToReorder();
     m_profileIds.insert(row2+1, m_profileIds[row1]);
     if (row1 < row2) m_profileIds.remove(row1);
     else m_profileIds.remove(row1+1);
@@ -366,6 +370,7 @@ void ProfilesTableModel::emplaceProfiles(int row1, int row2) {
     const int to = std::min(std::max(row1, row2), static_cast<int>(m_profileIds.size()) - 1);
     for (int i = from; i <= to; ++i) id2row[m_profileIds[i]] = i;
     for (int i = from; i <= to; ++i) refreshProfileId(m_profileIds[i]);
+    emit reordered();
 }
 
 int ProfilesTableModel::indexOfProfile(int id) {
@@ -400,6 +405,21 @@ GroupSortMethod::GroupSortMethod ProfilesTableModel::sortOfColumn(int column) {
 bool ProfilesTableModel::isStartedRow(int sourceRow) const {
     return sourceRow >= 0 && sourceRow < m_profileIds.size()
         && m_profileIds[sourceRow] == Configs::dataManager->settingsRepo->started_id;
+}
+
+int ProfilesTableModel::shownRunningId() const {
+    return m_pendingProfileId >= 0 ? m_pendingProfileId : Configs::dataManager->settingsRepo->started_id;
+}
+
+int ProfilesTableModel::pinnedCount() const {
+    if (pinned.isEmpty()) return 0;
+    return static_cast<int>(std::count_if(m_profileIds.cbegin(), m_profileIds.cend(), [this](int id) { return pinned.contains(id); }));
+}
+
+bool ProfilesTableModel::endsPinnedBlock(const QModelIndex &index) {
+    if (!index.data(PinnedRole).toBool()) return false;
+    const QModelIndex next = index.siblingAtRow(index.row() + 1);
+    return next.isValid() && !next.data(PinnedRole).toBool();
 }
 
 QString ProfilesTableModel::rowLabel(int sourceRow, int displayRow) const {

@@ -219,6 +219,15 @@ set(PROJECT_SOURCES
 
         include/ui/setting/ThemeManager.hpp
         src/ui/setting/ThemeManager.cpp
+        include/ui/setting/ThroneLook.hpp
+        src/ui/setting/ThroneLook.cpp
+        include/ui/setting/ThroneStyle.hpp
+        src/ui/setting/ThroneStyle.cpp
+        include/ui/utils/ThemedIcon.hpp
+        src/ui/utils/ThemedIcon.cpp
+        include/ui/utils/MotionPrefs.h
+        src/ui/utils/MotionPrefs.cpp
+        src/ui/mainWindow/mainwindow_icons.cpp
         src/ui/setting/Icon.cpp
 
         src/ui/mainWindow/mainwindow_setup.cpp
@@ -287,6 +296,8 @@ set(PROJECT_SOURCES
         src/ui/utils/ProfilesFilterProxyModel.cpp
         include/ui/utils/ProfilesTableView.h
         src/ui/utils/ProfilesTableView.cpp
+        include/ui/utils/ProfilesTableMotion.h
+        src/ui/utils/ProfilesTableMotion.cpp
         include/ui/utils/ProfilesTableVerticalHeader.h
         src/ui/utils/ProfilesTableVerticalHeader.cpp
         include/ui/utils/ServiceCheckHtml.h
@@ -1007,6 +1018,11 @@ set_property(SOURCE "3rdparty/monocypher/monocypher.c" PROPERTY SKIP_UNITY_BUILD
 # Its file-local helpers (T, label, softCurve...) must not meet another file's in a unity batch.
 set_property(SOURCE "src/ui/widget/NewHome.cpp" PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
 set_property(SOURCE "src/ui/widget/NewHomeTour.cpp" PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
+set_property(SOURCE "src/ui/setting/ThroneLook.cpp" PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
+set_property(SOURCE "src/ui/setting/ThroneStyle.cpp" PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
+set_property(SOURCE "src/ui/utils/ThemedIcon.cpp" PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
+set_property(SOURCE "src/ui/utils/MotionPrefs.cpp" PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
+set_property(SOURCE "src/ui/utils/ProfilesTableMotion.cpp" PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
 
 # Verified to link. OMIT_VIRTUALTABLE/VIEW/ANALYZE/CTE/WINDOWFUNC/DECLTYPE all break this build.
 target_compile_definitions(Rawline PRIVATE

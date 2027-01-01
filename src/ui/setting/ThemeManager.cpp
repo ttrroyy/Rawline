@@ -1,27 +1,27 @@
 #include <QStyle>
-#include <QStyleFactory>
 #include <QApplication>
 #include <QFile>
 #include <QFont>
 #include <QPalette>
 #include <QColor>
 #include <QMap>
-#include <QTimer>
+#include <QPainter>
+#include <QProxyStyle>
 #include <QScopedValueRollback>
+#include <QStyleFactory>
+#include <QStyleOptionViewItem>
+#include <QStyleHints>
+#include <QTableView>
+#include <QTimer>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QAbstractScrollArea>
+#include <QAbstractItemView>
 #include <QEvent>
 #include <QScroller>
 #include <QStyledItemDelegate>
-#include <QStyleOptionViewItem>
-#include <QAbstractItemView>
 #include <QPlainTextEdit>
 #include <QTextEdit>
-
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-#include <QStyleHints>
-#endif
 
 #ifdef Q_OS_MACOS
 #include <QEvent>
@@ -34,6 +34,7 @@
 #include <typeinfo>
 
 #include "include/ui/setting/ThemeManager.hpp"
+#include "include/ui/setting/ThroneStyle.hpp"
 #include "include/ui/widget/NewHome.hpp"
 #include "include/global/Configs.hpp"
 
@@ -46,6 +47,59 @@ ThemeManager *themeManager() {
 }
 
 extern QString ReadFileText(const QString &path);
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+namespace {
+    // windows11 fills each selected cell of a striped table as an accent button, under black text on a dark palette;
+    // a selected row gets one soft band in the view's own text colour instead.
+    // Qt 6.12.1 also marks every cell of a selected row and insets all table text to clear the mark;
+    // tables keep the 6.12.0 look, without either (#2184).
+    class Windows11TableStyle : public QProxyStyle {
+    public:
+        using QProxyStyle::QProxyStyle;
+
+        void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override {
+            const auto *cell = element == CE_ItemViewItem ? qstyleoption_cast<const QStyleOptionViewItem *>(option) : nullptr;
+            if (cell && cell->state & State_Selected && qobject_cast<const QTableView *>(widget) && themeManager()->softTableSelection()) {
+                QStyleOptionViewItem plain(*cell);
+                plain.state &= ~(State_Selected | State_MouseOver);
+                // The row's own fill goes under the band, and the style must not repaint it over the band.
+                QProxyStyle::drawPrimitive(PE_PanelItemViewItem, &plain, painter, widget);
+                painter->fillRect(cell->rect, SoftSelectionFill(*cell));
+                plain.backgroundBrush = Qt::NoBrush;
+                const QPalette::ColorGroup group = !(cell->state & State_Enabled) ? QPalette::Disabled
+                                                   : cell->state & State_Active   ? QPalette::Active
+                                                                                  : QPalette::Inactive;
+                plain.palette.setColor(QPalette::Text, widget->palette().color(group, QPalette::Text));
+                QProxyStyle::drawControl(element, &plain, painter, widget);
+                return;
+            }
+            QProxyStyle::drawControl(element, option, painter, widget);
+        }
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 1)
+        QRect subElementRect(SubElement element, const QStyleOption *option, const QWidget *widget) const override {
+            const bool cellPart = element == SE_ItemViewItemText || element == SE_ItemViewItemDecoration || element == SE_ItemViewItemCheckIndicator;
+            // The inset keys on the widget argument, while the cell layout itself reads the option's widget.
+            if (cellPart && qobject_cast<const QTableView *>(widget)) return QProxyStyle::subElementRect(element, option, nullptr);
+            return QProxyStyle::subElementRect(element, option, widget);
+        }
+
+        void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override {
+            if (element == PE_PanelItemViewRow && option->state & State_Selected && qobject_cast<const QTableView *>(widget)) {
+                if (const auto *cell = qstyleoption_cast<const QStyleOptionViewItem *>(option)) {
+                    QStyleOptionViewItem unmarked(*cell);
+                    unmarked.state &= ~State_Selected;
+                    QProxyStyle::drawPrimitive(element, &unmarked, painter, widget);
+                    return;
+                }
+            }
+            QProxyStyle::drawPrimitive(element, option, painter, widget);
+        }
+#endif
+    };
+}
+#endif
 
 struct ThemeColors {
     QColor window, windowText;
@@ -108,156 +162,75 @@ static const QMap<QString, ThemeColors> &customThemes() {
     static const QMap<QString, ThemeColors> themes = [] {
         QMap<QString, ThemeColors> m;
 
-        m["throne win11 oled"] = {
-            .window = "#000000", .windowText = "#F2F5F8",
-            .base = "#000000", .alternateBase = "#0D0F12",
-            .text = "#F2F5F8",
-            .button = "#171A1E", .buttonText = "#F2F5F8",
+        m["flatgray"] = {
+            .window = "#FFFFFF", .windowText = "#57595B",
+            .base = "#FFFFFF", .alternateBase = "#F6F6F6",
+            .text = "#57595B",
+            .button = "#F2F2F2", .buttonText = "#57595B",
             .brightText = "#FFFFFF",
-            .highlight = "#FFFFFF", .highlightedText = "#000000",
-            .link = "#61C5FF",
-            .tooltipBase = "#191D22", .tooltipText = "#FFFFFF",
-            .placeholder = "#9CA7B2", .disabledText = "#808891",
-            .runningRow = "#092738",
+            .highlight = "#D6D6D6", .highlightedText = "#2D2F31",
+            .link = "#2A6CB0",
+            .tooltipBase = "#FFFFFF", .tooltipText = "#57595B",
+            .placeholder = "#9AA0A6", .disabledText = "#B0B0B0",
+            .runningRow = "#CADAEB",
         };
 
-        m["throne win10"] = {
-            .window = "#F0F0F0", .windowText = "#1A1A1A",
-            .base = "#FFFFFF", .alternateBase = "#F5F7FA",
-            .text = "#1A1A1A",
-            .button = "#E1E1E1", .buttonText = "#1A1A1A",
+        m["lightblue"] = {
+            .window = "#EAF7FF", .windowText = "#386487",
+            .base = "#FFFFFF", .alternateBase = "#DAEFFF",
+            .text = "#386487",
+            .button = "#DEF0FE", .buttonText = "#386487",
             .brightText = "#FFFFFF",
-            .highlight = "#0078D7", .highlightedText = "#FFFFFF",
-            .link = "#0066CC",
-            .tooltipBase = "#FFFFFF", .tooltipText = "#1A1A1A",
-            .placeholder = "#767676", .disabledText = "#8E8E8E",
-            .runningRow = "#D8EAFA",
+            .highlight = "#C0DCF2", .highlightedText = "#1B3B57",
+            .link = "#1D6FB8",
+            .tooltipBase = "#EAF7FF", .tooltipText = "#386487",
+            .placeholder = "#7F9DB5", .disabledText = "#A6BCCE",
+            .runningRow = "#B7D5ED",
         };
 
-        m["throne win10 oled"] = {
-            .window = "#000000", .windowText = "#F2F5F8",
-            .base = "#000000", .alternateBase = "#0C0E11",
-            .text = "#F2F5F8",
-            .button = "#14171B", .buttonText = "#F2F5F8",
+        m["softpink"] = {
+            .window = "#FFF0FB", .windowText = "#883983",
+            .base = "#FFFFFF", .alternateBase = "#FBDDF5",
+            .text = "#883983",
+            .button = "#FCE1F6", .buttonText = "#883983",
             .brightText = "#FFFFFF",
-            .highlight = "#0078D7", .highlightedText = "#FFFFFF",
-            .link = "#4CC2FF",
-            .tooltipBase = "#14171B", .tooltipText = "#FFFFFF",
-            .placeholder = "#9CA7B2", .disabledText = "#7E8791",
-            .runningRow = "#092738",
+            .highlight = "#F1C1E7", .highlightedText = "#5A2456",
+            .link = "#B92BA6",
+            .tooltipBase = "#FFF0FB", .tooltipText = "#883983",
+            .placeholder = "#C08BBA", .disabledText = "#CBA6C6",
+            .runningRow = "#EEBFE6",
         };
 
-        m["throne legacy"] = {
-            .window = "#F0F0F0", .windowText = "#000000",
-            .base = "#FFFFFF", .alternateBase = "#F4F4F4",
-            .text = "#000000",
-            .button = "#F0F0F0", .buttonText = "#000000",
+        m["blacksoft"] = {
+            .window = "#444444", .windowText = "#DCDCDC",
+            .base = "#444444", .alternateBase = "#525252",
+            .text = "#DCDCDC",
+            .button = "#484848", .buttonText = "#DCDCDC",
             .brightText = "#FFFFFF",
-            .highlight = "#0078D7", .highlightedText = "#FFFFFF",
-            .link = "#005A9E",
-            .tooltipBase = "#FFFFE1", .tooltipText = "#000000",
-            .placeholder = "#6D6D6D", .disabledText = "#808080",
-            .runningRow = "#D8EAFA",
+            .highlight = "#646464", .highlightedText = "#FFFFFF",
+            .link = "#5AB0FF",
+            .tooltipBase = "#484848", .tooltipText = "#DCDCDC",
+            .placeholder = "#9A9A9A", .disabledText = "#808080",
+            .runningRow = "#4B647C",
         };
 
-        m["throne legacy dark"] = {
-            .window = "#202020", .windowText = "#E8E8E8",
-            .base = "#181818", .alternateBase = "#222222",
-            .text = "#E8E8E8",
-            .button = "#2D2D2D", .buttonText = "#E8E8E8",
+        // Mirrors the bundled darkstyle.qss.
+        m["qdarkstyle"] = {
+            .window = "#19232D", .windowText = "#DFE1E2",
+            .base = "#19232D", .alternateBase = "#37414F",
+            .text = "#DFE1E2",
+            .button = "#455364", .buttonText = "#DFE1E2",
             .brightText = "#FFFFFF",
-            .highlight = "#0078D7", .highlightedText = "#FFFFFF",
-            .link = "#4CC2FF",
-            .tooltipBase = "#2A2A2A", .tooltipText = "#F0F0F0",
-            .placeholder = "#8A8A8A", .disabledText = "#6E6E6E",
-            .runningRow = "#163046",
+            .highlight = "#346792", .highlightedText = "#DFE1E2",
+            .link = "#6FC0FF",
+            .tooltipBase = "#346792", .tooltipText = "#DFE1E2",
+            .placeholder = "#9DA9B5", .disabledText = "#788D9C",
+            .runningRow = "#2E4A62",
         };
 
         return m;
     }();
     return themes;
-}
-
-static QString oledIndicators() {
-    static const QStringList owners{"QCheckBox", "QAbstractItemView", "QGroupBox"};
-    QString rules;
-    const auto rule = [&](const QString &state, const QString &body) {
-        QStringList selectors;
-        for (const auto &owner : owners) selectors << owner + "::indicator" + state;
-        rules += selectors.join(", ") + " { " + body + " }";
-    };
-    rule({}, "width: 16px; height: 16px; border: none; background: transparent;");
-    const QPair<QString, QString> images[] = {
-        {":unchecked", "checkbox_unchecked"}, {":unchecked:hover", "checkbox_unchecked_focus"},
-        {":unchecked:disabled", "checkbox_unchecked_disabled"}, {":checked", "checkbox_checked"},
-        {":checked:hover", "checkbox_checked_focus"}, {":checked:disabled", "checkbox_checked_disabled"},
-        {":indeterminate", "checkbox_indeterminate"}};
-    for (const auto &[state, image] : images) rule(state, "image: url(:/qss_icons/dark/rc/" + image + ".png);");
-    return rules;
-}
-
-static QString resolveAvailableStyle(const QString &preferred, const QString &fallback) {
-    const QStringList keys = QStyleFactory::keys();
-    for (const auto &key : keys) {
-        if (key.compare(preferred, Qt::CaseInsensitive) == 0) return key;
-    }
-    return fallback;
-}
-
-static QString win10StyleSheet(bool oled, const QColor &accent) {
-    const QString acc = accent.isValid() ? accent.name(QColor::HexRgb) : QStringLiteral("#0078D7");
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-    const auto menuItem = QStringLiteral("QMenu::item { background: transparent; padding: 5px 28px 5px 14px; }");
-#else
-    const auto menuItem = QStringLiteral("QMenu::item { background: transparent; padding: 5px 28px 5px 34px; }");
-#endif
-    if (oled) {
-        return QStringLiteral(
-            "QMenuBar, QMenu, QToolBar, QStatusBar, QTabWidget::pane { background: #000000; color: #F2F5F8; }"
-            "QTabWidget::pane { border: 1px solid #2E3338; border-radius: 0px; top: -1px; background: #000000; }"
-            "#profilesTableView, #masterLogBrowser, #connections { border: none; }"
-            "QTabBar { background: transparent; }"
-            "QTabBar::tab { background: #101316; color: #C8D0D8; border: 1px solid #2E3338; border-bottom: none; border-radius: 0px; padding: 4px 10px; margin-right: 1px; }"
-            "QTabBar::tab:hover:!selected { background: #1A2026; color: #F2F5F8; border-color: %1; }"
-            "QTabBar::tab:selected { background: #000000; color: #FFFFFF; border: 1px solid #2E3338; border-top: 2px solid %1; border-bottom: 1px solid #000000; }"
-            "QHeaderView::section { background: #101316; color: #F2F5F8; border: 1px solid #2A2F35; border-radius: 0px; padding: 3px 6px; }"
-            "QPushButton, QToolButton, QComboBox { background: #14171B; color: #F2F5F8; border: 1px solid #353B42; border-radius: 0px; padding: 4px 10px; }"
-            "QToolButton { padding: 3px 6px; }"
-            "QPushButton:hover, QToolButton:hover, QComboBox:hover { background: #1D232A; border-color: %1; }"
-            "QPushButton:pressed, QToolButton:pressed, QToolButton:checked { background: #262E37; border-color: %1; }"
-            "QPushButton:default { border: 1px solid %1; }"
-            "QAbstractItemView, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox { background: #000000; color: #F2F5F8; border: 1px solid #353B42; border-radius: 0px; }"
-            "QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color: %1; }"
-            "QGroupBox { border: 1px solid #2E3338; border-radius: 0px; margin-top: 10px; padding-top: 6px; }"
-            "QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; color: #C8D0D8; }"
-            "QWidget:disabled, QMenu::item:disabled, QTabBar::tab:disabled { color: #7E8791; }"
-            "QMenu { background: #0A0C0E; border: 1px solid #353B42; padding: 3px 0px; }"
-            "QMenu::indicator { width: 16px; height: 16px; left: 10px; }"
-            "QMenu::indicator:checked { image: url(:/icon/material/menu-check.png); }"
-            "QMenu::item:selected { background: #1E252D; color: #FFFFFF; }"
-            "QMenu::item:disabled:selected { background: #101316; color: #7E8791; }"
-            "QMenu::separator { height: 1px; background: #2E3338; margin: 4px 8px; }"
-            "QMenuBar::item { background: transparent; padding: 4px 8px; }"
-            "QMenuBar::item:selected, QMenuBar::item:pressed { background: #1E252D; }"
-            "QScrollBar:vertical { background: #08090B; width: 12px; margin: 0px; }"
-            "QScrollBar::handle:vertical { background: #363C44; min-height: 24px; border-radius: 0px; }"
-            "QScrollBar::handle:vertical:hover { background: #4E5661; }"
-            "QScrollBar:horizontal { background: #08090B; height: 12px; margin: 0px; }"
-            "QScrollBar::handle:horizontal { background: #363C44; min-width: 24px; border-radius: 0px; }"
-            "QScrollBar::handle:horizontal:hover { background: #4E5661; }"
-            "QScrollBar::add-line, QScrollBar::sub-line { width: 0px; height: 0px; }"
-        ).arg(acc) + oledIndicators() + menuItem;
-    }
-    return QStringLiteral(
-        "QTabWidget::pane { border: 1px solid #CCCCCC; border-radius: 0px; top: -1px; background: #FFFFFF; }"
-        "#profilesTableView, #masterLogBrowser, #connections { border: none; }"
-        "QTabBar { background: transparent; }"
-        "QTabBar::tab { background: #F0F0F0; color: #1A1A1A; border: 1px solid #CCCCCC; border-bottom: none; border-radius: 0px; padding: 4px 10px; margin-right: 1px; }"
-        "QTabBar::tab:hover:!selected { background: #E5F1FB; border-color: %1; }"
-        "QTabBar::tab:selected { background: #FFFFFF; color: #1A1A1A; border: 1px solid #CCCCCC; border-top: 2px solid %1; border-bottom: 1px solid #FFFFFF; }"
-        "QGroupBox { border: 1px solid #D0D0D0; border-radius: 0px; margin-top: 10px; padding-top: 6px; }"
-        "QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }"
-    ).arg(acc);
 }
 
 static double relLuminance(const QColor &c) {
@@ -292,6 +265,25 @@ static QColor separate(QColor c, const QColor &surface, double target) {
     return c;
 }
 
+QColor ContrastSeparated(const QColor &color, const QColor &surface, double ratio) {
+    return separate(color, surface, ratio);
+}
+
+QColor MutedTint(int hue, const QColor &surface) {
+    const QColor muted = QColor::fromHslF(static_cast<float>(qMax(0, hue) % 360) / 360.0f, 0.38f, surface.lightnessF() < 0.5f ? 0.68f : 0.42f);
+    if (const auto *look = themeManager()->look()) return look->solidTint(muted, 0.85);
+    return separate(muted, surface, 3.0);
+}
+
+QColor SoftSelectionFill(const QStyleOptionViewItem &option) {
+    const QPalette::ColorGroup group = !(option.state & QStyle::State_Enabled) ? QPalette::Disabled
+                                       : option.state & QStyle::State_Active   ? QPalette::Active
+                                                                               : QPalette::Inactive;
+    QColor fill = option.palette.color(group, QPalette::Highlight);
+    fill.setAlphaF(option.palette.color(QPalette::Base).lightnessF() < 0.5f ? 0.30f : 0.22f);
+    return fill;
+}
+
 static QColor paletteAccent(const QPalette &pal) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
     return pal.color(QPalette::Active, QPalette::Accent);
@@ -311,6 +303,13 @@ static QColor selectedFill(const QPalette &pal, const QColor &surface, const QCo
     return blendToward(accent, separate(surface, surface, 1.5), 0.22);
 }
 
+static std::array<QColor, 5> chartSeriesOn(const QColor &surface) {
+    std::array<QColor, 5> series{QColor(0x2A, 0x78, 0xD6), QColor(0xEB, 0x68, 0x34), QColor(0x1B, 0xAF, 0x7A),
+                                 QColor(0xE0, 0x69, 0x9A), QColor(0x5B, 0x4B, 0xC4)};
+    for (QColor &color : series) color = separate(color, surface, 3.0);
+    return series;
+}
+
 static ThemeTokens resolveTokens(const QPalette &pal) {
     ThemeTokens t;
     t.surface   = pal.color(QPalette::Active, QPalette::Window);
@@ -324,10 +323,52 @@ static ThemeTokens resolveTokens(const QPalette &pal) {
     t.warning = separate(QColor(0xE0, 0x9B, 0x1A), t.surface, 3.0);
     t.success = separate(QColor(0x2E, 0x7D, 0x32), t.surface, 4.5);
     t.info    = separate(QColor(0x32, 0x99, 0xFF), t.surface, 4.0);
-    const std::array<QColor, 5> series{QColor(0x2A, 0x78, 0xD6), QColor(0xEB, 0x68, 0x34), QColor(0x1B, 0xAF, 0x7A),
-                                       QColor(0xE0, 0x69, 0x9A), QColor(0x5B, 0x4B, 0xC4)};
-    for (size_t i = 0; i < series.size(); ++i) t.chartSeries[i] = separate(series[i], t.surface, 3.0);
+    t.chartSeries = chartSeriesOn(t.surface);
     t.chartContext = separate(QColor(0x7D, 0x87, 0x96), t.surface, 3.0);
+    t.pinnedRow = t.success;
+    t.pinnedRow.setAlphaF(0.14f);
+    return t;
+}
+
+static QColor over(const QColor &top, const QColor &bottom) {
+    return top.alpha() == 255 ? top : blendToward(top, bottom, top.alphaF());
+}
+
+static RowTextColors readableOn(const ThemeTokens &t, std::initializer_list<QColor> rows) {
+    const auto walk = [rows](QColor c) {
+        for (const QColor &row : rows) c = separate(c, row, 4.5);
+        return c;
+    };
+    return {walk(t.success), walk(t.warning), walk(t.danger), walk(t.muted), walk(t.info)};
+}
+
+// Each kind of row gets its own set: one set for all of them goes pale wherever one background is light.
+// windows11's AlternateBase is a translucent wash over Base, and darkstyle.qss paints item views unstriped.
+static void resolveRowText(ThemeTokens &t, const QPalette &pal, bool unstriped) {
+    const QColor base = over(pal.color(QPalette::Active, QPalette::Base), t.surface);
+    const QColor stripe = unstriped ? base : over(pal.color(QPalette::Active, QPalette::AlternateBase), base);
+    t.rowText = readableOn(t, {base, stripe});
+    t.pinnedRowText = readableOn(t, {over(t.pinnedRow, base), over(t.pinnedRow, stripe)});
+    if (t.runningRow.isValid()) t.runningRowText = readableOn(t, {t.runningRow});
+}
+
+static ThemeTokens lookTokens(const ThroneLook &look) {
+    ThemeTokens t;
+    t.surface = look.sheet; // what paints from the tokens lies on panes
+    // These show on windows as well, so they clear the harder of the two.
+    const QColor &hardest = look.dark ? look.sheet : look.back;
+    t.onSurface = look.ink;
+    t.accent = look.accent;
+    t.muted = look.muted;
+    t.tag = look.tint(QColor(0xFB, 0x72, 0x99));
+    t.danger = look.danger;
+    t.warning = look.fair;
+    t.success = look.good;
+    t.info = look.info;
+    t.chartSeries = chartSeriesOn(hardest);
+    t.chartContext = look.ink3;
+    t.pinnedRow = Qt::transparent;
+    t.rowText = t.pinnedRowText = {look.good, look.fair, look.slow, look.ink3, look.info};
     return t;
 }
 
@@ -340,6 +381,8 @@ static QString overlayStyleSheet(const ThemeTokens &t) {
         "*[colorRole=\"tag\"] { color: %2; }\n"
         "*[colorRole=\"danger\"] { color: %3; }\n"
         "*[colorRole=\"success\"] { color: %4; }\n"
+        // The tray menu's connected status line, which TrayMenu marks :read-only.
+        "QMenu::item:read-only { color: %5; }\n"
         // Colour only: any border rule makes QStyleSheetStyle replace the native frame.
         "QLineEdit[invalid=\"true\"], QLineEdit[invalid=\"true\"]:focus, QLineEdit[invalid=\"true\"]:hover,\n"
         "QPlainTextEdit[invalid=\"true\"], QTextEdit[invalid=\"true\"],\n"
@@ -349,13 +392,15 @@ static QString overlayStyleSheet(const ThemeTokens &t) {
         "QComboBox[invalid=\"true\"]:read-only, QComboBox[invalid=\"true\"]:read-only:focus, QComboBox[invalid=\"true\"]:read-only:hover,\n"
         // Qt polishes a non-editable combo's inactive palette without :read-only.
         "QComboBox[invalid=\"true\"]:!editable:!active { color: %3; }\n"
-    ).arg(hex(t.muted), hex(t.tag), hex(t.danger), hex(t.success));
+    ).arg(hex(t.muted), hex(t.tag), hex(t.danger), hex(t.success), hex(MutedTint(t.success.hslHue(), t.surface)));
 #ifdef Q_OS_MACOS
-    // QMacStyle centres non-document tabs and elides them instead of scrolling.
-    sheet += QStringLiteral(
-        "QTabWidget::tab-bar { alignment: left; }\n"
-        "QTabBar { tabbar-prefer-no-arrows: 0; tabbar-elide-mode: %1; }\n"
-    ).arg(int(Qt::ElideNone));
+    // QMacStyle centres non-document tabs and elides them instead of scrolling. ThroneStyle places its tabs itself.
+    if (themeManager()->look() == nullptr) {
+        sheet += QStringLiteral(
+            "QTabWidget::tab-bar { alignment: left; }\n"
+            "QTabBar { tabbar-prefer-no-arrows: 0; tabbar-elide-mode: %1; }\n"
+        ).arg(int(Qt::ElideNone));
+    }
 #endif
     return sheet;
 }
@@ -496,46 +541,58 @@ static void requestColorScheme(Qt::ColorScheme scheme) {
 }
 #endif
 
+static bool systemIsDark(const QPalette &systemPalette) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    const auto scheme = qApp->styleHints()->colorScheme();
+    if (scheme != Qt::ColorScheme::Unknown) return scheme == Qt::ColorScheme::Dark;
+#endif
+    return systemPalette.color(QPalette::Window).lightness() < 128;
+}
+
 QStringList ThemeManager::ClassicThemeNames() {
-    return {
-        QStringLiteral("throne win11"),
-        QStringLiteral("throne win11 oled"),
-        QStringLiteral("throne win10"),
-        QStringLiteral("throne win10 oled"),
-        QStringLiteral("throne legacy"),
-        QStringLiteral("throne legacy dark"),
-    };
+    // Throne's own list, in its order.
+    QStringList names{QStringLiteral("Throne")};
+    for (const QString &style : QStyleFactory::keys()) names << QStringLiteral("Throne ") + style;
+    for (const char *sheet : {"QDarkStyle", "FlatGray", "LightBlue", "SoftPink", "BlackSoft"}) names << QStringLiteral("Throne ") + QLatin1String(sheet);
+    return names;
 }
 
 QString ThemeManager::NormalizeTheme(const QString &theme) {
     if (NewStyle::isTheme(theme)) return theme;
+    const QStringList names = ClassicThemeNames();
+    const auto listed = [&names](const QString &name) {
+        for (const QString &known : names) if (known.compare(name, Qt::CaseInsensitive) == 0) return known;
+        return QString();
+    };
     const QString lower = theme.trimmed().toLower();
-    if (lower == QLatin1String("throne win11") || lower == QLatin1String("system") ||
-        lower == QLatin1String("windows11") || lower == QLatin1String("0")) {
-        return QStringLiteral("throne win11");
+    // The names up to 1.2.7, and Throne's own without our prefix.
+    QString now = lower;
+    if (lower == QLatin1String("throne win11") || lower == QLatin1String("system") || lower == QLatin1String("0")) {
+        const QString native = themeManager()->system_style_name;
+        now = QStringLiteral("throne ") + (native.isEmpty() ? QStringLiteral("windows11") : native);
+        if (const QString win11 = listed(QStringLiteral("throne windows11")); !win11.isEmpty()) now = win11;
+    } else if (lower == QLatin1String("throne win10")) {
+        now = listed(QStringLiteral("throne windowsvista")).isEmpty() ? QStringLiteral("throne fusion") : QStringLiteral("throne windowsvista");
+    } else if (lower == QLatin1String("throne legacy") || lower == QLatin1String("throne win legacy")) {
+        now = QStringLiteral("throne windows");
+    } else if (lower.endsWith(QLatin1String(" oled")) || lower.endsWith(QLatin1String("legacy dark"))) {
+        // Dark whatever the system is; Throne's nearest is this one.
+        now = QStringLiteral("throne blacksoft");
     }
-    if (lower == QLatin1String("throne win11 oled") || lower == QLatin1String("system oled")) {
-        return QStringLiteral("throne win11 oled");
-    }
-    if (lower == QLatin1String("throne win10") || lower == QLatin1String("windowsvista")) {
-        return QStringLiteral("throne win10");
-    }
-    if (lower == QLatin1String("throne win10 oled")) {
-        return QStringLiteral("throne win10 oled");
-    }
-    if (lower == QLatin1String("throne legacy") || lower == QLatin1String("throne win legacy") ||
-        lower == QLatin1String("windows")) {
-        return QStringLiteral("throne legacy");
-    }
-    if (lower == QLatin1String("throne legacy dark") || lower == QLatin1String("throne win legacy dark")) {
-        return QStringLiteral("throne legacy dark");
-    }
-    return QStringLiteral("throne win11");
+    if (const QString name = listed(now); !name.isEmpty()) return name;
+    if (const QString name = listed(QStringLiteral("throne ") + now); !name.isEmpty()) return name;
+    return QStringLiteral("Throne");
+}
+
+// What Throne itself calls the theme, in lower case: "throne", a Qt style, or one of its sheets.
+static QString upstreamName(const QString &normalized) {
+    const QString lower = normalized.toLower();
+    return lower.startsWith(QLatin1String("throne ")) ? lower.mid(7) : lower;
 }
 
 bool ThemeManager::FollowsSystemColorScheme(const QString &theme) const {
     const QString normalized = NormalizeTheme(theme);
-    return !NewStyle::isTheme(normalized) && !customThemes().contains(normalized.toLower());
+    return !NewStyle::isTheme(normalized) && !customThemes().contains(upstreamName(normalized));
 }
 
 void ThemeManager::ApplyTheme(const QString &rawTheme, bool force) {
@@ -558,13 +615,15 @@ void ThemeManager::ApplyTheme(const QString &rawTheme, bool force) {
         return;
     }
 
-    const auto lowerTheme = theme.toLower();
-    const auto &themes = customThemes();
     const bool leavingNew = NewStyle::isTheme(current_theme);
     const bool enteringNew = NewStyle::isTheme(theme);
-    const bool leavingCustom = themes.contains(current_theme.toLower()) || leavingNew;
+    const QString lowerTheme = enteringNew ? QString() : upstreamName(theme);
+    const auto &themes = customThemes();
+    const bool leavingCustom = leavingNew || themes.contains(upstreamName(current_theme));
     const bool enteringCustom = themes.contains(lowerTheme);
     const ThemeColors colors = themes.value(lowerTheme);
+    const bool enteringLook = lowerTheme == "throne";
+    const bool leavingLook = m_look.has_value();
     const QColor newGround = leavingNew ? NewStyle::background() : QColor();
 
     // The switch restyles in steps (sheet off, style, palette, sheet twice); a visible window painted between them
@@ -583,10 +642,12 @@ void ThemeManager::ApplyTheme(const QString &rawTheme, bool force) {
     const auto thawOnExit = qScopeGuard(thaw);
 
     NewStyle::setTheme(theme);
+    m_look.reset();
 
     QString themeSheet;
     bool windows11Tabs = false;
     bool macosPane = false;
+    bool softSelection = false;
 
     if (enteringNew) {
         // The new interface draws itself; Fusion follows its palette and sheet everywhere else.
@@ -601,92 +662,51 @@ void ThemeManager::ApplyTheme(const QString &rawTheme, bool force) {
             qApp->setFont(font);
         }
     } else if (enteringCustom) {
-        QString baseStyle = system_style_name;
-        if (lowerTheme == QLatin1String("throne win11 oled")) {
-            baseStyle = resolveAvailableStyle(QStringLiteral("windows11"), system_style_name);
-        } else if (lowerTheme == QLatin1String("throne win10")) {
-            baseStyle = resolveAvailableStyle(QStringLiteral("windowsvista"),
-                                              resolveAvailableStyle(QStringLiteral("Fusion"), system_style_name));
-        } else if (lowerTheme == QLatin1String("throne win10 oled")) {
-            baseStyle = resolveAvailableStyle(QStringLiteral("Fusion"), system_style_name);
-        } else if (lowerTheme == QLatin1String("throne legacy") || lowerTheme == QLatin1String("throne legacy dark")) {
-            baseStyle = resolveAvailableStyle(QStringLiteral("Windows"), system_style_name);
-        }
-        qApp->setStyleSheet("");
-        qApp->setStyle(baseStyle);
-
+        if (leavingNew) qApp->setStyleSheet("");
+        // These sheets are made for the system's own style.
+        if (leavingLook || leavingNew) qApp->setStyle(QStyleFactory::create(system_style_name));
         // The whole palette goes on first, or a colour role leaks from Qt or the previous theme.
-        ThemeColors applied = colors;
-        if (lowerTheme == QLatin1String("throne win11 oled") || lowerTheme == QLatin1String("throne win10 oled")) {
-            // The system's own selection (accent and its text), not a white bar on black.
-            // A light accent (Windows 11 dark mode uses #4CC2FF) stays as it is and gets dark text instead.
-            const QColor accent = system_palette.color(QPalette::Active, QPalette::Highlight);
-            applied.highlight = accent.isValid() ? accent : QColor("#0078D4");
-            const QColor light = Qt::white, dark = Qt::black;
-            applied.highlightedText = contrastRatio(light, applied.highlight) >= contrastRatio(dark, applied.highlight) ? light : dark;
-        }
-        qApp->setPalette(buildThemePalette(applied));
+        qApp->setPalette(buildThemePalette(colors));
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
         // After the palette: Qt darkens a title bar only while the app palette is dark.
         requestColorScheme(colors.windowText.lightness() > colors.window.lightness() ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 #endif
-        if (lowerTheme == QLatin1String("throne win11 oled")) {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-            // Qt gives the tick a column of its own in a menu that has ticks.
-            const auto menuItem = QStringLiteral("QMenu::item { background: transparent; padding: 5px 28px 5px 14px; }");
-#else
-            const auto menuItem = QStringLiteral("QMenu::item { background: transparent; padding: 5px 28px 5px 34px; }");
-#endif
-            // Native controls may ignore the application palette when the OS is light.
-            themeSheet = QStringLiteral(
-                "QMenuBar, QMenu, QToolBar, QStatusBar, QTabWidget::pane { background: #000000; color: #F2F5F8; }"
-                "QTabWidget::pane { border: 1px solid #444B54; }"
-                "QHeaderView::section { border: 1px solid #343B43; padding: 2px; }")
-                + oledIndicators() + menuItem + QStringLiteral(
-                // Selection keeps the system's own colours (palette Highlight); only hover is a soft step up.
-                "QHeaderView::section, QTabBar::tab, QToolButton, QPushButton, QComboBox { background: #171A1E; color: #F2F5F8; }"
-                "QToolButton:hover, QPushButton:hover, QTabBar::tab:hover { background: #262B31; }"
-                "QTabBar::tab:selected { background: #000000; }"
-                "QAbstractItemView, QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox { background: black; color: #F2F5F8; }"
-                "QWidget:disabled, QMenu::item:disabled, QTabBar::tab:disabled { color: #909AA6; }"
-                // A styled QMenu is drawn by the sheet: without item rules its hover was all but invisible and its
-                // shortcut column had no gap, so a long title ran into its shortcut. Hover is the buttons' soft grey.
-                "QMenu { border: 1px solid #343B43; padding: 4px 0px; }"
-                "QMenu::indicator { width: 16px; height: 16px; left: 10px; }"
-                "QMenu::indicator:checked { image: url(:/icon/material/menu-check.png); }"
-                "QMenu::item:selected { background: #262B31; color: #F2F5F8; }"
-                "QMenu::item:disabled:selected { background: #171A1E; color: #909AA6; }"
-                "QMenu::separator { height: 1px; background: #343B43; margin: 4px 8px; }"
-                "QMenuBar::item { background: transparent; padding: 4px 8px; }"
-                "QMenuBar::item:selected, QMenuBar::item:pressed { background: #262B31; }");
-            windows11Tabs = baseStyle.compare(QStringLiteral("windows11"), Qt::CaseInsensitive) == 0;
-            macosPane = baseStyle.compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0;
-        } else if (lowerTheme == QLatin1String("throne win10")) {
-            themeSheet = win10StyleSheet(false, applied.highlight);
-        } else if (lowerTheme == QLatin1String("throne win10 oled")) {
-            themeSheet = win10StyleSheet(true, applied.highlight);
-        }
+        themeSheet = lowerTheme == "qdarkstyle" ? ReadFileText(":/qdarkstyle/dark/darkstyle.qss")
+                                                : ReadFileText(":/qss/" + lowerTheme + ".css");
     } else {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
         // Before restyling: a style takes its palette from the platform theme, which honours the requested scheme.
         requestColorScheme(Qt::ColorScheme::Unknown);
 #endif
-        if (leavingCustom) {
-            // Drop the outgoing sheet before restyling, or its rules paint a frame against the
-            // incoming palette. A QStyleFactory style owns its own palette.
-            qApp->setStyleSheet("");
-            qApp->setPalette(system_palette);
-        }
-        const QString styleName = resolveAvailableStyle(QStringLiteral("windows11"), system_style_name);
-        qApp->setStyle(styleName);
-        // The new look's ground must not outlive it: if the palette did not come back, the saved one goes on whole.
-        if (leavingNew && qApp->palette().color(QPalette::Active, QPalette::Window) == newGround &&
-            system_palette.color(QPalette::Active, QPalette::Window) != newGround) {
-            QPalette whole = system_palette;
-            whole.setResolveMask(~QPalette::ResolveMask(0));
-            qApp->setPalette(whole);
-        }
+        // Drop the outgoing sheet before restyling, or its rules paint a frame against the
+        // incoming palette. A QStyleFactory style owns its own palette.
+        if (leavingCustom) qApp->setStyleSheet("");
+        if (leavingCustom || leavingLook) qApp->setPalette(system_palette);
+        const QString styleName = lowerTheme;
         windows11Tabs = styleName.compare(QStringLiteral("windows11"), Qt::CaseInsensitive) == 0;
+        if (enteringLook) {
+            m_look = ThroneLook::forScheme(systemIsDark(system_palette));
+            qApp->setStyle(new ThroneStyle(*m_look));
+            qApp->setPalette(m_look->palette());
+            // Last: an application-wide palette drops the ones set for a class.
+            qApp->setPalette(m_look->viewPalette(), "QAbstractItemView");
+        } else if (QStyle *style = QStyleFactory::create(styleName)) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+            if (windows11Tabs) {
+                style = new Windows11TableStyle(style);
+                // A high-contrast theme reports no scheme; windows11 keeps its own selection there.
+                softSelection = qApp->styleHints()->colorScheme() != Qt::ColorScheme::Unknown;
+            }
+#endif
+            qApp->setStyle(style);
+            // The new look's ground must not outlive it: if the palette did not come back, the saved one goes on whole.
+            if (leavingNew && qApp->palette().color(QPalette::Active, QPalette::Window) == newGround &&
+                system_palette.color(QPalette::Active, QPalette::Window) != newGround) {
+                QPalette whole = system_palette;
+                whole.setResolveMask(~QPalette::ResolveMask(0));
+                qApp->setPalette(whole);
+            }
+        }
         macosPane = styleName.compare(QStringLiteral("macos"), Qt::CaseInsensitive) == 0;
     }
 
@@ -696,9 +716,14 @@ void ThemeManager::ApplyTheme(const QString &rawTheme, bool force) {
         qApp->setFont(font);
     }
 
+    m_softTableSelection = softSelection;
+
+    // Inner radius of the pane's one-pixel border; square themes must also clear old masks.
+    m_paneCornerRadius = macosPane ? 5 : (windows11Tabs || lowerTheme == "qdarkstyle" ? 3 : 0);
+
     // After setStyle(), which reinstalls the style's palette. Setting the sheet last is also
     // what clears the render-rule cache; a bare setPalette() does not.
-    tokens = resolveTokens(qApp->palette());
+    tokens = m_look ? lookTokens(*m_look) : resolveTokens(qApp->palette());
     if (enteringCustom) {
         tokens.runningRow = colors.runningRow;
         tokens.onRunningRow = separate(colors.link, colors.runningRow, 4.5);
@@ -706,6 +731,7 @@ void ThemeManager::ApplyTheme(const QString &rawTheme, bool force) {
         const QColor light = Qt::white, dark(0x1E, 0x1E, 0x1E);
         tokens.onRunningMark = contrastRatio(light, colors.link) >= contrastRatio(dark, colors.link) ? light : dark;
     }
+    if (!m_look) resolveRowText(tokens, qApp->palette(), lowerTheme == "qdarkstyle");
     QString sheet = themeSheet + overlayStyleSheet(tokens);
     if (windows11Tabs) sheet += windows11TabStyleSheet(qApp->palette(), tokens);
     if (macosPane) sheet += macPaneStyleSheet(tokens);
