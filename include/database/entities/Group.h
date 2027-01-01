@@ -175,6 +175,9 @@ namespace Configs
         // The order the profiles are kept in as they change; Raw keeps the manual order.
         GroupSortAction sort;
         testShowItems test_items_to_show = testShowItems::all;
+        // Bits of ProfilesTableModel::Column: Exit IP and Speed stay hidden until a test fills them.
+        int visible_columns = 0x4F;
+        bool show_services = true;
         // Memory only. Pairs of (profileID, row as displayed).
         QList<std::pair<int, int>> selectedProfilesIdIdxPairs;
 

@@ -5,10 +5,12 @@
 
 #include <QAbstractButton>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QListView>
 #include <QPalette>
 #include <QPersistentModelIndex>
 #include <QPixmap>
+#include <QRect>
 #include <QStyledItemDelegate>
 #include <QWidget>
 #include <functional>
@@ -18,6 +20,7 @@ namespace Configs { class Group; }
 
 class MainWindow;
 class QBoxLayout;
+class QHelpEvent;
 class QScrollArea;
 class QScrollBar;
 class QHBoxLayout;
@@ -209,6 +212,11 @@ public:
     static QRect chevronRect(const QRect &row);
     void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option, const QModelIndex &index) override;
+
+private:
+    // Where the last paint put each row's service icons, from the row's top edge.
+    mutable QHash<int, QList<QRect>> stripIcons;
 };
 
 class NewProfileList : public QListView {

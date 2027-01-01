@@ -1,5 +1,6 @@
 #include "include/ui/utils/ServiceCheckHtml.h"
 
+#include <QCache>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDialog>
@@ -117,9 +118,47 @@ namespace {
         }, " · ");
         return details.isEmpty() ? provider : provider + ": " + details;
     }
+
+    QList<ServiceIcons::Item> serviceHtmlParseItems(const QString &serviceChecks) {
+        const auto root = QJsonDocument::fromJson(serviceChecks.toUtf8()).object();
+        if (root.isEmpty() || !root["error"].toString().isEmpty()) return {};
+        QList<ServiceIcons::Item> items;
+        for (const auto &value : root["checks"].toArray()) {
+            const auto check = value.toObject();
+            const auto status = check["status"].toString();
+            ServiceIcons::Item item;
+            item.id = check["id"].toString();
+            item.name = check["name"].toString();
+            item.state = ServiceIcons::StateOf(status);
+            QString tip = QStringLiteral("%1: %2").arg(item.name, serviceStatusText(status));
+            QStringList extra;
+            if (const auto region = check["region"].toString(); !region.isEmpty()) extra << region;
+            if (const auto note = check["note"].toString(); !note.isEmpty()) extra << serviceDiagnosticNote(note);
+            if (!extra.isEmpty()) tip += QStringLiteral(" — ") + extra.join(QStringLiteral(" — "));
+            // Names come from downloaded definitions; a tooltip would read a tag in one as HTML.
+            item.toolTip = QStringLiteral("<qt>") + tip.toHtmlEscaped() + QStringLiteral("</qt>");
+            items << item;
+        }
+        return items;
+    }
 } // namespace
 
 namespace ServiceCheckHtml {
+    QList<ServiceIcons::Item> items(const Configs::Profile &profile) {
+        if (profile.service_checks.isEmpty()) return {};
+        static QCache<QString, QList<ServiceIcons::Item>> parsed(200);
+        // The words in the tooltips follow the interface language.
+        static QString language;
+        if (const auto now = serviceStatusText(QStringLiteral("available")); now != language) {
+            language = now;
+            parsed.clear();
+        }
+        if (const auto *cached = parsed.object(profile.service_checks)) return *cached;
+        const auto shown = serviceHtmlParseItems(profile.service_checks);
+        parsed.insert(profile.service_checks, new QList<ServiceIcons::Item>(shown));
+        return shown;
+    }
+
     // Names, notes and lookup answers come from downloaded definitions and third parties: every one is escaped.
     QString summary(const Configs::Profile &profile) {
         if (profile.service_checks.isEmpty()) return {};

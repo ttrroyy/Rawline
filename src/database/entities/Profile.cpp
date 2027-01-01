@@ -35,6 +35,32 @@ namespace Configs
         latency_at = ms == 0 ? 0 : QDateTime::currentSecsSinceEpoch();
     }
 
+    QString Profile::DisplayLatency() const {
+        if (latency == kLatencyConnectOnly) return QObject::tr("Connect OK");
+        if (latency < 0) return QObject::tr("Unavailable");
+        return latency > 0 ? QStringLiteral("%1 ms").arg(latency) : QString();
+    }
+
+    QString Profile::DisplayExitIP() const {
+        QString result;
+        if (!test_country.isEmpty()) result = CountryCodeToFlag(test_country);
+        if (!ip_out.isEmpty()) {
+            if (!result.isEmpty()) result += ' ';
+            result += ip_out;
+        }
+        return result.isEmpty() ? result : UNICODE_LRO + result;
+    }
+
+    QString Profile::DisplaySpeed() const {
+        QString result;
+        if (!dl_speed.isEmpty()) result = QStringLiteral("↓") + dl_speed;
+        if (!ul_speed.isEmpty()) {
+            if (!result.isEmpty()) result += ' ';
+            result += QStringLiteral("↑") + ul_speed;
+        }
+        return result;
+    }
+
     QString Profile::DisplayTestResult() const {
         auto group = dataManager->groupsRepo->GetGroup(gid);
         if (group == nullptr) return "";

@@ -10,6 +10,7 @@
 #include "include/database/entities/GroupSort.h"
 
 namespace Configs {
+    class Group;
     class Profile;
 }
 
@@ -19,7 +20,9 @@ public:
     // GeoCountryRole: the stored ISO code of the egress country from the last IP or speed test.
     enum { ProfileIdRole = Qt::UserRole, TestStateRole, TestCountryRole, TestSinceRole, GeoCountryRole, PinnedRole, WarpRole,
            // ForegroundRole as the row would show it stopped or running, for the fade between the two.
-           IdleForegroundRole, RunningForegroundRole };
+           IdleForegroundRole, RunningForegroundRole,
+           // ServiceItemsRole: the Exit IP column's QList<ServiceIcons::Item>. TestSummaryRole: every result in one line, for the one-column list.
+           ServiceItemsRole, TestSummaryRole };
     void setTestState(const QList<int> &ids, int state, const QString &country = {}, const QString &text = {});
     void clearLatencyTestAnimations();
     bool hasLatencyTestAnimation(const QList<int> &ids) const;
@@ -27,11 +30,14 @@ public:
     // A repeated latency test starts the rows' spinners over.
     void restartTestAnimation(const QList<int> &ids);
 
+    // Persisted as bits in Group::visible_columns; append new columns without renumbering these.
     enum Column {
         ColType = 0,
         ColAddress,
         ColName,
-        ColTestResult,
+        ColLatency,
+        ColExitIP,
+        ColSpeed,
         ColTraffic,
         ColumnCount,
     };
@@ -95,7 +101,7 @@ public:
     const FilterKey *filterKeyAt(int row) const;
 
     // -1 for a method no column shows.
-    static int columnOfSort(GroupSortMethod::GroupSortMethod method);
+    static int columnOfSort(const Configs::Group &group);
 
     // Raw for a column that does not sort.
     static GroupSortMethod::GroupSortMethod sortOfColumn(int column);

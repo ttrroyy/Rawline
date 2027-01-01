@@ -9918,6 +9918,30 @@ Error: %1</source>
         <source>Kill switch is blocking traffic</source>
         <translation>Kill Switch 正在阻断流量</translation>
     </message>
+    <message>
+        <source>Test latency</source>
+        <translation>测试延时</translation>
+    </message>
+    <message>
+        <source>Test exit IP</source>
+        <translation>测试出口 IP</translation>
+    </message>
+    <message>
+        <source>Test speed</source>
+        <translation>测试速度</translation>
+    </message>
+    <message>
+        <source>Service check</source>
+        <translation>服务检查</translation>
+    </message>
+    <message>
+        <source>Show:</source>
+        <translation>显示:</translation>
+    </message>
+    <message>
+        <source>Services</source>
+        <translation>服务</translation>
+    </message>
 </context>
 <context>
     <name>OtpItem</name>
@@ -10003,6 +10027,18 @@ Error: %1</source>
         <location filename="Rawline-1.3.1/src/ui/utils/ProfilesTableModel.cpp" line="145"/>
         <source>Traffic</source>
         <translation>流量</translation>
+    </message>
+    <message>
+        <source>Latency</source>
+        <translation>延迟</translation>
+    </message>
+    <message>
+        <source>Exit IP</source>
+        <translation>出口 IP</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>速度</translation>
     </message>
 </context>
 <context>

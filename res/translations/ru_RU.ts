@@ -12135,6 +12135,26 @@ Name: %1</source>
         <source>This Rawline build has no update repository configured.</source>
         <translation>В этой сборке Rawline не указан репозиторий обновлений.</translation>
     </message>
+    <message>
+        <source>Test latency</source>
+        <translation>Проверить задержку</translation>
+    </message>
+    <message>
+        <source>Test exit IP</source>
+        <translation>Проверить выходной IP</translation>
+    </message>
+    <message>
+        <source>Test speed</source>
+        <translation>Проверить скорость</translation>
+    </message>
+    <message>
+        <source>Service check</source>
+        <translation>Проверка сервисов</translation>
+    </message>
+    <message>
+        <source>Show:</source>
+        <translation>Показывать:</translation>
+    </message>
 </context>
 <context>
     <name>OtpItem</name>
@@ -12225,6 +12245,10 @@ Name: %1</source>
     <message>
         <source>Traffic</source>
         <translation>Трафик</translation>
+    </message>
+    <message>
+        <source>Exit IP</source>
+        <translation>Выходной IP</translation>
     </message>
 </context>
 <context>

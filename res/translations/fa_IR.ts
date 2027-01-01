@@ -3026,6 +3026,30 @@ Error: %1</source>
         <source>Kill switch is blocking traffic</source>
         <translation>Kill switch در حال مسدود کردن ترافیک است</translation>
     </message>
+    <message>
+        <source>Test latency</source>
+        <translation>آزمایش تأخیر</translation>
+    </message>
+    <message>
+        <source>Test exit IP</source>
+        <translation>آزمایش IP خروجی</translation>
+    </message>
+    <message>
+        <source>Test speed</source>
+        <translation>آزمایش سرعت</translation>
+    </message>
+    <message>
+        <source>Service check</source>
+        <translation>بررسی سرویس‌ها</translation>
+    </message>
+    <message>
+        <source>Show:</source>
+        <translation>نمایش:</translation>
+    </message>
+    <message>
+        <source>Services</source>
+        <translation>سرویس‌ها</translation>
+    </message>
 </context>
 <context>
     <name>ProfilesTableModel</name>
@@ -3048,6 +3072,18 @@ Error: %1</source>
     <message>
         <source>Traffic</source>
         <translation type="unfinished">ترافیک</translation>
+    </message>
+    <message>
+        <source>Latency</source>
+        <translation>تأخیر</translation>
+    </message>
+    <message>
+        <source>Exit IP</source>
+        <translation>IP خروجی</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>سرعت</translation>
     </message>
 </context>
 <context>

@@ -51,6 +51,7 @@ private:
     void reflow(int width);
 
     Ui::RuntimeStatsWidget* ui;
+    class ServiceIconStrip *serviceIcons_ = nullptr;
     QTimer* timer_ = nullptr;
     LiveChart* cpuChart_ = nullptr;
     LiveChart* ramChart_ = nullptr;

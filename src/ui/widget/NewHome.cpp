@@ -5,6 +5,7 @@
 #include "include/ui/mainWindow/MainWindowInternal.h"
 #include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/utils/ProfilesTableModel.h"
+#include "include/ui/utils/ServiceIcons.h"
 #include "include/ui/widget/StartStopButton.hpp"
 #include "include/configs/sub/warp.h"
 #include "include/database/GroupsRepo.h"
@@ -24,6 +25,8 @@
 #include <QMenuBar>
 #include <QStyledItemDelegate>
 #include <QGroupBox>
+#include <QToolTip>
+#include <QHelpEvent>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QPlainTextEdit>
@@ -2121,31 +2124,32 @@ void NewProfileDelegate::paint(QPainter *p, const QStyleOptionViewItem &option, 
     const QRect chevron = chevronRect(option.rect);
     NewStyle::paintIcon(*p, QStringLiteral("chevron"), QRectF(chevron).adjusted(6, 6, -6, -6), withAlpha(ink, 200));
     // The test result: a spinner while it runs, then the latency in its colour.
-    const QString result = index.siblingAtColumn(ProfilesTableModel::ColTestResult).data().toString();
-    const int testState = index.siblingAtColumn(ProfilesTableModel::ColTestResult).data(ProfilesTableModel::TestStateRole).toInt();
-    const bool measuring = testState == 2 && index.siblingAtColumn(ProfilesTableModel::ColTestResult).data(ProfilesTableModel::TestCountryRole).toString().isEmpty();
+    const QString result = index.data(ProfilesTableModel::TestSummaryRole).toString();
+    const int testState = index.siblingAtColumn(ProfilesTableModel::ColLatency).data(ProfilesTableModel::TestStateRole).toInt();
+    const bool measuring = testState == 2 && index.siblingAtColumn(ProfilesTableModel::ColLatency).data(ProfilesTableModel::TestCountryRole).toString().isEmpty();
     p->setFont(NewStyle::font(12));
     const bool serviceCheck = testState == 3;
-    const int resultWidth = testState == 1 || measuring ? 38 : result.isEmpty() ? 0 : std::clamp(p->fontMetrics().horizontalAdvance(result) + 8, 0, 200);
+    const bool spinning = testState == 1 || (testState == 4 && result.isEmpty());
+    const int resultWidth = spinning || measuring ? 38 : result.isEmpty() ? 0 : std::clamp(p->fontMetrics().horizontalAdvance(result) + 8, 0, 200);
     const int markerWidth = serviceCheck ? 24 : 0;
     QRectF resultBox(chevron.left() - resultWidth, row.center().y() - 16, resultWidth, 32);
     if (serviceCheck) {
         const QRectF mark(resultBox.left() - markerWidth, row.center().y() - 12, 24, 24);
-        const auto started = index.siblingAtColumn(ProfilesTableModel::ColTestResult)
+        const auto started = index.siblingAtColumn(ProfilesTableModel::ColLatency)
                                  .data(ProfilesTableModel::TestSinceRole).toLongLong();
         NewStyle::paintServiceCheck(*p, mark, ink, std::max<qint64>(0, QDateTime::currentMSecsSinceEpoch() - started));
     }
-    if (testState == 1) {
+    if (spinning) {
         p->setPen(QPen(ink, 2, Qt::SolidLine, Qt::RoundCap));
         p->setBrush(Qt::NoBrush);
         const QRectF spin(resultBox.center().x() - 9, resultBox.center().y() - 9, 18, 18);
-        const auto started = index.siblingAtColumn(ProfilesTableModel::ColTestResult)
+        const auto started = index.siblingAtColumn(ProfilesTableModel::ColLatency)
                                  .data(ProfilesTableModel::TestSinceRole).toLongLong();
         const auto elapsed = std::max<qint64>(0, QDateTime::currentMSecsSinceEpoch() - started);
         p->drawArc(spin, -int(elapsed % 1000) * 5760 / 1000, 270 * 16);
     }
-    if (testState != 1 && !result.isEmpty()) {
-        const QVariant colour = index.siblingAtColumn(ProfilesTableModel::ColTestResult).data(Qt::ForegroundRole);
+    if (!spinning && !result.isEmpty()) {
+        const QVariant colour = index.siblingAtColumn(ProfilesTableModel::ColLatency).data(Qt::ForegroundRole);
         p->setPen(colour.isValid() ? colour.value<QColor>() : dim);
         p->drawText(resultBox, Qt::AlignCenter, p->fontMetrics().elidedText(result, Qt::ElideRight, int(resultBox.width())));
     }
@@ -2184,7 +2188,35 @@ void NewProfileDelegate::paint(QPainter *p, const QStyleOptionViewItem &option, 
     p->setPen(dim);
     const QString type = index.siblingAtColumn(ProfilesTableModel::ColType).data().toString();
     p->drawText(QRectF(textLeft, row.top() + 29, width, 18), Qt::AlignLeft | Qt::AlignTop, p->fontMetrics().elidedText(type, Qt::ElideRight, int(width)));
+    // What the last service check found, beside the protocol.
+    stripIcons.remove(id);
+    if (const auto services = index.siblingAtColumn(ProfilesTableModel::ColExitIP).data(ProfilesTableModel::ServiceItemsRole).value<QList<ServiceIcons::Item>>();
+        !services.isEmpty()) {
+        const qreal from = textLeft + p->fontMetrics().horizontalAdvance(type) + 10;
+        const QRect strip(int(from), int(row.top()) + 29, int(textRight - from), 16);
+        if (strip.width() >= 40) {
+            p->setFont(NewStyle::font(11));
+            auto icons = ServiceIcons::PaintFitted(p, strip, services, 15, ink);
+            for (auto &icon : icons) icon.translate(0, -option.rect.top());
+            stripIcons.insert(id, icons);
+        }
+    }
     p->restore();
+}
+
+bool NewProfileDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option, const QModelIndex &index) {
+    if (event && view && event->type() == QEvent::ToolTip) {
+        const auto icons = stripIcons.value(index.data(ProfilesTableModel::ProfileIdRole).toInt());
+        const auto services = icons.isEmpty() ? QList<ServiceIcons::Item>()
+            : index.siblingAtColumn(ProfilesTableModel::ColExitIP).data(ProfilesTableModel::ServiceItemsRole).value<QList<ServiceIcons::Item>>();
+        for (qsizetype i = 0; i < icons.size() && i < services.size(); ++i) {
+            const QRect icon = icons[i].translated(0, option.rect.top());
+            if (!icon.contains(event->pos())) continue;
+            QToolTip::showText(event->globalPos(), services[i].toolTip, view->viewport(), icon);
+            return true;
+        }
+    }
+    return QStyledItemDelegate::helpEvent(event, view, option, index);
 }
 
 NewProfileList::NewProfileList(QWidget *backdrop) : QListView(backdrop), m_backdrop(backdrop) {
@@ -2221,7 +2253,7 @@ NewProfileList::NewProfileList(QWidget *backdrop) : QListView(backdrop), m_backd
         const int from = first.isValid() ? first.row() : 0;
         const int to = std::min(model()->rowCount(), from + viewport()->height() / 55 + 2);
         for (int row = from; row < to; ++row) {
-            if (model()->index(row, ProfilesTableModel::ColTestResult).data(ProfilesTableModel::TestStateRole).toInt() != 0) {
+            if (model()->index(row, ProfilesTableModel::ColLatency).data(ProfilesTableModel::TestStateRole).toInt() != 0) {
                 const int interval = window()->isActiveWindow() ? frameInterval(this) : 120;
                 if (m_spinner->interval() != interval) m_spinner->setInterval(interval);
                 rowDelegate->spinAngle = std::fmod(m_spinClock.elapsed() * .27, 360.0);

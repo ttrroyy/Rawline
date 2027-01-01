@@ -44,6 +44,8 @@ namespace Configs {
                 sort_descending INTEGER NOT NULL DEFAULT 0,
                 route_id INTEGER NOT NULL DEFAULT -1,
                 import_sub_route INTEGER NOT NULL DEFAULT 0,
+                visible_columns INTEGER NOT NULL DEFAULT 79,
+                show_services INTEGER NOT NULL DEFAULT 1,
                 created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
                 updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
             )
@@ -65,6 +67,13 @@ namespace Configs {
             db.exec("ALTER TABLE groups ADD COLUMN route_id INTEGER NOT NULL DEFAULT -1");
         if (!groupsColumnExists("import_sub_route"))
             db.exec("ALTER TABLE groups ADD COLUMN import_sub_route INTEGER NOT NULL DEFAULT 0");
+        if (!groupsColumnExists("visible_columns")) {
+            db.exec("ALTER TABLE groups ADD COLUMN visible_columns INTEGER NOT NULL DEFAULT 79");
+            // The one Test Result column became three: what it included stays on screen. Its widths were for five columns.
+            db.exec("UPDATE groups SET visible_columns = CASE test_items_to_show WHEN 0 THEN 127 WHEN 2 THEN 95 WHEN 3 THEN 111 ELSE 79 END");
+        }
+        if (!groupsColumnExists("show_services"))
+            db.exec("ALTER TABLE groups ADD COLUMN show_services INTEGER NOT NULL DEFAULT 1");
 
         db.exec(R"(
             CREATE TABLE IF NOT EXISTS groups_order (
@@ -177,6 +186,8 @@ namespace Configs {
             group->sort.descending = json["sort_descending"].toBool();
         }
         group->test_items_to_show = static_cast<testShowItems>(json["test_items_to_show"].toInt(0));
+        group->visible_columns = json["visible_columns"].toInt(0x4F);
+        group->show_services = json["show_services"].toBool(true);
 
         return group;
     }
@@ -200,8 +211,8 @@ namespace Configs {
              front_proxy_id, landing_proxy_id,
              column_width_json, profiles_json, scroll_last_profile, test_sort_by, traffic_sort_by, test_items_to_show,
              type_sort_by, sub_options_json, sub_metadata_json, endpoint_json, sort_method, sort_descending,
-             route_id, import_sub_route)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             route_id, import_sub_route, visible_columns, show_services)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 archive = excluded.archive, skip_auto_update = excluded.skip_auto_update,
                 auto_clear_unavailable = excluded.auto_clear_unavailable, name = excluded.name,
@@ -214,6 +225,7 @@ namespace Configs {
                 sub_metadata_json = excluded.sub_metadata_json, endpoint_json = excluded.endpoint_json,
                 sort_method = excluded.sort_method, sort_descending = excluded.sort_descending,
                 route_id = excluded.route_id, import_sub_route = excluded.import_sub_route,
+                visible_columns = excluded.visible_columns, show_services = excluded.show_services,
                 updated_at = strftime('%s', 'now')
         )",
             id,
@@ -239,7 +251,9 @@ namespace Configs {
             static_cast<int>(group->sort.method),
             group->sort.descending ? 1 : 0,
             group->route_id,
-            group->import_sub_route ? 1 : 0
+            group->import_sub_route ? 1 : 0,
+            group->visible_columns,
+            group->show_services ? 1 : 0
         );
     }
 
@@ -249,7 +263,7 @@ namespace Configs {
                    front_proxy_id, landing_proxy_id,
                    column_width_json, profiles_json, scroll_last_profile, test_sort_by, traffic_sort_by, test_items_to_show,
                    type_sort_by, sub_options_json, sub_metadata_json, endpoint_json, sort_method, sort_descending,
-                   route_id, import_sub_route
+                   route_id, import_sub_route, visible_columns, show_services
             FROM groups WHERE id = ?
         )", id);
         if (!query || !query->executeStep()) {
@@ -305,6 +319,8 @@ namespace Configs {
         json["sort_descending"] = query->getColumn(21).getInt() != 0;
         json["route_id"] = query->getColumn(22).getInt();
         json["import_sub_route"] = query->getColumn(23).getInt() != 0;
+        json["visible_columns"] = query->getColumn(24).getInt();
+        json["show_services"] = query->getColumn(25).getInt() != 0;
 
         auto group = groupFromJson(json);
         // Refreshes could map several identical servers onto one id, leaving it in the persisted list once per server (#1775).

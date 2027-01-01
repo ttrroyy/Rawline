@@ -82,6 +82,10 @@ namespace Configs {
 
         [[nodiscard]] bool IsUnavailable() const { return latency < 0 && latency != kLatencyConnectOnly; }
 
+        [[nodiscard]] QString DisplayLatency() const;
+        [[nodiscard]] QString DisplayExitIP() const;
+        [[nodiscard]] QString DisplaySpeed() const;
+        // All of the above in one line, with the parts the group shows.
         [[nodiscard]] QString DisplayTestResult() const;
 
         // Epoch seconds of the stored service check; 0 without one.

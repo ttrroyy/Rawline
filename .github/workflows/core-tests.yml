@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [dev]
-    paths: ['core/**', 'script/reality_overlay.py', 'script/patch_*.py', 'script/masque_handover/**', '.github/workflows/core-tests.yml']
+    paths: ['core/**', 'qwdtt/**', 'script/reality_overlay.py', 'script/patch_*.py', 'script/masque_handover/**', '.github/workflows/core-tests.yml']
 permissions:
   contents: read
 concurrency:
@@ -14,6 +14,25 @@ env:
   CGO_ENABLED: '0'
   TAGS: with_gvisor,with_clash_api,with_quic,with_wireguard,with_utls,with_dhcp,with_tailscale,with_netbird,with_openvpn,with_openconnect,badlinkname,tfogo_checklinkname0
 jobs:
+  # The userspace tunnels of qWDTT on both kinds of Mac.
+  mac-tunnels:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: "1.27.2"
+          cache: false
+      - name: Test the WireGuard and RAW stacks
+        working-directory: qwdtt
+        run: go test -race -count=3 -v -run 'Netstack|WireGuard|Reorder' .
   test:
     strategy:
       fail-fast: false
@@ -46,6 +65,9 @@ jobs:
           GOFLAGS=$(python3 ../script/reality_overlay.py)
           export GOFLAGS
           go vet -tags "$TAGS,with_purego,with_naive_outbound" ./...
+          # Every build applies this one after the overlay: a new sing version must not first fail there.
+          GOFLAGS= python3 ../script/patch_socks_udp.py . .rawline/go.mod
+          go build -ldflags=-checklinkname=0 -tags "$TAGS" -o /dev/null .
           go test -vet=off -count=1 -ldflags=-checklinkname=0 -tags "$TAGS,with_purego,with_naive_outbound" ./...
           CGO_ENABLED=1 go test -count=1 -race -ldflags=-checklinkname=0 -tags "$TAGS" github.com/sagernet/sing-box/transport/warpmasque
           go test -count=1 -ldflags=-checklinkname=0 github.com/xtls/xray-core/transport/internet github.com/xtls/xray-core/proxy/shadowsocks github.com/xtls/xray-core/common/http2

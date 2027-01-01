@@ -697,6 +697,8 @@ private:
     void testedProfilesChanged(const QList<int> &profileIds) override;
 
     void testStateChanged(const QList<int> &profileIds, int state, const QString &country = {}, const QString &text = {}) override;
+    // A test brings the column its results go to on screen, in every group it covers.
+    void showTestColumn(int column, const QList<int> &profileIds, bool services);
 
     void testRestarting(const QList<int> &profileIds) override;
 

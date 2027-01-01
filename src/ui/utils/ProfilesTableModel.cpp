@@ -4,6 +4,7 @@
 #include "include/configs/common/Outbound.h"
 #include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/utils/ServiceCheckHtml.h"
+#include "include/ui/utils/LatencyGrade.h"
 #include "include/ui/widget/NewHome.hpp"
 #include "include/global/RuText.h"
 #include <QApplication>
@@ -18,14 +19,40 @@
 
 #include "include/configs/generate.h"
 #include "include/configs/sub/warp.h"
+#include "include/database/GroupsRepo.h"
 #include "include/database/ProfilesRepo.h"
+
+namespace {
+    bool showsServices(const Configs::Profile &profile) {
+        const auto group = Configs::dataManager->groupsRepo->GetGroup(profile.gid);
+        return group == nullptr || group->show_services;
+    }
+
+    QColor latencyColor(int latency, const RowTextColors &text) {
+        switch (latencyGradeOf(latency)) {
+            case LatencyGrade::ConnectOnly: return text.info;
+            case LatencyGrade::Failed:      return text.muted;
+            case LatencyGrade::None:        return {};
+            case LatencyGrade::Good:        return text.success;
+            case LatencyGrade::Fair:        return text.warning;
+            case LatencyGrade::Slow:        return text.danger;
+        }
+        return {};
+    }
+}
 
 ProfilesTableModel::ProfilesTableModel(QObject *parent)
     : QAbstractTableModel(parent) {}
 
 void ProfilesTableModel::setTestState(const QList<int> &ids, int state, const QString &country, const QString &text) {
     for (int id : ids) {
-        if ((state == 1 || state == 3) && testStates.value(id).first != state) testSince[id] = QDateTime::currentMSecsSinceEpoch();
+        const int shown = testStates.value(id).first;
+        if (state == 4 && shown != 0) continue;
+        if (state == -4) {
+            if (shown == 4) setTestState({id}, 0);
+            continue;
+        }
+        if ((state == 1 || state == 3 || state == 4) && testStates.value(id).first != state) testSince[id] = QDateTime::currentMSecsSinceEpoch();
         if (state) { testStates[id] = {state, country}; testProgressText[id] = text; }
         else { testStates.remove(id); testProgressText.remove(id); testSince.remove(id); }
         refreshProfileId(id);
@@ -157,6 +184,17 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
     if (role == TestSinceRole) return testSince.value(profileId);
     if (role == GeoCountryRole) return profile->test_country;
 
+    if (role == ServiceItemsRole) {
+        if (index.column() != ColExitIP || !showsServices(*profile)) return {};
+        return QVariant::fromValue(ServiceCheckHtml::items(*profile));
+    }
+    if (role == TestSummaryRole) {
+        if (progress.first == 1) return QString();
+        if (progress.first == 2 && progress.second.isEmpty()) return profile->latency > 0 ? QString("%1 ms").arg(profile->latency) : QString();
+        if (progress.first == 2) return testProgressText.value(profileId);
+        return profile->DisplayTestResult();
+    }
+
     const bool isRunning = profile->id == shownRunningId();
     if (role == WarpRole) return Configs_network::UsesWarp(*profile) || (isRunning && Configs_network::ConnectionUsesWarp());
     const ThemeTokens &tokens = themeManager()->tokens;
@@ -182,11 +220,15 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
             return address.value();
         }
         case ColName: return profile->outbound ? profile->outbound->name : QString();
-        case ColTestResult:
-            if (progress.first == 1) return QString();
-            if (progress.first == 2 && progress.second.isEmpty()) return profile->latency > 0 ? QString("%1 ms").arg(profile->latency) : QString();
-            if (progress.first == 2) return testProgressText.value(profileId);
-            return profile->DisplayTestResult();
+        case ColLatency: return progress.first == 1 ? QString() : profile->DisplayLatency();
+        case ColExitIP: return profile->DisplayExitIP();
+        case ColSpeed: {
+            if (progress.first != 2) return profile->DisplaySpeed();
+            // The live line opens with the latency and the country, which have columns of their own.
+            const auto live = testProgressText.value(profileId);
+            const auto from = live.indexOf(QRegularExpression(QStringLiteral("[↓↑]")));
+            return from < 0 ? QString() : live.mid(from);
+        }
         case ColTraffic: return profile->DisplayTraffic();
         default: return {};
         }
@@ -198,14 +240,17 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
             if (security.isDangerous()) return tr("This config's traffic is not properly protected.");
         }
         if (index.column() == ColName && data(index, WarpRole).toBool()) return RuText("Трафик идёт через Cloudflare WARP");
-        if (index.column() == ColTestResult && !profile->service_checks.isEmpty()) return ServiceCheckHtml::details(*profile);
+        if (index.column() == ColExitIP && !profile->service_checks.isEmpty()) return ServiceCheckHtml::details(*profile);
         return {};
     }
     if (role == Qt::ForegroundRole || role == IdleForegroundRole || role == RunningForegroundRole) {
         const bool running = role == Qt::ForegroundRole ? isRunning : role == RunningForegroundRole;
-        if (index.column() == ColTestResult) {
-            const QColor latencyColor = profile->DisplayLatencyColor();
-            if (latencyColor.isValid()) return latencyColor;
+        if (index.column() == ColLatency) {
+            const RowTextColors &text = running && tokens.runningRow.isValid() ? tokens.runningRowText
+                                        : pinned.contains(profileId)            ? tokens.pinnedRowText
+                                                                                : tokens.rowText;
+            const QColor color = NewStyle::active() ? profile->DisplayLatencyColor() : latencyColor(profile->latency, text);
+            if (color.isValid()) return color;
         }
         if (!running) return {};
         if (const auto *look = themeManager()->look()) return index.column() == ColName ? look->runningInk() : QVariant();
@@ -225,7 +270,9 @@ QVariant ProfilesTableModel::headerData(int section, Qt::Orientation orientation
         case ColType: return tr("Type");
         case ColAddress: return tr("Address");
         case ColName: return tr("Name");
-        case ColTestResult: return tr("Test Result");
+        case ColLatency: return tr("Latency");
+        case ColExitIP: return tr("Exit IP");
+        case ColSpeed: return tr("Speed");
         case ColTraffic: return tr("Traffic");
         default: return {};
         }
@@ -378,14 +425,21 @@ int ProfilesTableModel::indexOfProfile(int id) {
     return -1;
 }
 
-int ProfilesTableModel::columnOfSort(GroupSortMethod::GroupSortMethod method) {
-    switch (method) {
+int ProfilesTableModel::columnOfSort(const Configs::Group &group) {
+    switch (group.sort.method) {
     case GroupSortMethod::ByType:
     case GroupSortMethod::BySecurity: return ColType;
     case GroupSortMethod::ByAddress: return ColAddress;
     case GroupSortMethod::ByName: return ColName;
+    case GroupSortMethod::ByLatency: return ColLatency;
     case GroupSortMethod::ByTestResult:
-    case GroupSortMethod::ByLatency: return ColTestResult;
+        switch (group.test_sort_by) {
+        case Configs::testBy::latency: return ColLatency;
+        case Configs::testBy::ipOut: return ColExitIP;
+        case Configs::testBy::dlSpeed:
+        case Configs::testBy::ulSpeed: return ColSpeed;
+        default: return -1;
+        }
     case GroupSortMethod::ByTraffic: return ColTraffic;
     default: return -1;
     }
@@ -396,7 +450,9 @@ GroupSortMethod::GroupSortMethod ProfilesTableModel::sortOfColumn(int column) {
     case ColType: return GroupSortMethod::ByType;
     case ColAddress: return GroupSortMethod::ByAddress;
     case ColName: return GroupSortMethod::ByName;
-    case ColTestResult: return GroupSortMethod::ByTestResult;
+    case ColLatency: return GroupSortMethod::ByLatency;
+    case ColExitIP:
+    case ColSpeed: return GroupSortMethod::ByTestResult;
     case ColTraffic: return GroupSortMethod::ByTraffic;
     default: return GroupSortMethod::Raw;
     }

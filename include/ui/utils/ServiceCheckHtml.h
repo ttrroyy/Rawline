@@ -3,6 +3,8 @@
 #include <QList>
 #include <QString>
 
+#include "include/ui/utils/ServiceIcons.h"
+
 class QWidget;
 
 namespace Configs {
@@ -11,6 +13,9 @@ namespace Configs {
 
 // Rich text for a profile's stored service check, colored with the theme's tokens.
 namespace ServiceCheckHtml {
+    // Each checked service as a logo with its outcome; empty without a check, or when it failed as a whole.
+    [[nodiscard]] QList<ServiceIcons::Item> items(const Configs::Profile &profile);
+
     // Each category's name colored by its services' status, then the exit IP's kind; empty without a service check.
     [[nodiscard]] QString summary(const Configs::Profile &profile);
 

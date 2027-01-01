@@ -152,9 +152,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(host, &Engine::EngineHost::statusChanged, this, [this] { refresh_status(); });
     connect(host, &Engine::EngineHost::testResultsCleared, this, [this](const QList<int> &groupIds) {
         for (const int gid : groupIds) {
-            if (auto group = Configs::dataManager->groupsRepo->GetGroup(gid); group &&
-                group->calculated_column_width.size() > ProfilesTableModel::ColTestResult)
-                group->calculated_column_width[ProfilesTableModel::ColTestResult] = 0;
+            if (auto group = Configs::dataManager->groupsRepo->GetGroup(gid)) group->clearCalculatedColumnWidth();
         }
         refresh_proxy_list();
     });
@@ -481,7 +479,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     profilesFilterModel = new ProfilesFilterProxyModel(this);
     profilesFilterModel->setSourceModel(profilesTableModel);
     ui->profilesTableView->setModel(profilesFilterModel);
-    ui->profilesTableView->setItemDelegateForColumn(ProfilesTableModel::ColTestResult, new TestResultDelegate(ui->profilesTableView));
+    auto *testResults = new TestResultDelegate(ui->profilesTableView);
+    for (const int column : {ProfilesTableModel::ColLatency, ProfilesTableModel::ColExitIP, ProfilesTableModel::ColSpeed})
+        ui->profilesTableView->setItemDelegateForColumn(column, testResults);
     connect(ui->profilesTableView->selectionModel(), &QItemSelectionModel::selectionChanged, this,
             [this] { refresh_startstop_button(); });
     ui->profilesTableView->rowsSwapped = [this](int row1, int row2)
@@ -501,8 +501,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
         const auto method = ProfilesTableModel::sortOfColumn(logicalIndex);
         if (group == nullptr || method == GroupSortMethod::Raw) return;
-        GroupSortAction action{method, false};
-        if (ProfilesTableModel::columnOfSort(group->sort.method) == logicalIndex) action.descending = !group->sort.descending;
+        // The fastest first; everything else starts ascending.
+        GroupSortAction action{method, logicalIndex == ProfilesTableModel::ColSpeed};
+        if (ProfilesTableModel::columnOfSort(*group) == logicalIndex) action.descending = !group->sort.descending;
+        else if (logicalIndex == ProfilesTableModel::ColExitIP) group->test_sort_by = Configs::testBy::ipOut;
+        else if (logicalIndex == ProfilesTableModel::ColSpeed) group->test_sort_by = Configs::testBy::dlSpeed;
         sortCurrentGroup(action);
     });
     connect(static_cast<ProfilesTableFilterHeader *>(ui->profilesTableView->horizontalHeader()),
@@ -510,9 +513,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         auto group = Configs::dataManager->groupsRepo->CurrentGroup();
         auto *profileHeader = static_cast<ProfilesTableFilterHeader *>(ui->profilesTableView->horizontalHeader());
         if (m_adjustingColumns || profileHeader->adjustingWidths() || Configs::dataManager->settingsRepo->refreshing_group || group == nullptr) return;
+        const auto savedWidths = group->column_width.isEmpty() ? group->calculated_column_width : group->column_width;
         group->column_width.clear();
-        for (int i = 0; i < ui->profilesTableView->horizontalHeader()->count(); i++) {
-            group->column_width.push_back(ui->profilesTableView->horizontalHeader()->sectionSize(i));
+        for (int i = 0; i < profileHeader->count(); i++) {
+            // A hidden section reads 0; the width it gets back once shown is the one it would have had.
+            group->column_width.push_back(profileHeader->isSectionHidden(i) ? savedWidths.value(i, 0) : profileHeader->sectionSize(i));
         }
         Configs::dataManager->groupsRepo->Save(Configs::dataManager->groupsRepo->CurrentGroup());
     });
@@ -524,12 +529,68 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         if (group == nullptr) return;
         // The column-widths action carries its shortcut id as data, so it must never be read as a sort key.
         auto execHeaderMenu = [&](QMenu& menu) -> QAction* {
+            QAction *runTest = nullptr, *serviceCheck = nullptr;
+            const bool testColumn = columnIndex == ProfilesTableModel::ColLatency || columnIndex == ProfilesTableModel::ColExitIP
+                                    || columnIndex == ProfilesTableModel::ColSpeed;
+            if (testColumn) {
+                if (!menu.isEmpty()) menu.addSeparator();
+                runTest = menu.addAction(columnIndex == ProfilesTableModel::ColLatency  ? tr("Test latency")
+                                         : columnIndex == ProfilesTableModel::ColExitIP ? tr("Test exit IP")
+                                                                                        : tr("Test speed"));
+                runTest->setEnabled(!tests()->isRunning() && !group->Profiles().isEmpty());
+                if (columnIndex == ProfilesTableModel::ColExitIP && group->show_services) {
+                    serviceCheck = menu.addAction(tr("Service check"));
+                    serviceCheck->setEnabled(runTest->isEnabled());
+                }
+            }
             if (!menu.isEmpty()) menu.addSeparator();
             QAction* stopSorting = group->KeepsSorted() ? menu.addAction(tr("Stop Sorting")) : nullptr;
             menu.addAction(ui->actionRefresh_Column_Widths);
             auto* reorderColumns = menu.addAction(tr("Reorder columns"));
+            menu.addSeparator();
+            menu.addAction(tr("Show:"))->setEnabled(false);
+            std::array<QAction *, ProfilesTableModel::ColumnCount> visibilityActions{};
+            for (int visual = 0; visual < ProfilesTableModel::ColumnCount; ++visual) {
+                const int column = header->logicalIndex(visual);
+                if (column < 0) continue;
+                auto *action = menu.addAction(profilesTableModel->headerData(column, Qt::Horizontal).toString());
+                action->setCheckable(true);
+                action->setChecked(group->visible_columns & (1 << column));
+                // With no name left there is nothing to tell the rows apart by, and no header to bring it back from.
+                action->setEnabled(column != ProfilesTableModel::ColName);
+                visibilityActions[column] = action;
+            }
             auto* chosen = menu.exec(header->mapToGlobal(pos));
-            if (chosen != nullptr && chosen == stopSorting) {
+            if (chosen == nullptr) return nullptr;
+            for (int column = 0; column < ProfilesTableModel::ColumnCount; ++column) {
+                if (chosen != visibilityActions[column]) continue;
+                if (chosen->isChecked()) group->visible_columns |= 1 << column;
+                else group->visible_columns &= ~(1 << column);
+                // The one-line result of the other interface leaves out the same parts.
+                if (column == ProfilesTableModel::ColExitIP || column == ProfilesTableModel::ColSpeed) {
+                    const bool ip = group->visible_columns & (1 << ProfilesTableModel::ColExitIP);
+                    const bool speed = group->visible_columns & (1 << ProfilesTableModel::ColSpeed);
+                    group->test_items_to_show = ip && speed ? Configs::testShowItems::all : ip ? Configs::testShowItems::ipOnly
+                                                : speed ? Configs::testShowItems::speedOnly : Configs::testShowItems::none;
+                }
+                group->column_width.clear();
+                group->clearCalculatedColumnWidth();
+                Configs::dataManager->groupsRepo->Save(group);
+                refresh_proxy_list_column_size();
+                return nullptr;
+            }
+            if (chosen == runTest) {
+                const auto profileIds = group->Profiles();
+                if (columnIndex == ProfilesTableModel::ColLatency) tests()->runUrlTests(profileIds);
+                else if (columnIndex == ProfilesTableModel::ColExitIP) tests()->runIpTests(profileIds);
+                else tests()->runSpeedTests(profileIds);
+                return nullptr;
+            }
+            if (chosen == serviceCheck) {
+                ui->actionService_Check_Group->trigger();
+                return nullptr;
+            }
+            if (chosen == stopSorting) {
                 stopSortingCurrentGroup();
                 return nullptr;
             }
@@ -540,9 +601,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
             return chosen == ui->actionRefresh_Column_Widths ? nullptr : chosen;
         };
         // Picking a key keeps the direction of a sort already on this column.
-        const auto sortColumn = [this, group](int column, bool descendingByDefault) {
+        const int previousSortColumn = ProfilesTableModel::columnOfSort(*group);
+        const auto sortColumn = [this, group, previousSortColumn](int column, bool descendingByDefault) {
             GroupSortAction action{ProfilesTableModel::sortOfColumn(column), descendingByDefault};
-            if (ProfilesTableModel::columnOfSort(group->sort.method) == column) action.descending = group->sort.descending;
+            if (previousSortColumn == column) action.descending = group->sort.descending;
             sortCurrentGroup(action);
         };
         if (columnIndex == ProfilesTableModel::ColType && Configs::dataManager->settingsRepo->show_config_security) {
@@ -569,61 +631,40 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
             sortColumn(ProfilesTableModel::ColType, false);
             return;
         }
-        if (columnIndex == ProfilesTableModel::ColTestResult) {
+        if (columnIndex == ProfilesTableModel::ColExitIP) {
             QMenu menu(this);
-            auto* includeLabel = menu.addAction(tr("Include:"));
-            includeLabel->setEnabled(false);
-
-            auto* actionShowOutIP = menu.addAction(tr("Out IP"));
-            actionShowOutIP->setCheckable(true);
-            actionShowOutIP->setChecked(group->test_items_to_show == Configs::testShowItems::all ||
-                group->test_items_to_show == Configs::testShowItems::ipOnly);
-
-            auto* actionShowSpeed = menu.addAction(tr("Speed"));
-            actionShowSpeed->setCheckable(true);
-            actionShowSpeed->setChecked(group->test_items_to_show == Configs::testShowItems::all ||
-                group->test_items_to_show == Configs::testShowItems::speedOnly);
-
-            auto updateTestItemsToShow = [this, group, actionShowOutIP, actionShowSpeed] {
-                    const bool ip = actionShowOutIP->isChecked();
-                    const bool speed = actionShowSpeed->isChecked();
-                    if (ip && speed) group->test_items_to_show = Configs::testShowItems::all;
-                    else if (ip) group->test_items_to_show = Configs::testShowItems::ipOnly;
-                    else if (speed) group->test_items_to_show = Configs::testShowItems::speedOnly;
-                    else group->test_items_to_show = Configs::testShowItems::none;
-                    Configs::dataManager->groupsRepo->Save(group);
-                    if (group->calculated_column_width.size() > ProfilesTableModel::ColTestResult) {
-                        group->calculated_column_width[ProfilesTableModel::ColTestResult] = 0;
-                    }
-                    refresh_proxy_list();
-                };
-
-            connect(actionShowOutIP, &QAction::triggered, this, updateTestItemsToShow);
-            connect(actionShowSpeed, &QAction::triggered, this, updateTestItemsToShow);
-
-            menu.addSeparator();
-            auto* sortByLabel = menu.addAction(tr("Sort By:"));
-            sortByLabel->setEnabled(false);
+            menu.addAction(tr("Include:"))->setEnabled(false);
+            auto *actionShowServices = menu.addAction(tr("Services"));
+            actionShowServices->setCheckable(true);
+            actionShowServices->setChecked(group->show_services);
+            if (execHeaderMenu(menu) != actionShowServices) return;
+            group->show_services = actionShowServices->isChecked();
+            Configs::dataManager->groupsRepo->Save(group);
+            group->clearCalculatedColumnWidth();
+            refresh_proxy_list();
+            return;
+        }
+        if (columnIndex == ProfilesTableModel::ColSpeed) {
+            QMenu menu(this);
+            menu.addAction(tr("Sort By:"))->setEnabled(false);
 
             struct SortOption { int value; QString label; };
             QList<SortOption> options = {
-                { static_cast<int>(Configs::testBy::latency), tr("Latency") },
                 { static_cast<int>(Configs::testBy::dlSpeed), tr("Download Speed") },
-                { static_cast<int>(Configs::testBy::ulSpeed), tr("Upload Speed") },
-                { static_cast<int>(Configs::testBy::ipOut), tr("IP Out") }
+                { static_cast<int>(Configs::testBy::ulSpeed), tr("Upload Speed") }
             };
             for (const auto& opt : options) {
                 auto* act = menu.addAction(opt.label);
                 act->setData(opt.value);
                 act->setCheckable(true);
-                act->setChecked(static_cast<int>(group->test_sort_by) == opt.value);
+                act->setChecked(previousSortColumn == ProfilesTableModel::ColSpeed && static_cast<int>(group->test_sort_by) == opt.value);
             }
 
             auto* chosen = execHeaderMenu(menu);
             if (chosen == nullptr || !chosen->data().isValid()) return;
 
             group->test_sort_by = static_cast<Configs::testBy>(chosen->data().toInt());
-            sortColumn(ProfilesTableModel::ColTestResult, true);
+            sortColumn(ProfilesTableModel::ColSpeed, true);
             return;
         }
         if (columnIndex == ProfilesTableModel::ColTraffic) {
@@ -683,6 +724,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     for (const auto &column : Configs::dataManager->settingsRepo->profile_column_order) {
         bool ok = false;
         if (const int logical = column.toInt(&ok); ok) columnOrder << logical;
+    }
+    // Saved when the table had five columns: Traffic was the last of them, and Exit IP and Speed follow what was Test Result.
+    if (columnOrder.size() == 5 && columnOrder.contains(4)) {
+        columnOrder.replace(columnOrder.indexOf(4), ProfilesTableModel::ColTraffic);
+        const int at = static_cast<int>(columnOrder.indexOf(ProfilesTableModel::ColLatency)) + 1;
+        columnOrder.insert(at, ProfilesTableModel::ColExitIP);
+        columnOrder.insert(at + 1, ProfilesTableModel::ColSpeed);
     }
     filterHeader->setColumnOrder(columnOrder);
     connect(filterHeader, &ProfilesTableFilterHeader::columnOrderChanged, this, [filterHeader] {

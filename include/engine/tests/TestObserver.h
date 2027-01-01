@@ -25,7 +25,8 @@ namespace Engine {
         // Main thread.
         virtual void speedTestProgress(const QString &profileName, const libcore::SpeedTestResult &result) = 0;
         virtual void testedProfilesChanged(const QList<int> &profileIds) = 0;
-        // Row state of the profile table: 0 idle, 1 latency, 2 speed. Main thread; headless has no rows.
+        // Row state of the profile table: 0 idle, 1 latency, 2 speed, 3 service check, 4 exit IP; -4 ends only 4, which never
+        // replaces another state. Main thread; headless has no rows.
         virtual void testStateChanged(const QList<int> &profileIds, int state, const QString &country = {}, const QString &text = {}) { Q_UNUSED(profileIds); Q_UNUSED(state); Q_UNUSED(country); Q_UNUSED(text); }
         // A repeated press restarts these rows' latency test; their spinner keeps running. Main thread.
         virtual void testRestarting(const QList<int> &profileIds) { Q_UNUSED(profileIds); }

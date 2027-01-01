@@ -268,6 +268,7 @@ void TestRunner::applyIpResult(const std::shared_ptr<Configs::Profile>& ent, con
         ent->test_country.clear();
     }
     Configs::dataManager->profilesRepo->Save(ent);
+    runOnUiThread([this, id = ent->id] { observer_->testStateChanged({id}, -4); });
 }
 
 // The core buffers each finished result of a shared test box; show it as soon as it arrives.
@@ -807,6 +808,7 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
         for (int id : profileIDs) restarting_.remove(id);
         observer_->testStateChanged(profileIDs, 1);
     });
+    else runOnUiThread([this, profileIDs] { observer_->testStateChanged(profileIDs, 4); });
 
     runOnNewThread([this, profileIDs, panelKind, isUrl, finish, onResult, waitForSession, onVerdict]() {
         observer_->testPanelSeeded(panelKind, profileIDs.size());
@@ -1043,7 +1045,10 @@ bool TestRunner::runLatencyGroup(LatencyKind kind, const QList<int>& requestedID
             QMutexLocker lock(&urlMu_);
             for (int id : profileIDs) urlIds_.remove(id);
         }
-        runOnUiThread([this, profileIDs] { clearTestState(profileIDs); }, true);
+        runOnUiThread([this, profileIDs, isUrl] {
+            if (isUrl) clearTestState(profileIDs);
+            else observer_->testStateChanged(profileIDs, -4);
+        }, true);
         if (gate_.finishLatency(profileIDs)) observer_->testPanelsCleared();
         observer_->testViewChanged(true);
         finish();

@@ -543,6 +543,9 @@ void MainWindow::refresh_proxy_list_column_size() {
         const bool vBarBlocked = vBar->blockSignals(true);
         // Header signals stay live: QTableView repaints its cells from sectionResized.
         constexpr int columnCount = ProfilesTableModel::ColumnCount;
+        for (int column = 0; column < columnCount; ++column) {
+            ui->profilesTableView->setColumnHidden(column, !(group->visible_columns & (1 << column)) && column != ProfilesTableModel::ColName);
+        }
         if (!group->column_width.isEmpty() && group->column_width.size() != columnCount) {
             group->column_width.clear();
         }
@@ -550,11 +553,13 @@ void MainWindow::refresh_proxy_list_column_size() {
             hHeader->setSectionResizeMode(ProfilesTableModel::ColType, QHeaderView::ResizeToContents);
             hHeader->setSectionResizeMode(ProfilesTableModel::ColAddress, QHeaderView::Stretch);
             hHeader->setSectionResizeMode(ProfilesTableModel::ColName, QHeaderView::Stretch);
-            hHeader->setSectionResizeMode(ProfilesTableModel::ColTestResult, QHeaderView::ResizeToContents);
-            hHeader->setSectionResizeMode(ProfilesTableModel::ColTraffic, QHeaderView::ResizeToContents);
+            for (const int col : {ProfilesTableModel::ColLatency, ProfilesTableModel::ColExitIP, ProfilesTableModel::ColSpeed, ProfilesTableModel::ColTraffic})
+                hHeader->setSectionResizeMode(col, QHeaderView::ResizeToContents);
             // ResizeToContents only measures on-screen rows, so pin these or they jitter while scrolling.
             for (int col : {ProfilesTableModel::ColType,
-                            ProfilesTableModel::ColTestResult, ProfilesTableModel::ColTraffic}) {
+                            ProfilesTableModel::ColLatency, ProfilesTableModel::ColExitIP,
+                            ProfilesTableModel::ColSpeed, ProfilesTableModel::ColTraffic}) {
+                if (hHeader->isSectionHidden(col)) continue;
                 if (group->calculated_column_width.size() > col &&
                     group->calculated_column_width[col] > hHeader->sectionSize(col)) {
                     hHeader->setSectionResizeMode(col, QHeaderView::Fixed);
@@ -573,7 +578,9 @@ void MainWindow::refresh_proxy_list_column_size() {
             const auto sizes = group->column_width.isEmpty() ? group->calculated_column_width : group->column_width;
             for (int i = 0; i < columnCount; i++) {
                 hHeader->setSectionResizeMode(i, QHeaderView::Interactive);
-                hHeader->resizeSection(i, sizes.at(i));
+                if (hHeader->isSectionHidden(i)) continue;
+                if (sizes.at(i) > 0) hHeader->resizeSection(i, sizes.at(i));
+                else ui->profilesTableView->resizeColumnToContents(i);
             }
             ui->profilesTableView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         }
@@ -657,7 +664,7 @@ void MainWindow::refresh_proxy_list_impl(const QList<int>& ids, bool mayNeedRese
 
 void MainWindow::refresh_sort_indicator() {
     const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
-    const int column = group == nullptr ? -1 : ProfilesTableModel::columnOfSort(group->sort.method);
+    const int column = group == nullptr ? -1 : ProfilesTableModel::columnOfSort(*group);
     auto *header = static_cast<ProfilesTableFilterHeader*>(ui->profilesTableView->horizontalHeader());
     if (header->setSortSection(column, group != nullptr && group->sort.descending)) refresh_proxy_list_column_size();
 }
@@ -781,7 +788,30 @@ void MainWindow::url_test_current() {
 
 void MainWindow::testStateChanged(const QList<int> &profileIds, int state, const QString &country, const QString &text)
 {
+    if (state > 0) showTestColumn(state == 1 ? ProfilesTableModel::ColLatency : state == 2 ? ProfilesTableModel::ColSpeed : ProfilesTableModel::ColExitIP,
+                                  profileIds, state == 3);
     profilesTableModel->setTestState(profileIds, state, country, text);
+}
+
+void MainWindow::showTestColumn(int column, const QList<int> &profileIds, bool services)
+{
+    bool currentChanged = false;
+    const auto &groups = Configs::dataManager->groupsRepo;
+    for (const int gid : groups->GetAllGroupIds()) {
+        const auto group = groups->GetGroup(gid);
+        if (!group || (group->visible_columns & (1 << column))) continue;
+        // Service icons show in the Exit IP column only while the group includes them.
+        if (services && !group->show_services) continue;
+        const auto members = group->Profiles();
+        const QSet<int> own(members.cbegin(), members.cend());
+        if (std::none_of(profileIds.cbegin(), profileIds.cend(), [&own](int id) { return own.contains(id); })) continue;
+        group->visible_columns |= 1 << column;
+        group->column_width.clear();
+        group->clearCalculatedColumnWidth();
+        groups->Save(group);
+        currentChanged |= gid == Configs::dataManager->settingsRepo->current_group;
+    }
+    if (currentChanged) refresh_proxy_list_column_size();
 }
 
 void MainWindow::testRestarting(const QList<int> &profileIds)

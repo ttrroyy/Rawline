@@ -108,6 +108,9 @@ RuntimeStatsWidget::RuntimeStatsWidget(QWidget* parent) : QWidget(parent), ui(ne
     ui->vCfgName->setTextFormat(Qt::PlainText);
     ui->vCfgName->installEventFilter(this);
     ui->vServiceChecked->setTextFormat(Qt::PlainText);
+    serviceIcons_ = new ServiceIconStrip(this);
+    serviceIcons_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    ui->servicesLayout->insertWidget(0, serviceIcons_);
     connect(ui->btnServiceCheck, &QPushButton::clicked, this, [this] {
         auto *engine = Engine::host();
         const auto profile = runningProfile();
@@ -256,6 +259,8 @@ void RuntimeStatsWidget::refreshServices() {
                                                 : age < 86400 ? QStringLiteral("%1h").arg(age / 3600)
                                                               : QStringLiteral("%1d").arg(age / 86400));
     }
+    serviceIcons_->setItems(running != nullptr ? ServiceCheckHtml::items(*running) : QList<ServiceIcons::Item>());
+    serviceIcons_->setVisible(running != nullptr && !ServiceCheckHtml::items(*running).isEmpty());
     ui->vServiceChecked->setText(checked);
     ui->vServiceChecked->setVisible(!checked.isEmpty());
 
