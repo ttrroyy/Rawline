@@ -563,8 +563,9 @@ int TestQwdttImport() {
             if (dark) {
                 const auto pal = ui.data_view->palette();
                 for (auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
-                    check(pal.color(group, QPalette::Base).lightness() < 30 &&
-                          pal.color(group, QPalette::Text).lightness() > 115, "OLED text contrasts with the editor base");
+                    // The old OLED name opens Throne's own dark sheet, which is grey, not black.
+                    const int base = pal.color(group, QPalette::Base).lightness(), text = pal.color(group, QPalette::Text).lightness();
+                    check(base < 100 && text - base > 50, "dark theme text contrasts with the editor base");
                 }
             }
             for (const QSize size : {QSize(800, 600), QSize(1152, 720), QSize(1600, 1000)}) {
@@ -739,6 +740,19 @@ int TestQwdttImport() {
         const auto clash = parse("proxies:\n  - {name: SSR, type: ssr, server: 192.0.2.1, port: 8388, cipher: aes-256-cfb, password: secret, protocol: auth_chain_a, protocol-param: '42:secret', obfs: http_simple, obfs-param: example.com}\n");
         auto *out = clash.size() == 1 ? dynamic_cast<Configs::shadowsocksr *>(clash.first()->outbound.get()) : nullptr;
         check(out && out->protocol_param == "42:secret" && out->obfs_param == "example.com", "SSR Clash fields survive import");
+        const auto named = [&](const QByteArray &link) {
+            const auto made = parse(link);
+            return made.size() == 1 ? made.first()->outbound->GetTLS()->server_name : QStringLiteral("?");
+        };
+        check(named("trojan://p@192.0.2.1:443?security=tls&type=ws&host=cdn.example.com&path=%2Fa#T") == "cdn.example.com",
+              "a link to an IP address without a TLS name takes the transport's host");
+        check(named("trojan://p@example.org:443?security=tls&type=ws&host=cdn.example.com&path=%2Fa#T").isEmpty(),
+              "a link to a domain keeps its empty TLS name");
+        const auto naiveClash = parse("proxies:\n  - {name: N, type: naive, server: 192.0.2.1, port: 443, username: u, password: p, protocol: quic, sni: example.com, insecure-concurrency: 2, extra-headers: \"X-A: 1\\r\\nX-B: 2\"}\n");
+        auto *naiveOut = naiveClash.size() == 1 ? dynamic_cast<Configs::naive *>(naiveClash.first()->outbound.get()) : nullptr;
+        check(naiveOut && naiveOut->username == "u" && naiveOut->password == "p" && naiveOut->quic && naiveOut->insecure_concurrency == 2 &&
+              naiveOut->extra_headers == QStringList{"X-A", "1", "X-B", "2"} && naiveOut->tls->server_name == "example.com",
+              "Naive Clash fields survive import");
         check(!profile.ParseFromLink("ssr://invalid!"), "SSR rejects invalid base64");
         check(profile.Build().object["type"].toString() == "shadowsocksr", "SSR builds as a native core outbound");
     }

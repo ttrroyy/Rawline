@@ -17,7 +17,7 @@ func TestURLWarmupReusesConnectionWithSmallResponse(t *testing.T) {
 		_, _ = io.WriteString(w, "ready")
 	}))
 	defer server.Close()
-	if _, err := urlTestRequests(context.Background(), server.Client(), server.URL, time.Second, time.Second, true); err != nil {
+	if _, _, err := urlTestRequests(context.Background(), server.Client(), server.URL, time.Second, time.Second, true); err != nil {
 		t.Fatal(err)
 	}
 	if len(clients) != 2 {
@@ -43,7 +43,7 @@ func TestURLWarmupDoesNotChangeMeasuredTimeout(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			defer server.Close()
-			duration, err := urlTestRequests(context.Background(), server.Client(), server.URL, 50*time.Millisecond, time.Second, true)
+			duration, _, err := urlTestRequests(context.Background(), server.Client(), server.URL, 50*time.Millisecond, time.Second, true)
 			if calls.Load() != 2 {
 				t.Fatal("cold probe did not warm once and measure once")
 			}
@@ -63,7 +63,7 @@ func TestURLWarmupCanBeCancelled(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { cancel(); <-r.Context().Done() }))
 	defer server.Close()
 	started := time.Now()
-	_, err := urlTestRequests(ctx, server.Client(), server.URL, time.Second, time.Minute, true)
+	_, _, err := urlTestRequests(ctx, server.Client(), server.URL, time.Second, time.Minute, true)
 	if err == nil || time.Since(started) > time.Second {
 		t.Fatal("warmup ignored cancellation")
 	}

@@ -37,6 +37,7 @@ namespace Configs
 
     QString Profile::DisplayLatency() const {
         if (latency == kLatencyConnectOnly) return QObject::tr("Connect OK");
+        if (latency == kLatencyStalled) return QObject::tr("Stalls");
         if (latency < 0) return QObject::tr("Unavailable");
         return latency > 0 ? QStringLiteral("%1 ms").arg(latency) : QString();
     }
@@ -67,6 +68,8 @@ namespace Configs
         QString result;
         if (latency == kLatencyConnectOnly) {
             return QObject::tr("Connect OK");
+        } else if (latency == kLatencyStalled) {
+            return QObject::tr("Stalls");
         } else if (latency < 0) {
             return QObject::tr("Unavailable");
         } else if (latency > 0) {
@@ -89,6 +92,8 @@ namespace Configs
     QColor Profile::DisplayLatencyColor() const {
         if (latency == kLatencyConnectOnly) {
             return Qt::darkCyan;
+        } else if (latency == kLatencyStalled) {
+            return Qt::darkYellow;
         } else if (latency < 0) {
             return Qt::darkGray;
         } else if (latency > 0) {

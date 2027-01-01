@@ -61,6 +61,12 @@ struct realityOpts {
     std::string short_id;
 };
 
+struct echOpts {
+    MyBool enable;
+    std::string config;
+    std::string query_server_name;
+};
+
 struct xhttpReuseSettings {
     std::string max_concurrency;
     std::string max_connections;
@@ -216,6 +222,8 @@ struct Proxies {
     std::string flow;
     std::string packet_encoding;
     realityOpts reality_opts;
+    echOpts ech_opts;
+    std::string ca_str;
     std::string auth_str;
     std::string auth_str1;
     MyBool disable_mtu_discovery;
@@ -274,6 +282,8 @@ struct Proxies {
     std::string padding_rate;
     std::string table_type;
     std::optional<sudokuHttpMask> httpmask;
+    MyInt insecure_concurrency;
+    std::string extra_headers;
 };
 
 struct Clash {
@@ -292,6 +302,7 @@ void from_node(const fkyaml::node& node, httpOpts& opts);
 void from_node(const fkyaml::node& node, h2Opts& opts);
 void from_node(const fkyaml::node& node, wsOpts& opts);
 void from_node(const fkyaml::node& node, realityOpts& opts);
+void from_node(const fkyaml::node& node, echOpts& opts);
 void from_node(const fkyaml::node& node, obfs& opts);
 void from_node(const fkyaml::node& node, v2rayPlugin& opts);
 void from_node(const fkyaml::node& node, wgPeer& peer);

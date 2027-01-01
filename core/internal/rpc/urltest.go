@@ -84,9 +84,9 @@ func (s *server) Test(ctx context.Context, in *gen.TestReq) (*gen.TestResp, erro
 		testCtx = probe.LiveInstance(testCtx)
 	}
 
-	// A live tunnel is warm, but each test still owns a new HTTP/TLS connection.
-	// Measure its second request just like the standalone tunnel test does.
-	twice := !env.live || in.GetQwdttConfig() != ""
+	// The live instance too: a lone request also pays for the proxy's handshakes, and the running
+	// profile would show a worse delay than the same profile tested on its own.
+	const twice = true
 	var results []*probe.URLTestResult
 	if in.GetQwdttConfig() != "" {
 		var transport struct {
@@ -94,7 +94,7 @@ func (s *server) Test(ctx context.Context, in *gen.TestReq) (*gen.TestResp, erro
 		}
 		_ = json.Unmarshal([]byte(in.GetQwdttConfig()), &transport)
 		var coldAllowance time.Duration
-		if _, native := transportKinds[transport.Backend]; twice && !env.live && native {
+		if _, native := transportKinds[transport.Backend]; !env.live && native {
 			// SOCKS hides the userspace tunnel from the ordinary VPN startup allowance.
 			// Warm it once; the measured request still uses the configured timeout.
 			coldAllowance = probe.TunnelStartupTimeout
@@ -110,7 +110,10 @@ func (s *server) Test(ctx context.Context, in *gen.TestReq) (*gen.TestResp, erro
 			publish = probe.URLReporter.AddResult
 		}
 		results = probe.DesktopURLTest(testCtx, env.box, env.tags, in.GetUrl(),
-			int(in.GetMaxConcurrency()), twice, time.Duration(in.GetTestTimeoutMs())*time.Millisecond, publish)
+			int(in.GetMaxConcurrency()), twice, time.Duration(in.GetTestTimeoutMs())*time.Millisecond, publish, !env.live)
+		if in.GetCheckStall() {
+			probe.CheckStalls(testCtx, env.box, results)
+		}
 		if stream {
 			probe.URLReporter.Reclaim(results)
 		}
@@ -128,6 +131,7 @@ func (s *server) Test(ctx context.Context, in *gen.TestReq) (*gen.TestResp, erro
 			OutboundTag: To(env.resultTag(env.tags[idx])),
 			LatencyMs:   To(int32(data.Duration.Milliseconds())),
 			Error:       To(errStr),
+			Stalled:     To(data.Stalled),
 		})
 	}
 
@@ -170,6 +174,9 @@ func urlProbeBudget(in *gen.TestReq) time.Duration {
 	budget := 30*time.Second + time.Duration(rounds)*(3*timeout+probe.TunnelHandshakeTimeout+probe.TunnelStartupTimeout)
 	if in.GetQwdttConfig() != "" {
 		budget += 5 * time.Minute
+	}
+	if in.GetCheckStall() {
+		budget += probe.StallTimeout
 	}
 	return budget
 }

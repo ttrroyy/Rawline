@@ -57,11 +57,9 @@ namespace Configs {
             return link.left(from) + userInfo.replace(u'@', QStringLiteral("%40")) + link.mid(lastAt);
         }
 
-        // Form-encoded like Go's url.Values (Husi), so '+' is a space; lines split by CRLF (spec) or LF (Husi).
-        QStringList parseExtraHeaders(const QUrlQuery& query)
+        // Name: value lines, split by CRLF (naive's own form, mihomo) or LF (Husi).
+        QStringList parseHeaderLines(const QString& text)
         {
-            auto raw = query.queryItemValue(QStringLiteral("extra-headers"), QUrl::FullyEncoded).replace(u'+', u' ');
-            const auto text = QUrl::fromPercentEncoding(raw.toUtf8());
             QStringList pairs;
             for (auto line : text.split(u'\n', Qt::SkipEmptyParts)) {
                 if (line.endsWith(u'\r')) line.chop(1);
@@ -77,6 +75,13 @@ namespace Configs {
                 pairs << name << line.mid(colon + 1).trimmed();
             }
             return pairs;
+        }
+
+        // Form-encoded like Go's url.Values (Husi), so '+' is a space.
+        QStringList parseExtraHeaders(const QUrlQuery& query)
+        {
+            auto raw = query.queryItemValue(QStringLiteral("extra-headers"), QUrl::FullyEncoded).replace(u'+', u' ');
+            return parseHeaderLines(QUrl::fromPercentEncoding(raw.toUtf8()));
         }
 
         QString exportExtraHeaders(const QStringList& pairs)
@@ -169,6 +174,36 @@ namespace Configs {
             if (naiveKeep("quic_congestion_control", value, Validation::Rules::OneOf(naiveCongestionControls))) congestion_control = value;
         }
         if (object.contains("tls")) tls->ParseFromJson(naiveTLS(object["tls"].toObject(), true));
+        return true;
+    }
+
+    bool naive::ParseFromClash(const clash::Proxies& object)
+    {
+        if (object.type != "naive") return false;
+        outbound::ParseFromClash(object);
+        username = QString::fromStdString(object.username);
+        password = QString::fromStdString(object.password);
+        const auto protocol = QString::fromStdString(object.protocol).trimmed().toLower();
+        // mihomo's http is naive without TLS, which the core refuses.
+        if (!protocol.isEmpty() && protocol != "https" && protocol != "quic") {
+            ParseDiag::Error("protocol", QCoreApplication::translate("Validation", "Only the https and quic protocols are supported, so this server cannot be reached."), protocol);
+            return false;
+        }
+        quic = protocol == "quic";
+        insecure_concurrency = qMax(0, static_cast<int>(object.insecure_concurrency));
+        extra_headers = parseHeaderLines(QString::fromStdString(object.extra_headers));
+        uot = object.udp_over_tcp;
+
+        tls->enabled = true;
+        tls->server_name = QString::fromStdString(!object.sni.empty() ? object.sni : !object.servername.empty() ? object.servername : object.server);
+        if (const auto ca = QString::fromStdString(object.ca_str).trimmed(); !ca.isEmpty()) tls->certificate = ca.split(u'\n');
+        if (object.ech_opts.enable) {
+            const auto config = QString::fromStdString(object.ech_opts.config).remove(u'\r').remove(u'\n').trimmed();
+            if (!config.isEmpty()) tls->ech->config = ECH::NormalizeConfig({config});
+            // Without a config the core fetches it as the HTTPS record of this name.
+            else tls->ech->serverName = QString::fromStdString(object.ech_opts.query_server_name).trimmed();
+            tls->ech->enabled = true;
+        }
         return true;
     }
 

@@ -652,6 +652,15 @@ namespace Engine {
         if (startedId >= 0) start(StartRequest{startedId});
     }
 
+    void ConnectionManager::restartCore() {
+        ENGINE_CHECK_MAIN_THREAD();
+        const int waiting = m_coreSupervisor->startWhenUp();
+        const int id = waiting >= 0 ? waiting : Configs::dataManager->settingsRepo->started_id;
+        if (!m_coreSupervisor->resetCore(true) || id < 0 || m_coreStartRequest.profileId == id) return;
+        // Parked as interactive: coreStarted alone would start it silently, as after a crash.
+        deferStartToCore(StartRequest{id});
+    }
+
     void ConnectionManager::failStart(const StartRequest &request, StartOutcome outcome, const QString &title, const QString &error) {
         emit startFinished(request.serial, request.profileId, outcome, error);
         if (request.interactive) {

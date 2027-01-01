@@ -31,6 +31,7 @@ namespace {
     QColor latencyColor(int latency, const RowTextColors &text) {
         switch (latencyGradeOf(latency)) {
             case LatencyGrade::ConnectOnly: return text.info;
+            case LatencyGrade::Stalled:     return text.warning;
             case LatencyGrade::Failed:      return text.muted;
             case LatencyGrade::None:        return {};
             case LatencyGrade::Good:        return text.success;

@@ -29,6 +29,10 @@
 #include <QMenu>
 #include <QToolTip>
 #include <QCursor>
+#include <QMouseEvent>
+#include <QScreen>
+#include <QTimer>
+#include <utility>
 #include "include/configs/sub/warp.h"
 #include "include/ui/scanner/dialog_warp_finder.h"
 #include "include/ui/setting/dialog_basic_settings.h"
@@ -73,6 +77,44 @@
 #include "include/ui/utils/ProfilesTableFilterHeader.h"
 #include "include/ui/utils/ProfilesTableModel.h"
 #include "include/ui/utils/ProfilesTableMotion.h"
+
+namespace {
+    // The tray's menu. Windows only: elsewhere the system draws it.
+    class TrayMenu : public QMenu {
+    public:
+        using QMenu::QMenu;
+
+#ifdef Q_OS_WIN
+    protected:
+        // After a click on a title bar button, Qt hands the missing release to the next window the pointer moves over, and a menu
+        // runs the item under a release it saw no press for: closing to the tray and opening this menu could quit Rawline.
+        void showEvent(QShowEvent *event) override {
+            pressed_ = false;
+            keepAboveTaskbar();
+            QMenu::showEvent(event);
+        }
+
+        void mousePressEvent(QMouseEvent *event) override {
+            pressed_ = true;
+            QMenu::mousePressEvent(event);
+        }
+
+        void mouseReleaseEvent(QMouseEvent *event) override {
+            if (std::exchange(pressed_, false)) QMenu::mouseReleaseEvent(event);
+        }
+
+    private:
+        // Qt lays a menu out over the whole screen, so the taskbar can cover its last items.
+        void keepAboveTaskbar() {
+            const QRect area = screen()->availableGeometry();
+            move(qMax(area.left(), qMin(x(), area.right() + 1 - width())), qMax(area.top(), qMin(y(), area.bottom() + 1 - height())));
+            QTimer::singleShot(0, this, &QWidget::raise);
+        }
+
+        bool pressed_ = false;
+#endif
+    };
+}
 #include "include/ui/utils/UiMode.h"
 
 #include "include/ui/group/dialog_edit_group.h"
@@ -783,7 +825,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     tray = new TrayIcon(this);
     tray->setIcon(Icon::GetTrayIcon(Icon::TrayIconStatus::None));
     QApplication::setWindowIcon(Icon::GetTaskbarIcon(Icon::TrayIconStatus::None));
-    trayMenu = new QMenu();
+    trayMenu = new TrayMenu();
     // See-through from birth: the tray makes this menu's window when it is handed over, and a window made opaque
     // keeps black squares behind the new style's round corners. A classic theme paints it whole, so it looks the same.
     trayMenu->setObjectName(QStringLiteral("trayMenu"));
@@ -860,7 +902,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(ui->actionHide_window, &QAction::triggered, this, [=, this](){ HideWindow(this); });
     connect(ui->menu_open_config_folder, &QAction::triggered, this, [=,this] { QDesktopServices::openUrl(QUrl::fromLocalFile(QDir::currentPath())); });
     connect(ui->menu_open_dashboard, &QAction::triggered, this, [=,this] { OpenDashboard(); });
-    connect(ui->actionRestart_Proxy, &QAction::triggered, this, [=,this] { supervisor()->resetCore(); });
+    connect(ui->actionRestart_Proxy, &QAction::triggered, this, [=,this] { connection()->restartCore(); });
     connect(ui->actionRestart_Program, &QAction::triggered, this, [=,this] { MW_dialog_message(MwMessage::RestartProgram, {}); });
     connect(ui->actionShow_window, &QAction::triggered, this, [=,this] { ActivateWindow(this); });
     connect(ui->actionRemember_last_proxy, &QAction::triggered, this, [=,this](bool checked) {

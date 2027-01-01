@@ -41,6 +41,9 @@
 namespace Configs {
     // `latency` sentinel: egress probe failed, but the core reports the tunnel up.
     constexpr int kLatencyConnectOnly = -2;
+    // `latency` sentinel: passed the test, but freezes under load. Neither working nor unavailable: an auto selector passes it
+    // over, and no clean-up deletes it.
+    constexpr int kLatencyStalled = -4;
 
     class Profile {
     public:
@@ -80,7 +83,7 @@ namespace Configs {
         // Untested profiles are neither; a kLatencyConnectOnly tunnel counts as working.
         [[nodiscard]] bool IsWorking() const { return latency > 0 || latency == kLatencyConnectOnly; }
 
-        [[nodiscard]] bool IsUnavailable() const { return latency < 0 && latency != kLatencyConnectOnly; }
+        [[nodiscard]] bool IsUnavailable() const { return latency < 0 && latency != kLatencyConnectOnly && latency != kLatencyStalled; }
 
         [[nodiscard]] QString DisplayLatency() const;
         [[nodiscard]] QString DisplayExitIP() const;

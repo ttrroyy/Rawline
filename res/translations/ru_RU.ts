@@ -431,6 +431,14 @@ It stays a preference, not a lock: if that profile stops working the selector st
 <context>
     <name>DialogBasicSettings</name>
     <message>
+        <source>Detect stalling servers</source>
+        <translation>Находить зависающие серверы</translation>
+    </message>
+    <message>
+        <source>After a passed test, load 32 KB: some networks freeze a connection after about 16 KB.</source>
+        <translation>После успешной проверки загружать ещё 32 КБ: некоторые сети замораживают соединение примерно после 16 КБ.</translation>
+    </message>
+    <message>
         <source>System</source>
         <translation>Системный</translation>
     </message>
@@ -6258,8 +6266,8 @@ Close without saving?</source>
         <translation>Перезапустить ядро</translation>
     </message>
     <message>
-        <source>Stops the running profile and restarts the core. Try this when Tun fails to start, then start the profile again.</source>
-        <translation>Останавливает запущенный профиль и перезапускает ядро. Попробуйте, если Tun не запускается, затем снова запустите профиль.</translation>
+        <source>Restarts the core and the running profile. Try this when Tun fails to start or stops working.</source>
+        <translation>Перезапускает ядро и запущенный профиль. Попробуйте, если Tun не запускается или перестал работать.</translation>
     </message>
     <message>
         <source>Block QUIC</source>
@@ -10410,6 +10418,10 @@ Improves hole-punching reliability. Requires IPv4.</source>
 <context>
     <name>MainWindow</name>
     <message>
+        <source>[%1] passed the test in %2 ms, but the connection froze while loading 32 KB</source>
+        <translation>[%1] прошёл проверку за %2 мс, но соединение зависло при загрузке 32 КБ</translation>
+    </message>
+    <message>
         <source>Find WARP Endpoint</source>
         <translation>Найти адрес WARP</translation>
     </message>
@@ -10604,10 +10616,14 @@ Grant them once with a Windows confirmation; Rawline itself keeps running as a s
     <message>
         <source>The core did not get administrator rights, although they were granted. The log shows why.
 
-Restart Rawline as administrator to use Tun Mode and the kill switch.</source>
+Start the core again, or restart Rawline as administrator to use Tun Mode and the kill switch.</source>
         <translation>Ядро не получило права администратора, хотя они были предоставлены. Причина указана в журнале.
 
-Перезапустите Rawline от имени администратора, чтобы использовать режим TUN и kill switch.</translation>
+Запустите ядро ещё раз или перезапустите Rawline от имени администратора, чтобы использовать режим TUN и kill switch.</translation>
+    </message>
+    <message>
+        <source>Start Core Again</source>
+        <translation>Запустить ядро ещё раз</translation>
     </message>
     <message>
         <source>Rawline can restart as administrator instead.</source>
@@ -12278,6 +12294,10 @@ Name: %1</source>
 </context>
 <context>
     <name>QObject</name>
+    <message>
+        <source>Stalls</source>
+        <translation>Зависает</translation>
+    </message>
     <message>
         <source>Off</source>
         <translation>Выкл.</translation>

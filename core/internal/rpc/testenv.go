@@ -128,7 +128,11 @@ func prepareTestEnvContext(testCtx context.Context, current bool, needXray bool,
 	cleanups = append(cleanups, func() { closeXrayInstances(fullXray) })
 
 	var probeRoutes probe.XrayProbeRoutes
+	releaseCacheFile := func() {}
+	// Runs after the box below is closed.
+	cleanups = append(cleanups, func() { releaseCacheFile() })
 	box, cancel, err := boxmain.Create([]byte(coreConfig), boxCtx.publish, func(options *option.Options) {
+		releaseCacheFile = probe.IsolateTestBox(options, currentBox() != nil)
 		applyAutoRedirectMark(options, autoRedirectMark.Load())
 		probe.LimitWireGuardWorkers(options)
 		probeRoutes = probe.CollectXrayProbeRoutes(options, xrayConfig, xrayFullConfigs)

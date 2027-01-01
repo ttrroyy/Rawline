@@ -4,7 +4,7 @@
 #include "include/global/Configs.hpp"
 #include "include/global/Validation.hpp"
 #include "include/engine/EngineHost.h"
-#include "include/engine/supervisor/CoreSupervisor.h"
+#include "include/engine/connection/ConnectionManager.h"
 #include "include/ui/utils/ValidationForm.h"
 #include "include/ui/utils/UiMode.h"
 
@@ -140,5 +140,5 @@ void DialogVPNSettings::on_restore_default_ranges_clicked() {
 }
 
 void DialogVPNSettings::on_restart_core_clicked() {
-    Engine::host()->supervisor()->resetCore();
+    Engine::host()->connection()->restartCore();
 }

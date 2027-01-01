@@ -102,5 +102,8 @@ export GOFLAGS
 # the core's SOCKS client is built with the same patch (a copy of the pinned sing in .rawline/sing), or UDP ASSOCIATE
 # is refused and DNS, QUIC and calls through those transports fail. It edits the -modfile copy the build reads.
 GOCMD="$GOCMD" GOFLAGS= python3 ../script/patch_socks_udp.py . .rawline/go.mod
-$GOCMD build -v -o "$DEST/RawlineCore$([[ "$GOOS" == "windows" ]] && echo ".exe")" -trimpath -ldflags "-w -s -X 'github.com/sagernet/sing-box/constant.Version=${VERSION_SINGBOX}' -X 'internal/godebug.defaultGODEBUG=multipathtcp=0' -checklinkname=0" -tags "$TAGS"
+# multipathtcp=0: no Multipath TCP unless a profile asks for it.
+# tlsdemote256ecc=0: later Go 1.27 releases move the default TLS key share from X25519 to P-384; keep the ClientHello unchanged.
+# x509sslcertoverrideplatform=0: since Go 1.27 SSL_CERT_FILE and SSL_CERT_DIR would replace the Windows and macOS certificate store.
+$GOCMD build -v -o "$DEST/RawlineCore$([[ "$GOOS" == "windows" ]] && echo ".exe")" -trimpath -ldflags "-w -s -X 'github.com/sagernet/sing-box/constant.Version=${VERSION_SINGBOX}' -X 'runtime.godebugDefault=multipathtcp=0,tlsdemote256ecc=0,x509sslcertoverrideplatform=0' -checklinkname=0" -tags "$TAGS"
 popd

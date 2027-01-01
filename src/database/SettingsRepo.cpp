@@ -165,6 +165,7 @@ namespace Configs {
             {"traffic_graph_smooth", &traffic_graph_smooth},
             {"traffic_graph_markers", &traffic_graph_markers},
             {"exit_country_lookup", &exit_country_lookup},
+            {"url_test_check_stall", &url_test_check_stall},
             {"webdav_use_proxy", &webdav_use_proxy},
         };
 

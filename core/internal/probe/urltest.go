@@ -23,6 +23,10 @@ type URLTestResult struct {
 	Error    error
 	// BatchColoTestTo only: the Cloudflare data center that served the request, e.g. "FRA"; "" when unknown.
 	Colo string
+	// Passed, but freezes under load. Set by CheckStalls, after publish.
+	Stalled bool
+	// What the first request, over a new connection, took.
+	cold time.Duration
 }
 
 func BatchURLTest(ctx context.Context, i Box, outboundTags []string, url string, maxConcurrency int, twice bool, timeout time.Duration) []*URLTestResult {
@@ -37,8 +41,8 @@ func BatchURLTestTo(ctx context.Context, i Box, outboundTags []string, url strin
 }
 
 // Retry only independent desktop latency checks. The mobile UI owns its own retry.
-func DesktopURLTest(ctx context.Context, i Box, outboundTags []string, url string, maxConcurrency int, twice bool, timeout time.Duration, publish func(*URLTestResult)) []*URLTestResult {
-	return batchURLTest(ctx, i, outboundTags, url, maxConcurrency, twice, timeout, publish, twice)
+func DesktopURLTest(ctx context.Context, i Box, outboundTags []string, url string, maxConcurrency int, twice bool, timeout time.Duration, publish func(*URLTestResult), retry bool) []*URLTestResult {
+	return batchURLTest(ctx, i, outboundTags, url, maxConcurrency, twice, timeout, publish, retry)
 }
 
 func batchURLTest(ctx context.Context, i Box, outboundTags []string, url string, maxConcurrency int, twice bool, timeout time.Duration, publish func(*URLTestResult), retry bool, coldAllowance ...time.Duration) []*URLTestResult {
@@ -57,11 +61,12 @@ func batchURLTest(ctx context.Context, i Box, outboundTags []string, url string,
 			if twice && len(coldAllowance) > 0 && coldAllowance[0] > 0 {
 				firstTimeout += coldAllowance[0]
 			}
-			duration, err := urlTestRequests(ctx, client, url, timeout, firstTimeout, twice)
+			duration, cold, err := urlTestRequests(ctx, client, url, timeout, firstTimeout, twice)
 			if retry && retryLatency(ctx, err) {
 				duration, err = urlTest(ctx, client, url, timeout)
+				cold = max(cold, duration)
 			}
-			return &URLTestResult{Duration: duration, Tag: tag, Error: err}
+			return &URLTestResult{Duration: duration, Tag: tag, Error: err, cold: cold}
 		},
 		fail: func(tag string, err error) *URLTestResult {
 			return &URLTestResult{Tag: tag, Error: err}
@@ -70,12 +75,13 @@ func batchURLTest(ctx context.Context, i Box, outboundTags []string, url string,
 	})
 }
 
-func urlTestRequests(ctx context.Context, client *http.Client, url string, timeout, firstTimeout time.Duration, twice bool) (time.Duration, error) {
-	duration, err := urlTest(ctx, client, url, firstTimeout)
+func urlTestRequests(ctx context.Context, client *http.Client, url string, timeout, firstTimeout time.Duration, twice bool) (duration, cold time.Duration, err error) {
+	cold, err = urlTest(ctx, client, url, firstTimeout)
 	if err == nil && twice {
-		return urlTest(ctx, client, url, timeout)
+		duration, err = urlTest(ctx, client, url, timeout)
+		return duration, cold, err
 	}
-	return duration, err
+	return cold, cold, err
 }
 
 // BatchDownloadTestTo is one cold GET per tag that must deliver bodyBytes: a tunnel MTU too large for the path

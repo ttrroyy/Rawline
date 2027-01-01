@@ -451,6 +451,16 @@
             </item>
            </layout>
           </item>
+          <item>
+           <widget class="QCheckBox" name="url_test_check_stall">
+            <property name="toolTip">
+             <string>After a passed test, load 32 KB: some networks freeze a connection after about 16 KB.</string>
+            </property>
+            <property name="text">
+             <string>Detect stalling servers</string>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>

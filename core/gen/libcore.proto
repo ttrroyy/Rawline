@@ -115,6 +115,8 @@ message URLTestResp {
   optional string error = 3 [default = ""];
   // ScanURLTest with trace_colo only: the Cloudflare data center that served the request, e.g. "FRA"; empty when unknown.
   optional string colo = 5 [default = ""];
+  // Passed, but the server freezes under load. Only in the answer of a Test with check_stall, never in QueryURLTest.
+  optional bool stalled = 6 [default = false];
 }
 
 message TestReq {
@@ -142,6 +144,8 @@ message TestReq {
   optional string qwdtt_config = 15 [default = ""];
   // The client's stop count when it launched this probe; see StopTestReq.
   optional int64 stop_epoch = 16;
+  // After a passed test, load 32 KB through the server: some networks let about 16 KB through and then freeze the connection.
+  optional bool check_stall = 17 [default = false];
 }
 
 message TestResp {

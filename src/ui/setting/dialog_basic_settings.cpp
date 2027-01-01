@@ -255,6 +255,7 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     D_LOAD_STRING(test_latency_url)
     D_LOAD_STRING(direct_test_url)
     D_LOAD_BOOL(exit_country_lookup)
+    D_LOAD_BOOL(url_test_check_stall)
     ui->exit_lookup_provider->addItem(tr("Automatic"), Configs_network::ExitLookupAutoId);
     for (const auto &provider : Configs_network::ExitLookupProviders()) ui->exit_lookup_provider->addItem(provider.label, provider.id);
     ui->exit_lookup_provider->setCurrentIndex(
@@ -781,6 +782,7 @@ void DialogBasicSettings::accept() {
     Configs::dataManager->settingsRepo->test_latency_url = ui->test_latency_url->text().trimmed();
     Configs::dataManager->settingsRepo->direct_test_url = ui->direct_test_url->text().trimmed();
     D_SAVE_BOOL(exit_country_lookup)
+    D_SAVE_BOOL(url_test_check_stall)
     Configs::dataManager->settingsRepo->exit_lookup_provider = ui->exit_lookup_provider->currentData().toString();
     D_SAVE_BOOL(disable_tray)
     Configs::dataManager->settingsRepo->proxy_scheme = ui->proxy_scheme->currentText().toLower();

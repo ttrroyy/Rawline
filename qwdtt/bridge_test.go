@@ -340,7 +340,11 @@ func TestWGNetstackTCPAndUDP(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	// Two different ones, and not ones the devices below may be given for their own start.
 	pa, pb := freeUDPPort(t), freeUDPPort(t)
+	for pb == pa {
+		pb = freeUDPPort(t)
+	}
 	b64 := base64.StdEncoding.EncodeToString
 	conf := func(private, public []byte, address string, port int) string {
 		// Configure both listen ports before any handshake can teach the peer an
@@ -357,12 +361,19 @@ func TestWGNetstackTCPAndUDP(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer b.Close()
-	if e = a.IpcSet(fmt.Sprintf("listen_port=%d\n", pa)); e != nil {
+	// The port was free a moment ago; another program's short-lived socket may still sit on it.
+	listen := func(set func(string) error, port int) {
+		var e error
+		for range 20 {
+			if e = set(fmt.Sprintf("listen_port=%d\n", port)); e == nil {
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
 		t.Fatal(e)
 	}
-	if e = b.IpcSet(fmt.Sprintf("listen_port=%d\n", pb)); e != nil {
-		t.Fatal(e)
-	}
+	listen(a.IpcSet, pa)
+	listen(b.IpcSet, pb)
 	netstackRoundTrips(t, an, bn, "10.201.0.2")
 }
 

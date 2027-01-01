@@ -296,6 +296,12 @@ void from_node(const fkyaml::node& node, realityOpts& opts) {
     load_opt(node, "short-id", opts.short_id);
 }
 
+void from_node(const fkyaml::node& node, echOpts& opts) {
+    load_opt(node, "enable", opts.enable);
+    load_opt(node, "config", opts.config);
+    load_opt(node, "query-server-name", opts.query_server_name);
+}
+
 void from_node(const fkyaml::node& node, obfs& opts) {
     load_opt(node, "mode", opts.mode);
     load_opt(node, "host", opts.host);
@@ -484,6 +490,10 @@ void from_node(const fkyaml::node& node, Proxies& p) {
     load_opt(node, "conns", p.conns);
     load_opt(node, "padding-rate", p.padding_rate);
     load_opt(node, "table-type", p.table_type);
+    load_opt(node, "ech-opts", p.ech_opts);
+    load_opt(node, "ca-str", p.ca_str);
+    load_opt(node, "insecure-concurrency", p.insecure_concurrency);
+    load_opt(node, "extra-headers", p.extra_headers);
     if (node.is_mapping() && node.contains("httpmask") && node["httpmask"].is_mapping()) {
         p.httpmask = node["httpmask"].get_value<sudokuHttpMask>();
     }

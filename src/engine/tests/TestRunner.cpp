@@ -74,6 +74,8 @@ namespace {
     constexpr int kTestRunnerTunnelHandshakeMs = 10000;
     constexpr int kTestRunnerCoreMaxConcurrency = 100;
     constexpr int kTestRunnerRpcSlackMs = 30000;
+    // The core's StallTimeout, for a whole batch.
+    constexpr int kTestRunnerStallCheckMs = 15000;
     constexpr int kTestRunnerFinalMaskMinTimeoutMs = 10000;
 
     // Test/IPTest answer only once the whole batch is done, so the deadline covers its worst case.
@@ -230,7 +232,11 @@ void TestRunner::applyUrlResult(const std::shared_ptr<Configs::Profile>& ent, co
                                 const QHash<QString, bool>* vpnConnected) {
     const auto error = QString::fromStdString(res.error.value());
     if (error.isEmpty()) {
-        ent->SetLatency(res.latency_ms.value());
+        ent->SetLatency(res.stalled.value() ? Configs::kLatencyStalled : res.latency_ms.value());
+        if (res.stalled.value()) {
+            MW_show_log(MainWindowTr::tr("[%1] passed the test in %2 ms, but the connection froze while loading 32 KB")
+                            .arg(ent->outbound->DisplayTypeAndName()).arg(res.latency_ms.value()));
+        }
     } else if (testRunnerIsTestAborted(error) || gate_.stopRequested.load()) {
         // A probe a stop or a repeated press cut short failed only because of the stop.
         ent->SetLatency(0);
@@ -315,6 +321,8 @@ void TestRunner::runUrlProbe(const Target& target) {
     const bool relay = !target.qwdttConfig.isEmpty();
     req.test_timeout_ms = relay ? std::clamp(settings->relay_test_timeout_ms, 100, 60000) : settings->url_test_timeout_ms;
     req.stop_epoch = epoch;
+    // A relay's handshake test carries no data, and a tunnel through a call is no place for extra load.
+    req.check_stall = !relay && settings->url_test_check_stall;
 
     // The test box dies with the RPC, so the verdict has to be asked for up front.
     for (auto it = target.tag2entID.cbegin(); it != target.tag2entID.cend(); ++it) {
@@ -338,7 +346,8 @@ void TestRunner::runUrlProbe(const Target& target) {
         // A relay probe may wait for its subscription's turn and sign in to VK before the measured round trip;
         // the core bounds each phase itself and StopTest ends it, so the RPC only guards against a lost core.
         const auto rpcTimeout = relay ? std::clamp(settings->relay_test_timeout_ms, 100, 60000) + kTestRunnerNativeRpcSlackMs
-            : testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 3, testRunnerUsesXray(target), testRunnerStartupAllowanceMs(target.tag2entID, target.entID));
+            : testRunnerBatchRpcTimeoutMs(target.outboundTags.size(), 3, testRunnerUsesXray(target), testRunnerStartupAllowanceMs(target.tag2entID, target.entID)) +
+                  (req.check_stall.value() ? kTestRunnerStallCheckMs : 0);
         result = API::defaultClient->Test(&rpcOK, req, &coreError, rpcTimeout);
     }
     // What the stream already showed; a late poll tick finds the tags gone and drops its copy.
@@ -391,8 +400,8 @@ void TestRunner::runUrlProbe(const Target& target) {
         }
         const auto tag = QString::fromStdString(res.outbound_tag.value());
         if (shown.contains(tag)) {
-            // Already counted; only a VPN endpoint's connect-only verdict can still change it.
-            if (!res.error.value().empty() && testRunnerIsVpnProfile(ent)) {
+            // Already counted; only a VPN endpoint's connect-only verdict or a freeze under load can still change it.
+            if (res.stalled.value() || (!res.error.value().empty() && testRunnerIsVpnProfile(ent))) {
                 applyUrlResult(ent, res, &vpnConnected);
                 if (target.onResult) target.onResult(ent);
                 runOnUiThread([this, entid] { observer_->testedProfilesChanged({entid}); });

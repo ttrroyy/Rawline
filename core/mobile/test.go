@@ -29,6 +29,9 @@ type TestRequest struct {
 	UseDefaultOutbound      bool
 	TestCurrent             bool
 
+	// URL test: whether a server that passes also carries data (the desktop's TestReq.check_stall).
+	CheckStall bool
+
 	TestDownload       bool
 	TestUpload         bool
 	SimpleDownload     bool
@@ -64,6 +67,10 @@ func (r *TestRequest) AddVPNEndpointTag(tag string) {
 func (r *TestRequest) AddXrayFullConfig(config string) {
 	r.xrayFullConfigs = append(r.xrayFullConfigs, config)
 }
+
+// StalledLatency is what URLTestHandler.OnResult reports a second time for a tag that passed but freezes under load.
+// Only with TestRequest.CheckStall, after the results.
+const StalledLatency = -4
 
 type URLTestHandler interface {
 	OnResult(tag string, latencyMs int32, err string)
@@ -138,6 +145,9 @@ func prepareTestEnv(current *Instance, testCurrent bool, platform PlatformInterf
 	if err != nil {
 		return nil, err
 	}
+	releaseCacheFile := probe.IsolateTestBox(&options, runningInstances.Load() > 0)
+	// Runs after the box below is closed.
+	cleanups = append(cleanups, releaseCacheFile)
 	probe.LimitWireGuardWorkers(&options)
 	probe.CollectXrayProbeRoutes(&options, request.XrayConfig, request.xrayFullConfigs).Register(ctx)
 	ctx, cancel := context.WithCancel(ctx)
@@ -147,6 +157,7 @@ func prepareTestEnv(current *Instance, testCurrent bool, platform PlatformInterf
 	})
 	if err != nil {
 		cancel()
+		releaseCacheFile()
 		return nil, E.Cause(err, "create service")
 	}
 	unwind := func() {
@@ -293,13 +304,14 @@ func StartURLTest(current *Instance, platform PlatformInterface, request *TestRe
 	if request.TestCurrent {
 		testCtx = probe.LiveInstance(testCtx)
 	}
-	// A muxed config needs a warm connection; the live instance already is one.
-	twice := !request.TestCurrent
+	// The live instance too: without mux, a lone request also pays for the proxy's handshakes.
+	const twice = true
 	timeout := time.Duration(request.TimeoutMs) * time.Millisecond
 	go func() {
 		defer handler.OnDone()
 		defer env.close()
 		failed := make(map[string]bool, len(env.tags))
+		var results []*probe.URLTestResult
 		newTestReporter(env.tags, probe.URLReporter.Results,
 			func(result *probe.URLTestResult) string { return result.Tag },
 			func(result *probe.URLTestResult) {
@@ -307,8 +319,17 @@ func StartURLTest(current *Instance, platform PlatformInterface, request *TestRe
 				handler.OnResult(result.Tag, int32(result.Duration.Milliseconds()), errorString(result.Error))
 			},
 		).run(func() []*probe.URLTestResult {
-			return probe.BatchURLTest(testCtx, env.box, env.tags, request.URL, int(request.MaxConcurrency), twice, timeout)
+			results = probe.BatchURLTest(testCtx, env.box, env.tags, request.URL, int(request.MaxConcurrency), twice, timeout)
+			return results
 		})
+		if request.CheckStall {
+			probe.CheckStalls(testCtx, env.box, results)
+			for _, result := range results {
+				if result.Stalled {
+					handler.OnResult(result.Tag, StalledLatency, "")
+				}
+			}
+		}
 		// A snapshot before the box closes: the probe already sat out the handshake.
 		for _, tag := range request.vpnEndpointTags {
 			if failed[tag] {

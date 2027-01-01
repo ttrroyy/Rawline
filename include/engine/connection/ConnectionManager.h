@@ -53,6 +53,9 @@ namespace Engine {
 
         void applyPendingRestart();
 
+        // "Restart Core": the profile that runs, or waits for the core, starts again once the new core connects.
+        void restartCore();
+
         // Before CoreSupervisor::start(): the first coreStarted for request.profileId runs exactly this request (as
         // deferStartToCore does).
         void setBootStart(const StartRequest &request);

@@ -267,7 +267,7 @@ namespace Subscription {
             {"masque", {"masque://"}, {"masque"}, {"masque"}},
             {"masque-client", {}, {"masque-client"}, {}},
             {"ssh", {"ssh://"}, {"ssh"}, {"ssh"}},
-            {"naive", {"naive+https://", "naive+quic://"}, {"naive"}, {}},
+            {"naive", {"naive+https://", "naive+quic://"}, {"naive"}, {"naive"}},
         };
 
         const char *typeForScheme(std::string_view link) {
@@ -1754,6 +1754,15 @@ namespace Subscription {
             }
             Validation::Issues issues;
             const bool parsed = scoped([&] { return ent->outbound->ParseFromLink(str); }, issues);
+            if (parsed && ent->outbound->HasTLS()) {
+                // No TLS name and an IP address as the server: other clients send the transport's host, and the core refuses to
+                // start without a name.
+                const auto tls = ent->outbound->GetTLS();
+                if (tls->enabled && !tls->reality->enabled && !tls->insecure && tls->server_name.isEmpty() && IsIpAddress(ent->outbound->server)) {
+                    const auto name = ent->outbound->GetTransport()->host.section(u',', 0, 0).section(u':', 0, 0).trimmed();
+                    if (!name.isEmpty() && !IsIpAddress(name) && Validation::Host(name).isEmpty()) tls->server_name = name;
+                }
+            }
             // One model reads every DNS tunnel link; the profile takes the type of the transport it names.
             if (parsed) {
                 if (const auto *tunnel = dynamic_cast<Configs::dnstunnel *>(ent->outbound.get()); tunnel && tunnel->kind != ent->type) {
