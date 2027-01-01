@@ -284,6 +284,13 @@ func (s *RemoteRuleSet) fetchUsing(ctx context.Context, client *http.Client) err
     ])
     patch_auto_selection(copy)
     patch_masque_handover(copy)
+    # Sharing with the local network can stop on its own while the tunnel goes on (mobile/lan.go).
+    replace_once(copy / 'protocol/mixed/inbound.go', [
+        ('\t"net"\n', '\t"net"\n\t"sync/atomic"\n'),
+        ('\tudpTimeout    time.Duration\n}\n', '\tudpTimeout    time.Duration\n\tclosed        atomic.Bool\n}\n\n'
+         'func (h *Inbound) Close() error {\n\tif h.closed.Swap(true) {\n\t\treturn nil\n\t}\n\treturn h.listener.Close()\n}\n'),
+        ('\tscope.Add(h.listener.Close)\n', '\tscope.Add(h.Close)\n'),
+    ])
     replace_once(copy / 'protocol/tun/inbound.go', [
         ('ForwarderBindInterface: C.IsDarwin,',
          'ForwarderBindInterface: C.IsDarwin || (C.IsAndroid && t.platformInterface != nil),'),
