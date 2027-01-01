@@ -77,7 +77,7 @@ class InterfaceRegressions(unittest.TestCase):
 
     def test_tray_menu_is_see_through_from_birth(self):
         setup = read("src/ui/mainWindow/mainwindow_setup.cpp")
-        made = setup.index("trayMenu = new QMenu();")
+        made = setup.index("trayMenu = new TrayMenu();")
         self.assertLess(setup.index("trayMenu->setAttribute(Qt::WA_TranslucentBackground);"), setup.index("tray->setContextMenu(trayMenu);"))
         self.assertGreater(setup.index("trayMenu->setAttribute(Qt::WA_TranslucentBackground);"), made)
 

@@ -765,7 +765,8 @@ namespace Configs {
 
     QString openconnect::DisplayAddress()
     {
-        return ComposeServer();
+        // Without the query, which holds the camouflage secret of ocserv.
+        return ComposeServer().section('?', 0, 0);
     }
 
     QString openconnect::DisplayType()
