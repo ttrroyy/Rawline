@@ -2314,6 +2314,8 @@ namespace Configs {
         bool adaptWarpToTransport(BuildContext &ctx, const std::shared_ptr<Profile> &warp, bool tcpOnly) {
             if (!tcpOnly) return true;
             if (auto *masque = dynamic_cast<Configs::masque *>(warp->outbound.get())) {
+                // Psiphon needs only TCP from the server, and plain HTTP/2 would go past it and lose the region.
+                if (!masque->handshake_region.isEmpty()) return true;
                 masque->http_version = 2;
                 masque->disable_version_fallback = true;
                 return true;

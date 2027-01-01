@@ -284,7 +284,8 @@ namespace Configs_network {
             const int explicitHttp = (masqueHttpVersion == 2 || masqueHttpVersion == 3) ? masqueHttpVersion : 0;
             if (auto *masque = profile->Masque(); masque != nullptr) {
                 masque->handshake_region = region;
-                masque->detour_handshake_only = handshakeOnly && (region.isEmpty() || serverId >= 0);
+                // Without a server Psiphon only gives the region: the traffic goes directly.
+                masque->detour_handshake_only = handshakeOnly || (!region.isEmpty() && serverId < 0);
                 // Direct to Cloudflare or through Psiphon, NO-SNI gets handshake_failure whereas
                 // masque.cloudflareclient.com succeeds; plain server detours stay NO-SNI first to avoid TLS sniffing.
                 if (!explicitSni.isEmpty() && masque->tls != nullptr) masque->tls->server_name = explicitSni;

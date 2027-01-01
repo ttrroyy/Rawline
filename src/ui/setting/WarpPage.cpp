@@ -413,8 +413,10 @@ void WarpPage::refresh() {
     const auto serverName = server != nullptr && server->outbound != nullptr ? QStringLiteral("«%1»").arg(server->outbound->name) : RuText("сервер");
     if (on && used == INT_MIN) path->setText(RuText("Включено, но WARP не выбран: подключение не запустится. Выберите WARP ниже или добавьте новый."));
     else if (const auto warp = on ? warpPageProfile(used) : nullptr; warp != nullptr && warp->Masque() != nullptr && warp->Masque()->detour_handshake_only)
-        path->setText(RuText("Сейчас: вы → WARP «%2» → сайт. Регион даёт %1, трафик через него не идёт.")
-                          .arg(serverName, chosen->currentText().section(QStringLiteral(" · "), 0, 0)));
+        path->setText((warp->Masque()->handshake_region.isEmpty()
+                           ? RuText("Сейчас: вы → WARP «%2» → сайт. Регион даёт %1, трафик через него не идёт.")
+                           : RuText("Сейчас: вы → WARP «%2» → сайт. Регион даёт Psiphon (%1), трафик через него не идёт."))
+                          .arg(warp->Masque()->handshake_region.isEmpty() ? serverName : warp->Masque()->handshake_region, chosen->currentText().section(QStringLiteral(" · "), 0, 0)));
     else if (on) path->setText(RuText("Сейчас: вы → %1 → WARP «%2» → сайт").arg(serverName, chosen->currentText().section(QStringLiteral(" · "), 0, 0)));
     else path->setText(RuText("Сейчас: вы → %1 → сайт. WARP не участвует.").arg(serverName));
     loading = false;
