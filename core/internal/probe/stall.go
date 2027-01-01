@@ -24,6 +24,8 @@ const (
 	StallTimeout = 15 * time.Second
 )
 
+var stallTurn = make(chan struct{}, 1)
+
 var stallURLs = [2]string{
 	"http://speed.cloudflare.com/__down?bytes=32768",
 	"http://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js",
@@ -34,6 +36,13 @@ var stallURLs = [2]string{
 func CheckStalls(ctx context.Context, i Box, results []*URLTestResult) {
 	ctx, cancel := context.WithTimeout(ctx, StallTimeout)
 	defer cancel()
+	// One batch at a time: each tells a silent server from a crowded link by its own loads alone.
+	select {
+	case stallTurn <- struct{}{}:
+		defer func() { <-stallTurn }()
+	case <-ctx.Done():
+		return
+	}
 	outbounds := service.FromContext[adapter.OutboundManager](i.Context())
 	batch := &stallBatch{}
 	batch.waiting = slices.DeleteFunc(slices.Clone(results), func(r *URLTestResult) bool { return r.Error != nil })
