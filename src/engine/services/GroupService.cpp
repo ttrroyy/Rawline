@@ -70,6 +70,16 @@ namespace Engine::GroupService {
         return std::nullopt;
     }
 
+    void Reorder(const QList<int> &order) {
+        ENGINE_CHECK_MAIN_THREAD();
+        auto whole = order;
+        for (const int id : Configs::dataManager->groupsRepo->GetGroupsTabOrder()) {
+            if (!whole.contains(id)) whole << id;
+        }
+        Configs::dataManager->groupsRepo->SetGroupsTabOrder(whole);
+        EngineEvents::GroupTabOrderChanged();
+    }
+
     std::optional<ServiceError> Update(int groupId, const UpdateDone &done) {
         ENGINE_CHECK_MAIN_THREAD();
         const auto group = Configs::dataManager->groupsRepo->GetGroup(groupId);

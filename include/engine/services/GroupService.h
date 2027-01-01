@@ -24,6 +24,9 @@ namespace Engine::GroupService {
     // Main thread. Adds the group at the end of the tab order and emits GroupsChanged.
     std::optional<ServiceError> Add(const NewGroup &spec, int *groupId);
 
+    // Main thread. Stores the tab order and emits GroupTabOrderChanged; groups missing from order keep their order after it.
+    void Reorder(const QList<int> &order);
+
     using UpdateDone = std::function<void(const Subscription::UpdateOutcome &outcome)>;
 
     // Main thread. Refreshes a subscription group quietly (log only); done runs on the main thread. An update of a group

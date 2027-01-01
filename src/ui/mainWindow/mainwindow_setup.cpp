@@ -24,6 +24,7 @@
 #include "include/api/remote/Router.hpp"
 #include "include/api/remote/Server.hpp"
 #include "include/engine/autoselector/AutoSelectorController.h"
+#include "include/engine/services/GroupService.h"
 #include "include/engine/tests/TestRunner.h"
 
 #include <QMenu>
@@ -236,6 +237,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         ui->actionAllow_LAN->setChecked(QStringList{"::", "0.0.0.0"}.contains(settings->inbound_address));
     };
 
+    const auto shownTabOrder = [this] {
+        const auto *tabBar = ui->tabWidget->tabBar();
+        QList<int> order;
+        for (int i = 0; i < tabBar->count(); i++) order << tabBar->tabData(i).toInt();
+        return order;
+    };
+
     // AutoConnection, like the old runOnUiThread hop: direct for emits on the main thread, queued from workers.
     auto *engineEvents = Engine::EngineEvents::instance();
     connect(engineEvents, &Engine::EngineEvents::groupCreated, this, [this](int gid) {
@@ -251,6 +259,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     });
     connect(engineEvents, &Engine::EngineEvents::groupsChanged, this, [this] {
         dialog_message_impl(MwMessage::GroupsChanged, {});
+    });
+    connect(engineEvents, &Engine::EngineEvents::groupTabOrderChanged, this, [this, shownTabOrder] {
+        // Also emitted while a tab is being dragged, which a rebuild would interrupt.
+        if (shownTabOrder() != Configs::dataManager->groupsRepo->GetGroupsTabOrder()) refresh_groups();
     });
     connect(engineEvents, &Engine::EngineEvents::profilesRemoved, this, [this](const QList<int> &) {
         refresh_proxy_list({}, true, RefreshAnchor::Removal);
@@ -366,11 +378,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->toolButton_startstop->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->toolButton_startstop, &QWidget::customContextMenuRequested, this, [this] { show_startstop_menu(); });
     connect(ui->tabWidget->tabBar(), &QTabBar::tabMoved, this, [=,this](int from, int to) {
-        QList<int> tabOrder;
-        for (int i = 0; i < ui->tabWidget->tabBar()->count(); i++) {
-            tabOrder += ui->tabWidget->tabBar()->tabData(i).toInt();
-        }
-        Configs::dataManager->groupsRepo->SetGroupsTabOrder(tabOrder);
+        Engine::GroupService::Reorder(shownTabOrder());
         on_tabWidget_currentChanged(ui->tabWidget->tabBar()->currentIndex());
     });
     // Carries profile names and the exit lookup service's answer; as AutoText a tag on the first line renders it all as HTML.

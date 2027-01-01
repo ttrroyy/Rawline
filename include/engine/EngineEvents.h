@@ -23,6 +23,7 @@ namespace Engine {
         static void ExtraCoreExited();
         static void NativeStage(const QString &text);
         static void GroupsChanged();
+        static void GroupTabOrderChanged();
         static void ProfilesRemoved(const QList<int> &profileIds);
         static void ProfilesChanged(const QList<int> &profileIds);
         static void RoutesChanged();
@@ -44,6 +45,8 @@ namespace Engine {
         void nativeStage(const QString &text);
         // Groups were added, deleted or repaired outside the window.
         void groupsChanged();
+        // The groups themselves are unchanged; only their place in the tab strip is.
+        void groupTabOrderChanged();
         void profilesRemoved(const QList<int> &profileIds);
         // Profiles were edited outside the window.
         void profilesChanged(const QList<int> &profileIds);
