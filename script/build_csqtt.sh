@@ -11,8 +11,12 @@ python3 script/prepare_csqtt_compat.py csqtt-compat-source
 community_revision=cdea5ccda317a5c2398b89b135cd47719ecca81d
 python3 script/fetch_pinned_source.py https://github.com/Afteroid/csqttr.git "$community_revision" csqttr-source
 python3 script/prepare_csqtt.py csqttr-source
-# CSQTT 2.6 by SanityProtocol (swg-panel): its server answers only DTLS sessions whose keys are bound to the password.
-sanity_revision=c0f5605868fc29165a10fc330d927903343cd9b8
+# csqttr 3.0.0 speaks another handshake than 2.5.3, so each has a client of its own.
+csqttr3_revision=8cc217a2c486c5bd69ae845be1d8f9f33e332c26
+python3 script/fetch_pinned_source.py https://github.com/Afteroid/csqttr.git "$csqttr3_revision" csqttr3-source
+python3 script/prepare_csqttr3.py csqttr3-source
+# Sanity: CSQTT 2.6 by SanityProtocol (swg-panel): its server answers only DTLS sessions whose keys are bound to the password.
+sanity_revision=2f2b8554effc9ca076aa5fa37bea84dcd21f5f7d
 python3 script/fetch_pinned_source.py https://github.com/SanityProtocol/csqtt.git "$sanity_revision" csqtt26-source
 python3 script/prepare_csqtt.py csqtt26-source
 rustup toolchain install 1.97.1 --profile minimal
@@ -40,6 +44,7 @@ if [ "$RUNNER_OS" = macOS ]; then export MACOSX_DEPLOYMENT_TARGET=10.15; fi
 cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path csqtt-source/rust-client/Cargo.toml
 cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path csqtt-compat-source/rust-client/Cargo.toml
 cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path csqttr-source/rust-client/Cargo.toml
+cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path csqttr3-source/rust-client/Cargo.toml
 cargo +1.97.1 build $build_std --release --locked --target "$target" --manifest-path csqtt26-source/rust-client/Cargo.toml
 mkdir -p csqtt-artifact
 extension=''
@@ -59,11 +64,17 @@ cp csqttr-source/LICENSE csqtt-artifact/CSQTTR-LICENSE
 printf '%s\n' 'Original source: https://github.com/Afteroid/csqttr' "Revision: $community_revision" 'Desktop changes: script/prepare_csqtt.py' > csqtt-artifact/CSQTTR-SOURCE
 tar -czf csqtt-artifact/csqttr-source.tar.gz --exclude=target --exclude=.git -C csqttr-source rust-client shared LICENSE
 
+cp "csqttr3-source/rust-client/target/$target/release/client$extension" "csqtt-artifact/csqttr3-transport$extension"
+# The release carries no licence file; its sources name the licence of 2.5.3.
+cp csqttr-source/LICENSE csqtt-artifact/CSQTTR3-LICENSE
+printf '%s\n' 'Original source: https://github.com/Afteroid/csqttr (3.0.0)' "Revision: $csqttr3_revision" 'Desktop changes: script/prepare_csqttr3.py' > csqtt-artifact/CSQTTR3-SOURCE
+tar -czf csqtt-artifact/csqttr3-source.tar.gz --exclude=target --exclude=.git -C csqttr3-source rust-client
+
 cp "csqtt26-source/rust-client/target/$target/release/client$extension" "csqtt-artifact/csqtt26-transport$extension"
 if [ "$RUNNER_OS" = Windows ]; then
-    bash script/check_static_crt.sh csqtt-artifact/{csqtt-transport,csqtt-compat,csqttr-transport,csqtt26-transport}.exe
-    if [ "${RAWLINE_WIN7:-}" = 1 ]; then bash script/check_win7_imports.sh csqtt-artifact/{csqtt-transport,csqtt-compat,csqttr-transport,csqtt26-transport}.exe; fi
+    bash script/check_static_crt.sh csqtt-artifact/{csqtt-transport,csqtt-compat,csqttr-transport,csqttr3-transport,csqtt26-transport}.exe
+    if [ "${RAWLINE_WIN7:-}" = 1 ]; then bash script/check_win7_imports.sh csqtt-artifact/{csqtt-transport,csqtt-compat,csqttr-transport,csqttr3-transport,csqtt26-transport}.exe; fi
 fi
 cat csqtt26-source/LICENSE csqtt26-source/NOTICE > csqtt-artifact/CSQTT26-LICENSE
-printf '%s\n' 'Original source: https://github.com/SanityProtocol/csqtt (2.6.0)' "Revision: $sanity_revision" 'Desktop changes: script/prepare_csqtt.py' > csqtt-artifact/CSQTT26-SOURCE
+printf '%s\n' 'Original source: https://github.com/SanityProtocol/csqtt (2.6.1)' "Revision: $sanity_revision" 'Desktop changes: script/prepare_csqtt.py' > csqtt-artifact/CSQTT26-SOURCE
 tar -czf csqtt-artifact/csqtt26-source.tar.gz --exclude=target --exclude=.git -C csqtt26-source rust-client shared LICENSE NOTICE

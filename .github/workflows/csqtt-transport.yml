@@ -92,33 +92,22 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, windows-latest, macos-15]
+        include:
+          - { engine: csqtt, repository: ttrroyy/MRTT, revision: 2066156119a5afe7d63e104aefdc8e0849999d03, prepare: prepare_csqtt.py }
+          - { engine: csqttr3, repository: Afteroid/csqttr, revision: 8cc217a2c486c5bd69ae845be1d8f9f33e332c26, prepare: prepare_csqttr3.py }
+          - { engine: csqtt26, repository: SanityProtocol/csqtt, revision: 2f2b8554effc9ca076aa5fa37bea84dcd21f5f7d, prepare: prepare_csqtt.py }
+        engine: [csqtt, csqttr3, csqtt26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Fetch pinned original CSQTT
+      - name: Fetch the pinned engine and prepare it
         shell: bash
         run: |
-          python3 script/fetch_pinned_source.py https://github.com/ttrroyy/MRTT.git 2066156119a5afe7d63e104aefdc8e0849999d03 csqtt-source
-          python3 script/prepare_csqtt.py csqtt-source
+          python3 script/fetch_pinned_source.py https://github.com/${{ matrix.repository }}.git ${{ matrix.revision }} source
+          python3 script/${{ matrix.prepare }} source
       - name: Install Rust
         shell: bash
         run: rustup toolchain install 1.97.1 --profile minimal
-      - name: Build original transport with desktop I/O
+      - name: The engine's own tests
         shell: bash
-        run: |
-          cargo +1.97.1 test --locked --manifest-path csqtt-source/rust-client/Cargo.toml
-          cargo +1.97.1 build --release --locked --manifest-path csqtt-source/rust-client/Cargo.toml
-          mkdir -p csqtt-artifact
-          if [ "$RUNNER_OS" = Windows ]; then
-            cp csqtt-source/rust-client/target/release/client.exe csqtt-artifact/csqtt-transport.exe
-          else
-            cp csqtt-source/rust-client/target/release/client csqtt-artifact/csqtt-transport
-          fi
-          cp csqtt-source/LICENSE csqtt-artifact/CSQTT-LICENSE
-          printf '%s\n' 'Original source: https://github.com/ttrroyy/MRTT (legacy-2.5.0)' 'Revision: 2066156119a5afe7d63e104aefdc8e0849999d03' 'Desktop changes: script/prepare_csqtt.py in Rawline' > csqtt-artifact/CSQTT-SOURCE
-          tar -czf csqtt-artifact/csqtt-source.tar.gz --exclude=target --exclude=.git -C csqtt-source rust-client shared LICENSE
-      - uses: actions/upload-artifact@v7.0.1
-        with:
-          name: csqtt-transport-${{ runner.os }}-${{ runner.arch }}
-          path: csqtt-artifact
-          if-no-files-found: error
+        run: cargo +1.97.1 test --locked --manifest-path source/rust-client/Cargo.toml -- --test-threads=1

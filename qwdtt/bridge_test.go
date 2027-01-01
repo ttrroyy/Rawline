@@ -239,6 +239,7 @@ func netstackRoundTrips(t *testing.T, network *netstack.Net, peer *netstack.Net,
 	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
 	payload := bytes.Repeat([]byte("netstack"), 1<<19)
 	uploaded := make(chan error, 1)
+	started := time.Now()
 	go func() {
 		// Hide bytes.Reader.WriteTo so the uploader uses the same chunks as a typical relay.
 		reader := struct{ io.Reader }{bytes.NewReader(payload)}
@@ -251,6 +252,11 @@ func netstackRoundTrips(t *testing.T, network *netstack.Net, peer *netstack.Net,
 	}
 	if err := <-uploaded; err != nil {
 		t.Fatalf("netstack TCP bulk write: %v", err)
+	}
+	if s := stackOf(network); s != nil {
+		sent := s.Stats().TCP
+		t.Logf("4 MB there and back in %v: %d segments, %d sent again, %d timeouts", time.Since(started).Round(time.Millisecond),
+			sent.SegmentsSent.Value(), sent.Retransmits.Value(), sent.Timeouts.Value())
 	}
 	if !bytes.Equal(echo, payload) {
 		t.Fatal("netstack TCP bulk transfer changed the payload")
@@ -267,7 +273,8 @@ func netstackRoundTrips(t *testing.T, network *netstack.Net, peer *netstack.Net,
 			_, _ = u.WriteTo(b[:n], a)
 		}
 	}()
-	d, e := network.DialContext(ctx, "udp", net.JoinHostPort(peerIP, "30053"))
+	// Its own time: on a slow machine the transfer above takes more than the context has.
+	d, e := network.DialContext(context.Background(), "udp", net.JoinHostPort(peerIP, "30053"))
 	if e != nil {
 		t.Fatal(e)
 	}

@@ -233,7 +233,7 @@ namespace Engine {
                 QString nativeName;
                 if (extraCore.args.startsWith("-csqtt-config")) {
                     const auto variant = config.value("protocol_variant").toString();
-                    nativeName = variant == "compat" ? "csqtt-compat" : variant == "csqttr" ? "csqttr-transport" : variant == "csqtt26" ? "csqtt26-transport" : "csqtt-transport";
+                    nativeName = variant == "compat" ? "csqtt-compat" : variant == "csqttr" ? "csqttr-transport" : variant == "csqttr3" ? "csqttr3-transport" : variant == "csqtt26" ? "csqtt26-transport" : "csqtt-transport";
                 } else if (extraCore.args.startsWith("-wdttplus-config")) {
                     nativeName = "wdttplus-client";
                 } else if (config.value("backend") == "mrtt" && config.value("binding").isObject()) {

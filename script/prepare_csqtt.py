@@ -1,11 +1,11 @@
-"""Adapt the I/O of CSQTT 2.5.0 Legacy, CSQTTR 2.5.3 and CSQTT 2.6.0; leave its transport/captcha code intact."""
+"""Adapt the I/O of CSQTT 2.5.0 Legacy, csqttr 2.5.3 and Sanity 2.6.1; leave its transport/captcha code intact."""
 from pathlib import Path
 import subprocess
 import sys
 
 REVISION = "2066156119a5afe7d63e104aefdc8e0849999d03"
 root = Path(sys.argv[1])
-SANITY = "c0f5605868fc29165a10fc330d927903343cd9b8"  # SanityProtocol/csqtt 2.6.0
+SANITY = "2f2b8554effc9ca076aa5fa37bea84dcd21f5f7d"  # SanityProtocol/csqtt 2.6.1
 HEAD = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
 assert HEAD in (REVISION, "cdea5ccda317a5c2398b89b135cd47719ecca81d", SANITY)
 main = root / "rust-client/main.rs"

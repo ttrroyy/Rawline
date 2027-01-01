@@ -29,9 +29,9 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     password->setEchoMode(QLineEdit::Normal);
     form->addRow(tr("Password"), password);
     version = new QComboBox(this);
-    version->addItem(QStringLiteral("CSQTT 2.5.0"), "2.5.0"); version->addItem(QStringLiteral("CSQTTR 2.5.3"), "2.5.3"); version->addItem(QStringLiteral("CSQTTR 3.0"), "3.0.0"); version->addItem(QStringLiteral("CSQTT 2.6 (SanityProtocol)"), "2.6.0"); version->addItem(QStringLiteral("CSQTT 2.1.9"), "2.1.9");
-    version->setToolTip(RuText("Версия клиента CSQTT, с которой работает сервер. 2.6 нужна серверам SanityProtocol и swg-panel. 2.1.9 привязывает сессию к устройству."));
-    form->addRow(RuText("Версия CSQTT"), version);
+    version->addItem(QStringLiteral("CSQTT 2.5.0"), "2.5.0"); version->addItem(QStringLiteral("CSQTT 2.1.9"), "2.1.9"); version->addItem(QStringLiteral("csqttr 3.0"), "3.0.0"); version->addItem(QStringLiteral("csqttr 2.5.3"), "2.5.3"); version->addItem(QStringLiteral("Sanity"), "2.6.0");
+    version->setToolTip(RuText("Движок, с которым работает сервер: по ссылке его не отличить. Sanity — серверы SanityProtocol и swg-panel, csqttr — серверы Afteroid. CSQTT 2.1.9 привязывает сессию к устройству."));
+    form->addRow(RuText("Движок"), version);
     // Every account mode uses the shared qWDTT binding; a link may supply its own Auto JS token.
     hashSource = new QComboBox(this);
     hashSource->setObjectName("csqttHashSource");
@@ -132,7 +132,7 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     dpiSplit = new QComboBox(this);
     dpiSplit->addItem(RuText("Выключено"), "off"); dpiSplit->addItem(RuText("Лёгкое"), "light");
     dpiSplit->addItem(RuText("Среднее"), "medium"); dpiSplit->addItem(RuText("Сильное"), "heavy");
-    dpiSplit->setToolTip(RuText("Дробит начало TURN-соединения TCP/TLS. Работает в CSQTT 2.6."));
+    dpiSplit->setToolTip(RuText("Дробит начало TURN-соединения TCP/TLS. Работает в движке Sanity."));
     form->addRow(RuText("Дробление TCP/TLS"), dpiSplit);
     const auto updateVersionOptions = [this] {
         const auto ver = version->currentData().toString();

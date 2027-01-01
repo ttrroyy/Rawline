@@ -20,6 +20,10 @@ func stackOf(network *netstack.Net) *stack.Stack {
 	return (*stack.Stack)(unsafe.Pointer(field.Pointer()))
 }
 
+// Not more: netstack's own queue holds 1024 packets and a relay some dozens, and what overflows them is lost.
+// With 8 MB one upload over many relays stood still.
+var netstackSendMost = 4 << 20
+
 // tuneNetstack keeps adaptive receive windows and larger TCP buffers for the relay path.
 // Keep the stack's default congestion control: forcing CUBIC stalls sustained uploads
 // in the gVisor version used by this netstack.
@@ -32,9 +36,7 @@ func tuneNetstack(network *netstack.Net) {
 	moderate := tcpip.TCPModerateReceiveBufferOption(true)
 	nodelay := tcpip.TCPDelayEnabled(false)
 	receive := tcpip.TCPReceiveBufferSizeRangeOption{Min: 4 << 10, Default: 1 << 20, Max: 8 << 20}
-	// Not more: netstack's own queue holds 1024 packets and a relay some dozens, and what overflows them is lost.
-	// With 8 MB one upload over many relays stood still; 4 MB keeps high-BDP TURN links fed without stalling.
-	send := tcpip.TCPSendBufferSizeRangeOption{Min: 4 << 10, Default: 1 << 20, Max: 4 << 20}
+	send := tcpip.TCPSendBufferSizeRangeOption{Min: 4 << 10, Default: 1 << 20, Max: netstackSendMost}
 	// Relays answer unevenly, and reorder.go keeps a young gap back for a while: with netstack's 200 ms one upload was
 	// taken for lost some twenty times in 8 s and stood still.
 	patience := tcpip.TCPMinRTOOption(600 * time.Millisecond)

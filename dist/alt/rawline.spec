@@ -64,7 +64,7 @@ rm -f "%buildroot%_libexecdir/%name/Rawline.debug"
 
 for binary in \
     Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc \
-    openflux openfluxkey csqtt-transport csqttr-transport csqtt-compat \
+    openflux openfluxkey csqtt-transport csqttr-transport csqttr3-transport csqtt26-transport csqtt-compat \
     mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass \
     slipstream-client aivpn-client wdttplus-client sstp-client; do
     if [ -f "%buildroot%_libexecdir/%name/$binary" ]; then

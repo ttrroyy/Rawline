@@ -478,7 +478,7 @@ jobs:
         run: |
           extension=''
           if [ "$RUNNER_OS" = Windows ]; then extension=.exe; fi
-          programs="csqtt-transport csqtt-compat csqttr-transport csqtt26-transport aivpn-client slipstream-client psiphon-tunnel-core"
+          programs="csqtt-transport csqtt-compat csqttr-transport csqttr3-transport csqtt26-transport aivpn-client slipstream-client psiphon-tunnel-core"
           for program in $programs; do test -s "csqtt-artifact/$program$extension"; done
       - name: Keep the transport programs for the next build
         if: steps.transports.outputs.cache-hit != 'true'
@@ -775,7 +775,7 @@ jobs:
           pacman -U --noconfirm ./*.pkg.tar.zst
           namcap ./*.pkg.tar.zst > namcap.log
           desktop-file-validate /usr/share/applications/Rawline.desktop
-          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt26-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass  slipstream-client aivpn-client wdttplus-client sstp-client; do
+          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqttr3-transport csqtt26-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass  slipstream-client aivpn-client wdttplus-client sstp-client; do
             ldd "/usr/lib/rawline/$binary" >> dependencies.log 2>&1 || true
           done
           find /usr/lib/rawline/usr/plugins -name '*.so' -exec ldd '{}' \; >> dependencies.log 2>&1
@@ -838,7 +838,7 @@ jobs:
           sisyphus_check --no-check=packager,changelog,gpg,buildhost --files "$RPM_FILE" > alt-build/sisyphus_check.log 2>&1
           apt-get install -y "$RPM_FILE"
           desktop-file-validate /usr/share/applications/Rawline.desktop
-          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqtt26-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass slipstream-client aivpn-client wdttplus-client sstp-client; do
+          for binary in Rawline RawlineCore RawlineUpdater qwdtt freeturn-client olcrtc openflux openfluxkey csqtt-transport csqttr-transport csqttr3-transport csqtt26-transport csqtt-compat mrtt-transport mdtt-client dnstun masterdns cottendns soar s3bypass slipstream-client aivpn-client wdttplus-client sstp-client; do
             if [ -f "/usr/lib/rawline/$binary" ]; then
               ldd "/usr/lib/rawline/$binary" >> alt-build/dependencies.log 2>&1 || true
             fi

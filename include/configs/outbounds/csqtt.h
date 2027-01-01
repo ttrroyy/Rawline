@@ -26,10 +26,10 @@ public:
     QString customTurnIps;
     QString vkAnonPath = "vkcalls";
     QString captchaMode = "auto";
-    // CSQTT 2.6 over TCP/TLS: how the first bytes of the stream are written (off, light, medium, heavy).
+    // Sanity over TCP/TLS: how the first bytes of the stream are written (off, light, medium, heavy).
     QString dpiSplit = "off";
-    // The client the server speaks: "2.5.0" (2.5.x), "2.6.0" (SanityProtocol, DTLS keys bound to the password)
-    // or "2.1.9", the original device-bound protocol.
+    // The client the server speaks: "2.5.0" (2.5.x), "2.5.3" and "3.0.0" (csqttr), "2.6.0" (Sanity, DTLS keys
+    // bound to the password) or "2.1.9", the original device-bound protocol.
     QString version = "2.5.0";
     QString deviceID;
     // VK Teams instead of a VK account: the bridge takes TURN from a guest VK Teams call (qwdtt/turn_account.go).
@@ -46,7 +46,7 @@ public:
     QJsonObject ExportIdentity() override;
     QString ExportToLink() override;
     QString DisplayType() override {
-        const char *head = version == "2.1.9" ? "CSQTT 2.1.9 (" : version == "2.5.3" ? "CSQTTR 2.5.3 (" : version == "3.0.0" ? "CSQTTR 3.0 (" : version == "2.6.0" ? "CSQTT 2.6 (" : "CSQTT 2.5.0 (";
+        const char *head = version == "2.1.9" ? "CSQTT 2.1.9 (" : version == "2.5.3" ? "csqttr 2.5.3 (" : version == "3.0.0" ? "csqttr 3.0 (" : version == "2.6.0" ? "Sanity (" : "CSQTT 2.5.0 (";
         return QString::fromLatin1(head) + turnTransport.toUpper() + ")";
     }
     SecurityInfo GetSecurity() override { return {"CSQTT " + srtpMode.toUpper(), "TURN " + turnTransport.toUpper(), SecurityLevel::Secure}; }
