@@ -1,4 +1,4 @@
-"""csqttr 3.0.0 (Afteroid/csqttr): its backend/ is a library of a phone app. Make it the client program the qWDTT bridge
+"""csqttr 3.1.0 (Afteroid/csqttr): its backend/ is a library of a phone app. Make it the client program the qWDTT bridge
 starts, as the other CSQTT engines are: the private configuration in, log lines and events out, orders on stdin.
 
 usage: prepare_csqttr3.py <csqttr checkout>   -> rust-client/ with main.rs in it
@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-REVISION = "8cc217a2c486c5bd69ae845be1d8f9f33e332c26"  # v3.0.0
+REVISION = "7ec0635c5e351e4954d28dea8478fc70f357cfeb"  # v3.1.0
 root = Path(sys.argv[1])
 assert subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip() == REVISION
 client = root / "rust-client"

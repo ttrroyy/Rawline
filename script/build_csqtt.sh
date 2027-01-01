@@ -11,8 +11,8 @@ python3 script/prepare_csqtt_compat.py csqtt-compat-source
 community_revision=cdea5ccda317a5c2398b89b135cd47719ecca81d
 python3 script/fetch_pinned_source.py https://github.com/Afteroid/csqttr.git "$community_revision" csqttr-source
 python3 script/prepare_csqtt.py csqttr-source
-# csqttr 3.0.0 speaks another handshake than 2.5.3, so each has a client of its own.
-csqttr3_revision=8cc217a2c486c5bd69ae845be1d8f9f33e332c26
+# csqttr 3.1.0 speaks another handshake than 2.5.3, so each has a client of its own.
+csqttr3_revision=7ec0635c5e351e4954d28dea8478fc70f357cfeb
 python3 script/fetch_pinned_source.py https://github.com/Afteroid/csqttr.git "$csqttr3_revision" csqttr3-source
 python3 script/prepare_csqttr3.py csqttr3-source
 # Sanity: CSQTT 2.6 by SanityProtocol (swg-panel): its server answers only DTLS sessions whose keys are bound to the password.
@@ -67,7 +67,7 @@ tar -czf csqtt-artifact/csqttr-source.tar.gz --exclude=target --exclude=.git -C 
 cp "csqttr3-source/rust-client/target/$target/release/client$extension" "csqtt-artifact/csqttr3-transport$extension"
 # The release carries no licence file; its sources name the licence of 2.5.3.
 cp csqttr-source/LICENSE csqtt-artifact/CSQTTR3-LICENSE
-printf '%s\n' 'Original source: https://github.com/Afteroid/csqttr (3.0.0)' "Revision: $csqttr3_revision" 'Desktop changes: script/prepare_csqttr3.py' > csqtt-artifact/CSQTTR3-SOURCE
+printf '%s\n' 'Original source: https://github.com/Afteroid/csqttr (3.1.0)' "Revision: $csqttr3_revision" 'Desktop changes: script/prepare_csqttr3.py' > csqtt-artifact/CSQTTR3-SOURCE
 tar -czf csqtt-artifact/csqttr3-source.tar.gz --exclude=target --exclude=.git -C csqttr3-source rust-client
 
 cp "csqtt26-source/rust-client/target/$target/release/client$extension" "csqtt-artifact/csqtt26-transport$extension"

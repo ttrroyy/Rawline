@@ -94,7 +94,7 @@ jobs:
         os: [ubuntu-22.04, windows-latest, macos-15]
         include:
           - { engine: csqtt, repository: ttrroyy/MRTT, revision: 2066156119a5afe7d63e104aefdc8e0849999d03, prepare: prepare_csqtt.py }
-          - { engine: csqttr3, repository: Afteroid/csqttr, revision: 8cc217a2c486c5bd69ae845be1d8f9f33e332c26, prepare: prepare_csqttr3.py }
+          - { engine: csqttr3, repository: Afteroid/csqttr, revision: 7ec0635c5e351e4954d28dea8478fc70f357cfeb, prepare: prepare_csqttr3.py }
           - { engine: csqtt26, repository: SanityProtocol/csqtt, revision: 2f2b8554effc9ca076aa5fa37bea84dcd21f5f7d, prepare: prepare_csqtt.py }
         engine: [csqtt, csqttr3, csqtt26]
     runs-on: ${{ matrix.os }}

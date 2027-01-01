@@ -29,7 +29,7 @@ EditCSQTT::EditCSQTT(QWidget *parent) : QWidget(parent) {
     password->setEchoMode(QLineEdit::Normal);
     form->addRow(tr("Password"), password);
     version = new QComboBox(this);
-    version->addItem(QStringLiteral("CSQTT 2.5.0"), "2.5.0"); version->addItem(QStringLiteral("CSQTT 2.1.9"), "2.1.9"); version->addItem(QStringLiteral("csqttr 3.0"), "3.0.0"); version->addItem(QStringLiteral("csqttr 2.5.3"), "2.5.3"); version->addItem(QStringLiteral("Sanity"), "2.6.0");
+    version->addItem(QStringLiteral("CSQTT 2.5.0"), "2.5.0"); version->addItem(QStringLiteral("CSQTT 2.1.9"), "2.1.9"); version->addItem(QStringLiteral("csqttr 3.1"), "3.0.0"); version->addItem(QStringLiteral("csqttr 2.5.3"), "2.5.3"); version->addItem(QStringLiteral("Sanity"), "2.6.0");
     version->setToolTip(RuText("Движок, с которым работает сервер: по ссылке его не отличить. Sanity — серверы SanityProtocol и swg-panel, csqttr — серверы Afteroid. CSQTT 2.1.9 привязывает сессию к устройству."));
     form->addRow(RuText("Движок"), version);
     // Every account mode uses the shared qWDTT binding; a link may supply its own Auto JS token.

@@ -46,7 +46,7 @@ public:
     QJsonObject ExportIdentity() override;
     QString ExportToLink() override;
     QString DisplayType() override {
-        const char *head = version == "2.1.9" ? "CSQTT 2.1.9 (" : version == "2.5.3" ? "csqttr 2.5.3 (" : version == "3.0.0" ? "csqttr 3.0 (" : version == "2.6.0" ? "Sanity (" : "CSQTT 2.5.0 (";
+        const char *head = version == "2.1.9" ? "CSQTT 2.1.9 (" : version == "2.5.3" ? "csqttr 2.5.3 (" : version == "3.0.0" ? "csqttr 3.1 (" : version == "2.6.0" ? "Sanity (" : "CSQTT 2.5.0 (";
         return QString::fromLatin1(head) + turnTransport.toUpper() + ")";
     }
     SecurityInfo GetSecurity() override { return {"CSQTT " + srtpMode.toUpper(), "TURN " + turnTransport.toUpper(), SecurityLevel::Secure}; }

@@ -12,7 +12,7 @@ jobs:
           - { engine: csqtt, repository: ttrroyy/MRTT, revision: 2066156119a5afe7d63e104aefdc8e0849999d03, prepare: prepare_csqtt.py }
           - { engine: csqtt-compat, repository: ttrroyy/MRTT, revision: 446293aa2e873ac5323ef6fd2316d9b81d966c11, prepare: prepare_csqtt_compat.py }
           - { engine: csqttr, repository: Afteroid/csqttr, revision: cdea5ccda317a5c2398b89b135cd47719ecca81d, prepare: prepare_csqtt.py }
-          - { engine: csqttr3, repository: Afteroid/csqttr, revision: 8cc217a2c486c5bd69ae845be1d8f9f33e332c26, prepare: prepare_csqttr3.py }
+          - { engine: csqttr3, repository: Afteroid/csqttr, revision: 7ec0635c5e351e4954d28dea8478fc70f357cfeb, prepare: prepare_csqttr3.py }
           - { engine: csqtt26, repository: SanityProtocol/csqtt, revision: 2f2b8554effc9ca076aa5fa37bea84dcd21f5f7d, prepare: prepare_csqtt.py }
     runs-on: ubuntu-22.04
     steps:
@@ -36,7 +36,7 @@ jobs:
             (cd source/rust-server && cargo +1.97.1 build --release --locked --target x86_64-unknown-linux-gnu --target-dir "$RUNNER_TEMP/server")
             cp "$RUNNER_TEMP/server/x86_64-unknown-linux-gnu/release/csqtt" engines/${{ matrix.engine }}-server
           else
-            # csqttr 3.0.0 carries its server ready-made.
+            # csqttr 3.1.0 carries its server ready-made.
             echo 'caa2ae3eaa205af10f594d5b6bd7a34311cecec0e97d975c5299dd1e3e163f09  source/frontend/android/app/src/main/assets/csqtt-linux-amd64' | sha256sum -c
             install -m755 source/frontend/android/app/src/main/assets/csqtt-linux-amd64 engines/${{ matrix.engine }}-server
           fi
