@@ -203,7 +203,9 @@ require (
 	zombiezen.com/go/capnproto2 v2.18.2+incompatible // indirect
 )
 
-replace github.com/sagernet/sing-box => github.com/throneproj/sing-box v1.11.16-0.20261231153822-cc7dcafa24b1
+replace github.com/sagernet/sing-box => github.com/throneproj/sing-box v1.11.16-0.20270101152936-d186947ce9de
+
+replace github.com/sagernet/quic-go => github.com/throneproj/quic-go v0.66.0-sing-box-mod.1.0.20270101152830-51a9e5a7dbb8
 
 replace github.com/sagernet/sing => github.com/throneproj/sing v0.9.4-0.20261231153358-644c899b116c
 

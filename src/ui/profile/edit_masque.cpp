@@ -22,7 +22,7 @@ EditMasque::EditMasque(QWidget *parent) : QWidget(parent), ui(new Ui::EditMasque
 
     ui->detour_handshake_only->setText(RuText("Сменить регион через сервер, а трафик пускать напрямую"));
     ui->detour_handshake_only->setToolTip(RuText("Для цепочки «сервер → WARP»: сайты видят регион сервера, а трафик идёт напрямую, без его скорости и лимитов. "
-                                                 "Нужны HTTP/3 и сервер, который пропускает UDP."));
+                                                 "Нужен HTTP/3."));
     ui->handshake_region_l->setText(RuText("Регион Psiphon"));
     ui->handshake_region->addItem(RuText("Выкл."), QString());
     for (const auto &[code, label] : QList<QPair<QString, QString>>{

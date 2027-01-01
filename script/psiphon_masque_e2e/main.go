@@ -166,6 +166,14 @@ func main() {
 			region:    r,
 		})
 	}
+	// The region through a server without UDP: the core puts the handshake inside TCP, then moves to the direct line.
+	cases = append(cases, testCase{
+		name:          "SOCKS5(TCP-only) hand-over, then direct",
+		required:      true,
+		serverOb:      bridgeOb,
+		detourTag:     "config-1",
+		handshakeOnly: true,
+	})
 	// Psiphon hand-over: Psiphon only gives WARP its region, the traffic then goes directly.
 	for _, r := range regions {
 		cases = append(cases, testCase{

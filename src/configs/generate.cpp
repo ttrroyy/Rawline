@@ -2316,6 +2316,8 @@ namespace Configs {
             if (auto *masque = dynamic_cast<Configs::masque *>(warp->outbound.get())) {
                 // Psiphon needs only TCP from the server, and plain HTTP/2 would go past it and lose the region.
                 if (!masque->handshake_region.isEmpty()) return true;
+                // Through the server goes only the handshake, which the core puts inside TCP where UDP does not pass.
+                if (masque->detour_handshake_only) return true;
                 masque->http_version = 2;
                 masque->disable_version_fallback = true;
                 return true;

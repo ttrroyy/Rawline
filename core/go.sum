@@ -341,8 +341,6 @@ github.com/sagernet/nftables v0.3.0-mod.4.0.20261114074246-0b310c3e010b h1:dgnXJ
 github.com/sagernet/nftables v0.3.0-mod.4.0.20261114074246-0b310c3e010b/go.mod h1:8kslHG4VvYNihcco+i6uxIX7qbT8A56T0y5q7U44ZaQ=
 github.com/sagernet/quic-go v0.66.0-sing-box-mod.1.0.20261130042949-65dfae751cb1 h1:juZyMBvUThCPPNAU8Ta+S7eQHUIhFZOpJmSnbSdhl+I=
 github.com/sagernet/quic-go v0.66.0-sing-box-mod.1.0.20261130042949-65dfae751cb1/go.mod h1:Zo98Ai4X4V5LfA+9lieDJyoYRQlhMQBvVSWQgD2uNe4=
-github.com/sagernet/quic-go v0.66.0-sing-box-mod.1.0.20261224143104-80da2e178c54 h1:h1zqICKw3bc8ENch76AUKq7gpq+k9dANAvRE/6hA+m8=
-github.com/sagernet/quic-go v0.66.0-sing-box-mod.1.0.20261224143104-80da2e178c54/go.mod h1:Zo98Ai4X4V5LfA+9lieDJyoYRQlhMQBvVSWQgD2uNe4=
 github.com/sagernet/sing-anytls v0.0.0-20261130041010-3d7db6ab4eb1 h1:ZzcpfoMH6J7ZSqEdC98mV34gHgj3yTbDJOTyzrlm7bo=
 github.com/sagernet/sing-anytls v0.0.0-20261130041010-3d7db6ab4eb1/go.mod h1:VRKLnj0ObEsN228h+zuzf91p+6sjtYE8SBaLPVsBy5o=
 github.com/sagernet/sing-cloudflared v0.1.4-0.20261222102955-90d26f53df6a h1:Px+jcE13+3/urNVH7QV+giiDn6ZVYhVpdu3dW4wxyi8=
@@ -418,6 +416,8 @@ github.com/throneproj/cronet-go/lib/darwin_amd64 v0.0.0-20261220012007-ec91b7844
 github.com/throneproj/cronet-go/lib/darwin_amd64 v0.0.0-20261220012007-ec91b7844222/go.mod h1:KN+9T9TBycGOLzmKU4QdcHAJEj6Nlx48ifnlTvvHMvs=
 github.com/throneproj/cronet-go/lib/darwin_arm64 v0.0.0-20261220012007-ec91b7844222 h1:4CdhiaU2yJX8ZYFaPzs/6pUPMedudQgyo7ZzAmRBInI=
 github.com/throneproj/cronet-go/lib/darwin_arm64 v0.0.0-20261220012007-ec91b7844222/go.mod h1:kojvtUc29KKnk8hs2QIANynVR59921SnGWA9kXohHc0=
+github.com/throneproj/quic-go v0.66.0-sing-box-mod.1.0.20270101152830-51a9e5a7dbb8 h1:DtsxCYmfD5OenJc7EzVDEDGvoQoUiHLK/afLmr8VEcs=
+github.com/throneproj/quic-go v0.66.0-sing-box-mod.1.0.20270101152830-51a9e5a7dbb8/go.mod h1:Zo98Ai4X4V5LfA+9lieDJyoYRQlhMQBvVSWQgD2uNe4=
 github.com/throneproj/sing v0.9.4-0.20261223133013-3cbd95873781 h1:FaXphx6BFYdegtieY+0jHhMJbK9vkOul8F+PviYX8JU=
 github.com/throneproj/sing v0.9.4-0.20261223133013-3cbd95873781/go.mod h1:K3Owt3xPhHugvlnlPPxZJ/exXdaJfEPOTNorGk4AXjo=
 github.com/throneproj/sing v0.9.4-0.20261228151332-2c474626c5c6 h1:r63Iupcd6aCf+JUAGk/cKzZRDjCHici5G+5D4VScXBg=
@@ -428,8 +428,8 @@ github.com/throneproj/sing-box v1.11.16-0.20261224121630-2cfd02932e41 h1:BdDdJbl
 github.com/throneproj/sing-box v1.11.16-0.20261224121630-2cfd02932e41/go.mod h1:z5xLMURxM7CmLWj/yNOAqU/AWODsVnB4qP2UTPrclWw=
 github.com/throneproj/sing-box v1.11.16-0.20261229152243-883b23561488 h1:ClLFocHsVJCyL3VQisMUsBUtGAtlEvtiKBPxS/FpmkE=
 github.com/throneproj/sing-box v1.11.16-0.20261229152243-883b23561488/go.mod h1:5DhN0r5dHyNwq+VzK7a/46SPQg12cbNaiom1eNpsuCk=
-github.com/throneproj/sing-box v1.11.16-0.20261231153822-cc7dcafa24b1 h1:V939zdNZV9estS8X+PcXC7Eepe9fa5naPn5o9ZcYMSM=
-github.com/throneproj/sing-box v1.11.16-0.20261231153822-cc7dcafa24b1/go.mod h1:7FTVNalntF7cDn6IPj3os2csswt3BGwkmPN5b+JFGCk=
+github.com/throneproj/sing-box v1.11.16-0.20270101152936-d186947ce9de h1:xR/X7xy0v4awHt3aPljfMFlUSOs6p9z9bI6wmJLbaZE=
+github.com/throneproj/sing-box v1.11.16-0.20270101152936-d186947ce9de/go.mod h1:CZWRGG6vH7xeFFJzhDKjC3gLxWvDuYtE7YctKJUM5ew=
 github.com/throneproj/sing-netbird v0.0.0-20261228211450-f73c4e91e4d7 h1:54S+bt0BhxIN0Xus+6zpkNdzCxsgZIlnnTb4AGhKmkI=
 github.com/throneproj/sing-netbird v0.0.0-20261228211450-f73c4e91e4d7/go.mod h1:hEhPO1bsMCCpP4KwDUJZSPXTDb42nVgvCze/eVGaVmc=
 github.com/throneproj/sing-openconnect v0.1.1-0.20261228151342-57bd47389859 h1:4QR4G1PhCWe0FEifA346uIL7/rkdmkb2mK5Tq+JlRRQ=
