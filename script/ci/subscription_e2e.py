@@ -109,6 +109,9 @@ def curl(port, url, *more, limit=25):
     return done.stdout if done.returncode == 0 else None
 
 
+exits = {}
+
+
 def through(app, profile, title):
     """Connects [profile] and loads through it: True when a page and 5 MB came through."""
     mark = os.path.getsize(os.path.join(WORK, "run.log"))
@@ -131,6 +134,7 @@ def through(app, profile, title):
     except Exception as error:
         say("  ", error)
     ok = bool(where and speed and float(speed.split()[1]) >= 5_000_000)
+    exits[title] = where
     say("PASS" if ok else "FAIL", title, "exit " + where if where else "no answer", "%.1f MB/s" % (float(speed.split()[0]) / 1e6) if speed else "")
     if not ok:
         with open(os.path.join(WORK, "run.log"), "rb") as log:
@@ -232,6 +236,10 @@ def main():
         good = [n for n in nodes if n["ok"] and "vless" in n["kind"]]
         if len(good) < 2:
             raise RuntimeError("fewer than two VLESS servers work, so no chain can be tried")
+        # A hop from a server in Russia to one abroad crosses the same filters as the user's own, and may freeze after the
+        # first kilobytes. So the fixed pairs start abroad, and the other way round is only reported.
+        home = [n for n in good if exits[n["title"]] == "RU"]
+        good.sort(key=lambda n: n in home)
         xhttp = [n for n in good if "xhttp" in n["kind"]]
         halves = [good[::2], good[1::2]]
         groups = []
@@ -244,9 +252,9 @@ def main():
         a, b = groups
         full = (xhttp or good)[:2]
         rows = [
-            ("selA", "autoselector", lambda ids: {"type": "autoselector", "gids": [a], "interval_sec": 60}),
+            ("selA", "autoselector", lambda ids: {"type": "autoselector", "gids": [a], "interval_sec": 60, "stall_check": True}),
             ("selB", "autoselector", lambda ids: {"type": "autoselector", "gids": [b], "interval_sec": 60, "stall_check": True}),
-            ("balance", "autoselector", lambda ids: {"type": "autoselector", "gids": [b], "interval_sec": 60, "balance": True}),
+            ("balance", "autoselector", lambda ids: {"type": "autoselector", "gids": [b], "interval_sec": 60, "stall_check": True, "balance": True}),
             ("fullA", "custom", lambda ids: {"type": "custom", "subtype": "xrayfullconfig", "config": xray_full(full[0]["link"])}),
             ("fullB", "custom", lambda ids: {"type": "custom", "subtype": "xrayfullconfig", "config": xray_full(full[-1]["link"])}),
         ]
@@ -265,13 +273,19 @@ def main():
         again = [n for n in nodes if not n["ok"] and "vless" in n["kind"]]
         for node in again:
             rows.append(("Xray " + node["title"], "custom", lambda ids, n=node: {"type": "custom", "subtype": "xrayfullconfig", "config": xray_full(n["link"])}))
-        for title, hops in chains.items():
+        told = {}
+        if home and len(xhttp) > 1 and xhttp[0] not in home:
+            first = next((n for n in home if "xhttp" in n["kind"]), home[0])
+            told = {"from Russia abroad": [first["id"], xhttp[0]["id"]], "from abroad to abroad": [xhttp[0]["id"], xhttp[1]["id"]]}
+        for title, hops in {**chains, **told}.items():
             rows.append((title, "chain", lambda ids, hops=hops: {"type": "chain", "list": [ids.get(h, h) for h in hops]}))
         ids = add_profiles(rows, a)
         app = Rawline()
         for title in ["selA", "selB", "balance", "fullA", *chains]:
             if not through(app, ids[title], title):
                 failed.append(title)
+        for title in told:
+            through(app, ids[title], "(told only) " + title)
         for node in again:
             through(app, ids["Xray " + node["title"]], "Xray " + node["title"])
         # The page goes by a rule to the second Xray config, the file through the started one: both have to run.

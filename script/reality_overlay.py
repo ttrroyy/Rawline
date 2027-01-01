@@ -205,6 +205,15 @@ def main():
         env={**os.environ, "GIT_CEILING_DIRECTORIES": str(work)},
         check=True,
     )
+    # An auto selector starts on a member nobody measured yet, and leaving it for the first measured one cut the
+    # downloads of the first second. Only a member known to fail loses its connections.
+    replace_once(copy / 'protocol/group/autoselector.go', [
+        ('\tnode, loaded := byTag[detour.Tag()]\n\treturn !loaded || node.tier != tierHealthy',
+         '\tnode, loaded := byTag[detour.Tag()]\n\tif loaded && node.tier == tierUntested && !node.suspect {\n'
+         '\t\tif health := s.members[node.tag]; health.probes == 0 && health.lastFailure.IsZero() {\n\t\t\treturn false\n\t\t}\n\t}\n'
+         '\treturn !loaded || node.tier != tierHealthy'),
+    ])
+    shutil.copyfile(Path('testdata/autoselector/autoselector_first_choice_test.go'), copy / 'protocol/group/autoselector_first_choice_test.go')
     # TrustTunnel moved into sing-box. Keep the QUIC/HTTP2 fallback in the transport used by both clients.
     tt = copy / 'transport/trusttunnel'
     replace_once(tt / 'client.go', [
