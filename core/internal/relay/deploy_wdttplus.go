@@ -158,6 +158,41 @@ else
 fi`
 }
 
+// wdttPlusQwdttProbe tells qWDTT from WDTT Plus: both keep their server in the same files, so the original's probe takes
+// a running qWDTT for an old WDTT Plus, and the access list qWDTT's removal leaves for an unfinished install. Only
+// qWDTT's unit has an admin token file, and only WDTT Plus's database a main password.
+func wdttPlusQwdttProbe(prefix string) string {
+	return `p=` + quote(strings.TrimRight(prefix, "/")) + `
+o="$p/var/lib/wdtt-server-installer"; unit="$p/etc/systemd/system/wdtt.service"; bin="$p/usr/local/bin/wdtt-server"
+conf="$p/etc/wdtt"; db="$conf/passwords.json"
+if [ -f "$unit" ] && [ ! -L "$unit" ] &&
+   grep -Eq '^ExecStart=/usr/local/bin/wdtt-server .*-admin-token-file /etc/wdtt/admin.token' "$unit"; then
+  printf 'WDTT_QWDTT=server\n'
+elif [ ! -e "$o/ownership" ] && [ ! -L "$o/ownership" ] && [ ! -e "$o/transaction" ] && [ ! -L "$o/transaction" ] &&
+   [ ! -e "$unit" ] && [ ! -L "$unit" ] && [ ! -e "$bin" ] && [ ! -L "$bin" ] &&
+   [ -d "$conf" ] && [ ! -L "$conf" ] && [ -f "$db" ] && [ ! -L "$db" ] && ! grep -q '"main_password"' "$db" &&
+   [ -z "$(find "$conf" -mindepth 1 ! -path "$db" -print -quit 2>/dev/null || echo unreadable)" ]; then
+  printf 'WDTT_QWDTT=left\n'
+else
+  printf 'WDTT_QWDTT=none\n'
+fi`
+}
+
+// wdttPlusMoveQwdttAccess puts the access list of a removed qWDTT aside, under /var/backups: nothing is deleted.
+func wdttPlusMoveQwdttAccess(prefix string) string {
+	return `p=` + quote(strings.TrimRight(prefix, "/")) + `
+set -e
+keep="$p/var/backups/rawline-qwdtt-access"; to="$keep"; n=1
+while [ -e "$to" ] || [ -L "$to" ]; do n=$((n+1)); to="$keep.$n"; done
+mkdir -p "$p/var/backups"; mkdir -m 700 "$to"
+mv "$p/etc/wdtt/passwords.json" "$to/passwords.json"
+rmdir "$p/etc/wdtt"
+printf 'WDTT_QWDTT_KEPT=%s\n' "$to"`
+}
+
+const wdttPlusQwdttRefusal = "На сервере установлен qWDTT: WDTT Plus использует те же файлы и заменил бы его. " +
+	"Выберите другой VPS или сначала удалите qWDTT из Rawline"
+
 type wdttPlusOwnership int
 
 const (
@@ -330,6 +365,30 @@ func (p *protocol) deployWdttPlus(client *ssh.Client, s map[string]string, insta
 	ownership, e := wdttPlusOwnershipFrom(probe)
 	if e != nil {
 		return e
+	}
+	if ownership == wdttPlusLegacyDeploy || ownership == wdttPlusIncomplete {
+		out, e := exec(asRoot(wdttPlusQwdttProbe("")))
+		if e != nil {
+			return e
+		}
+		switch wdttPlusMarker(out, "WDTT_QWDTT") {
+		case "server":
+			return fmt.Errorf(wdttPlusQwdttRefusal)
+		case "left":
+			if !install {
+				break
+			}
+			out, e := exec(asRoot(wdttPlusMoveQwdttAccess("")))
+			kept := wdttPlusMarker(out, "WDTT_QWDTT_KEPT")
+			if e != nil || kept == "" {
+				return fmt.Errorf("Не удалось перенести список доступов удалённого qWDTT из /etc/wdtt. Установка не начата")
+			}
+			p.emit("log", "Список доступов удалённого qWDTT перенесён в "+kept+"\n", nil)
+			ownership = wdttPlusNoInstall
+		case "none":
+		default:
+			return fmt.Errorf("Не удалось безопасно проверить владельца установки WDTT Plus. Изменяющая операция остановлена")
+		}
 	}
 	if !install {
 		return p.uninstallWdttPlus(s, ownership, exec)

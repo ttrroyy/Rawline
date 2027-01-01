@@ -716,6 +716,51 @@ func TestQwdttRefusesPathsWdttPlusOwns(t *testing.T) {
 	}
 }
 
+func TestWdttPlusKnowsQwdtt(t *testing.T) {
+	const unit = "[Unit]\nDescription=WDTT VPN Server\n[Service]\nExecStartPre=-/usr/bin/env bash -c \"ip link del wdtt0\"\n" +
+		"ExecStart=/usr/local/bin/wdtt-server -listen 0.0.0.0:56000 -wg-port 56001 -config-dir /etc/wdtt " +
+		"-password-file /etc/wdtt/main.password -admin-listen 0.0.0.0:56002 -admin-token-file /etc/wdtt/admin.token\n"
+	db := func(root, text string) { wdttPlusWrite(t, root, "etc/wdtt/passwords.json", text, 0o600) }
+	cases := map[string]struct {
+		want    string
+		prepare func(root string)
+	}{
+		"clean":     {"none", func(string) {}},
+		"qwdtt":     {"server", func(root string) { wdttPlusWrite(t, root, "etc/systemd/system/wdtt.service", unit, 0o644) }},
+		"wdtt plus": {"none", func(root string) { wdttPlusWrite(t, root, "etc/systemd/system/wdtt.service", wdttPlusTestUnit, 0o644) }},
+		"old wdtt plus": {"none", func(root string) {
+			wdttPlusWrite(t, root, "etc/systemd/system/wdtt.service", strings.SplitAfterN(wdttPlusTestUnit, "\n", 3)[2], 0o644)
+			db(root, wdttPlusTestDB)
+		}},
+		"removed qwdtt":        {"left", func(root string) { db(root, `{"passwords":{"a":{}},"devices":{}}`) }},
+		"unfinished wdtt plus": {"none", func(root string) { db(root, wdttPlusTestDB) }},
+		"more than the list": {"none", func(root string) {
+			db(root, `{"passwords":{}}`)
+			wdttPlusWrite(t, root, "etc/wdtt/wg-keys.dat", "k", 0o600)
+		}},
+	}
+	for name, c := range cases {
+		root := t.TempDir()
+		c.prepare(root)
+		out, err := wdttPlusShell(t, wdttPlusQwdttProbe(root))
+		if err != nil || wdttPlusMarker(out, "WDTT_QWDTT") != c.want {
+			t.Fatalf("%s: %q %v, want %s", name, out, err, c.want)
+		}
+	}
+	root := t.TempDir()
+	for _, want := range []string{"rawline-qwdtt-access", "rawline-qwdtt-access.2"} {
+		db(root, want)
+		out, err := wdttPlusShell(t, wdttPlusMoveQwdttAccess(root))
+		kept, _ := os.ReadFile(filepath.Join(root, "var/backups", want, "passwords.json"))
+		if err != nil || string(kept) != want || !strings.HasSuffix(wdttPlusMarker(out, "WDTT_QWDTT_KEPT"), want) {
+			t.Fatalf("%s: %q %v", want, out, err)
+		}
+		if _, err := os.Stat(filepath.Join(root, "etc/wdtt")); err == nil {
+			t.Fatal("the folder stayed: the next probe would see an install")
+		}
+	}
+}
+
 func TestQwdttReinstallPutsTheOldServerBackOnFailure(t *testing.T) {
 	stub := t.TempDir()
 	wdttPlusWrite(t, stub, "systemctl", "#!/bin/sh\nexit 0\n", 0o755)

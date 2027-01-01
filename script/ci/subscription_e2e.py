@@ -248,6 +248,10 @@ def main():
             "Xray config > selector > Xray config": ["fullA", "selB", "fullB"],
             "selector > Xray config": ["selA", "fullB"],
         }
+        # A server that failed is tried once more as a whole Xray config: that tells a dead server from a fault of ours.
+        again = [n for n in nodes if not n["ok"] and n["kind"].startswith("vless")]
+        for node in again:
+            rows.append(("Xray " + node["title"], "custom", lambda ids, n=node: {"type": "custom", "subtype": "xrayfullconfig", "config": xray_full(n["link"])}))
         for title, hops in chains.items():
             rows.append((title, "chain", lambda ids, hops=hops: {"type": "chain", "list": [ids.get(h, h) for h in hops]}))
         ids = add_profiles(rows, a)
@@ -255,6 +259,8 @@ def main():
         for title in ["selA", "selB", "balance", "fullA", *chains]:
             if not through(app, ids[title], title):
                 failed.append(title)
+        for node in again:
+            through(app, ids["Xray " + node["title"]], "Xray " + node["title"])
     finally:
         try:
             app.stop()
