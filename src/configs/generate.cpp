@@ -2434,7 +2434,7 @@ namespace Configs {
                         return;
                     }
                     ctx.chainedFullConfigNext = nextTag;
-                    auto hop = XrayBalancers::Hop();
+                    auto hop = XrayBalancers::Hop(dataManager->settingsRepo->sniff_route_only);
                     hop["tag"] = tag;
                     ctx.xrayOutbounds.append(hop);
                     continue;
@@ -2602,11 +2602,7 @@ namespace Configs {
 
             auto bridgeInbound = xraySocksInbound(tags::xrayFullConfigIn,
                 {true, custom->bridgePort, custom->bridgeAuth, custom->bridgeHost});
-            bridgeInbound["sniffing"] = QJsonObject{
-                {"enabled", true},
-                {"destOverride", QJsonArray{"http", "tls", "quic"}},
-                {"routeOnly", false}
-            };
+            bridgeInbound["sniffing"] = XrayBalancers::Sniffing(userXrayConfig, dataManager->settingsRepo->sniff_route_only);
             QJsonArray inbounds{bridgeInbound};
             if (allowExplicit && !ctx.forTest && XrayExplicitRouting::needed(userXrayConfig)) {
                 const int explicitPort = MkManyPorts(1, custom->bridgeHost)[0];
@@ -2752,11 +2748,7 @@ namespace Configs {
 
                 auto bridgeInbound = xraySocksInbound(tags::xrayFullConfigIn,
                     {true, custom->bridgePort, custom->bridgeAuth, custom->bridgeHost});
-                bridgeInbound["sniffing"] = QJsonObject{
-                    {"enabled", true},
-                    {"destOverride", QJsonArray{"http", "tls", "quic"}},
-                    {"routeOnly", false}
-                };
+                bridgeInbound["sniffing"] = XrayBalancers::Sniffing(userXrayConfig, dataManager->settingsRepo->sniff_route_only);
                 // The config's own inbounds are never started: a provider's SOCKS on 127.0.0.1:10808 without a password
                 // would carry any local program, one the routing sends direct too, through the server. Rawline reaches
                 // the config only through its own bridges, each with a random password.
@@ -3947,8 +3939,13 @@ namespace Configs {
                             if (!allowsTcp) continue;
                         }
                         if (obj.contains("domain") || obj.contains("domain_suffix") || obj.contains("domain_keyword") ||
-                            obj.contains("domain_regex") || obj.contains("geosite") || obj.contains("rule_set") ||
-                            obj.contains("client")) return true;
+                            obj.contains("domain_regex") || obj.contains("geosite") || obj.contains("client")) return true;
+                        // A geoip set holds addresses alone.
+                        const auto sets = obj.value("rule_set");
+                        for (const auto &set : sets.isString() ? QJsonArray{sets} : sets.toArray()) {
+                            const auto tag = set.toString();
+                            if (!tag.startsWith(QLatin1String("geoip-"), Qt::CaseInsensitive) && !tag.startsWith(QLatin1String("geoip:"), Qt::CaseInsensitive)) return true;
+                        }
                         if (obj.contains("protocol")) {
                             const auto pv = obj.value("protocol");
                             if (pv.isString()) {

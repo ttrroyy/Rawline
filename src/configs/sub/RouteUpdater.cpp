@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iterator>
 
+#include <QFile>
 #include <QDateTime>
 #include <QHostAddress>
 #include <QJsonArray>
@@ -332,12 +333,16 @@ namespace RouteUpdate {
         });
     }
 
-    QString UpdateProfile(const std::shared_ptr<Configs::RouteProfile>& profile, QString* warnings) {
-        if (!profile) return QObject::tr("internal error: null profile");
-        if (!profile->isRemote) return QObject::tr("not a remote routing profile");
-        const QString url = profile->remoteURL.trimmed();
-        if (url.isEmpty()) return QObject::tr("remote URL is empty");
+    QByteArray BuiltinProfile(const QString& url) {
+        static const QString published = QStringLiteral("https://raw.githubusercontent.com/throneproj/routeprofiles/profile/");
+        if (!url.startsWith(published)) return {};
+        const auto name = url.mid(published.size());
+        if (name.isEmpty() || name.contains(u'/')) return {};
+        QFile file(QStringLiteral(":/routeprofiles/%1.txt").arg(name));
+        return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed() : QByteArray{};
+    }
 
+    QByteArray Download(const QString& url, bool builtin, QString* error) {
         QStringList candidates;
         candidates << Configs::get_jsdelivr_link(url);
         const QUrl parsed(url);
@@ -365,12 +370,27 @@ namespace RouteUpdate {
             resp = NetworkRequestHelper::HttpGet(candidate);
             if (resp.error.isEmpty()) break;
         }
-        if (!resp.error.isEmpty()) return resp.error;
+        if (resp.error.isEmpty()) return resp.data;
+        if (const auto own = builtin ? BuiltinProfile(url) : QByteArray{}; !own.isEmpty()) return own;
+        *error = resp.error;
+        return {};
+    }
+
+    QString UpdateProfile(const std::shared_ptr<Configs::RouteProfile>& profile, QString* warnings) {
+        if (!profile) return QObject::tr("internal error: null profile");
+        if (!profile->isRemote) return QObject::tr("not a remote routing profile");
+        const QString url = profile->remoteURL.trimmed();
+        if (url.isEmpty()) return QObject::tr("remote URL is empty");
+
+        // One that has rules already keeps them: the app's own copy may be older.
+        QString failure;
+        const auto data = Download(url, profile->remoteLastUpdate <= 0, &failure);
+        if (!failure.isEmpty()) return failure;
 
         QString fatal, warn;
         bool wasOldArray = false;
         // unmaterialized: a remote URL must never create server profiles here
-        auto fetched = Configs::RouteProfile::FromShareInput(QString::fromUtf8(resp.data), &fatal, &warn, &wasOldArray, false);
+        auto fetched = Configs::RouteProfile::FromShareInput(QString::fromUtf8(data), &fatal, &warn, &wasOldArray, false);
         if (!fetched) return fatal.isEmpty() ? QObject::tr("could not parse a routing profile from the response") : fatal;
         if (fetched->isRaw) return QObject::tr("the remote content is a raw routing profile, which is not supported for remote profiles yet");
 

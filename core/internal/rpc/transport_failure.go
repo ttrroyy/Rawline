@@ -87,6 +87,21 @@ func aivpnRefusal(reason string) string {
 	return "Сервер AIVPN отказал в доступе"
 }
 
+// olcRTCFailures are the fixed words the olcRTC helper ends with, as the user reads them.
+var olcRTCFailures = map[string]string{
+	"key":         "Ключ olcRTC не подходит к серверу. Возьмите у владельца сервера новую ссылку",
+	"protocol":    "Версии olcRTC у клиента и сервера несовместимы. Обновите сервер olcRTC",
+	"server-key":  "В комнате отвечает другой сервер olcRTC: его ключ не совпал с ключом из ссылки",
+	"guests":      "Контур.Толк не пускает гостей в эту комнату. Разрешите вход без регистрации или возьмите другую комнату",
+	"room":        "Контур.Толк не знает такой комнаты. Проверьте ссылку",
+	"no-server":   "В комнате olcRTC нет сервера. Проверьте, что он запущен и вошёл в эту же комнату",
+	"silent":      "Сервер olcRTC в комнате есть, но не отвечает. Перезапустите или обновите его",
+	"certificate": "Сертификат сервиса olcRTC не прошёл проверку. Проверьте дату на устройстве и не подменяет ли сеть сертификаты",
+	"unreachable": "Контур.Толк не отвечает из этой сети",
+}
+
+var olcRTCFailed = regexp.MustCompile(`^(FATAL_OLCRTC|OLCRTC_FAILED): ([a-z-]+)$`)
+
 // The FreeTurn client prints only these fixed sentences.
 var freeTurnFailures = map[string]bool{
 	"Cannot read FreeTurn launch configuration":   true,
@@ -133,6 +148,9 @@ func transportFailureReason(line string) (reason string, final bool) {
 			return "Ошибка FreeTurn: " + text, true
 		}
 		return "Ошибка FreeTurn. Подробности в журнале", true
+	case olcRTCFailed.MatchString(strings.TrimSpace(line)):
+		m := olcRTCFailed.FindStringSubmatch(strings.TrimSpace(line))
+		return olcRTCFailures[m[2]], m[1] == "FATAL_OLCRTC" && olcRTCFailures[m[2]] != ""
 	case aivpnRefused.MatchString(line):
 		return aivpnRefusal(aivpnRefused.FindStringSubmatch(line)[1]), true
 	case strings.Contains(line, "SSTP_AUTH_FAILED"):

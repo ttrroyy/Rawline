@@ -4,6 +4,8 @@
 #include "include/configs/common/utils.h"
 #include "include/configs/common/XrayBalancers.h"
 #include "include/configs/common/xrayMultiplex.h"
+#include "include/configs/common/xrayStreamSetting.h"
+#include "include/configs/outbounds/shadowsocks.h"
 #include "include/configs/outbounds/xrayVless.h"
 #include "include/global/RuText.h"
 #include <QSet>
@@ -13,7 +15,9 @@
 #include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QUrlQuery>
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -892,6 +896,246 @@ namespace Configs
                 }
             }
         }
+    }
+
+    namespace
+    {
+        // A share link taken apart: who to connect to, and the stream in the words of a VLESS link, which Xray's formats share.
+        struct SharedServer
+        {
+            QString protocol;
+            QUrlQuery stream;
+        };
+
+        void addText(QUrlQuery& query, const QString& key, const QString& value)
+        {
+            if (value.trimmed().isEmpty()) return;
+            query.removeAllQueryItems(key);
+            query.addQueryItem(key, queryLiteral(value));
+        }
+
+        QString streamLink(const QUrlQuery& query)
+        {
+            return QStringLiteral("vless://x@127.0.0.1:1?") + query.toString(QUrl::FullyEncoded).replace('+', QLatin1String("%2B"));
+        }
+
+        QJsonObject v2rayNObject(const QString& link)
+        {
+            const QString payload = SubStrBefore(SubStrAfter(link, "://"), "#");
+            QString text = DecodeB64IfValid(payload);
+            if (text.isEmpty()) text = DecodeB64IfValid(payload, QByteArray::Base64UrlEncoding);
+            return text.isEmpty() ? QJsonObject{} : QString2QJsonObject(text);
+        }
+
+        // v2rayN's VMess object: "type" is the mode of XHTTP and gRPC and the disguise of TCP and mKCP, whose seed is in "path".
+        QUrlQuery v2rayNStream(const QJsonObject& object)
+        {
+            const auto extra = object.contains("rawlineExtra") ? object["rawlineExtra"].toString() : object["throneExtra"].toString();
+            QUrlQuery query(extra);
+            const auto text = [&](const char* key) { return object[QLatin1String(key)].toVariant().toString().trimmed(); };
+            const auto network = NormalizeXrayNetwork(text("net"));
+            const auto kind = text("type");
+            query.removeAllQueryItems("type");
+            addText(query, "type", network);
+            if (network == "kcp") addText(query, "seed", text("path"));
+            else addText(query, network == "grpc" ? "serviceName" : "path", text("path"));
+            addText(query, "host", text("host"));
+            if (network == "xhttp" || network == "grpc") {
+                if (kind != "none") addText(query, "mode", kind);
+            } else {
+                addText(query, "headerType", kind);
+            }
+            if (const auto value = object["extra"]; value.isObject()) addText(query, "extra", QJsonObject2QString(value.toObject(), true));
+            else addText(query, "extra", value.toString());
+
+            query.removeAllQueryItems("security");
+            const auto security = text("tls").toLower();
+            if (security != "tls" && security != "reality") return query;
+            addText(query, "security", security);
+            for (const auto* key : {"sni", "alpn", "fp", "pcs", "vcn", "ech", "cs", "fm", "pbk", "sid", "spx", "pqv"}) addText(query, key, text(key));
+            // v2rayN itself sends the Host as the name when the link gives none.
+            const auto host = text("host").section(u',', 0, 0).section(u':', 0, 0).trimmed();
+            if (!query.hasQueryItem("sni") && !host.isEmpty() && !IsIpAddress(host) && Validation::Host(host).isEmpty()) addText(query, "sni", host);
+            return query;
+        }
+
+        bool streamNeedsXray(const QString& protocol, const QUrlQuery& query)
+        {
+            const auto network = NormalizeXrayNetwork(query.queryItemValue("type").trimmed());
+            if (network == "xhttp" || network == "kcp" || network == "xdrive") return true;
+            // HTTP/2 and QUIC are only in sing-box now.
+            if (!network.isEmpty() && !XrayNetworks.contains(network)) return false;
+            const auto has = [&](const char* key) { return !query.queryItemValue(key).trimmed().isEmpty(); };
+            if (has("fm") || has("finalmask") || has("vcn")) return true;
+            const auto security = query.queryItemValue("security").trimmed().toLower();
+            if (security == "reality" && (has("pqv") || protocol == "vmess")) return Checks::XrayRealityNetwork(security, network).isEmpty();
+            const bool raw = network.isEmpty() || network == "raw";
+            // sing-box speaks the HTTP disguise of TCP only without TLS.
+            const bool disguised = raw && query.queryItemValue("headerType") == "http";
+            if (disguised && security == "tls") return true;
+            // sing-box gives Shadowsocks no transport or TLS of its own.
+            return protocol == "shadowsocks" && !has("plugin") && (!raw || disguised || security == "tls" || security == "reality");
+        }
+
+        std::optional<SharedServer> sharedStream(const QString& link)
+        {
+            SharedServer server;
+            const auto scheme = link.section(QStringLiteral("://"), 0, 0).toLower();
+            if (scheme == "vmess") server.protocol = "vmess";
+            else if (scheme == "trojan") server.protocol = "trojan";
+            else if (scheme == "ss") server.protocol = "shadowsocks";
+            else return std::nullopt;
+            if (scheme == "vmess") {
+                if (const auto object = v2rayNObject(link); !object.isEmpty()) {
+                    server.stream = v2rayNStream(object);
+                    return server;
+                }
+            }
+            const QUrl url(link);
+            if (!url.isValid()) return std::nullopt;
+            server.stream = QUrlQuery(url.query());
+            // Trojan is TLS unless the link says otherwise.
+            if (scheme == "trojan" && server.stream.queryItemValue("security").trimmed().isEmpty()) addText(server.stream, "security", "tls");
+            return server;
+        }
+
+        QJsonObject xrayServer(const QString& protocol, const QString& address, int port, const QString& secret, const QString& method)
+        {
+            QJsonObject settings{{"address", toAceHost(address)}, {"port", port}};
+            if (protocol == "vmess") {
+                settings["id"] = secret;
+                settings["security"] = method.trimmed().isEmpty() ? QStringLiteral("auto") : method.trimmed().toLower();
+            } else {
+                settings["password"] = secret;
+                if (protocol == "shadowsocks") settings["method"] = method;
+            }
+            return settings;
+        }
+    }
+
+    bool Custom::LinkNeedsXray(const QString& link)
+    {
+        const auto server = sharedStream(link);
+        return server && streamNeedsXray(server->protocol, server->stream);
+    }
+
+    bool Custom::ParseFromLink(const QString& link)
+    {
+        auto shared = sharedStream(link);
+        if (!shared) return false;
+        const auto& protocol = shared->protocol;
+        QString address, secret, method;
+        int port = 0;
+        if (const auto object = protocol == "vmess" ? v2rayNObject(link) : QJsonObject{}; !object.isEmpty()) {
+            address = object["add"].toString();
+            port = object["port"].toVariant().toInt();
+            secret = object["id"].toString();
+            method = object["scy"].toString();
+            name = object["ps"].toString();
+        } else if (protocol == "shadowsocks") {
+            shadowsocks server;
+            if (!server.ParseFromLink(link)) return false;
+            address = server.server;
+            port = server.server_port;
+            secret = server.password;
+            method = server.method;
+            name = server.name;
+        } else {
+            const QUrl url(link);
+            address = url.host();
+            port = url.port(443);
+            secret = protocol == "vmess" ? url.userName(QUrl::FullyDecoded) : QUrl::fromPercentEncoding(url.userInfo(QUrl::FullyEncoded).toUtf8());
+            method = shared->stream.queryItemValue("encryption");
+            name = url.fragment(QUrl::FullyDecoded);
+        }
+        if (address.isEmpty() || port <= 0 || secret.isEmpty()) return false;
+        xrayStreamSetting stream;
+        if (!stream.ParseFromLink(streamLink(shared->stream))) return false;
+        type = CustomXrayOutbound;
+        config = QJsonObject2QString(QJsonObject{{"protocol", protocol}, {"settings", xrayServer(protocol, address, port, secret, method)},
+                                                 {"streamSettings", stream.ExportToJson()}}, false);
+        return true;
+    }
+
+    bool Custom::ClashNeedsXray(const clash::Proxies& object)
+    {
+        return (object.type == "vmess" || object.type == "trojan") && NormalizeXrayNetwork(QString::fromStdString(object.network)) == "xhttp";
+    }
+
+    bool Custom::ParseFromClash(const clash::Proxies& object)
+    {
+        if (!ClashNeedsXray(object) || !outbound::ParseFromClash(object)) return false;
+        const auto protocol = QString::fromStdString(object.type);
+        const auto secret = QString::fromStdString(protocol == "vmess" ? object.uuid : object.password);
+        if (server.isEmpty() || server_port <= 0 || secret.isEmpty()) return false;
+        xrayStreamSetting stream;
+        auto entry = object;
+        if (protocol == "trojan") entry.tls = true;
+        if (!stream.ParseFromClash(entry)) return false;
+        type = CustomXrayOutbound;
+        config = QJsonObject2QString(QJsonObject{{"protocol", protocol},
+                                                 {"settings", xrayServer(protocol, server, server_port, secret, QString::fromStdString(object.cipher))},
+                                                 {"streamSettings", stream.ExportToJson()}}, false);
+        return true;
+    }
+
+    QString Custom::SingBoxXrayLink(const QJsonObject& outbound)
+    {
+        static const QHash<QString, QString> schemes{{"vless", "vless"}, {"vmess", "vmess"}, {"trojan", "trojan"}, {"shadowsocks", "ss"}};
+        const auto transport = outbound["transport"].toObject();
+        const auto network = NormalizeXrayNetwork(transport["type"].toString().trimmed());
+        const auto scheme = schemes.value(outbound["type"].toString());
+        if (scheme.isEmpty() || (network != "xhttp" && network != "kcp")) return {};
+        QUrlQuery query;
+        addText(query, "type", network);
+        const auto first = [](const QJsonValue& value) { return value.isArray() ? value.toArray().first().toString() : value.toString(); };
+        addText(query, "host", first(transport["host"]));
+        addText(query, "path", transport["path"].toString());
+        addText(query, "mode", transport["mode"].toString());
+        addText(query, "seed", transport["seed"].toString());
+        addText(query, "headerType", transport["header_type"].toString());
+        // The forks write Xray's own options in sing-box's spelling: x_padding_bytes is xPaddingBytes.
+        const std::function<QJsonObject(const QJsonObject&, bool)> camel = [&camel](const QJsonObject& from, bool top) {
+            static const QStringList known{"type", "host", "path", "mode", "seed", "header_type"};
+            QJsonObject to;
+            for (auto it = from.begin(); it != from.end(); ++it) {
+                if (top && known.contains(it.key())) continue;
+                auto parts = it.key().split('_', Qt::SkipEmptyParts);
+                for (qsizetype i = 1; i < parts.size(); ++i) parts[i][0] = parts[i][0].toUpper();
+                const bool names = it.key() == "headers";
+                const QJsonValue value = it.value();
+                to[parts.join(QString())] = value.isObject() && !names ? QJsonValue(camel(value.toObject(), false)) : value;
+            }
+            return to;
+        };
+        if (network == "xhttp") {
+            if (const auto extra = camel(transport, true); !extra.isEmpty()) addText(query, "extra", QJsonObject2QString(extra, true));
+        }
+        const auto tls = outbound["tls"].toObject();
+        const auto reality = tls["reality"].toObject();
+        if (reality["enabled"].toBool()) {
+            addText(query, "security", "reality");
+            addText(query, "pbk", reality["public_key"].toString());
+            addText(query, "sid", first(reality["short_id"]));
+        } else {
+            addText(query, "security", tls["enabled"].toBool() ? "tls" : "none");
+        }
+        addText(query, "sni", tls["server_name"].toString());
+        addText(query, "alpn", QJsonArray2QListString(tls["alpn"].isArray() ? tls["alpn"].toArray() : QJsonArray{tls["alpn"]}).join(','));
+        addText(query, "fp", tls["utls"].toObject()["fingerprint"].toString());
+        addText(query, "encryption", outbound["type"] == "vmess" ? outbound["security"].toString() : outbound["encryption"].toString());
+        addText(query, "flow", outbound["flow"].toString());
+
+        QUrl url;
+        url.setScheme(scheme);
+        const auto secret = outbound[outbound.contains("uuid") ? "uuid" : "password"].toString();
+        url.setUserName(scheme == "ss" ? outbound["method"].toString() : secret, QUrl::DecodedMode);
+        if (scheme == "ss") url.setPassword(secret, QUrl::DecodedMode);
+        url.setHost(outbound["server"].toString());
+        url.setPort(outbound["server_port"].toInt());
+        url.setFragment(outbound["tag"].toString(), QUrl::DecodedMode);
+        url.setQuery(query.toString(QUrl::FullyEncoded).replace('+', QLatin1String("%2B")), QUrl::TolerantMode);
+        return url.toString(QUrl::FullyEncoded);
     }
 
     QString Custom::GetAddress()

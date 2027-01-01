@@ -1153,14 +1153,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         action->setText(country);
         connect(action, &QAction::triggered, this, [=,this]()
         {
-            auto resp = NetworkRequestHelper::HttpGet(Configs::get_jsdelivr_link("https://raw.githubusercontent.com/throneproj/routeprofiles/profile/Profile_" + country));
-            if (!resp.error.isEmpty()) {
-                runOnUiThread([=] {
-                    MessageBoxWarning(QObject::tr("Download Profiles"), QObject::tr("Requesting profile error: %1").arg(resp.error + "\n" + resp.data));
+            runOnNewThread([=, this] {
+                QString error;
+                const auto list = RouteUpdate::Download("https://raw.githubusercontent.com/throneproj/routeprofiles/profile/Profile_" + country, true, &error);
+                runOnUiThread([=, this] {
+                    if (!error.isEmpty()) MessageBoxWarning(QObject::tr("Download Profiles"), QObject::tr("Requesting profile error: %1").arg(error));
+                    else handle_add_remote_routes(QString::fromUtf8(list));
                 });
-                return;
-            }
-            handle_add_remote_routes(resp.data);
+            });
         });
         profilesMenu->addAction(action);
     }

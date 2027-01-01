@@ -6,6 +6,7 @@
 #include <tuple>
 #include "include/configs/outbounds/autoselector.h"
 #include "include/configs/common/xrayStreamSetting.h"
+#include "include/configs/sub/RouteUpdater.hpp"
 #include "include/configs/sub/SubscriptionParser.hpp"
 #include "include/configs/sub/ProviderRouting.h"
 #include "include/configs/sub/GroupUpdater.hpp"
@@ -576,7 +577,8 @@ int TestQwdttImport() {
                         }
                     }
                     if (darkest >= 100 || lightest - darkest <= 50) qInfo() << "editor" << enabled << drawn.size() << darkest << lightest;
-                    check(darkest < 100 && lightest - darkest > 50, "dark theme text contrasts with the editor base");
+                    // Throne's sheet greys a disabled editor: older Qt draws that fainter still (36 to 68).
+                    check(darkest < 100 && lightest - darkest > (enabled ? 50 : 25), "dark theme text contrasts with the editor base");
                 }
                 ui.data_view->setEnabled(true);
                 ui.data_view->clear();
@@ -875,6 +877,16 @@ int TestQwdttImport() {
             bool oldArray = false;
             const auto route = Configs::RouteProfile::FromShareInput(QStringLiteral("throne://route/eyJraW5kIjoidGhyb25lLXJvdXRlLXByb2ZpbGUiLCJuYW1lIjoiQnlwYXNzIFJ1c3NpYSIsImRlZmF1bHRfb3V0Ym91bmQiOiJwcm94eSIsInJ1bGVzIjpbeyJhY3Rpb24iOiJyb3V0ZSIsImlwX2lzX3ByaXZhdGUiOnRydWUsIm91dGJvdW5kIjoiZGlyZWN0IiwibmFtZSI6InByaXZhdGUiLCJ0eXBlIjoiY3VzdG9tIn1dfQ"), &fatal, &warnings, &oldArray);
             check(route && route->name == "Bypass Russia", "a Throne route link imports");
+            // The copies shipped with the app: every collection and every profile it names.
+            for (const auto &country : QStringList{"Russia", "Iran", "China"}) {
+                const QString published = "https://raw.githubusercontent.com/throneproj/routeprofiles/profile/";
+                const auto list = Configs::RouteProfile::FromRemoteRoutesLink(QString::fromUtf8(RouteUpdate::BuiltinProfile(published + "Profile_" + country)), &remoteLink, &error);
+                check(!list.isEmpty(), "a shipped collection of routing profiles opens");
+                for (const auto &entry : list) {
+                    const auto profile = Configs::RouteProfile::FromShareInput(QString::fromUtf8(RouteUpdate::BuiltinProfile(entry->remoteURL)), &fatal, &warnings, &oldArray);
+                    check(profile && !profile->Rules.isEmpty(), "a shipped routing profile opens");
+                }
+            }
         }
         check(!restored.ParseFromLink("sstp://user:pass@vpn.example.org:0") && !restored.ParseFromLink("sstp://user@vpn.example.org"), "SSTP rejects invalid ports and missing credentials");
         const auto challenge = QByteArray("{\"outbounds\":[{\"server\":\"127.0.0.1\",\"tag\":\"HWID missing\"}]}");
@@ -1332,6 +1344,41 @@ int TestQwdttImport() {
                 if (type != "qwdtt") { direct.remove("device_id"); linked.remove("device_id"); }
                 check(direct == linked, "native export settings retained identically");
             }
+        }
+        {
+            // What sing-box has no transport for goes to Xray, whatever the protocol and the format it came in.
+            const auto onXray = [&](const QByteArray &text, const QString &protocol, const QString &network, const char *what) {
+                const auto got = parse(text);
+                if (got.size() != 1 || !got.first()->outbound->IsXray()) { check(false, what); return QJsonObject{}; }
+                const auto built = got.first()->outbound->BuildXray().object;
+                check(built["protocol"] == protocol && built["streamSettings"].toObject()["network"] == network, what);
+                return built;
+            };
+            const QByteArray id = "00000000-0000-4000-8000-000000000001";
+            const auto vmess = [&](const QJsonObject &more) -> QByteArray {
+                QJsonObject node{{"v", "2"}, {"ps", "N"}, {"add", "cdn.example.org"}, {"port", "443"}, {"id", QString(id)}, {"aid", "0"}, {"scy", "auto"}};
+                for (auto it = more.begin(); it != more.end(); ++it) node[it.key()] = it.value();
+                return "vmess://" + QJsonDocument(node).toJson(QJsonDocument::Compact).toBase64();
+            };
+            auto built = onXray(vmess({{"net", "xhttp"}, {"type", "packet-up"}, {"host", "h.example.org"}, {"path", "/a b"}, {"tls", "tls"}, {"fp", "chrome"}}), "vmess", "xhttp", "VMess over XHTTP runs on Xray");
+            auto stream = built["streamSettings"].toObject();
+            check(stream["xhttpSettings"].toObject()["path"] == "/a b" && stream["xhttpSettings"].toObject()["mode"] == "packet-up" &&
+                  stream["xhttpSettings"].toObject()["host"] == "h.example.org" && stream["security"] == "tls" &&
+                  stream["tlsSettings"].toObject()["serverName"] == "h.example.org" && built["settings"].toObject()["id"] == QString(id) &&
+                  built["settings"].toObject()["address"] == "cdn.example.org" && built["settings"].toObject()["port"] == 443, "its settings are kept");
+            check(parse(vmess({{"net", "xhttp"}})).first()->outbound->DisplayType() == "VMess" && parse(vmess({{"net", "xhttp"}})).first()->outbound->name == "N", "it is shown as VMess under its name");
+            onXray(vmess({{"net", "splithttp"}, {"tls", "tls"}}), "vmess", "xhttp", "XHTTP by its old name");
+            onXray(vmess({{"net", "kcp"}, {"type", "none"}, {"path", "seed"}}), "vmess", "kcp", "VMess over mKCP runs on Xray");
+            onXray("vmess://" + id + "@h.example.org:443?type=xhttp&security=tls&path=%2Fa#N", "vmess", "xhttp", "the URL form of VMess over XHTTP");
+            built = onXray("trojan://p%40ss%3Aword@h.example.org:443?type=xhttp&path=%2Fa&sni=s.example.org#N", "trojan", "xhttp", "Trojan over XHTTP runs on Xray");
+            check(built["settings"].toObject()["password"] == "p@ss:word" && built["streamSettings"].toObject()["security"] == "tls", "Trojan keeps its password and its TLS");
+            onXray("ss://YWVzLTI1Ni1nY206cGFzcw@h.example.org:443?type=ws&security=tls&path=%2Fa#N", "shadowsocks", "ws", "Shadowsocks over WebSocket runs on Xray");
+            onXray("proxies:\n  - {name: N, type: vmess, server: h.example.org, port: 443, uuid: " + id + ", alterId: 0, cipher: auto, tls: true, network: xhttp, xhttp-opts: {path: /a}}\n", "vmess", "xhttp", "a Clash VMess over XHTTP");
+            for (const auto &kind : {QByteArray("vmess"), QByteArray("vless")})
+                onXray("{\"outbounds\":[{\"type\":\"" + kind + "\",\"tag\":\"N\",\"server\":\"h.example.org\",\"server_port\":443,\"uuid\":\"" + id +
+                       "\",\"tls\":{\"enabled\":true,\"server_name\":\"s.example.org\"},\"transport\":{\"type\":\"xhttp\",\"path\":\"/a\",\"x_padding_bytes\":\"100-200\"}}]}", kind, "xhttp", "a sing-box fork's XHTTP");
+            for (const auto &text : {vmess({{"net", "ws"}, {"tls", "tls"}}), vmess({{"net", "h2"}, {"tls", "tls"}}), vmess({{"net", "tcp"}}), QByteArray("ss://YWVzLTI1Ni1nY206cGFzcw@h.example.org:443#N")})
+                check(parse(text).size() == 1 && parse(text).first()->type != "custom", "what sing-box carries stays there");
         }
         {
             // A native JSON profile is someone else's too: no programs to start, no ports to open.
@@ -2728,6 +2775,13 @@ proxies:
                 // "Auto" servers: a fallback instead of the direct outbound, and one server per outbound when split.
                 auto automatic = QJsonDocument::fromJson(R"({"remarks":"Auto","outbounds":[{"tag":"direct","protocol":"freedom"},{"tag":"proxy-1","protocol":"vless"},{"tag":"proxy-2","protocol":"trojan"}],
                     "routing":{"balancers":[{"tag":"best","selector":["proxy"],"strategy":{"type":"leastPing"}}],"rules":[{"type":"field","network":"tcp,udp","balancerTag":"best"}]}})").object();
+                // Xray looks into a connection a second time only for its own rules by name, and leaves the address alone.
+                for (const auto &[condition, looks] : {std::pair{"domain", true}, std::pair{"ip", false}}) {
+                    const QJsonObject ruled{{"routing", QJsonObject{{"rules", QJsonArray{QJsonObject{{condition, QJsonArray{"x"}}}}}}}};
+                    const auto sniffing = Configs::XrayBalancers::Sniffing(ruled, true);
+                    check(sniffing["enabled"].toBool() == looks && sniffing["routeOnly"].toBool() && Configs::XrayBalancers::Sniffing(ruled, false)["enabled"].toBool(),
+                          "a full Xray config looks into a connection again only for its own rules by name");
+                }
                 const auto servers = Configs::XrayBalancers::Split(automatic);
                 check(servers.size() == 2 && servers[0].name.contains("proxy-1") && !servers[0].whole && servers[1].config["protocol"] == "trojan", "an Xray balancer splits into its servers");
                 Configs::Custom shown;

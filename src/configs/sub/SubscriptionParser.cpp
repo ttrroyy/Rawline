@@ -14,6 +14,7 @@
 #include "include/database/ProfilesRepo.h"
 #include "include/configs/outbounds/dnstunnel.h"
 #include "include/configs/outbounds/chain.h"
+#include "include/configs/outbounds/custom.h"
 #include "include/configs/outbounds/mrtt.h"
 #include "include/configs/outbounds/s3bypass.h"
 #include "include/global/Utils.hpp"
@@ -311,6 +312,10 @@ namespace Subscription {
             const bool singBoxFlow = flow.isEmpty() || flow == "none" || flow == "xtls-rprx-vision";
             return out.type == "vless" && (out.network == "xhttp" || (!out.encryption.empty() && out.encryption != "none")
                                            || !singBoxFlow || clashRealityOnXray(out));
+        }
+
+        const char *clashProfileType(const clash::Proxies &out, const char *type) {
+            return clashUsesXrayVless(out) ? "xrayvless" : Configs::Custom::ClashNeedsXray(out) ? "custom" : type;
         }
 
         // Non-proxy entries every full config carries; skipping them is not worth a report.
@@ -1326,6 +1331,13 @@ namespace Subscription {
                 }
                 return result;
             };
+            // XHTTP and mKCP, which some forks added to sing-box, run on Xray here.
+            const auto read = [](const QJsonObject &out, const char *profileType, bool &parsed, Validation::Issues &issues) {
+                const auto link = Configs::Custom::SingBoxXrayLink(out);
+                auto ent = Configs::ProfilesRepo::NewProfile(link.isEmpty() ? profileType : std::string_view(profileType) == "vless" ? "xrayvless" : "custom");
+                parsed = scoped([&] { return link.isEmpty() ? ent->outbound->ParseFromJson(out) : ent->outbound->ParseFromLink(link); }, issues);
+                return ent;
+            };
             QHash<QString, std::optional<FrontHop>> found;
             const FindHop find = [&](const QString &tag) -> std::optional<FrontHop> {
                 if (const auto it = found.constFind(tag); it != found.constEnd()) return it.value();
@@ -1334,9 +1346,10 @@ namespace Subscription {
                 if (out["type"].toString() == "direct") {
                     hop = FrontHop{nullptr, singBoxDetour(out)};
                 } else if (const char *profileType = typeForSingBox(out["type"].toString()); profileType != nullptr) {
-                    auto ent = Configs::ProfilesRepo::NewProfile(profileType);
                     Validation::Issues issues;
-                    if (scoped([&] { return ent->outbound->ParseFromJson(prepared(out)); }, issues) && !Validation::HasError(issues) && cleanHop(ent))
+                    bool parsed = false;
+                    auto ent = read(prepared(out), profileType, parsed, issues);
+                    if (parsed && !Validation::HasError(issues) && cleanHop(ent))
                         hop = FrontHop{ent, singBoxDetour(out)};
                 }
                 found.insert(tag, hop);
@@ -1360,9 +1373,9 @@ namespace Subscription {
                         : QCoreApplication::translate("Validation", "Unsupported sing-box type \"%1\".").arg(type))});
                     return;
                 }
-                auto ent = Configs::ProfilesRepo::NewProfile(profileType);
                 Validation::Issues issues;
-                const bool parsed = scoped([&] { return ent->outbound->ParseFromJson(prepared(out)); }, issues);
+                bool parsed = false;
+                const auto ent = read(prepared(out), profileType, parsed, issues);
                 acceptThrough(ent, parsed, std::move(issues), singBoxDetour(out), find, source);
             };
             int index = 0;
@@ -1558,7 +1571,7 @@ namespace Subscription {
                             if (out.type == "direct") {
                                 hop = FrontHop{nullptr, next};
                             } else if (const char *profileType = typeForClash(out.type); profileType != nullptr) {
-                                auto ent = Configs::ProfilesRepo::NewProfile(clashUsesXrayVless(out) ? "xrayvless" : profileType);
+                                auto ent = Configs::ProfilesRepo::NewProfile(clashProfileType(out, profileType));
                                 if (ent->outbound->ParseFromClash(out) && !Validation::HasError(scope.take()) && cleanHop(ent)) hop = FrontHop{ent, next};
                             }
                         } catch (...) {
@@ -1610,7 +1623,7 @@ namespace Subscription {
                     infra = isClashInfraType(out.type);
                     unsupported = QString::fromStdString(out.type);
                 } else {
-                    ent = Configs::ProfilesRepo::NewProfile(clashUsesXrayVless(out) ? "xrayvless" : profileType);
+                    ent = Configs::ProfilesRepo::NewProfile(clashProfileType(out, profileType));
                     parsed = ent->outbound->ParseFromClash(out);
                 }
                 issues = scope.take();
@@ -1749,6 +1762,8 @@ namespace Subscription {
                 ent = Configs::ProfilesRepo::NewProfile("xrayvless");
             } else if (line.starts_with("masque://") && Configs::MasqueLinkIsGeneric(str)) {
                 ent = Configs::ProfilesRepo::NewProfile("masque-client");
+            } else if (Configs::Custom::LinkNeedsXray(str)) {
+                ent = Configs::ProfilesRepo::NewProfile("custom");
             } else {
                 ent = Configs::ProfilesRepo::NewProfile(profileType);
             }

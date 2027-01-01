@@ -34,7 +34,7 @@ qsizetype keyStart(const QString &text, qsizetype at) {
     }
     return first;
 }
-// A whole number of a VP8 option that fits in 32 bits, as the pinned olcRTC link package reads it (v0.21.0):
+// A whole number of a VP8 option that fits in 32 bits, as the pinned olcRTC link package reads it:
 // anything else, an overflow included, is no value and leaves the choice to the other name.
 std::optional<qint64> vp8Number(const QJsonValue &raw) {
     if (raw.isUndefined() || raw.isNull()) return std::nullopt;
@@ -103,6 +103,11 @@ bool olcrtc::ParseFromLink(const QString &link) {
         }
         o["options"] = params; spec = spec.left(bracket).trimmed();
     }
+    // The key a server proves itself with may also stand behind the room's key.
+    if (percent >= 0) {
+        static const QRegularExpression behind("%server-key=([0-9a-fA-F]{64})(?:%|$)", QRegularExpression::CaseInsensitiveOption);
+        if (const auto m = behind.match(tail.left(keyEnd).trimmed()); m.hasMatch()) { auto params = o["options"].toObject(); params["server-key"] = m.captured(1); o["options"] = params; }
+    }
     // Short names some subscriptions use in place of the transport ids of the URI convention.
     static const QHash<QString, QString> aliases{{"dc", "datachannel"}, {"data", "datachannel"}, {"vp8", "vp8channel"}, {"sei", "seichannel"}, {"video", "videochannel"}};
     spec = spec.toLower();
@@ -125,6 +130,7 @@ QString olcrtc::Validate() const {
     const QMap<QString, QPair<int,int>> limits{{"vp8-fps", {1,120}}, {"vp8-batch", {1,64}}, {"fps", {1,120}}, {"batch", {1,64}}, {"frag", {1,65535}}, {"ack-ms", {1,60000}}, {"video-w", {1,4096}}, {"video-h", {1,4096}}, {"video-fps", {1,120}}, {"video-qr-size", {0,65535}}, {"video-tile-module", {1,270}}, {"video-tile-rs", {0,200}}};
     for (auto it = options.begin(); it != options.end(); ++it) {
         if (it.key() == "video-codec") { if (!QStringList{"qrcode", "tile"}.contains(it.value().toString())) return RuText("Неверный видеокодек"); }
+        else if (it.key() == "server-key") { if (!QRegularExpression("^[0-9a-fA-F]{64}$").match(it.value().toString()).hasMatch()) return RuText("Ключ сервера olcRTC должен содержать 64 шестнадцатеричных символа"); }
         else if (it.key() == "video-qr-recovery") { if (!QStringList{"low", "medium", "high", "highest"}.contains(it.value().toString())) return RuText("Неверное восстановление QR"); }
         else { bool ok; const int n = it.value().toVariant().toString().toInt(&ok); if (!ok || !limits.contains(it.key()) || n < limits[it.key()].first || n > limits[it.key()].second) return RuText("Неверный параметр olcRTC: ") + it.key(); }
     }

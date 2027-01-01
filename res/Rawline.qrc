@@ -62,6 +62,16 @@
         <file>dashboard-notice.html</file>
         <file>dashboard-bootstrap.html</file>
     </qresource>
+    <qresource prefix="/">
+        <file>routeprofiles/Bypass_China.txt</file>
+        <file>routeprofiles/Bypass_Iran.txt</file>
+        <file>routeprofiles/Bypass_Russia.txt</file>
+        <file>routeprofiles/Profile_China.txt</file>
+        <file>routeprofiles/Profile_Iran.txt</file>
+        <file>routeprofiles/Profile_Russia.txt</file>
+        <file>routeprofiles/Proxy_China_Blocked.txt</file>
+        <file>routeprofiles/Proxy_Russia_Blocked.txt</file>
+    </qresource>
     <qresource prefix="/scanner">
         <file alias="cloudflare-cdn.txt">scanner/cloudflare-cdn.txt</file>
         <file alias="fastly-cdn.txt">scanner/fastly-cdn.txt</file>

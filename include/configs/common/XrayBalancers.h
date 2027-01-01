@@ -32,5 +32,10 @@ namespace Configs::XrayBalancers {
     QJsonObject Chain(const QJsonObject &generated, const QJsonObject &user, const QString &nextTag);
 
     // The outbound a full config takes the place of in the chain.
-    QJsonObject Hop();
+    QJsonObject Hop(bool routeOnly);
+
+    // What Xray reads out of a connection that Rawline hands to a full config. Rawline has read it once already: the
+    // second look is taken only for the config's own rules by name, and the address goes on unchanged unless the setting
+    // asks for the name.
+    QJsonObject Sniffing(const QJsonObject &config, bool routeOnly);
 }

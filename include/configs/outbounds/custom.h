@@ -44,6 +44,17 @@ namespace Configs
             return object;
         }
 
+        // A VMess, Trojan or Shadowsocks link whose transport or protection only Xray has (XHTTP, mKCP, finalmask and the
+        // like); ParseFromLink keeps such a server as an Xray outbound. VLESS has a profile of its own for it.
+        static bool LinkNeedsXray(const QString &link);
+        bool ParseFromLink(const QString &link) override;
+
+        // The same for a Clash entry, and for a sing-box outbound of a fork that added those transports: its share link, or
+        // nothing when sing-box itself carries it.
+        static bool ClashNeedsXray(const clash::Proxies &object);
+        bool ParseFromClash(const clash::Proxies &object) override;
+        static QString SingBoxXrayLink(const QJsonObject &outbound);
+
         QString GetAddress() override;
 
         QString DisplayAddress() override;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-olcrtc_revision=d79316302c56a0515504f28225afb4221bb8a44d
+olcrtc_revision=cf51dfab67eaeb9a43b960be043fc1b7f9d87a48
 if [ ! -d olcrtc-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/ghostlane-project/olcrtc.git "$olcrtc_revision" olcrtc-source
 fi

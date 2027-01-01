@@ -78,6 +78,8 @@ bool EditOLCRTC::onEnd() {
     updated.room=room->text().trimmed(); updated.key=key->text().trimmed(); updated.token=token->text().trimmed(); updated.channel=channel->text().trimmed(); updated.dns=dns->text().trimmed(); updated.deviceID=device->text().trimmed();
     for(auto it=numbers.begin();it!=numbers.end();++it) if(it.value()->isVisibleTo(this))updated.options[it.key()]=it.value()->value();
     if(updated.transport=="videochannel"){ updated.options["video-codec"]=codec->currentText(); updated.options["video-qr-recovery"]=recovery->currentText(); }
+    // The link's key of the server stands for the room it came with.
+    if(o->options.contains("server-key") && updated.room==o->room && updated.key==o->key) updated.options["server-key"]=o->options["server-key"];
     // An option the profile left out stays out while it holds the bridge's value, so a rename does not pin a size.
     const QMap<QString,QString> bridgeValue{{"vp8-fps","60"},{"vp8-batch","64"},{"fps","30"},{"batch","64"},{"frag","900"},{"ack-ms","2000"},
         {"video-h","1080"},{"video-fps","30"},{"video-qr-size","0"},{"video-tile-module","4"},{"video-tile-rs","0"},{"video-codec","qrcode"},{"video-qr-recovery","low"}};

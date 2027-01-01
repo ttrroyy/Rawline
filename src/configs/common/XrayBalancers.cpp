@@ -264,8 +264,17 @@ namespace Configs::XrayBalancers {
         return config;
     }
 
-    QJsonObject Hop() {
+    QJsonObject Sniffing(const QJsonObject &config, bool routeOnly) {
+        bool names = !routeOnly;
+        for (const auto &value : config["routing"].toObject()["rules"].toArray()) {
+            const auto rule = value.toObject();
+            names = names || rule.contains("domain") || rule.contains("domains") || rule.contains("protocol") || rule.contains("attrs");
+        }
+        return {{"enabled", names}, {"destOverride", QJsonArray{"http", "tls", "quic"}}, {"routeOnly", routeOnly}};
+    }
+
+    QJsonObject Hop(bool routeOnly) {
         return {{"protocol", "loopback"}, {"settings", QJsonObject{{"inboundTag", kBridgeTag}, {"sniffing", QJsonObject{
-            {"enabled", true}, {"destOverride", QJsonArray{"http", "tls", "quic"}}, {"routeOnly", false}}}}}};
+            {"enabled", true}, {"destOverride", QJsonArray{"http", "tls", "quic"}}, {"routeOnly", routeOnly}}}}}};
     }
 }
