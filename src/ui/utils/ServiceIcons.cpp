@@ -12,6 +12,8 @@
 #include <QTransform>
 #include <QtMath>
 
+#include <algorithm>
+
 #include "include/ui/setting/ThemeManager.hpp"
 
 namespace {
@@ -507,7 +509,7 @@ namespace ServiceIcons {
     qsizetype FittedCount(int width, qsizetype count, int size) {
         if (count <= 0 || StripWidth(count, size) <= width) return qMax<qsizetype>(0, count);
         const int more = size + kSpacing * 2;
-        return qBound<qsizetype>(0, (width - more + kSpacing) / (size + kSpacing), count - 1);
+        return std::clamp<qsizetype>((width - more + kSpacing) / (size + kSpacing), 0, count - 1);
     }
 
     QList<QRect> PaintFitted(QPainter *painter, const QRect &area, const QList<Item> &items, int size, const QColor &foreground) {

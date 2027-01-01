@@ -33,8 +33,8 @@ jobs:
           python3 script/fetch_pinned_source.py https://github.com/${{ matrix.repository }}.git ${{ matrix.revision }} source
           rustup toolchain install 1.97.1 --profile minimal
           if [ -d source/rust-server ]; then
-            (cd source/rust-server && cargo +1.97.1 build --release --locked --target-dir "$RUNNER_TEMP/server")
-            cp "$RUNNER_TEMP/server/release/csqtt" engines/${{ matrix.engine }}-server
+            (cd source/rust-server && cargo +1.97.1 build --release --locked --target x86_64-unknown-linux-gnu --target-dir "$RUNNER_TEMP/server")
+            cp "$RUNNER_TEMP/server/x86_64-unknown-linux-gnu/release/csqtt" engines/${{ matrix.engine }}-server
           else
             # csqttr 3.0.0 carries its server ready-made.
             echo 'caa2ae3eaa205af10f594d5b6bd7a34311cecec0e97d975c5299dd1e3e163f09  source/frontend/android/app/src/main/assets/csqtt-linux-amd64' | sha256sum -c
