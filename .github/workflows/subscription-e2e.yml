@@ -1,0 +1,32 @@
+name: Subscription E2E (manual)
+# The packaged Linux build against the live subscription of the secret: every server, then chains of auto selectors,
+# balancers and full Xray configs. Started by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: "Rawline release run whose Linux build to take"
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Take the packaged build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
+        run: |
+          gh run download "$RUN" -p 'Rawline-*-linux-amd64' -D build
+          tar xzf build/*/artifacts.tgz
+      - name: Every server and every kind of chain
+        env:
+          E2E_SUB_URL: ${{ secrets.E2E_SUB_URL }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages cryptography==46.0.3
+          RAWLINE_DIR="$PWD/deployment/linux-amd64" python3 script/ci/subscription_e2e.py
