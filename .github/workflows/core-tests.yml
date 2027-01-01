@@ -30,6 +30,9 @@ jobs:
         with:
           go-version: "1.27.2"
           cache: false
+      - name: Speed of the stacks as users have them
+        working-directory: qwdtt
+        run: go test -count=5 -timeout 5m -v -run 'NetstackTCPAndUDP' .
       - name: Test the WireGuard and RAW stacks
         working-directory: qwdtt
         run: go test -race -count=3 -timeout 12m -v -run 'Netstack|WireGuard|Reorder' .

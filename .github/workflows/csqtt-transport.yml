@@ -124,4 +124,9 @@ jobs:
               skip+=(--skip "$name")
             done
           fi
+          # A Mac has only 127.0.0.1 of its loopback addresses, and two tests take others.
+          if [ "$RUNNER_OS-${{ matrix.engine }}" = macOS-csqtt26 ]; then
+            skip+=(--skip adb_tests::a_port_nobody_listens_at_is_refused)
+            skip+=(--skip ping::tests::a_server_rows_refused_login_goes_once_through_the_families_guest)
+          fi
           cargo +1.97.1 test --locked --manifest-path source/rust-client/Cargo.toml -- --test-threads=1 "${skip[@]}"

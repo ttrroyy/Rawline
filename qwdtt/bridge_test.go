@@ -236,7 +236,8 @@ func netstackRoundTrips(t *testing.T, network *netstack.Net, peer *netstack.Net,
 		t.Fatal(e)
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
+	// The race detector makes a shared Mac some twenty times slower; the time itself is in the log.
+	_ = c.SetDeadline(time.Now().Add(90 * time.Second))
 	payload := bytes.Repeat([]byte("netstack"), 1<<19)
 	uploaded := make(chan error, 1)
 	started := time.Now()
