@@ -42,21 +42,10 @@ func (s *server) QueryStats(ctx context.Context, in *gen.EmptyReq) (out *gen.Que
 				err = E.New("nil outbound manager")
 				return
 			}
-			endpoints := service.FromContext[adapter.EndpointManager](box.Context())
-			if endpoints == nil {
-				log.Println("Failed to get endpoint manager")
-				err = E.New("nil endpoint manager")
-				return
-			}
 			for _, ob := range outbounds.Outbounds() {
 				u, d := trafficManager.TotalOutbound(ob.Tag())
 				out.Ups[ob.Tag()] = u
 				out.Downs[ob.Tag()] = d
-			}
-			for _, ep := range endpoints.Endpoints() {
-				u, d := trafficManager.TotalOutbound(ep.Tag())
-				out.Ups[ep.Tag()] = u
-				out.Downs[ep.Tag()] = d
 			}
 		}
 	}

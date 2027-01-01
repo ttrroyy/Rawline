@@ -1,0 +1,2207 @@
+diff --git a/common/errors/feature_errors.go b/common/errors/feature_errors.go
+index 8c443f276ccb580115c607982282979afa9ed86b..c7396f631b8528f86c37c25366a053f3114f3516 100644
+--- a/common/errors/feature_errors.go
++++ b/common/errors/feature_errors.go
+@@ -7,7 +7,7 @@ import (
+ // PrintNonRemovalDeprecatedFeatureWarning prints a warning of the deprecated feature that won't be removed in the near future.
+ // Do not remove this function even there is no reference to it.
+ func PrintNonRemovalDeprecatedFeatureWarning(sourceFeature string, targetFeature string) {
+-	LogWarning(context.Background(), "The feature "+sourceFeature+" is deprecated, not recommended for using and might be removed. Please migrate to "+targetFeature+" as soon as possible.")
++	LogDebug(context.Background(), "The feature "+sourceFeature+" is deprecated, not recommended for using and might be removed. Please migrate to "+targetFeature+" as soon as possible.")
+ }
+ 
+ // PrintDeprecatedFeatureWarning prints a warning for deprecated and going to be removed feature.
+diff --git a/common/geodata/geodat_loader.go b/common/geodata/geodat_loader.go
+index 7c41f191dc58982baec084cf4e21a91783087d8f..6aaffc30d672b6f6db61f709467512494d6d049a 100644
+--- a/common/geodata/geodat_loader.go
++++ b/common/geodata/geodat_loader.go
+@@ -4,32 +4,84 @@ import (
+ 	"bufio"
+ 	"bytes"
+ 	"io"
+-	"runtime"
++	"os"
+ 	"slices"
+ 	"strings"
++	"sync"
++	"time"
+ 	"unicode/utf8"
+ 
+ 	"github.com/xtls/xray-core/common/errors"
++	"github.com/xtls/xray-core/common/geodata/strmatcher"
+ 	"github.com/xtls/xray-core/common/platform/filesystem"
+ 
+ 	"google.golang.org/protobuf/encoding/protowire"
+ 	"google.golang.org/protobuf/proto"
+ )
+ 
++// checkedFiles holds, by resolved path, the codes checkFile found in the last version of each asset file.
++var checkedFiles = struct {
++	sync.Mutex
++	m map[string]checkedFile
++}{m: make(map[string]checkedFile)}
++
++type checkedFile struct {
++	size    int64
++	modTime time.Time
++	codes   map[string]struct{}
++}
++
++func (c checkedFile) matches(info os.FileInfo) bool {
++	return c.codes != nil && c.size == info.Size() && c.modTime.Equal(info.ModTime())
++}
++
+ func checkFile(file, code string) error {
+ 	r, size, err := filesystem.OpenAsset(file)
+ 	if err != nil {
+ 		return errors.New("failed to open ", file).Base(err)
+ 	}
+ 	defer r.Close()
++	f, _ := r.(*os.File)
++	var info os.FileInfo
++	if f != nil {
++		info, _ = f.Stat()
++	}
++	if info != nil && hasCheckedCode(f.Name(), info, code) {
++		return nil
++	}
+ 	if _, err := find(r, []byte(code), false, size); err != nil {
+ 		return errors.New("failed to check code ", code, " from ", file).Base(err)
+ 	}
++	if info != nil {
++		addCheckedCode(f.Name(), info, code)
++	}
+ 	return nil
+ }
+ 
++func hasCheckedCode(path string, info os.FileInfo, code string) bool {
++	checkedFiles.Lock()
++	defer checkedFiles.Unlock()
++	c := checkedFiles.m[path]
++	_, ok := c.codes[code]
++	return ok && c.matches(info)
++}
++
++func addCheckedCode(path string, info os.FileInfo, code string) {
++	// A file modified within the last seconds can still be rewritten without a new size or modification time.
++	if time.Since(info.ModTime()) < 3*time.Second {
++		return
++	}
++	checkedFiles.Lock()
++	defer checkedFiles.Unlock()
++	c := checkedFiles.m[path]
++	if !c.matches(info) {
++		c = checkedFile{size: info.Size(), modTime: info.ModTime(), codes: make(map[string]struct{})}
++		checkedFiles.m[path] = c
++	}
++	c.codes[code] = struct{}{}
++}
++
+ func loadFile(file, code string) ([]byte, error) {
+-	runtime.GC() // peak mem
+ 	r, size, err := filesystem.OpenAsset(file)
+ 	if err != nil {
+ 		return nil, errors.New("failed to open ", file).Base(err)
+@@ -47,7 +99,7 @@ func loadIP(file, code string) ([]*CIDR, error) {
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	defer runtime.GC() // peak mem
++	defer strmatcher.PeakMemGC(len(bs) >= strmatcher.PeakMemBytes, false) // peak mem
+ 	var geoip GeoIP
+ 	if err := proto.Unmarshal(bs, &geoip); err != nil {
+ 		return nil, errors.New("error unmarshal IP in ", file, ":", code).Base(err)
+@@ -59,7 +111,6 @@ func loadIP(file, code string) ([]*CIDR, error) {
+ // that has all the "@"-separated attrs. It decodes the entry while reading the file instead of
+ // unmarshalling it into a []*Domain, so value is only valid during fn.
+ func loadSite(file, code, attrs string, fn func(Domain_Type, []byte)) error {
+-	runtime.GC() // peak mem
+ 	r, size, err := filesystem.OpenAsset(file)
+ 	if err != nil {
+ 		return errors.New("failed to open ", file).Base(err)
+@@ -70,6 +121,7 @@ func loadSite(file, code, attrs string, fn func(Domain_Type, []byte)) error {
+ 	if err != nil {
+ 		return errors.New("failed to load code ", code, " from ", file).Base(err)
+ 	}
++	strmatcher.PeakMemGC(n >= strmatcher.PeakMemBytes, false) // peak mem
+ 	loadErr := func(err error) error {
+ 		if err == io.EOF {
+ 			err = io.ErrUnexpectedEOF
+@@ -132,6 +184,7 @@ func find(r io.Reader, code []byte, readBody bool, size int64) ([]byte, error) {
+ 	if err != nil || !readBody {
+ 		return nil, err
+ 	}
++	strmatcher.PeakMemGC(bodyL >= strmatcher.PeakMemBytes, false) // peak mem
+ 	out := make([]byte, bodyL)
+ 	if _, err := io.ReadFull(br, out); err != nil {
+ 		return nil, err
+diff --git a/common/geodata/ip_matcher.go b/common/geodata/ip_matcher.go
+index 703b64973d0f4ade5e824684894620ffcd283056..b0e434edcb2c584849e2431981dd0f828a4f0c84 100644
+--- a/common/geodata/ip_matcher.go
++++ b/common/geodata/ip_matcher.go
+@@ -3,13 +3,13 @@ package geodata
+ import (
+ 	"context"
+ 	"net/netip"
+-	"runtime"
+ 	"slices"
+ 	"sort"
+ 	"strings"
+ 	"sync"
+ 
+ 	"github.com/xtls/xray-core/common/errors"
++	"github.com/xtls/xray-core/common/geodata/strmatcher"
+ 	"github.com/xtls/xray-core/common/net"
+ 	"github.com/xtls/xray-core/common/utils"
+ 
+@@ -878,8 +878,10 @@ func (f *IPSetFactory) CreateFromCIDRs(cidrs []*CIDR) (*IPSet, error) {
+ 
+ func (f *IPSetFactory) createFrom(yield func(func(*CIDR)) error) (*IPSet, error) {
+ 	var ipv4Builder, ipv6Builder netipx.IPSetBuilder
++	var n int
+ 
+ 	err := yield(func(c *CIDR) {
++		n++
+ 		ipBytes := c.GetIp()
+ 		prefixLen := int(c.GetPrefix())
+ 
+@@ -906,8 +908,9 @@ func (f *IPSetFactory) createFrom(yield func(func(*CIDR)) error) (*IPSet, error)
+ 	}
+ 
+ 	// peak mem
+-	runtime.GC()
+-	defer runtime.GC()
++	large := n >= strmatcher.PeakMemEntries
++	strmatcher.PeakMemGC(large, false)
++	defer strmatcher.PeakMemGC(large, true)
+ 
+ 	ipv4, err := ipv4Builder.IPSet()
+ 	if err != nil {
+diff --git a/common/geodata/strmatcher/peakmem.go b/common/geodata/strmatcher/peakmem.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..22dd245e955d722aa9c542286188e80dd36cb49c
+--- /dev/null
++++ b/common/geodata/strmatcher/peakmem.go
+@@ -0,0 +1,25 @@
++package strmatcher
++
++import (
++	"runtime"
++	"runtime/debug"
++)
++
++// Forced garbage collections mark the whole heap, so only builds of at least these sizes run them.
++const (
++	PeakMemEntries = 10000
++	PeakMemBytes   = 1 << 20
++)
++
++// PeakMemGC forces a garbage collection during a large build, and once the build is done also returns the freed
++// memory to the OS. iOS and Android collect during every build, for their memory caps.
++func PeakMemGC(large, done bool) {
++	switch {
++	case runtime.GOOS == "ios" || runtime.GOOS == "android":
++		runtime.GC()
++	case large && done:
++		debug.FreeOSMemory()
++	case large:
++		runtime.GC()
++	}
++}
+diff --git a/common/geodata/strmatcher/valuematcher_mph.go b/common/geodata/strmatcher/valuematcher_mph.go
+index f764dc4d46758b4170302bbf29a4377727009c0c..c13396b75ecc1de9481ef7eb1b0d455a6a29b162 100644
+--- a/common/geodata/strmatcher/valuematcher_mph.go
++++ b/common/geodata/strmatcher/valuematcher_mph.go
+@@ -1,7 +1,5 @@
+ package strmatcher
+ 
+-import "runtime"
+-
+ // A MphValueMatcher is divided into three parts:
+ // 1. `full` and `domain` patterns are matched by Rabin-Karp algorithm and minimal perfect hash table;
+ // 2. `substr` patterns are matched by ac automaton;
+@@ -10,6 +8,7 @@ type MphValueMatcher struct {
+ 	mph   *MphMatcherGroup
+ 	ac    *ACAutomatonMatcherGroup
+ 	regex *SimpleMatcherGroup
++	n     int
+ }
+ 
+ func NewMphValueMatcher() *MphValueMatcher {
+@@ -18,6 +17,7 @@ func NewMphValueMatcher() *MphValueMatcher {
+ 
+ // Add implements ValueMatcher.Add.
+ func (g *MphValueMatcher) Add(matcher Matcher, value uint32) {
++	g.n++
+ 	switch matcher := matcher.(type) {
+ 	case FullMatcher:
+ 		if g.mph == nil {
+@@ -44,16 +44,17 @@ func (g *MphValueMatcher) Add(matcher Matcher, value uint32) {
+ 
+ // Build implements ValueMatcher.Build.
+ func (g *MphValueMatcher) Build() error {
++	large := g.n >= PeakMemEntries
+ 	if g.mph != nil {
+-		runtime.GC() // peak mem
++		PeakMemGC(large, false) // peak mem
+ 		if err := g.mph.Build(); err != nil {
+ 			return err
+ 		}
+ 	}
+-	runtime.GC() // peak mem
++	PeakMemGC(large, g.ac == nil) // peak mem
+ 	if g.ac != nil {
+ 		g.ac.Build()
+-		runtime.GC() // peak mem
++		PeakMemGC(large, true) // peak mem
+ 	}
+ 	return nil
+ }
+diff --git a/common/protocol/headers.pb.go b/common/protocol/headers.pb.go
+index fc68d01c765058499f084f00892d6dcd5d225081..ae02534e6c68aae2eb05f17114643a597db53792 100644
+--- a/common/protocol/headers.pb.go
++++ b/common/protocol/headers.pb.go
+@@ -28,6 +28,8 @@ const (
+ 	SecurityType_AUTO              SecurityType = 2
+ 	SecurityType_AES128_GCM        SecurityType = 3
+ 	SecurityType_CHACHA20_POLY1305 SecurityType = 4
++	SecurityType_NONE              SecurityType = 5 // [DEPRECATED 2023-06]
++	SecurityType_ZERO              SecurityType = 6
+ )
+ 
+ // Enum value maps for SecurityType.
+@@ -37,12 +39,16 @@ var (
+ 		2: "AUTO",
+ 		3: "AES128_GCM",
+ 		4: "CHACHA20_POLY1305",
++		5: "NONE",
++		6: "ZERO",
+ 	}
+ 	SecurityType_value = map[string]int32{
+ 		"UNKNOWN":           0,
+ 		"AUTO":              2,
+ 		"AES128_GCM":        3,
+ 		"CHACHA20_POLY1305": 4,
++		"NONE":              5,
++		"ZERO":              6,
+ 	}
+ )
+ 
+@@ -123,13 +129,15 @@ const file_common_protocol_headers_proto_rawDesc = "" +
+ 	"\n" +
+ 	"\x1dcommon/protocol/headers.proto\x12\x14xray.common.protocol\"H\n" +
+ 	"\x0eSecurityConfig\x126\n" +
+-	"\x04type\x18\x01 \x01(\x0e2\".xray.common.protocol.SecurityTypeR\x04type*L\n" +
++	"\x04type\x18\x01 \x01(\x0e2\".xray.common.protocol.SecurityTypeR\x04type*`\n" +
+ 	"\fSecurityType\x12\v\n" +
+ 	"\aUNKNOWN\x10\x00\x12\b\n" +
+ 	"\x04AUTO\x10\x02\x12\x0e\n" +
+ 	"\n" +
+ 	"AES128_GCM\x10\x03\x12\x15\n" +
+-	"\x11CHACHA20_POLY1305\x10\x04B^\n" +
++	"\x11CHACHA20_POLY1305\x10\x04\x12\b\n" +
++	"\x04NONE\x10\x05\x12\b\n" +
++	"\x04ZERO\x10\x06B^\n" +
+ 	"\x18com.xray.common.protocolP\x01Z)github.com/xtls/xray-core/common/protocol\xaa\x02\x14Xray.Common.Protocolb\x06proto3"
+ 
+ var (
+diff --git a/common/protocol/headers.proto b/common/protocol/headers.proto
+index 3ac1eef4efbae7d460f119fbc7fe1dfd8d376380..1ae3537f52d9aa7fe0dc73a0f9c543ce31e9d4f7 100644
+--- a/common/protocol/headers.proto
++++ b/common/protocol/headers.proto
+@@ -11,6 +11,8 @@ enum SecurityType {
+   AUTO = 2;
+   AES128_GCM = 3;
+   CHACHA20_POLY1305 = 4;
++  NONE = 5; // [DEPRECATED 2023-06] 
++  ZERO = 6;
+ }
+ 
+ message SecurityConfig {
+diff --git a/core/runtime/instance.go b/core/runtime/instance.go
+index c7a7d7c9623673fd2995c312d8e7ccc30ca27639..33be25cf83f22a85decd59058b88d86df4fd4a65 100644
+--- a/core/runtime/instance.go
++++ b/core/runtime/instance.go
+@@ -19,6 +19,7 @@ import (
+ 	xlog "github.com/xtls/xray-core/common/log"
+ 	"github.com/xtls/xray-core/common/version"
+ 	"github.com/xtls/xray-core/core/configpb"
++	"github.com/xtls/xray-core/transport/internet"
+ )
+ 
+ // Instance owns the application components of an Xray server.
+@@ -30,6 +31,7 @@ type Instance struct {
+ 	closeErr   error
+ 	running    atomic.Bool
+ 	components []common.Runnable
++	wiring     internet.ThroneWiring
+ 
+ 	Inbound     *inbound.Manager
+ 	Outbound    *outbound.Manager
+@@ -60,7 +62,8 @@ func ContextWithInstance(ctx context.Context, instance *Instance) context.Contex
+ 	if FromContext(ctx) == instance {
+ 		return ctx
+ 	}
+-	return context.WithValue(ctx, instanceKey{}, instance)
++	ctx = context.WithValue(ctx, instanceKey{}, instance)
++	return internet.ContextWithThroneWiring(ctx, &instance.wiring)
+ }
+ 
+ func FromContext(ctx context.Context) *Instance {
+@@ -138,6 +141,7 @@ func (s *Instance) closeLocked() error {
+ 	for i := len(s.components) - 1; i >= 0; i-- {
+ 		errs = append(errs, s.components[i].Close())
+ 	}
++	s.wiring.Close()
+ 	s.closeErr = errors.Combine(errs...)
+ 	return s.closeErr
+ }
+diff --git a/core/runtime/throne.go b/core/runtime/throne.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c8f1e3c965baa5be749b2597d139b5c75c8d095
+--- /dev/null
++++ b/core/runtime/throne.go
+@@ -0,0 +1,19 @@
++package runtime
++
++import (
++	dnstypes "github.com/xtls/xray-core/app/dns/types"
++	"github.com/xtls/xray-core/transport/internet"
++)
++
++// SetEgress sets the interface and mark of the sockets this instance dials, see
++// internet.ThroneWiring. It can be called again whenever the default route moves,
++// connections that are already open stay where they are.
++func (s *Instance) SetEgress(name string, mark uint32) {
++	s.wiring.SetEgress(name, mark)
++}
++
++// SetOutboundDNS sets what resolves the server domains of the outbounds, see
++// internet.ThroneWiring.
++func (s *Instance) SetOutboundDNS(resolver dnstypes.Client, strategy internet.DomainStrategy) {
++	s.wiring.SetOutboundDNS(resolver, strategy)
++}
+diff --git a/core/xray.go b/core/xray.go
+index 76456457bf749ea17774704aae6a00711bcd4f67..fcc31df7aa0df2d2b6023d816ea396766a40c2f4 100644
+--- a/core/xray.go
++++ b/core/xray.go
+@@ -300,7 +300,7 @@ func initInstanceWithConfig(s *Instance, apps appConfig, config *Config) error {
+ 	}
+ 	s.AddComponents(s.Inbound)
+ 
+-	internet.InitSystemDialer(s.DNS, s.Outbound)
++	internet.InitSystemDialer(ctx, s.DNS, s.Outbound)
+ 	for _, cfg := range config.Inbound {
+ 		if err := AddInboundHandler(s, cfg); err != nil {
+ 			return err
+diff --git a/infra/conf/shadowsocks.go b/infra/conf/shadowsocks.go
+index cd8fbe2feb1cf58b5fe41433b52c30586fb66621..5349d6c0d8467d3d78c89863e763dd0549f5c89e 100644
+--- a/infra/conf/shadowsocks.go
++++ b/infra/conf/shadowsocks.go
+@@ -15,6 +15,14 @@ import (
+ 
+ func cipherFromString(c string) shadowsocks.CipherType {
+ 	switch strings.ToLower(c) {
++	case "aes-256-cfb":
++		return shadowsocks.CipherType_AES_256_CFB
++	case "aes-128-cfb":
++		return shadowsocks.CipherType_AES_128_CFB
++	case "chacha20":
++		return shadowsocks.CipherType_CHACHA20
++	case "chacha20-ietf":
++		return shadowsocks.CipherType_CHACHA20_IETF
+ 	case "aes-128-gcm", "aead_aes_128_gcm":
+ 		return shadowsocks.CipherType_AES_128_GCM
+ 	case "aes-256-gcm", "aead_aes_256_gcm":
+@@ -23,6 +31,8 @@ func cipherFromString(c string) shadowsocks.CipherType {
+ 		return shadowsocks.CipherType_CHACHA20_POLY1305
+ 	case "xchacha20-poly1305", "aead_xchacha20_poly1305", "xchacha20-ietf-poly1305":
+ 		return shadowsocks.CipherType_XCHACHA20_POLY1305
++	case "none", "plain":
++		return shadowsocks.CipherType_NONE
+ 	default:
+ 		return shadowsocks.CipherType_UNKNOWN
+ 	}
+diff --git a/infra/conf/transport_security.go b/infra/conf/transport_security.go
+index 00e5387a9896d6d3fe46790a75ac1ba5d40721eb..f290671a95275d08b8ce2bb87b2d53ed325cc31f 100644
+--- a/infra/conf/transport_security.go
++++ b/infra/conf/transport_security.go
+@@ -360,7 +360,7 @@ func (c *TLSConfig) Build() (proto.Message, error) {
+ 	config.MasterKeyLog = c.MasterKeyLog
+ 
+ 	if c.AllowInsecure {
+-		return nil, errors.PrintRemovedFeatureError(`"allowInsecure"`, `"pinnedPeerCertSha256"(pcs) and "verifyPeerCertByName"(vcn)`)
++		config.AllowInsecure = true
+ 	}
+ 	if c.PinnedPeerCertSha256 != "" {
+ 		for v := range strings.SplitSeq(c.PinnedPeerCertSha256, ",") {
+diff --git a/infra/conf/vless.go b/infra/conf/vless.go
+index b17dce7b9697a437c7d519d2c01c49ca922c3c7f..7895cfe557493cfdaeeb24d8998deb909afe4087 100644
+--- a/infra/conf/vless.go
++++ b/infra/conf/vless.go
+@@ -201,6 +201,7 @@ type MultiplexConfig struct {
+ 	XudpProxyUDP443   string `json:"xudpProxyUDP443"`
+ 	MaxReuseTimes     int32  `json:"maxReuseTimes"`
+ 	XudpMaxReuseTimes int32  `json:"xudpMaxReuseTimes"`
++	MaxConnections    int32  `json:"maxConnections"`
+ }
+ 
+ func (c *MultiplexConfig) Build() (*vless.Multiplex, error) {
+@@ -217,6 +218,7 @@ func (c *MultiplexConfig) Build() (*vless.Multiplex, error) {
+ 		XudpProxyUDP443:   udp443,
+ 		MaxReuseTimes:     c.MaxReuseTimes,
+ 		XudpMaxReuseTimes: c.XudpMaxReuseTimes,
++		MaxConnections:    c.MaxConnections,
+ 	}).NormalizeConfig()
+ }
+ 
+diff --git a/infra/conf/vmess.go b/infra/conf/vmess.go
+index 7eddafe8b6504c5bfc83b41b609e2429ff644c34..c067e81ee7095733d52420331509a131761c32d0 100644
+--- a/infra/conf/vmess.go
++++ b/infra/conf/vmess.go
+@@ -31,6 +31,10 @@ func (a *VMessAccount) Build() *vmess.Account {
+ 		st = protocol.SecurityType_CHACHA20_POLY1305
+ 	case "auto":
+ 		st = protocol.SecurityType_AUTO
++	case "none":
++		st = protocol.SecurityType_NONE
++	case "zero":
++		st = protocol.SecurityType_ZERO
+ 	default:
+ 		st = protocol.SecurityType_AUTO
+ 	}
+diff --git a/infra/conf/xray.go b/infra/conf/xray.go
+index 15159480a1727adca331c839cb276c674582cb0b..93228bb68830c0ac11306d271db566ac7a074d42 100644
+--- a/infra/conf/xray.go
++++ b/infra/conf/xray.go
+@@ -211,41 +211,6 @@ type OutboundDetourConfig struct {
+ 	TargetStrategy string           `json:"targetStrategy"`
+ }
+ 
+-func requiresTransportSecurity(address *Address) bool {
+-	if address == nil || address.Address == nil {
+-		return true
+-	}
+-	if address.Family().IsIP() {
+-		ip := address.IP()
+-		return !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast()
+-	}
+-	domain := strings.TrimSuffix(strings.ToLower(address.Domain()), ".")
+-	return !geodata.GetPrivateDomainMatcher().MatchAny(domain)
+-}
+-
+-func validateOutboundTransportSecurity(rawConfig interface{}, senderSettings *proxyman.SenderConfig) error {
+-	if senderSettings.StreamSettings != nil && senderSettings.StreamSettings.GetSecurityType() != "" {
+-		return nil
+-	}
+-
+-	if vlessCfg, ok := rawConfig.(*VLessOutboundConfig); ok {
+-		if vlessCfg.Encryption != "" && vlessCfg.Encryption != "none" {
+-			return nil
+-		}
+-		if requiresTransportSecurity(&vlessCfg.Address) {
+-			return errors.New("vless without TLS or other encryption is prohibited unless the server address is a private IP or domain")
+-		}
+-	}
+-
+-	if tjCfg, ok := rawConfig.(*TrojanClientConfig); ok {
+-		if requiresTransportSecurity(&tjCfg.Address) {
+-			return errors.New("trojan without TLS is prohibited unless the server address is a private IP or domain")
+-		}
+-	}
+-
+-	return nil
+-}
+-
+ // validateXDrive allows only encrypted VLESS on xdrive, with native multiplex on every client connection.
+ func validateXDrive(ts proto.Message, ss *internet.StreamConfig, pl *net.PortList) error {
+ 	if ss == nil || ss.ProtocolName != "xdrive" {
+@@ -381,9 +346,6 @@ func (c *OutboundDetourConfig) Build() (*configpb.OutboundHandlerConfig, error)
+ 	if err := validateXDrive(ts, senderSettings.StreamSettings, nil); err != nil {
+ 		return nil, err
+ 	}
+-	if err := validateOutboundTransportSecurity(rawConfig, senderSettings); err != nil {
+-		return nil, err
+-	}
+ 
+ 	if _, ok := ts.(*masque.ClientConfig); !ok && senderSettings.StreamSettings != nil && senderSettings.StreamSettings.ProtocolName == "masque" {
+ 		return nil, errors.New("the masque transport can only be used by the masque outbound")
+diff --git a/proxy/shadowsocks/config.go b/proxy/shadowsocks/config.go
+index 5969ab1dfd6c594bac34054b28c28f7b0b904ff7..154ad2547043b37d3efdc49bd7d48aafc52bdacb 100644
+--- a/proxy/shadowsocks/config.go
++++ b/proxy/shadowsocks/config.go
+@@ -65,6 +65,14 @@ func createXChaCha20Poly1305(key []byte) cipher.AEAD {
+ 
+ func (a *Account) getCipher() (Cipher, error) {
+ 	switch a.CipherType {
++	case CipherType_AES_128_CFB:
++		return &AesCfb{KeyBytes: 16}, nil
++	case CipherType_AES_256_CFB:
++		return &AesCfb{KeyBytes: 32}, nil
++	case CipherType_CHACHA20:
++		return &ChaCha20{IVBytes: 8}, nil
++	case CipherType_CHACHA20_IETF:
++		return &ChaCha20{IVBytes: 12}, nil
+ 	case CipherType_AES_128_GCM:
+ 		return &AEADCipher{
+ 			KeyBytes:        16,
+@@ -89,6 +97,8 @@ func (a *Account) getCipher() (Cipher, error) {
+ 			IVBytes:         32,
+ 			AEADAuthCreator: createXChaCha20Poly1305,
+ 		}, nil
++	case CipherType_NONE:
++		return NoneCipher{}, nil
+ 	default:
+ 		return nil, errors.New("Unsupported cipher.")
+ 	}
+@@ -119,6 +129,97 @@ type Cipher interface {
+ 	DecodePacket(key []byte, b *buf.Buffer) error
+ }
+ 
++// AesCfb represents all AES-CFB ciphers.
++type AesCfb struct {
++	KeyBytes int32
++}
++
++func (*AesCfb) IsAEAD() bool {
++	return false
++}
++
++func (v *AesCfb) KeySize() int32 {
++	return v.KeyBytes
++}
++
++func (v *AesCfb) IVSize() int32 {
++	return 16
++}
++
++func (v *AesCfb) NewEncryptionWriter(key []byte, iv []byte, writer io.Writer) (buf.Writer, error) {
++	stream := crypto.NewAesEncryptionStream(key, iv)
++	return &buf.SequentialWriter{Writer: crypto.NewCryptionWriter(stream, writer)}, nil
++}
++
++func (v *AesCfb) NewDecryptionReader(key []byte, iv []byte, reader io.Reader) (buf.Reader, error) {
++	stream := crypto.NewAesDecryptionStream(key, iv)
++	return &buf.SingleReader{
++		Reader: crypto.NewCryptionReader(stream, reader),
++	}, nil
++}
++
++func (v *AesCfb) EncodePacket(key []byte, b *buf.Buffer) error {
++	iv := b.BytesTo(v.IVSize())
++	stream := crypto.NewAesEncryptionStream(key, iv)
++	stream.XORKeyStream(b.BytesFrom(v.IVSize()), b.BytesFrom(v.IVSize()))
++	return nil
++}
++
++func (v *AesCfb) DecodePacket(key []byte, b *buf.Buffer) error {
++	if b.Len() <= v.IVSize() {
++		return errors.New("insufficient data: ", b.Len())
++	}
++	iv := b.BytesTo(v.IVSize())
++	stream := crypto.NewAesDecryptionStream(key, iv)
++	stream.XORKeyStream(b.BytesFrom(v.IVSize()), b.BytesFrom(v.IVSize()))
++	b.Advance(v.IVSize())
++	return nil
++}
++
++type ChaCha20 struct {
++	IVBytes int32
++}
++
++func (*ChaCha20) IsAEAD() bool {
++	return false
++}
++
++func (v *ChaCha20) KeySize() int32 {
++	return 32
++}
++
++func (v *ChaCha20) IVSize() int32 {
++	return v.IVBytes
++}
++
++func (v *ChaCha20) NewEncryptionWriter(key []byte, iv []byte, writer io.Writer) (buf.Writer, error) {
++	stream := crypto.NewChaCha20Stream(key, iv)
++	return &buf.SequentialWriter{Writer: crypto.NewCryptionWriter(stream, writer)}, nil
++}
++
++func (v *ChaCha20) NewDecryptionReader(key []byte, iv []byte, reader io.Reader) (buf.Reader, error) {
++	stream := crypto.NewChaCha20Stream(key, iv)
++	return &buf.SingleReader{Reader: crypto.NewCryptionReader(stream, reader)}, nil
++}
++
++func (v *ChaCha20) EncodePacket(key []byte, b *buf.Buffer) error {
++	iv := b.BytesTo(v.IVSize())
++	stream := crypto.NewChaCha20Stream(key, iv)
++	stream.XORKeyStream(b.BytesFrom(v.IVSize()), b.BytesFrom(v.IVSize()))
++	return nil
++}
++
++func (v *ChaCha20) DecodePacket(key []byte, b *buf.Buffer) error {
++	if b.Len() <= v.IVSize() {
++		return errors.New("insufficient data: ", b.Len())
++	}
++	iv := b.BytesTo(v.IVSize())
++	stream := crypto.NewChaCha20Stream(key, iv)
++	stream.XORKeyStream(b.BytesFrom(v.IVSize()), b.BytesFrom(v.IVSize()))
++	b.Advance(v.IVSize())
++	return nil
++}
++
+ type AEADCipher struct {
+ 	KeyBytes        int32
+ 	IVBytes         int32
+@@ -191,6 +292,30 @@ func (c *AEADCipher) DecodePacket(key []byte, b *buf.Buffer) error {
+ 	return nil
+ }
+ 
++type NoneCipher struct{}
++
++func (NoneCipher) KeySize() int32 { return 0 }
++func (NoneCipher) IVSize() int32  { return 0 }
++func (NoneCipher) IsAEAD() bool {
++	return false
++}
++
++func (NoneCipher) NewDecryptionReader(key []byte, iv []byte, reader io.Reader) (buf.Reader, error) {
++	return buf.NewReader(reader), nil
++}
++
++func (NoneCipher) NewEncryptionWriter(key []byte, iv []byte, writer io.Writer) (buf.Writer, error) {
++	return buf.NewWriter(writer), nil
++}
++
++func (NoneCipher) EncodePacket(key []byte, b *buf.Buffer) error {
++	return nil
++}
++
++func (NoneCipher) DecodePacket(key []byte, b *buf.Buffer) error {
++	return nil
++}
++
+ func passwordToCipherKey(password []byte, keySize int32) []byte {
+ 	key := make([]byte, 0, keySize)
+ 
+diff --git a/proxy/shadowsocks/config.pb.go b/proxy/shadowsocks/config.pb.go
+index 8c7811f2854a9621e9be797edfd92d4c472a6a63..992b6149ad36ddff4fa9f7fdc843fa55e055d814 100644
+--- a/proxy/shadowsocks/config.pb.go
++++ b/proxy/shadowsocks/config.pb.go
+@@ -27,27 +27,42 @@ type CipherType int32
+ 
+ const (
+ 	CipherType_UNKNOWN            CipherType = 0
++	CipherType_AES_128_CFB        CipherType = 1
++	CipherType_AES_256_CFB        CipherType = 2
++	CipherType_CHACHA20           CipherType = 3
++	CipherType_CHACHA20_IETF      CipherType = 4
+ 	CipherType_AES_128_GCM        CipherType = 5
+ 	CipherType_AES_256_GCM        CipherType = 6
+ 	CipherType_CHACHA20_POLY1305  CipherType = 7
+ 	CipherType_XCHACHA20_POLY1305 CipherType = 8
++	CipherType_NONE               CipherType = 9
+ )
+ 
+ // Enum value maps for CipherType.
+ var (
+ 	CipherType_name = map[int32]string{
+ 		0: "UNKNOWN",
++		1: "AES_128_CFB",
++		2: "AES_256_CFB",
++		3: "CHACHA20",
++		4: "CHACHA20_IETF",
+ 		5: "AES_128_GCM",
+ 		6: "AES_256_GCM",
+ 		7: "CHACHA20_POLY1305",
+ 		8: "XCHACHA20_POLY1305",
++		9: "NONE",
+ 	}
+ 	CipherType_value = map[string]int32{
+ 		"UNKNOWN":            0,
++		"AES_128_CFB":        1,
++		"AES_256_CFB":        2,
++		"CHACHA20":           3,
++		"CHACHA20_IETF":      4,
+ 		"AES_128_GCM":        5,
+ 		"AES_256_GCM":        6,
+ 		"CHACHA20_POLY1305":  7,
+ 		"XCHACHA20_POLY1305": 8,
++		"NONE":               9,
+ 	}
+ )
+ 
+@@ -248,14 +263,19 @@ const file_proxy_shadowsocks_config_proto_rawDesc = "" +
+ 	"\x05users\x18\x01 \x03(\v2\x1a.xray.common.protocol.UserR\x05users\x122\n" +
+ 	"\anetwork\x18\x02 \x03(\x0e2\x18.xray.common.net.NetworkR\anetwork\"L\n" +
+ 	"\fClientConfig\x12<\n" +
+-	"\x06server\x18\x01 \x01(\v2$.xray.common.protocol.ServerEndpointR\x06server*j\n" +
++	"\x06server\x18\x01 \x01(\v2$.xray.common.protocol.ServerEndpointR\x06server*\xb7\x01\n" +
+ 	"\n" +
+ 	"CipherType\x12\v\n" +
+ 	"\aUNKNOWN\x10\x00\x12\x0f\n" +
++	"\vAES_128_CFB\x10\x01\x12\x0f\n" +
++	"\vAES_256_CFB\x10\x02\x12\f\n" +
++	"\bCHACHA20\x10\x03\x12\x11\n" +
++	"\rCHACHA20_IETF\x10\x04\x12\x0f\n" +
+ 	"\vAES_128_GCM\x10\x05\x12\x0f\n" +
+ 	"\vAES_256_GCM\x10\x06\x12\x15\n" +
+ 	"\x11CHACHA20_POLY1305\x10\a\x12\x16\n" +
+-	"\x12XCHACHA20_POLY1305\x10\bBd\n" +
++	"\x12XCHACHA20_POLY1305\x10\b\x12\b\n" +
++	"\x04NONE\x10\tBd\n" +
+ 	"\x1acom.xray.proxy.shadowsocksP\x01Z+github.com/xtls/xray-core/proxy/shadowsocks\xaa\x02\x16Xray.Proxy.Shadowsocksb\x06proto3"
+ 
+ var (
+diff --git a/proxy/shadowsocks/config.proto b/proxy/shadowsocks/config.proto
+index b6dc5f1b80943d8ace3f1249d120c4131613db9f..8b80f080742c180c4dc033f1999795249f3b0754 100644
+--- a/proxy/shadowsocks/config.proto
++++ b/proxy/shadowsocks/config.proto
+@@ -19,10 +19,15 @@ message Account {
+ 
+ enum CipherType {
+   UNKNOWN = 0;
++  AES_128_CFB = 1;
++  AES_256_CFB = 2;
++  CHACHA20 = 3;
++  CHACHA20_IETF = 4;
+   AES_128_GCM = 5;
+   AES_256_GCM = 6;
+   CHACHA20_POLY1305 = 7;
+   XCHACHA20_POLY1305 = 8;
++  NONE = 9;
+ }
+ 
+ message ServerConfig {
+diff --git a/proxy/shadowsocks/protocol_test.go b/proxy/shadowsocks/protocol_test.go
+index 5e288d45fee8592501ae302e556e5022760f039a..cc00fc989ff236c3adc47c0fcedf904de41e9f1c 100644
+--- a/proxy/shadowsocks/protocol_test.go
++++ b/proxy/shadowsocks/protocol_test.go
+@@ -38,6 +38,45 @@ func TestUDPEncodingDecoding(t *testing.T) {
+ 				}),
+ 			},
+ 		},
++		{
++			Version: Version,
++			Command: protocol.RequestCommandUDP,
++			Address: net.LocalHostIP,
++			Port:    1234,
++			User: &protocol.MemoryUser{
++				Email: "love@example.com",
++				Account: toAccount(&Account{
++					Password:   "123",
++					CipherType: CipherType_NONE,
++				}),
++			},
++		},
++		{
++			Version: Version,
++			Command: protocol.RequestCommandUDP,
++			Address: net.LocalHostIP,
++			Port:    1234,
++			User: &protocol.MemoryUser{
++				Email: "love@example.com",
++				Account: toAccount(&Account{
++					Password:   "password",
++					CipherType: CipherType_AES_256_CFB,
++				}),
++			},
++		},
++		{
++			Version: Version,
++			Command: protocol.RequestCommandUDP,
++			Address: net.LocalHostIP,
++			Port:    1234,
++			User: &protocol.MemoryUser{
++				Email: "love@example.com",
++				Account: toAccount(&Account{
++					Password:   "password",
++					CipherType: CipherType_CHACHA20_IETF,
++				}),
++			},
++		},
+ 	}
+ 
+ 	for _, request := range testRequests {
+@@ -67,6 +106,10 @@ func TestUDPDecodingWithPayloadTooShort(t *testing.T) {
+ 			Password:   "password",
+ 			CipherType: CipherType_AES_128_GCM,
+ 		}),
++		toAccount(&Account{
++			Password:   "password",
++			CipherType: CipherType_NONE,
++		}),
+ 	}
+ 
+ 	for _, account := range testAccounts {
+diff --git a/proxy/vless/account.go b/proxy/vless/account.go
+index 2e2fea1751a74e435c1a9f269124e252e95ef8fc..ab096708b02610e40894b79e25964b77419b30c8 100644
+--- a/proxy/vless/account.go
++++ b/proxy/vless/account.go
+@@ -75,8 +75,8 @@ func (a *MemoryAccount) ToProto() proto.Message {
+ 
+ // NormalizeConfig applies pool defaults in place and returns nil when both pools are off.
+ func (config *Multiplex) NormalizeConfig() (*Multiplex, error) {
+-	if config.MaxInnerConns < 0 || config.XudpMaxInnerConns < 0 || config.MaxReuseTimes < 0 || config.XudpMaxReuseTimes < 0 {
+-		return nil, errors.New(`multiplex "maxInnerConns", "xudpMaxInnerConns", "maxReuseTimes" and "xudpMaxReuseTimes" must be non-negative`)
++	if config.MaxInnerConns < 0 || config.XudpMaxInnerConns < 0 || config.MaxReuseTimes < 0 || config.XudpMaxReuseTimes < 0 || config.MaxConnections < 0 {
++		return nil, errors.New(`multiplex "maxInnerConns", "xudpMaxInnerConns", "maxReuseTimes", "xudpMaxReuseTimes" and "maxConnections" must be non-negative`)
+ 	}
+ 	switch config.XudpProxyUDP443 {
+ 	case "", "reject", "allow", "skip":
+diff --git a/proxy/vless/account.pb.go b/proxy/vless/account.pb.go
+index 61a3a4f1b9378825f3d5f7739c0042c8190ffaf1..23d4f1658a419df2a1da5479f1b8714d71258c22 100644
+--- a/proxy/vless/account.pb.go
++++ b/proxy/vless/account.pb.go
+@@ -191,8 +191,10 @@ type Multiplex struct {
+ 	XudpProxyUDP443   string                 `protobuf:"bytes,3,opt,name=xudpProxyUDP443,proto3" json:"xudpProxyUDP443,omitempty"`
+ 	MaxReuseTimes     int32                  `protobuf:"varint,4,opt,name=maxReuseTimes,proto3" json:"maxReuseTimes,omitempty"`
+ 	XudpMaxReuseTimes int32                  `protobuf:"varint,5,opt,name=xudpMaxReuseTimes,proto3" json:"xudpMaxReuseTimes,omitempty"`
+-	unknownFields     protoimpl.UnknownFields
+-	sizeCache         protoimpl.SizeCache
++	// Limits the connections of each pool: once reached, new streams join the least busy one.
++	MaxConnections int32 `protobuf:"varint,6,opt,name=maxConnections,proto3" json:"maxConnections,omitempty"`
++	unknownFields  protoimpl.UnknownFields
++	sizeCache      protoimpl.SizeCache
+ }
+ 
+ func (x *Multiplex) Reset() {
+@@ -260,6 +262,13 @@ func (x *Multiplex) GetXudpMaxReuseTimes() int32 {
+ 	return 0
+ }
+ 
++func (x *Multiplex) GetMaxConnections() int32 {
++	if x != nil {
++		return x.MaxConnections
++	}
++	return 0
++}
++
+ var File_proxy_vless_account_proto protoreflect.FileDescriptor
+ 
+ const file_proxy_vless_account_proto_rawDesc = "" +
+@@ -279,13 +288,14 @@ const file_proxy_vless_account_proto_rawDesc = "" +
+ 	"\apadding\x18\x06 \x01(\tR\apadding\x123\n" +
+ 	"\areverse\x18\a \x01(\v2\x19.xray.proxy.vless.ReverseR\areverse\x12\x18\n" +
+ 	"\atestpre\x18\b \x01(\rR\atestpre\x12\x1a\n" +
+-	"\btestseed\x18\t \x03(\rR\btestseed\"\xdd\x01\n" +
++	"\btestseed\x18\t \x03(\rR\btestseed\"\x85\x02\n" +
+ 	"\tMultiplex\x12$\n" +
+ 	"\rmaxInnerConns\x18\x01 \x01(\x05R\rmaxInnerConns\x12,\n" +
+ 	"\x11xudpMaxInnerConns\x18\x02 \x01(\x05R\x11xudpMaxInnerConns\x12(\n" +
+ 	"\x0fxudpProxyUDP443\x18\x03 \x01(\tR\x0fxudpProxyUDP443\x12$\n" +
+ 	"\rmaxReuseTimes\x18\x04 \x01(\x05R\rmaxReuseTimes\x12,\n" +
+-	"\x11xudpMaxReuseTimes\x18\x05 \x01(\x05R\x11xudpMaxReuseTimesBR\n" +
++	"\x11xudpMaxReuseTimes\x18\x05 \x01(\x05R\x11xudpMaxReuseTimes\x12&\n" +
++	"\x0emaxConnections\x18\x06 \x01(\x05R\x0emaxConnectionsBR\n" +
+ 	"\x14com.xray.proxy.vlessP\x01Z%github.com/xtls/xray-core/proxy/vless\xaa\x02\x10Xray.Proxy.Vlessb\x06proto3"
+ 
+ var (
+diff --git a/proxy/vless/account.proto b/proxy/vless/account.proto
+index c795828d4fdbf426d4d920a1dcfc6e642f865098..490d46cc5e02e5c931356fd646076cc4c09c7c3f 100644
+--- a/proxy/vless/account.proto
++++ b/proxy/vless/account.proto
+@@ -36,4 +36,6 @@ message Multiplex {
+   string xudpProxyUDP443 = 3;
+   int32 maxReuseTimes = 4;
+   int32 xudpMaxReuseTimes = 5;
++  // Limits the connections of each pool: once reached, new streams join the least busy one.
++  int32 maxConnections = 6;
+ }
+diff --git a/proxy/vless/multiplex/client.go b/proxy/vless/multiplex/client.go
+index 27ca29de338cf6aaee37678c55b61f3066dabd29..c3a516ef06347177b28f7c6d23161cfba833a1a3 100644
+--- a/proxy/vless/multiplex/client.go
++++ b/proxy/vless/multiplex/client.go
+@@ -30,7 +30,7 @@ func NewClient(ctx context.Context, config *vless.Multiplex, network string, ope
+ 			maxInnerConns = max(maxInnerConns, 128)
+ 			maxReuseTimes = 65535
+ 		}
+-		return NewPool(ctx, ClientStrategy{MaxInnerConns: uint32(maxInnerConns), MaxReuseTimes: uint32(maxReuseTimes)}, open)
++		return NewPool(ctx, ClientStrategy{MaxInnerConns: uint32(maxInnerConns), MaxReuseTimes: uint32(maxReuseTimes), MaxConnections: uint32(config.MaxConnections)}, open)
+ 	}
+ 	if config.MaxInnerConns > 0 || network == "xdrive" {
+ 		c.tcp = pool(config.MaxInnerConns, config.MaxReuseTimes)
+@@ -133,6 +133,10 @@ func (p *Pool) Admit(ctx context.Context, s *Session) error {
+ 				return nil
+ 			}
+ 		}
++		if worker := p.leastBusy(); worker != nil && worker.tryAdmit(ctx, s, 0) {
++			p.access.Unlock()
++			return nil
++		}
+ 		if p.opening == nil {
+ 			p.opening = make(chan struct{})
+ 			break
+@@ -194,9 +198,35 @@ func (p *Pool) Admit(ctx context.Context, s *Session) error {
+ 	return nil
+ }
+ 
++// leastBusy returns the least busy reusable worker once MaxConnections of them are open.
++func (p *Pool) leastBusy() *ClientWorker {
++	if p.strategy.MaxConnections == 0 {
++		return nil
++	}
++	var least *ClientWorker
++	var leastActive int
++	var open uint32
++	for _, worker := range p.workers {
++		active, reusable := worker.load()
++		if !reusable {
++			continue
++		}
++		open++
++		if least == nil || active < leastActive {
++			least, leastActive = worker, active
++		}
++	}
++	if open < p.strategy.MaxConnections {
++		return nil
++	}
++	return least
++}
++
+ type ClientStrategy struct {
+ 	MaxInnerConns uint32
+ 	MaxReuseTimes uint32
++	// MaxConnections caps the open workers, which then take children beyond MaxInnerConns.
++	MaxConnections uint32
+ }
+ 
+ type ClientWorker struct {
+@@ -239,13 +269,25 @@ func fetchInput(ctx context.Context, s *Session) {
+ 
+ // TryAdmit publishes this prepared child without input or foreign cleanup.
+ func (m *ClientWorker) TryAdmit(ctx context.Context, s *Session) bool {
++	return m.tryAdmit(ctx, s, m.strategy.MaxInnerConns)
++}
++
++func (m *ClientWorker) tryAdmit(ctx context.Context, s *Session, maxInnerConns uint32) bool {
+ 	m.Lock()
+ 	defer m.Unlock()
+ 	if ctx.Err() != nil || m.Closed() || m.count == 65535 ||
+-		(m.strategy.MaxInnerConns > 0 && m.active >= int(m.strategy.MaxInnerConns)) ||
++		(maxInnerConns > 0 && m.active >= int(maxInnerConns)) ||
+ 		(m.strategy.MaxReuseTimes > 0 && uint32(m.count) >= m.strategy.MaxReuseTimes) {
+ 		return false
+ 	}
+ 	s.parent, s.ID, s.phase, s.done = m.carrier, m.count+1, outputOpen, make(chan struct{})
+ 	return m.admitLocked(s)
+ }
++
++// load reports the active children and whether the worker can still admit new ones.
++func (m *ClientWorker) load() (active int, reusable bool) {
++	m.RLock()
++	defer m.RUnlock()
++	return m.active, !m.Closed() && m.count != 65535 &&
++		(m.strategy.MaxReuseTimes == 0 || uint32(m.count) < m.strategy.MaxReuseTimes)
++}
+diff --git a/proxy/vless/outbound/outbound.go b/proxy/vless/outbound/outbound.go
+index af020be793a36f1f6b47e9ec589a1612b9f2f2f9..cf90e3b73af4e23e759d11c6fc313e36bceb042c 100644
+--- a/proxy/vless/outbound/outbound.go
++++ b/proxy/vless/outbound/outbound.go
+@@ -199,16 +199,20 @@ func (h *Handler) process(ctx context.Context, link *buf.Link, command protocol.
+ 						conn, err := h.parent.Transport.Dial(dialCtx, rec.Destination)
+ 						if err != nil {
+ 							errors.LogWarningInner(ctx, err, "pre-connect failed")
+-							continue
++						} else {
++							conn = h.parent.WrapStatConn(conn)
++							select {
++							case <-ctx.Done():
++								conn.Close()
++								return
++							case h.preConns <- &ConnExpire{Conn: conn, Expire: time.Now().Add(time.Minute * 2)}:
++							}
+ 						}
+-						conn = h.parent.WrapStatConn(conn)
+ 						select {
+ 						case <-ctx.Done():
+-							conn.Close()
+ 							return
+-						case h.preConns <- &ConnExpire{Conn: conn, Expire: time.Now().Add(time.Minute * 2)}:
++						case <-time.After(time.Millisecond * 200): // TODO: customize & randomize
+ 						}
+-						time.Sleep(time.Millisecond * 200) // TODO: customize & randomize
+ 					}
+ 				}()
+ 			}
+diff --git a/proxy/vmess/encoding/auth.go b/proxy/vmess/encoding/auth.go
+index 0640bb5a69ca3877e640057f2e0ab26cbaf38b0e..99bdaa49c82f376323051c7a5ff6d24a30c94268 100644
+--- a/proxy/vmess/encoding/auth.go
++++ b/proxy/vmess/encoding/auth.go
+@@ -17,6 +17,27 @@ func Authenticate(b []byte) uint32 {
+ 	return fnv1hash.Sum32()
+ }
+ 
++// [DEPRECATED 2023-06]
++type NoOpAuthenticator struct{}
++
++func (NoOpAuthenticator) NonceSize() int {
++	return 0
++}
++
++func (NoOpAuthenticator) Overhead() int {
++	return 0
++}
++
++// Seal implements AEAD.Seal().
++func (NoOpAuthenticator) Seal(dst, nonce, plaintext, additionalData []byte) []byte {
++	return append(dst[:0], plaintext...)
++}
++
++// Open implements AEAD.Open().
++func (NoOpAuthenticator) Open(dst, nonce, ciphertext, additionalData []byte) ([]byte, error) {
++	return append(dst[:0], ciphertext...), nil
++}
++
+ // GenerateChacha20Poly1305Key generates a 32-byte key from a given 16-byte array.
+ func GenerateChacha20Poly1305Key(b []byte) []byte {
+ 	key := make([]byte, 32)
+diff --git a/proxy/vmess/encoding/client.go b/proxy/vmess/encoding/client.go
+index 2890fc7b106ef2d89f108a312c83930fafd96a35..e538dcb36bf0d49eeabeb605f9d8899e0f61d0cf 100644
+--- a/proxy/vmess/encoding/client.go
++++ b/proxy/vmess/encoding/client.go
+@@ -116,6 +116,20 @@ func (c *ClientSession) EncodeRequestBody(request *protocol.RequestHeader, write
+ 	}
+ 
+ 	switch request.Security {
++	case protocol.SecurityType_NONE:
++		if request.Option.Has(protocol.RequestOptionChunkStream) {
++			if request.Command.TransferType() == protocol.TransferTypeStream {
++				return crypto.NewChunkStreamWriter(sizeParser, writer), nil
++			}
++			auth := &crypto.AEADAuthenticator{
++				AEAD:                    new(NoOpAuthenticator),
++				NonceGenerator:          crypto.GenerateEmptyBytes(),
++				AdditionalDataGenerator: crypto.GenerateEmptyBytes(),
++			}
++			return crypto.NewAuthenticationWriter(auth, sizeParser, writer, protocol.TransferTypePacket, padding), nil
++		}
++
++		return buf.NewWriter(writer), nil
+ 	case protocol.SecurityType_AES128_GCM:
+ 		aead := crypto.NewAesGcm(c.requestBodyKey[:])
+ 		auth := &crypto.AEADAuthenticator{
+@@ -253,6 +267,22 @@ func (c *ClientSession) DecodeResponseBody(request *protocol.RequestHeader, read
+ 	}
+ 
+ 	switch request.Security {
++	case protocol.SecurityType_NONE:
++		if request.Option.Has(protocol.RequestOptionChunkStream) {
++			if request.Command.TransferType() == protocol.TransferTypeStream {
++				return crypto.NewChunkStreamReader(sizeParser, reader), nil
++			}
++
++			auth := &crypto.AEADAuthenticator{
++				AEAD:                    new(NoOpAuthenticator),
++				NonceGenerator:          crypto.GenerateEmptyBytes(),
++				AdditionalDataGenerator: crypto.GenerateEmptyBytes(),
++			}
++
++			return crypto.NewAuthenticationReader(auth, sizeParser, reader, protocol.TransferTypePacket, padding), nil
++		}
++
++		return buf.NewReader(reader), nil
+ 	case protocol.SecurityType_AES128_GCM:
+ 		aead := crypto.NewAesGcm(c.responseBodyKey[:])
+ 
+diff --git a/proxy/vmess/encoding/server.go b/proxy/vmess/encoding/server.go
+index b8640505deaa618ecded6aec200daafef9b8a25e..3a11c747531d5247d97a7689a72175e4644c0318 100644
+--- a/proxy/vmess/encoding/server.go
++++ b/proxy/vmess/encoding/server.go
+@@ -262,6 +262,21 @@ func (s *ServerSession) DecodeRequestBody(request *protocol.RequestHeader, reade
+ 	}
+ 
+ 	switch request.Security {
++	case protocol.SecurityType_NONE:
++		if request.Option.Has(protocol.RequestOptionChunkStream) {
++			if request.Command.TransferType() == protocol.TransferTypeStream {
++				return crypto.NewChunkStreamReader(sizeParser, reader), nil
++			}
++
++			auth := &crypto.AEADAuthenticator{
++				AEAD:                    new(NoOpAuthenticator),
++				NonceGenerator:          crypto.GenerateEmptyBytes(),
++				AdditionalDataGenerator: crypto.GenerateEmptyBytes(),
++			}
++			return crypto.NewAuthenticationReader(auth, sizeParser, reader, protocol.TransferTypePacket, padding), nil
++		}
++		return buf.NewReader(reader), nil
++
+ 	case protocol.SecurityType_AES128_GCM:
+ 		aead := crypto.NewAesGcm(s.requestBodyKey[:])
+ 		auth := &crypto.AEADAuthenticator{
+@@ -369,6 +384,21 @@ func (s *ServerSession) EncodeResponseBody(request *protocol.RequestHeader, writ
+ 	}
+ 
+ 	switch request.Security {
++	case protocol.SecurityType_NONE:
++		if request.Option.Has(protocol.RequestOptionChunkStream) {
++			if request.Command.TransferType() == protocol.TransferTypeStream {
++				return crypto.NewChunkStreamWriter(sizeParser, writer), nil
++			}
++
++			auth := &crypto.AEADAuthenticator{
++				AEAD:                    new(NoOpAuthenticator),
++				NonceGenerator:          crypto.GenerateEmptyBytes(),
++				AdditionalDataGenerator: crypto.GenerateEmptyBytes(),
++			}
++			return crypto.NewAuthenticationWriter(auth, sizeParser, writer, protocol.TransferTypePacket, padding), nil
++		}
++		return buf.NewWriter(writer), nil
++
+ 	case protocol.SecurityType_AES128_GCM:
+ 		aead := crypto.NewAesGcm(s.responseBodyKey[:])
+ 		auth := &crypto.AEADAuthenticator{
+diff --git a/proxy/vmess/outbound/outbound.go b/proxy/vmess/outbound/outbound.go
+index 11cfd60490c229bdf7394a0203af6d45fd786489..d96dc0473ae4067a8704d1488e0e4cde0185c476 100644
+--- a/proxy/vmess/outbound/outbound.go
++++ b/proxy/vmess/outbound/outbound.go
+@@ -137,13 +137,19 @@ func (h *Handler) process(ctx context.Context, link *buf.Link, command protocol.
+ 	account := request.User.Account.(*vmess.MemoryAccount)
+ 	request.Security = account.Security
+ 
+-	if request.Security == protocol.SecurityType_AES128_GCM || request.Security == protocol.SecurityType_CHACHA20_POLY1305 {
++	if request.Security == protocol.SecurityType_AES128_GCM || request.Security == protocol.SecurityType_NONE || request.Security == protocol.SecurityType_CHACHA20_POLY1305 {
+ 		request.Option.Set(protocol.RequestOptionChunkMasking)
+ 	}
+ 	if shouldEnablePadding(request.Security) && request.Option.Has(protocol.RequestOptionChunkMasking) {
+ 		request.Option.Set(protocol.RequestOptionGlobalPadding)
+ 	}
+ 
++	if request.Security == protocol.SecurityType_ZERO {
++		request.Security = protocol.SecurityType_NONE
++		request.Option.Clear(protocol.RequestOptionChunkStream)
++		request.Option.Clear(protocol.RequestOptionChunkMasking)
++	}
++
+ 	if account.AuthenticatedLengthExperiment {
+ 		request.Option.Set(protocol.RequestOptionAuthenticatedLength)
+ 	}
+diff --git a/transport/internet/dialer.go b/transport/internet/dialer.go
+index 6b3bb824bd1db6e8b0a9e0e459ad53e248bff414..898f61bf5a4809cbcb06afbf9f659b9bd9db3115 100644
+--- a/transport/internet/dialer.go
++++ b/transport/internet/dialer.go
+@@ -54,12 +54,12 @@ func DestIpAddress() net.IP {
+ 	return effectiveSystemDialer.DestIpAddress()
+ }
+ 
+-var (
+-	dnsClient dns.Client
+-	obm       outbound.Manager
+-)
+-
+ func LookupForIP(ctx context.Context, domain string, strategy DomainStrategy, localAddr net.Address) ([]net.IP, error) {
++	dnsClient, _ := ThroneWiringFromContext(ctx).features()
++	return lookupForIP(ctx, dnsClient, domain, strategy, localAddr)
++}
++
++func lookupForIP(ctx context.Context, dnsClient dns.Client, domain string, strategy DomainStrategy, localAddr net.Address) ([]net.IP, error) {
+ 	if dnsClient == nil {
+ 		return nil, errors.New("DNS client not initialized")
+ 	}
+@@ -200,8 +200,7 @@ func checkAddressPortStrategy(ctx context.Context, dest net.Destination, sockopt
+ 	return nil, nil
+ }
+ 
+-// DialSystem calls system dialer to create a network connection.
+-func DialSystem(ctx context.Context, dest net.Destination, sockopt *SocketConfig) (net.Conn, error) {
++func dialSystem(ctx context.Context, dest net.Destination, sockopt *SocketConfig) (net.Conn, error) {
+ 	var src net.Address
+ 	var outboundName string
+ 	var origTargetAddr net.Address
+@@ -215,8 +214,14 @@ func DialSystem(ctx context.Context, dest net.Destination, sockopt *SocketConfig
+ 			origTargetAddr = ob.Target.Address
+ 		}
+ 	}
++	wiring := ThroneWiringFromContext(ctx)
++	dnsClient, obm := wiring.features()
++	resolver, resolverStrategy := wiring.outboundDNS()
+ 	if sockopt == nil {
+-		return effectiveSystemDialer.Dial(ctx, src, dest, sockopt)
++		if resolver == nil {
++			return effectiveSystemDialer.Dial(ctx, src, dest, sockopt)
++		}
++		sockopt = new(SocketConfig)
+ 	}
+ 
+ 	if newDest, err := checkAddressPortStrategy(ctx, dest, sockopt); err == nil && newDest != nil {
+@@ -224,20 +229,32 @@ func DialSystem(ctx context.Context, dest net.Destination, sockopt *SocketConfig
+ 		dest = *newDest
+ 	}
+ 
+-	if sockopt.DomainStrategy.HasStrategy() && dest.Address.Family().IsDomain() {
+-		finalStrategy := sockopt.DomainStrategy
++	strategy := sockopt.DomainStrategy
++	inOrder := !strategy.HasStrategy() && resolver != nil
++	if inOrder {
++		dnsClient, strategy = resolver, resolverStrategy
++	}
++	if strategy.HasStrategy() && dest.Address.Family().IsDomain() {
++		finalStrategy := strategy
+ 		if outboundName == "freedom" && dest.Network == net.Network_UDP && origTargetAddr != nil && src == nil {
+ 			finalStrategy = finalStrategy.GetDynamicStrategy(origTargetAddr.Family())
+ 		}
+-		ips, err := LookupForIP(ctx, dest.Address.Domain(), finalStrategy, src)
++		ips, err := lookupForIP(ctx, dnsClient, dest.Address.Domain(), finalStrategy, src)
+ 		if err != nil {
+-			if sockopt.DomainStrategy.ForceIP() {
++			if strategy.ForceIP() {
+ 				errors.LogErrorInner(ctx, err, "failed to resolve ip for: ", dest.Address.Domain())
+ 				return nil, err
+ 			}
+ 			errors.LogInfoInner(ctx, err, "failed to resolve ip for: ", dest.Address.Domain(), ", but continue due to USEIP* strategy")
+ 		} else if sockopt.HappyEyeballs == nil || sockopt.HappyEyeballs.TryDelayMs == 0 || sockopt.HappyEyeballs.MaxConcurrentTry == 0 || len(ips) < 2 || len(sockopt.DialerProxy) > 0 || dest.Network != net.Network_TCP {
+-			dest.Address = net.IPAddress(ips[dice.Roll(len(ips))])
++			if inOrder && len(sockopt.DialerProxy) == 0 {
++				return dialInOrder(ctx, src, ips, dest, sockopt)
++			}
++			index := 0
++			if !inOrder {
++				index = dice.Roll(len(ips))
++			}
++			dest.Address = net.IPAddress(ips[index])
+ 			errors.LogInfo(ctx, "replace destination with "+dest.String())
+ 		} else {
+ 			return TcpRaceDial(ctx, src, ips, dest.Port, sockopt, dest.Address.String())
+@@ -258,9 +275,10 @@ func DialSystem(ctx context.Context, dest net.Destination, sockopt *SocketConfig
+ 	return effectiveSystemDialer.Dial(ctx, src, dest, sockopt)
+ }
+ 
+-func InitSystemDialer(dc dns.Client, om outbound.Manager) {
+-	dnsClient = dc
+-	obm = om
++// InitSystemDialer sets the features the dials of the instance in ctx use.
++func InitSystemDialer(ctx context.Context, dc dns.Client, om outbound.Manager) {
++	defaultWiring.setFeatures(dc, om)
++	ThroneWiringFromContext(ctx).setFeatures(dc, om)
+ }
+ 
+ var skippedDNSServers atomic.Pointer[[]netip.Addr]
+diff --git a/transport/internet/finalmask.go b/transport/internet/finalmask.go
+index e3d17bddb9a3f93e03bc420dd0055558698ae0ba..7f71fc699b0206da595d1afaf11bb078e3fe5c57 100644
+--- a/transport/internet/finalmask.go
++++ b/transport/internet/finalmask.go
+@@ -109,8 +109,25 @@ func (fm FinalMask) HasMasks() bool {
+ 	return len(fm.tcpMasks) > 0 || len(fm.udpMasks) > 0
+ }
+ 
++// Wiring returns that of the instance the outbound belongs to, nil without an outbound.
++func (fm FinalMask) Wiring() *ThroneWiring {
++	if fm.OwnerCtx == nil {
++		return nil
++	}
++	return ThroneWiringFromContext(fm.OwnerCtx)
++}
++
++// dialSystem dials with the wiring of the outbound, which ctx does not always carry:
++// gRPC, HTTP clients and pools shared between dials bring contexts of their own.
++func (fm FinalMask) dialSystem(ctx context.Context, dest net.Destination) (net.Conn, error) {
++	if wiring := fm.Wiring(); wiring != nil {
++		ctx = ContextWithThroneWiring(ctx, wiring)
++	}
++	return DialSystem(ctx, dest, fm.SocketSettings)
++}
++
+ func (fm FinalMask) dialBaseUDPPacket(ctx context.Context, dest net.Destination) (net.PacketConn, net.Addr, error) {
+-	conn, err := DialSystem(ctx, dest, fm.SocketSettings)
++	conn, err := fm.dialSystem(ctx, dest)
+ 	if err != nil {
+ 		return nil, nil, err
+ 	}
+@@ -121,15 +138,13 @@ func (fm FinalMask) dialBaseUDPPacket(ctx context.Context, dest net.Destination)
+ func (fm FinalMask) maskDialer() *MaskDialer {
+ 	return &MaskDialer{
+ 		OwnerCtx: fm.OwnerCtx,
+-		DialTCP: func(ctx context.Context, dest net.Destination) (net.Conn, error) {
+-			return DialSystem(ctx, dest, fm.SocketSettings)
+-		},
+-		DialUDP: fm.dialBaseUDPPacket,
++		DialTCP:  fm.dialSystem,
++		DialUDP:  fm.dialBaseUDPPacket,
+ 	}
+ }
+ 
+ func (fm FinalMask) DialTCP(ctx context.Context, dest net.Destination) (net.Conn, error) {
+-	conn, err := DialSystem(ctx, dest, fm.SocketSettings)
++	conn, err := fm.dialSystem(ctx, dest)
+ 	if err != nil || len(fm.tcpMasks) == 0 {
+ 		return conn, err
+ 	}
+@@ -189,7 +204,7 @@ func (fm FinalMask) WrapTCPListener(ctx context.Context, listener net.Listener)
+ 
+ func (fm FinalMask) DialUDP(ctx context.Context, dest net.Destination) (net.Conn, error) {
+ 	if len(fm.udpMasks) == 0 {
+-		return DialSystem(ctx, dest, fm.SocketSettings)
++		return fm.dialSystem(ctx, dest)
+ 	}
+ 	for i := 1; i < len(fm.udpMasks); i++ {
+ 		if _, ok := fm.udpMasks[i].(interface{ HandleDial() }); ok {
+diff --git a/transport/internet/finalmask/xmc/config.go b/transport/internet/finalmask/xmc/config.go
+index bf0987ea80b538442129a2a6ab8915bbc737027f..d860d786528ac1fa9bd13b8e5e911112524faf0e 100644
+--- a/transport/internet/finalmask/xmc/config.go
++++ b/transport/internet/finalmask/xmc/config.go
+@@ -112,7 +112,7 @@ func (c *Config) WrapConnClient(ctx context.Context, conn net.Conn, dest *net.De
+ 		rsaPublicKey = c.RsaPublicKey
+ 	}
+ 
+-	cc, err := newClientConn(ctx, dialer.Owner(), conn, protocol, profiles, c.Password, rsaPublicKey, c.Hostname, paddingSchedule, auth, dataChannel, paddingChannel)
++	cc, err := newClientConn(withYggdrasilDialer(ctx, dialer), dialer.Owner(), conn, protocol, profiles, c.Password, rsaPublicKey, c.Hostname, paddingSchedule, auth, dataChannel, paddingChannel)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("minecraft finalmask: %w", err)
+ 	}
+diff --git a/transport/internet/finalmask/xmc/yggdrasil.go b/transport/internet/finalmask/xmc/yggdrasil.go
+index c84a72d586c31a2d74f17d533f083fcca3cf378d..8c3da459771a92f46d81606badecad99f159ffa3 100644
+--- a/transport/internet/finalmask/xmc/yggdrasil.go
++++ b/transport/internet/finalmask/xmc/yggdrasil.go
+@@ -22,6 +22,8 @@ import (
+ 	"time"
+ 
+ 	xerrors "github.com/xtls/xray-core/common/errors"
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/transport/internet"
+ )
+ 
+ const (
+@@ -200,8 +202,29 @@ func (c *yggdrasilConfig) endpoint(parts ...string) string {
+ 	return u.String()
+ }
+ 
++type yggdrasilDialerKey struct{}
++
++// withYggdrasilDialer sends the API requests made under ctx through the
++// dialer of the connection they log in, so they leave like its own traffic.
++func withYggdrasilDialer(ctx context.Context, dialer *internet.MaskDialer) context.Context {
++	return context.WithValue(ctx, yggdrasilDialerKey{}, dialer)
++}
++
+ func newYggdrasilHTTPClient() *http.Client {
+-	return &http.Client{Timeout: yggdrasilRequestTimeout}
++	transport := http.DefaultTransport.(*http.Transport).Clone()
++	dialContext := transport.DialContext
++	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
++		dialer, _ := ctx.Value(yggdrasilDialerKey{}).(*internet.MaskDialer)
++		if dialer == nil {
++			return dialContext(ctx, network, addr)
++		}
++		dest, err := net.ParseDestination(network + ":" + addr)
++		if err != nil {
++			return nil, err
++		}
++		return dialer.DialTCP(ctx, dest)
++	}
++	return &http.Client{Timeout: yggdrasilRequestTimeout, Transport: transport}
+ }
+ 
+ func doYggdrasilJSON(ctx context.Context, client *http.Client, method, endpoint string, request, response any) error {
+diff --git a/transport/internet/interface_index.go b/transport/internet/interface_index.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..2d7e90b5bec1198837e9153ec51f747b9eac93fc
+--- /dev/null
++++ b/transport/internet/interface_index.go
+@@ -0,0 +1,22 @@
++//go:build windows || darwin
++
++package internet
++
++import (
++	"net"
++	"sync"
++)
++
++var interfaceIndexes sync.Map
++
++func interfaceIndexByName(name string) (int, error) {
++	if index, loaded := interfaceIndexes.Load(name); loaded && interfaceHasName(index.(int), name) {
++		return index.(int), nil
++	}
++	iface, err := net.InterfaceByName(name)
++	if err != nil {
++		return 0, err
++	}
++	interfaceIndexes.Store(name, iface.Index)
++	return iface.Index, nil
++}
+diff --git a/transport/internet/interface_index_darwin.go b/transport/internet/interface_index_darwin.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..e66565003ffbac265432b1491ec7e7995ec56cc0
+--- /dev/null
++++ b/transport/internet/interface_index_darwin.go
+@@ -0,0 +1,8 @@
++package internet
++
++import "net"
++
++func interfaceHasName(index int, name string) bool {
++	iface, err := net.InterfaceByIndex(index)
++	return err == nil && iface.Name == name
++}
+diff --git a/transport/internet/interface_index_windows.go b/transport/internet/interface_index_windows.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..36cf11108924e74ec7eda7c854109c39548cac0f
+--- /dev/null
++++ b/transport/internet/interface_index_windows.go
+@@ -0,0 +1,26 @@
++package internet
++
++import (
++	"unsafe"
++
++	"golang.org/x/sys/windows"
++)
++
++var (
++	modiphlpapi                     = windows.NewLazySystemDLL("iphlpapi.dll")
++	procConvertInterfaceIndexToLuid = modiphlpapi.NewProc("ConvertInterfaceIndexToLuid")
++	procConvertInterfaceLuidToAlias = modiphlpapi.NewProc("ConvertInterfaceLuidToAlias")
++)
++
++// The alias is the friendly name net.InterfaceByName matches
++func interfaceHasName(index int, name string) bool {
++	var luid uint64
++	if r, _, _ := procConvertInterfaceIndexToLuid.Call(uintptr(index), uintptr(unsafe.Pointer(&luid))); r != 0 {
++		return false
++	}
++	var alias [windows.IF_MAX_STRING_SIZE + 1]uint16
++	if r, _, _ := procConvertInterfaceLuidToAlias.Call(uintptr(unsafe.Pointer(&luid)), uintptr(unsafe.Pointer(&alias[0])), uintptr(len(alias))); r != 0 {
++		return false
++	}
++	return windows.UTF16ToString(alias[:]) == name
++}
+diff --git a/transport/internet/sockopt_darwin.go b/transport/internet/sockopt_darwin.go
+index c6f74eabc02e32aeb043f267eb0f8b0b1e729846..cc51d21326fea36111087230f008c810defe9b17 100644
+--- a/transport/internet/sockopt_darwin.go
++++ b/transport/internet/sockopt_darwin.go
+@@ -137,17 +137,17 @@ func applyOutboundSocketOptions(network string, address string, fd uintptr, conf
+ 		}
+ 	}
+ 
+-	if config.Interface != "" {
+-		iface, err := net.InterfaceByName(config.Interface)
++	if config.Interface != "" && !isLoopbackAddress(address) {
++		index, err := interfaceIndexByName(config.Interface)
+ 		if err != nil {
+ 			return NewBindError(errors.New("failed to get interface ", config.Interface).Base(err))
+ 		}
+ 		if network == "tcp6" || network == "udp6" {
+-			if err := unix.SetsockoptInt(int(fd), unix.IPPROTO_IPV6, unix.IPV6_BOUND_IF, iface.Index); err != nil {
++			if err := unix.SetsockoptInt(int(fd), unix.IPPROTO_IPV6, unix.IPV6_BOUND_IF, index); err != nil {
+ 				return NewBindError(errors.New("failed to set IPV6_BOUND_IF").Base(err))
+ 			}
+ 		} else {
+-			if err := unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_BOUND_IF, iface.Index); err != nil {
++			if err := unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_BOUND_IF, index); err != nil {
+ 				return NewBindError(errors.New("failed to set IP_BOUND_IF").Base(err))
+ 			}
+ 		}
+diff --git a/transport/internet/sockopt_linux.go b/transport/internet/sockopt_linux.go
+index b7a98dd39b7329248aa8b76d29d58509d4177995..f7b7cbd81d685e2314b6bd47056216772888eedd 100644
+--- a/transport/internet/sockopt_linux.go
++++ b/transport/internet/sockopt_linux.go
+@@ -23,7 +23,7 @@ func applyOutboundSocketOptions(network string, address string, fd uintptr, conf
+ 		}
+ 	}
+ 
+-	if config.Interface != "" {
++	if config.Interface != "" && !isLoopbackAddress(address) {
+ 		if err := syscall.BindToDevice(int(fd), config.Interface); err != nil {
+ 			return NewBindError(errors.New("failed to set Interface").Base(err))
+ 		}
+diff --git a/transport/internet/sockopt_windows.go b/transport/internet/sockopt_windows.go
+index 5583d7e9535e028be7bddeddeabe141049a5ff76..545024501bc8f639d7170ead62c8e6ab122ee560 100644
+--- a/transport/internet/sockopt_windows.go
++++ b/transport/internet/sockopt_windows.go
+@@ -34,8 +34,8 @@ func setTFO(fd syscall.Handle, tfo int) error {
+ }
+ 
+ func applyOutboundSocketOptions(network string, address string, fd uintptr, config *SocketConfig) error {
+-	if config.Interface != "" {
+-		inf, err := net.InterfaceByName(config.Interface)
++	if config.Interface != "" && !isLoopbackAddress(address) {
++		index, err := interfaceIndexByName(config.Interface)
+ 		if err != nil {
+ 			return NewBindError(errors.New("failed to find the interface").Base(err))
+ 		}
+@@ -46,7 +46,7 @@ func applyOutboundSocketOptions(network string, address string, fd uintptr, conf
+ 		host, _, err := net.SplitHostPort(address)
+ 		if isV4 {
+ 			var bytes [4]byte
+-			binary.BigEndian.PutUint32(bytes[:], uint32(inf.Index))
++			binary.BigEndian.PutUint32(bytes[:], uint32(index))
+ 			idx := *(*uint32)(unsafe.Pointer(&bytes[0]))
+ 			if err := syscall.SetsockoptInt(syscall.Handle(fd), syscall.IPPROTO_IP, IP_UNICAST_IF, int(idx)); err != nil {
+ 				return NewBindError(errors.New("failed to set IP_UNICAST_IF").Base(err))
+@@ -57,11 +57,11 @@ func applyOutboundSocketOptions(network string, address string, fd uintptr, conf
+ 				}
+ 			}
+ 		} else {
+-			if err := syscall.SetsockoptInt(syscall.Handle(fd), syscall.IPPROTO_IPV6, IPV6_UNICAST_IF, inf.Index); err != nil {
++			if err := syscall.SetsockoptInt(syscall.Handle(fd), syscall.IPPROTO_IPV6, IPV6_UNICAST_IF, index); err != nil {
+ 				return NewBindError(errors.New("failed to set IPV6_UNICAST_IF").Base(err))
+ 			}
+ 			if ip := net.ParseIP(host); ip != nil && ip.IsMulticast() && isUDPSocket(network) {
+-				if err := syscall.SetsockoptInt(syscall.Handle(fd), syscall.IPPROTO_IPV6, syscall.IPV6_MULTICAST_IF, inf.Index); err != nil {
++				if err := syscall.SetsockoptInt(syscall.Handle(fd), syscall.IPPROTO_IPV6, syscall.IPV6_MULTICAST_IF, index); err != nil {
+ 					return NewBindError(errors.New("failed to set IPV6_MULTICAST_IF").Base(err))
+ 				}
+ 			}
+diff --git a/transport/internet/splithttp/dialer.go b/transport/internet/splithttp/dialer.go
+index 5591ac5a2b89988b7c53468eb2d0ad52242e49a1..30e4b3f0c81cd35fd7ed0239227f7abe0bb6e102 100644
+--- a/transport/internet/splithttp/dialer.go
++++ b/transport/internet/splithttp/dialer.go
+@@ -69,6 +69,7 @@ func (d *dialer) Close() error {
+ 	return nil
+ }
+ 
++// getHTTPClient holds the XmuxClient it returns, the caller has to release it.
+ func (d *dialer) getHTTPClient(ctx context.Context, dest net.Destination, streamSettings *internet.MemoryStreamConfig) (DialerClient, *XmuxClient, error) {
+ 	realityConfig := reality.ConfigFromStreamSettings(streamSettings)
+ 
+@@ -112,6 +113,7 @@ func (d *dialer) getHTTPClient(ctx context.Context, dest net.Destination, stream
+ 	}
+ 
+ 	xmuxClient := xmuxManager.GetXmuxClient(ctx)
++	xmuxClient.hold()
+ 	return xmuxClient.XmuxConn.(DialerClient), xmuxClient, nil
+ }
+ 
+@@ -351,6 +353,7 @@ func (d *dialer) Dial(ctx context.Context, dest net.Destination) (stat.Connectio
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	defer xmuxClient.release()
+ 
+ 	mode := transportConfiguration.Mode
+ 	if mode == "" || mode == "auto" {
+@@ -419,6 +422,7 @@ func (d *dialer) Dial(ctx context.Context, dest net.Destination) (stat.Connectio
+ 		if err != nil {
+ 			return nil, err
+ 		}
++		defer xmuxClient2.release()
+ 		errors.LogInfo(ctx, fmt.Sprintf("XHTTP is downloading from %s, mode %s, HTTP version %s, host %s", dest2, "stream-down", httpVersion2, requestURL2.Host))
+ 	}
+ 
+@@ -495,12 +499,14 @@ func (d *dialer) Dial(ctx context.Context, dest net.Destination) (stat.Connectio
+ 		maxUploadSize,
+ 	}
+ 
++	xmuxClient.hold()
+ 	go func() {
+ 		var seq int64
+ 		var lastWrite time.Time
+ 
+ 		dynamicHTTPClient := httpClient
+ 		dynamicXmuxClient := xmuxClient
++		defer func() { dynamicXmuxClient.release() }()
+ 		for {
+ 			// by offloading the uploads into a buffered pipe, multiple conn.Write
+ 			// calls get automatically batched together into larger POST requests.
+@@ -538,6 +544,7 @@ func (d *dialer) Dial(ctx context.Context, dest net.Destination) (stat.Connectio
+ 				if dynamicXmuxClient != nil && (dynamicXmuxClient.LeftRequests.Add(-1) <= 0 ||
+ 					(dynamicXmuxClient.UnreusableAt != time.Time{} && lastWrite.After(dynamicXmuxClient.UnreusableAt))) {
+ 					var err error
++					dynamicXmuxClient.release()
+ 					dynamicHTTPClient, dynamicXmuxClient, err = d.getHTTPClient(ctx, dest, streamSettings)
+ 					if err != nil {
+ 						buf.ReleaseMulti(chunk)
+@@ -548,7 +555,9 @@ func (d *dialer) Dial(ctx context.Context, dest net.Destination) (stat.Connectio
+ 					}
+ 				}
+ 
+-				go func(hClient DialerClient) {
++				dynamicXmuxClient.hold()
++				go func(hClient DialerClient, held *XmuxClient) {
++					defer held.release()
+ 					err := hClient.PostPacket(
+ 						ctx,
+ 						requestURL.String(),
+@@ -562,7 +571,7 @@ func (d *dialer) Dial(ctx context.Context, dest net.Destination) (stat.Connectio
+ 						uploadPipeReader.Interrupt()
+ 						doSplit.Store(false)
+ 					}
+-				}(dynamicHTTPClient)
++				}(dynamicHTTPClient, dynamicXmuxClient)
+ 
+ 				if _, ok := dynamicHTTPClient.(*DefaultDialerClient); ok {
+ 					<-wroteRequest.Wait()
+diff --git a/transport/internet/splithttp/mux.go b/transport/internet/splithttp/mux.go
+index 6fe585be7a822ec6c18286a423c51d5ec2b1f91d..b7ad0aca89393ce01022bb1c20c461cd078da9f8 100644
+--- a/transport/internet/splithttp/mux.go
++++ b/transport/internet/splithttp/mux.go
+@@ -23,6 +23,22 @@ type XmuxClient struct {
+ 	LeftRequests atomic.Int32
+ 	UnreusableAt time.Time
+ 	NotUsed      atomic.Bool
++	holders      atomic.Int32
++}
++
++// hold keeps the XmuxConn open until release, also when the client is retired meanwhile.
++// Unlike running connections, holders do not count towards maxConcurrency.
++func (c *XmuxClient) hold() {
++	if c != nil {
++		c.holders.Add(1)
++	}
++}
++
++func (c *XmuxClient) release() {
++	if c != nil {
++		c.holders.Add(-1)
++		c.maybeClose()
++	}
+ }
+ 
+ func (c *XmuxClient) AddRunning() {
+@@ -36,7 +52,7 @@ func (c *XmuxClient) DoneRunning() {
+ 
+ // close the XmuxConn if it is not used and has no running requests
+ func (c *XmuxClient) maybeClose() {
+-	if c.NotUsed.Load() && c.Running.Load() <= 0 {
++	if c.NotUsed.Load() && c.Running.Load() <= 0 && c.holders.Load() <= 0 {
+ 		common.Close(c.XmuxConn)
+ 	}
+ }
+diff --git a/transport/internet/throne.go b/transport/internet/throne.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..0341571dd3010bfadadcbe02871d72947fc35445
+--- /dev/null
++++ b/transport/internet/throne.go
+@@ -0,0 +1,264 @@
++package internet
++
++import (
++	"context"
++	"io"
++	"slices"
++	"strings"
++	"sync"
++	"weak"
++
++	"github.com/xtls/xray-core/app/dns/types"
++	"github.com/xtls/xray-core/app/outbound"
++	"github.com/xtls/xray-core/common/errors"
++	"github.com/xtls/xray-core/common/net"
++	"google.golang.org/protobuf/proto"
++)
++
++// ThroneWiring is what the sockets an instance dials depend on besides their own
++// config: its DNS client and outbound manager, and what Throne sets on it, the
++// egress interface and mark and the resolver of outbound server domains. The
++// context of the instance carries it, so instances in one process stay apart.
++type ThroneWiring struct {
++	access sync.RWMutex
++
++	dnsClient dns.Client
++	obm       outbound.Manager
++
++	bound bool
++	iface string
++	mark  uint32
++
++	resolver dns.Client
++	strategy DomainStrategy
++
++	closed  bool
++	sockets []func() io.Closer
++	sweepAt int
++}
++
++// DialSystem calls system dialer to create a network connection.
++func DialSystem(ctx context.Context, dest net.Destination, sockopt *SocketConfig) (net.Conn, error) {
++	wiring := ThroneWiringFromContext(ctx)
++	sockopt, err := wiring.bindEgress(dest, sockopt)
++	if err != nil {
++		return nil, err
++	}
++	conn, err := dialSystem(ctx, dest, sockopt)
++	if err != nil {
++		return nil, err
++	}
++	if !wiring.own(conn) {
++		conn.Close()
++		return nil, errClosed
++	}
++	return conn, nil
++}
++
++var errClosed = errors.New("throne: instance closed")
++
++// own has Close close conn as well. It reports false when w is closed already. The
++// reference is weak: some transports leave an abandoned connection to the GC.
++func (w *ThroneWiring) own(conn net.Conn) bool {
++	var socket func() io.Closer
++	switch c := conn.(type) {
++	case *net.TCPConn:
++		socket = weakCloser(c)
++	case *net.PacketConnWrapper:
++		if c, ok := c.PacketConn.(*net.UDPConn); ok {
++			socket = weakCloser(c)
++		}
++	}
++	w.access.Lock()
++	defer w.access.Unlock()
++	if w.closed {
++		return false
++	}
++	if socket == nil {
++		return true
++	}
++	if len(w.sockets) >= w.sweepAt {
++		w.sockets = slices.DeleteFunc(w.sockets, func(socket func() io.Closer) bool { return socket() == nil })
++		w.sweepAt = 2*len(w.sockets) + 64
++	}
++	w.sockets = append(w.sockets, socket)
++	return true
++}
++
++func weakCloser[T any, P interface {
++	*T
++	io.Closer
++}](closer P) func() io.Closer {
++	pointer := weak.Make((*T)(closer))
++	return func() io.Closer {
++		if closer := pointer.Value(); closer != nil {
++			return P(closer)
++		}
++		return nil
++	}
++}
++
++// Close closes the sockets that are still open and fails every later dial. Some
++// transports leave sockets open when their instance closes, and outbounds go on
++// retrying, both of which would outlast a profile test.
++func (w *ThroneWiring) Close() {
++	w.access.Lock()
++	w.closed = true
++	sockets := w.sockets
++	w.sockets = nil
++	w.access.Unlock()
++	for _, socket := range sockets {
++		if closer := socket(); closer != nil {
++			closer.Close()
++		}
++	}
++}
++
++// SetEgress has every dial from now on bind to the interface name, unless its
++// sockopt names one itself, and carry mark. With an empty name, meaning there is
++// no default interface, dials fail instead of leaving on the default route, which
++// can be a TUN leading back here. A zero mark leaves the one of the sockopt alone.
++//
++// The mark is not optional next to a sing-box TUN with auto_redirect: that one
++// redirects by destination address, whatever the interface, except for its mark.
++func (w *ThroneWiring) SetEgress(name string, mark uint32) {
++	w.access.Lock()
++	defer w.access.Unlock()
++	w.bound, w.iface, w.mark = true, name, mark
++}
++
++// SetOutboundDNS has dials resolve domains with resolver and strategy when their
++// sockopt has no domain strategy. A nil resolver leaves them to the system again.
++func (w *ThroneWiring) SetOutboundDNS(resolver dns.Client, strategy DomainStrategy) {
++	w.access.Lock()
++	defer w.access.Unlock()
++	w.resolver, w.strategy = resolver, strategy
++}
++
++func (w *ThroneWiring) setFeatures(dc dns.Client, om outbound.Manager) {
++	w.access.Lock()
++	defer w.access.Unlock()
++	w.dnsClient, w.obm = dc, om
++}
++
++func (w *ThroneWiring) features() (dns.Client, outbound.Manager) {
++	w.access.RLock()
++	defer w.access.RUnlock()
++	return w.dnsClient, w.obm
++}
++
++func (w *ThroneWiring) outboundDNS() (dns.Client, DomainStrategy) {
++	w.access.RLock()
++	defer w.access.RUnlock()
++	return w.resolver, w.strategy
++}
++
++// bindEgress returns sockopt with the egress interface and mark for a dial to dest.
++func (w *ThroneWiring) bindEgress(dest net.Destination, sockopt *SocketConfig) (*SocketConfig, error) {
++	w.access.RLock()
++	closed, bound, iface, mark := w.closed, w.bound, w.iface, w.mark
++	w.access.RUnlock()
++	if closed {
++		return nil, errClosed
++	}
++	if !bound {
++		return sockopt, nil
++	}
++	if sockopt.GetInterface() != "" {
++		iface = sockopt.GetInterface()
++	}
++	if iface == "" && !(dest.Address.Family().IsIP() && dest.Address.IP().IsLoopback()) {
++		return nil, errors.New("throne: no default interface available to bind egress")
++	}
++	if sockopt == nil {
++		sockopt = new(SocketConfig)
++	} else {
++		sockopt = proto.Clone(sockopt).(*SocketConfig)
++	}
++	sockopt.Interface = iface
++	if mark != 0 {
++		sockopt.Mark = int32(mark)
++	}
++	return sockopt, nil
++}
++
++// defaultWiring serves dials without an instance, with the features of the last one.
++var defaultWiring ThroneWiring
++
++type throneWiringKey struct{}
++
++func ContextWithThroneWiring(ctx context.Context, w *ThroneWiring) context.Context {
++	return context.WithValue(ctx, throneWiringKey{}, w)
++}
++
++func ThroneWiringFromContext(ctx context.Context) *ThroneWiring {
++	if w, _ := ctx.Value(throneWiringKey{}).(*ThroneWiring); w != nil {
++		return w
++	}
++	return &defaultWiring
++}
++
++// ParseDomainStrategy maps the name of a domain strategy, such as "UseIPv4v6", to
++// its value. An unknown one is USE_IP.
++func ParseDomainStrategy(s string) DomainStrategy {
++	switch strings.ToLower(strings.TrimSpace(s)) {
++	case "asis":
++		return DomainStrategy_AS_IS
++	case "useip":
++		return DomainStrategy_USE_IP
++	case "useipv4", "useip4":
++		return DomainStrategy_USE_IP4
++	case "useipv6", "useip6":
++		return DomainStrategy_USE_IP6
++	case "useipv4v6", "useip46":
++		return DomainStrategy_USE_IP46
++	case "useipv6v4", "useip64":
++		return DomainStrategy_USE_IP64
++	case "forceip":
++		return DomainStrategy_FORCE_IP
++	case "forceipv4", "forceip4":
++		return DomainStrategy_FORCE_IP4
++	case "forceipv6", "forceip6":
++		return DomainStrategy_FORCE_IP6
++	case "forceipv4v6", "forceip46":
++		return DomainStrategy_FORCE_IP46
++	case "forceipv6v4", "forceip64":
++		return DomainStrategy_FORCE_IP64
++	default:
++		return DomainStrategy_USE_IP
++	}
++}
++
++// isLoopbackAddress reports whether address, the resolved peer of a socket as
++// host:port, is on this host. Binding such a socket to another interface breaks it:
++// Windows refuses the connection, Linux and macOS send it out to nowhere.
++func isLoopbackAddress(address string) bool {
++	host, _, err := net.SplitHostPort(address)
++	if err != nil {
++		host = address
++	}
++	ip := net.ParseIP(host)
++	return ip != nil && ip.IsLoopback()
++}
++
++// dialInOrder tries ips one by one. The answers of the outbound resolver keep their
++// order until they expire, and so do the addresses that connections end up on.
++func dialInOrder(ctx context.Context, src net.Address, ips []net.IP, dest net.Destination, sockopt *SocketConfig) (net.Conn, error) {
++	var firstErr error
++	for _, ip := range ips {
++		dest.Address = net.IPAddress(ip)
++		errors.LogInfo(ctx, "replace destination with "+dest.String())
++		conn, err := effectiveSystemDialer.Dial(ctx, src, dest, sockopt)
++		if err == nil {
++			return conn, nil
++		}
++		errors.LogInfoInner(ctx, err, "failed to dial "+dest.String())
++		if firstErr == nil {
++			firstErr = err
++		}
++		if ctx.Err() != nil {
++			break
++		}
++	}
++	return nil, firstErr
++}
+diff --git a/transport/internet/throne_test.go b/transport/internet/throne_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c240f49c58e5bb784c790e439cc145564a8eda1
+--- /dev/null
++++ b/transport/internet/throne_test.go
+@@ -0,0 +1,185 @@
++package internet
++
++import (
++	"context"
++	"slices"
++	"strings"
++	"testing"
++
++	"github.com/xtls/xray-core/app/dns/types"
++	"github.com/xtls/xray-core/app/outbound"
++	"github.com/xtls/xray-core/common/errors"
++	"github.com/xtls/xray-core/common/net"
++	"google.golang.org/protobuf/proto"
++)
++
++func TestBindEgress(t *testing.T) {
++	remote := net.TCPDestination(net.ParseAddress("192.0.2.1"), 443)
++	cases := []struct {
++		name    string
++		iface   string
++		mark    uint32
++		sockopt *SocketConfig
++		want    *SocketConfig
++	}{
++		{"no config", "eth0", 42, nil, &SocketConfig{Interface: "eth0", Mark: 42}},
++		{"other options stay", "eth0", 42, &SocketConfig{Tfo: 1}, &SocketConfig{Interface: "eth0", Mark: 42, Tfo: 1}},
++		{"zero mark keeps the config's own", "eth0", 0, &SocketConfig{Mark: 7}, &SocketConfig{Interface: "eth0", Mark: 7}},
++		{"mark replaces the config's own", "eth0", 42, &SocketConfig{Mark: 7}, &SocketConfig{Interface: "eth0", Mark: 42}},
++		{"pinned interface", "eth0", 42, &SocketConfig{Interface: "ygg0"}, &SocketConfig{Interface: "ygg0", Mark: 42}},
++		{"pinned without a default", "", 42, &SocketConfig{Interface: "ygg0"}, &SocketConfig{Interface: "ygg0", Mark: 42}},
++		{"no default", "", 42, &SocketConfig{Tfo: 1}, nil},
++	}
++	for _, c := range cases {
++		w := new(ThroneWiring)
++		if got, err := w.bindEgress(remote, c.sockopt); err != nil || got != c.sockopt {
++			t.Errorf("%s: before SetEgress got %v, %v, want the config untouched", c.name, got, err)
++		}
++		w.SetEgress("wlan0", 1)
++		w.SetEgress(c.iface, c.mark)
++		original := proto.Clone(c.sockopt)
++		got, err := w.bindEgress(remote, c.sockopt)
++		if (err != nil) != (c.want == nil) || !proto.Equal(got, c.want) {
++			t.Errorf("%s: got %v, %v, want %v", c.name, got, err, c.want)
++		}
++		if !proto.Equal(c.sockopt, original) {
++			t.Errorf("%s: the caller's config changed to %v", c.name, c.sockopt)
++		}
++	}
++
++	w := new(ThroneWiring)
++	w.SetEgress("", 42)
++	if _, err := w.bindEgress(net.TCPDestination(net.LocalHostIP, 1080), nil); err != nil {
++		t.Errorf("loopback without a default interface: %v", err)
++	}
++}
++
++// The transports of an outbound dial with contexts of their own, which do not carry its instance.
++func TestFinalMaskDialsWithItsInstance(t *testing.T) {
++	w := new(ThroneWiring)
++	w.SetEgress("", 0)
++	fm := FinalMask{OwnerCtx: ContextWithThroneWiring(context.Background(), w)}
++	remote := net.TCPDestination(net.ParseAddress("192.0.2.1"), 443)
++	if _, err := fm.DialTCP(context.Background(), remote); err == nil || !strings.Contains(err.Error(), "no default interface") {
++		t.Errorf("DialTCP: %v", err)
++	}
++	remote.Network = net.Network_UDP
++	if _, err := fm.DialUDP(context.Background(), remote); err == nil || !strings.Contains(err.Error(), "no default interface") {
++		t.Errorf("DialUDP: %v", err)
++	}
++}
++
++type fakeDNSClient struct {
++	dns.Client
++	id string
++}
++
++type fakeOutboundManager struct {
++	outbound.Manager
++	id string
++}
++
++// A second instance, such as that of a URL test, must not take over the dials of the first.
++func TestInstancesKeepTheirFeatures(t *testing.T) {
++	client, manager := defaultWiring.features()
++	t.Cleanup(func() { defaultWiring.setFeatures(client, manager) })
++
++	contexts := make(map[string]context.Context)
++	for _, id := range []string{"first", "second"} {
++		contexts[id] = ContextWithThroneWiring(context.Background(), new(ThroneWiring))
++		InitSystemDialer(contexts[id], &fakeDNSClient{id: id}, &fakeOutboundManager{id: id})
++	}
++	contexts["last"] = context.Background()
++	for name, want := range map[string]string{"first": "first", "second": "second", "last": "second"} {
++		dc, om := ThroneWiringFromContext(contexts[name]).features()
++		if got := dc.(*fakeDNSClient).id; got != want {
++			t.Errorf("%s: DNS client of %s, want %s", name, got, want)
++		}
++		if got := om.(*fakeOutboundManager).id; got != want {
++			t.Errorf("%s: outbound manager of %s, want %s", name, got, want)
++		}
++	}
++}
++
++func TestIsLoopbackAddress(t *testing.T) {
++	cases := map[string]bool{
++		"127.0.0.1:443":     true,
++		"127.1.1.1:53":      true,
++		"[::1]:443":         true,
++		"127.0.0.1":         true,
++		"::1":               true,
++		"1.2.3.4:443":       false,
++		"[2001:db8::1]:443": false,
++		"example.com:443":   false,
++		"":                  false,
++	}
++	for address, want := range cases {
++		if got := isLoopbackAddress(address); got != want {
++			t.Errorf("isLoopbackAddress(%q) = %v, want %v", address, got, want)
++		}
++	}
++}
++
++type answerDNSClient struct{ ips []net.IP }
++
++func (c *answerDNSClient) LookupIP(context.Context, string, dns.IPOption) ([]net.IP, uint32, error) {
++	return c.ips, 0, nil
++}
++
++type stubConn struct{ net.Conn }
++
++type recordingDialer struct {
++	fail   map[string]bool
++	dialed []string
++}
++
++func (d *recordingDialer) Dial(_ context.Context, _ net.Address, dest net.Destination, _ *SocketConfig) (net.Conn, error) {
++	address := dest.Address.String()
++	d.dialed = append(d.dialed, address)
++	if d.fail[address] {
++		return nil, errors.New("unreachable ", address)
++	}
++	return stubConn{}, nil
++}
++
++func (d *recordingDialer) DestIpAddress() net.IP { return nil }
++
++func TestOutboundDNSKeepsAnswerOrder(t *testing.T) {
++	prev := effectiveSystemDialer
++	t.Cleanup(func() { effectiveSystemDialer = prev })
++
++	w := new(ThroneWiring)
++	w.SetOutboundDNS(&answerDNSClient{ips: []net.IP{
++		net.ParseIP("192.0.2.1"),
++		net.ParseIP("192.0.2.2"),
++		net.ParseIP("192.0.2.3"),
++	}}, DomainStrategy_USE_IP)
++	ctx := ContextWithThroneWiring(context.Background(), w)
++	dest := net.TCPDestination(net.DomainAddress("example.com"), 443)
++
++	cases := []struct {
++		name   string
++		dials  int
++		fail   []string
++		dialed []string
++		err    bool
++	}{
++		{"stays on the first address", 8, nil, slices.Repeat([]string{"192.0.2.1"}, 8), false},
++		{"falls back in order", 1, []string{"192.0.2.1", "192.0.2.2"}, []string{"192.0.2.1", "192.0.2.2", "192.0.2.3"}, false},
++		{"all fail", 1, []string{"192.0.2.1", "192.0.2.2", "192.0.2.3"}, []string{"192.0.2.1", "192.0.2.2", "192.0.2.3"}, true},
++	}
++	for _, c := range cases {
++		d := &recordingDialer{fail: make(map[string]bool)}
++		for _, address := range c.fail {
++			d.fail[address] = true
++		}
++		UseAlternativeSystemDialer(d)
++		var err error
++		for range c.dials {
++			_, err = DialSystem(ctx, dest, nil)
++		}
++		if (err != nil) != c.err || !slices.Equal(d.dialed, c.dialed) {
++			t.Errorf("%s: dialed %v, err %v; want %v, err = %v", c.name, d.dialed, err, c.dialed, c.err)
++		}
++	}
++}
+diff --git a/transport/internet/tls/config.go b/transport/internet/tls/config.go
+index f2105fe05a77c29d78c2f6219a96cf5570aa9ddf..6a9b456194af3194cab51f803649f72d13aea331 100644
+--- a/transport/internet/tls/config.go
++++ b/transport/internet/tls/config.go
+@@ -387,6 +387,7 @@ func (c *Config) GetTLSConfig(opts ...Option) *tls.Config {
+ 		PinnedPeerCertSha256: c.PinnedPeerCertSha256,
+ 	}
+ 	config := &tls.Config{
++		InsecureSkipVerify:     c.AllowInsecure,
+ 		Rand:                   randCarrier,
+ 		ClientSessionCache:     globalSessionCache,
+ 		RootCAs:                root,
+diff --git a/transport/internet/tls/config.pb.go b/transport/internet/tls/config.pb.go
+index 29abca630ecdefb9d0f3da83c90bd71408fa6fe3..19d74340906bcb6e54d5402120737809f897bc2e 100644
+--- a/transport/internet/tls/config.pb.go
++++ b/transport/internet/tls/config.pb.go
+@@ -177,7 +177,8 @@ func (x *Certificate) GetBuildChain() bool {
+ }
+ 
+ type Config struct {
+-	state protoimpl.MessageState `protogen:"open.v1"`
++	state         protoimpl.MessageState `protogen:"open.v1"`
++	AllowInsecure bool                   `protobuf:"varint,1,opt,name=allow_insecure,json=allowInsecure,proto3" json:"allow_insecure,omitempty"`
+ 	// List of certificates to be served on server.
+ 	Certificate []*Certificate `protobuf:"bytes,2,rep,name=certificate,proto3" json:"certificate,omitempty"`
+ 	// Override server name.
+@@ -241,6 +242,13 @@ func (*Config) Descriptor() ([]byte, []int) {
+ 	return file_transport_internet_tls_config_proto_rawDescGZIP(), []int{1}
+ }
+ 
++func (x *Config) GetAllowInsecure() bool {
++	if x != nil {
++		return x.AllowInsecure
++	}
++	return false
++}
++
+ func (x *Config) GetCertificate() []*Certificate {
+ 	if x != nil {
+ 		return x.Certificate
+@@ -385,8 +393,9 @@ const file_transport_internet_tls_config_proto_rawDesc = "" +
+ 	"\x05Usage\x12\x10\n" +
+ 	"\fENCIPHERMENT\x10\x00\x12\x14\n" +
+ 	"\x10AUTHORITY_VERIFY\x10\x01\x12\x13\n" +
+-	"\x0fAUTHORITY_ISSUE\x10\x02\"\xca\x06\n" +
+-	"\x06Config\x12J\n" +
++	"\x0fAUTHORITY_ISSUE\x10\x02\"\xf1\x06\n" +
++	"\x06Config\x12%\n" +
++	"\x0eallow_insecure\x18\x01 \x01(\bR\rallowInsecure\x12J\n" +
+ 	"\vcertificate\x18\x02 \x03(\v2(.xray.transport.internet.tls.CertificateR\vcertificate\x12\x1f\n" +
+ 	"\vserver_name\x18\x03 \x01(\tR\n" +
+ 	"serverName\x12#\n" +
+diff --git a/transport/internet/tls/config.proto b/transport/internet/tls/config.proto
+index b30418c82f2d4c7f534fb513d7d7ddc82953d1a6..4039ea76067d71c5b297b87f4ba83e23ae40407c 100644
+--- a/transport/internet/tls/config.proto
++++ b/transport/internet/tls/config.proto
+@@ -38,7 +38,7 @@ message Certificate {
+ }
+ 
+ message Config {
+-  // Number 1 was assigned and used by an legacy option.
++  bool allow_insecure = 1;
+ 
+   // List of certificates to be served on server.
+   repeated Certificate certificate = 2;
+diff --git a/transport/internet/xdrive/storage.go b/transport/internet/xdrive/storage.go
+index a8cc3c713630b6a86b16f332b89433702496b111..035ec67579c09fe824c83a0ea4b0d4a75738dbc5 100644
+--- a/transport/internet/xdrive/storage.go
++++ b/transport/internet/xdrive/storage.go
+@@ -6,6 +6,7 @@ import (
+ 	"crypto/sha256"
+ 	"encoding/hex"
+ 	"encoding/json"
++	"fmt"
+ 	"sync"
+ 	"time"
+ 
+@@ -92,6 +93,7 @@ func shareKey(streamSettings *internet.MemoryStreamConfig, config *Config) strin
+ 	profile := []any{
+ 		config.Service, config.Template, config.Secrets, config.Xmux,
+ 		stream.SecurityType, tls.ConfigFromStreamSettings(stream), stream.SocketSettings, stream.QuicParams,
++		fmt.Sprintf("%p", stream.FinalMask.Wiring()), // The pools dial with that of their first user.
+ 	}
+ 	if stream.Destination != nil {
+ 		profile = append(profile, stream.Destination.String())

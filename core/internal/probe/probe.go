@@ -252,10 +252,8 @@ func outboundDial(ctx context.Context, i Box, tag string, outbound adapter.Outbo
 	dial := func(_ context.Context, network, addr string) (net.Conn, error) {
 		return outbound.DialContext(dialCtx, "tcp", metadata.ParseSocksaddr(addr))
 	}
-	if endpoints := service.FromContext[adapter.EndpointManager](i.Context()); endpoints != nil && ctx.Value(liveInstanceKey{}) == nil {
-		if _, isEndpoint := endpoints.Get(tag); isEndpoint {
-			dial = tunnelResolvingDial(dialCtx, outbound)
-		}
+	if _, isEndpoint := outbound.(adapter.Endpoint); isEndpoint && ctx.Value(liveInstanceKey{}) == nil {
+		dial = tunnelResolvingDial(dialCtx, outbound)
 	}
 	return dial, cancelDials
 }
@@ -280,12 +278,10 @@ func walkChain(i Box, tag string, visit func(tag string, outbound adapter.Outbou
 	}
 }
 
-// Endpoint membership, not a type assertion: plain outbounds such as direct also satisfy adapter.Endpoint.
 func tunnelEndpoints(i Box, tag string) []adapter.Endpoint {
-	endpoints := service.FromContext[adapter.EndpointManager](i.Context())
 	var tunnels []adapter.Endpoint
-	walkChain(i, tag, func(tag string, _ adapter.Outbound) {
-		if endpoint, isEndpoint := endpoints.Get(tag); isEndpoint {
+	walkChain(i, tag, func(_ string, outbound adapter.Outbound) {
+		if endpoint, isEndpoint := outbound.(adapter.Endpoint); isEndpoint {
 			tunnels = append(tunnels, endpoint)
 		}
 	})

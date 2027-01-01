@@ -271,6 +271,12 @@ func rootWarnf(format string, args ...any) {
 	}
 }
 
+func rootWarnOnce(line string) {
+	if !slices.Contains(rootWarnings, line) {
+		rootWarnf("%s", line)
+	}
+}
+
 func rootIsNotFound(err error) bool {
 	return err != nil && (errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ESRCH))
 }
@@ -432,6 +438,7 @@ func (t *RootTun) detachLocked() {
 // NewRootTun only succeeds once the rule features are known, so they are cached here.
 func (t *RootTun) applyLocked(c *rootTunConfig) error {
 	features, _ := rootRuleFeaturesLocked()
+	t.passTethered(c)
 	var errs []error
 	for _, family := range rootFamilies {
 		if t.nop[family] {
@@ -519,6 +526,7 @@ func rootCleanupLocked() error {
 	}
 	errs = append(errs, rootRemoveChains("mangle", rootChainPre, rootChainTether, rootChainDivert)...)
 	errs = append(errs, rootRemoveChains("filter", rootChainForward, rootChainInput, rootChainPortLock)...)
+	errs = append(errs, rootDeletePasses())
 	rootCleanupSingTun()
 	return E.Errors(errs...)
 }

@@ -154,6 +154,7 @@ from patch_masque_handover import patch_masque_handover
 from patch_legacy_xray import patch_legacy_xray
 from patch_openconnect import patch_openconnect
 from patch_windows import patch_windows
+from patch_xray import patch_xray, prepared
 
 
 def main():
@@ -276,6 +277,9 @@ func (s *RemoteRuleSet) fetchUsing(ctx context.Context, client *http.Client) err
     # gomobile builds outside the module and refuses -modfile: the Android build (a CI checkout) edits go.mod itself.
     if sys.argv[1:] == ['--in-place']:
         assert not legacy, 'the Android build needs Go 1.27'
+        # The mobile builds patch their copy further before this script runs.
+        if not prepared(work):
+            patch_xray(work)
         subprocess.check_call([go, 'mod', 'edit', f'-replace={MODULE}=./.rawline/sing-box'])
         patch_govpn(work)
         patch_openconnect(work)
@@ -285,6 +289,7 @@ func (s *RemoteRuleSet) fetchUsing(ctx context.Context, client *http.Client) err
     patch_govpn(work, modfile)
     patch_openconnect(work, modfile)
     patch_windows(work, copy, modfile)
+    patch_xray(work, modfile)
     if legacy:
         patch_legacy_xray(work, modfile)
     print(' '.join(flags))

@@ -267,11 +267,7 @@ func (r *testReporter[T]) run(batch func() []*T) {
 
 // The desktop's collectVPNStatus without a wait, reduced to what a URL test verdict needs.
 func vpnEndpointVerdict(box probe.Box, tag string) (connected bool, state string, err string) {
-	endpoints := service.FromContext[adapter.EndpointManager](box.Context())
-	if endpoints == nil {
-		return false, "", "nil endpoint manager"
-	}
-	found, loaded := endpoints.Get(tag)
+	found, loaded := box.Outbound().Outbound(tag)
 	if !loaded {
 		return false, "", "endpoint not found: " + tag
 	}

@@ -59,6 +59,7 @@ func Create(configContent []byte, onCreated func(*boxbox.Box), adjust ...func(*o
 	for _, fn := range adjust {
 		fn(options)
 	}
+	cleanupStaleWintunAdapters(options)
 	ctx, cancel := context.WithCancel(ctx)
 	instance, err := boxbox.New(boxbox.Options{
 		Context: ctx,
