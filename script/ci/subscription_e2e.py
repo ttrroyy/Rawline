@@ -180,6 +180,16 @@ def add_profiles(rows, gid):
     return ids
 
 
+def rule_to(profile, domain):
+    """A rule of the routing profile in use, which leads [domain] to [profile]. Rawline is stopped meanwhile."""
+    db = sqlite3.connect(os.path.join(DATA, "config", "rawline.db"))
+    order = db.execute("SELECT coalesce(max(rule_order), -1) + 1 FROM route_rules WHERE route_profile_id = 1").fetchone()[0]
+    db.execute("INSERT INTO route_rules (route_profile_id, rule_order, name, domain_json, outbound_id, action) VALUES (1, ?, 'e2e', ?, ?, 'route')",
+               (order, json.dumps([domain]), profile))
+    db.commit()
+    db.close()
+
+
 def main():
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(DATA)
@@ -261,6 +271,12 @@ def main():
                 failed.append(title)
         for node in again:
             through(app, ids["Xray " + node["title"]], "Xray " + node["title"])
+        # The page goes by a rule to the second Xray config, the file through the started one: both have to run.
+        app.stop()
+        rule_to(ids["fullB"], urlsplit(TRACE).hostname)
+        app = Rawline()
+        if not through(app, ids["fullA"], "Xray config + a rule to another Xray config"):
+            failed.append("rule to an Xray config")
     finally:
         try:
             app.stop()

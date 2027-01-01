@@ -4168,6 +4168,11 @@ namespace Configs {
                 };
             }
 
+            // The started profile's own full config is there when a rule leads to a server on Xray: each gets its instance.
+            if (!ctx.result->xrayConfig.isEmpty()) {
+                ctx.result->xrayFullConfigs << QJsonObject2QString(ctx.result->xrayConfig, false);
+                ctx.result->xrayConfig = QJsonObject();
+            }
             ctx.result->xrayConfig["log"] = QJsonObject{
             {"loglevel", dataManager->settingsRepo->xray_log_level},
             {"access", dataManager->settingsRepo->xray_log_level == "info" ? "" : "none"}
