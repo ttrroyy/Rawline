@@ -16,8 +16,6 @@ import (
 var (
 	// ErrRawSocket: GRE is neither TCP nor UDP, and systems give such a socket only to an administrator.
 	ErrRawSocket = errors.New("PPTP needs administrator rights for its GRE packets")
-	// ErrGRE: the call is up on TCP, but nothing came back in GRE.
-	ErrGRE = errors.New("no GRE packets come from the server")
 )
 
 const (
@@ -40,11 +38,12 @@ const (
 type pptpLink struct {
 	control net.Conn
 	gre     net.PacketConn
-	server  net.Addr
+	server  *net.IPAddr
 	call    uint16 // ours
 	peer    uint16 // the server's
 
-	write sync.Mutex // control messages
+	write  sync.Mutex // control messages
+	frames chan []byte
 
 	access   sync.Mutex
 	sent     uint32
@@ -59,8 +58,9 @@ type pptpLink struct {
 }
 
 // DialPPTP places a call over the control connection to TCP port 1723. gre is a raw socket for IP protocol 47.
-func DialPPTP(ctx context.Context, control net.Conn, gre net.PacketConn, server net.Addr) (Link, error) {
-	l := &pptpLink{control: control, gre: gre, server: server, call: uint16(1 + rand.IntN(65535)), failed: make(chan struct{})}
+func DialPPTP(ctx context.Context, control net.Conn, gre net.PacketConn, server *net.IPAddr) (Link, error) {
+	l := &pptpLink{control: control, gre: gre, server: server, call: uint16(1 + rand.IntN(65535)), frames: make(chan []byte, 4096), failed: make(chan struct{})}
+	enlargeBuffer(gre, 4<<20)
 	stop := context.AfterFunc(ctx, func() { _ = control.SetDeadline(time.Unix(1, 0)) })
 	err := l.dial()
 	if !stop() && err != nil {
@@ -70,6 +70,7 @@ func DialPPTP(ctx context.Context, control net.Conn, gre net.PacketConn, server 
 		l.fail(err)
 		return nil, err
 	}
+	go l.read()
 	go l.watch()
 	go l.echo()
 	return l, nil
@@ -241,23 +242,32 @@ func (l *pptpLink) acknowledge() {
 }
 
 func (l *pptpLink) Receive() ([]byte, error) {
+	select {
+	case frame := <-l.frames:
+		return frame, nil
+	case <-l.failed:
+		return nil, l.failure
+	}
+}
+
+// read empties the socket as fast as it can and drops what is too much by itself: where the buffer runs over, Linux
+// tells the server that nobody speaks GRE here, and the server hangs up.
+func (l *pptpLink) read() {
 	buffer := make([]byte, 65536)
 	for {
 		n, from, err := l.gre.ReadFrom(buffer)
 		if err != nil {
-			select {
-			case <-l.failed:
-				return nil, l.failure
-			default:
-			}
 			l.fail(err)
-			return nil, err
+			return
 		}
-		if from.String() != l.server.String() {
+		if ip, ok := from.(*net.IPAddr); !ok || !ip.IP.Equal(l.server.IP) {
 			continue
 		}
 		if frame := l.open(buffer[:n]); frame != nil {
-			return frame, nil
+			select {
+			case l.frames <- frame:
+			default:
+			}
 		}
 	}
 }
