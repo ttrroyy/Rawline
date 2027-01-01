@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"io"
 	"net/netip"
 	"time"
 
@@ -72,8 +73,9 @@ func (i *Instance) StopLanSharing() error {
 	if !i.running() {
 		return nil
 	}
-	if inbound, found := i.handle.Inbound().Get("lan-in"); found {
-		return inbound.Close()
+	inbound, _ := i.handle.Inbound().Get("lan-in")
+	if listener, open := inbound.(io.Closer); open {
+		return listener.Close()
 	}
 	return nil
 }
