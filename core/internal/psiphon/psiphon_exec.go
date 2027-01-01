@@ -83,6 +83,28 @@ func findBinary() (string, error) {
 	return "", E.New("psiphon-tunnel-core binary not found")
 }
 
+const statePrefix = "rawline-psiphon-"
+
+// removeStaleState drops the folders a killed core left behind. A running Psiphon keeps writing to its own.
+func removeStaleState(root string) {
+	folders, _ := filepath.Glob(filepath.Join(root, statePrefix+"*"))
+	for _, folder := range folders {
+		newest := time.Time{}
+		_ = filepath.WalkDir(folder, func(_ string, entry os.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if info, err := entry.Info(); err == nil && info.ModTime().After(newest) {
+				newest = info.ModTime()
+			}
+			return nil
+		})
+		if !newest.IsZero() && time.Since(newest) > 7*24*time.Hour {
+			_ = os.RemoveAll(folder)
+		}
+	}
+}
+
 type noticeEnvelope struct {
 	NoticeType string          `json:"noticeType"`
 	Data       json.RawMessage `json:"data"`
@@ -93,7 +115,8 @@ func startExecHandshake(ctx context.Context, region string, carrier N.Dialer) (N
 	if err != nil {
 		return nil, nil, err
 	}
-	stateDir, err := os.MkdirTemp("", "rawline-psiphon-*")
+	removeStaleState(os.TempDir())
+	stateDir, err := os.MkdirTemp("", statePrefix+"*")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -128,7 +151,8 @@ func startExecHandshake(ctx context.Context, region string, carrier N.Dialer) (N
 		_ = os.RemoveAll(stateDir)
 		return nil, nil, err
 	}
-	if err = cmd.Start(); err != nil {
+	stopped := make(chan struct{})
+	if err = startGuarded(cmd, stopped); err != nil {
 		closeUpstream()
 		procCancel()
 		_ = os.RemoveAll(stateDir)
@@ -144,6 +168,7 @@ func startExecHandshake(ctx context.Context, region string, carrier N.Dialer) (N
 				_ = cmd.Process.Kill()
 			}
 			_ = cmd.Wait()
+			close(stopped)
 			_ = os.RemoveAll(stateDir)
 		})
 	}
