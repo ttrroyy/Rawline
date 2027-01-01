@@ -286,7 +286,7 @@ namespace Configs {
             QString sstpDnsTag;
             // The main WireGuard profile's own DNS line, used as the remote resolver.
             QString wireguardDns;
-            // The main (exit) WireGuard profile's MTU: the TUN interface takes it when lower (see the inbounds below).
+            // The main (exit) WireGuard or WARP MASQUE profile's MTU: the TUN interface takes it when lower (see the inbounds below).
             int wireguardMtu = 0;
             bool warpTcpOnly = false;
             QList<QString> xrayIngressTags;
@@ -2367,6 +2367,9 @@ namespace Configs {
                         }
                         ctx.wireguardDns = resolvers.join(',');
                         if (wg->mtu >= 576 && wg->mtu <= 9000) ctx.wireguardMtu = wg->mtu;
+                    } else if (const auto *warp = dynamic_cast<Configs::masque *>(ent->outbound.get())) {
+                        const int mtu = warp->mtu > 0 ? warp->mtu : 1280;
+                        if (mtu >= 576 && mtu <= 9000) ctx.wireguardMtu = mtu;
                     }
                 }
                 if (addressableHop && (ent->type == "openvpn" || ent->type == "openconnect")) {
@@ -3548,7 +3551,7 @@ namespace Configs {
             for (qsizetype idx = 0; idx < ctx.xrayToSingBridges.size(); idx++) {
                 inboundArr.append(socksBridgeInbound(bridgeTagFor(ctx.singIngressTags, idx), ctx.xrayToSingBridges[idx]));
             }
-            // A WireGuard/AmneziaWG main profile: the TUN interface takes the config's MTU when it is lower, as the
+            // A WireGuard/AmneziaWG/WARP MASQUE main profile: the TUN interface takes the config's MTU when it is lower, as the
             // WireGuard apps and the Android client do. UDP (QUIC, calls) and unsniffed TCP reach WireGuard as
             // packets (sing-tun's flow path), where anything above the WireGuard MTU is dropped with an ICMP
             // "packet too big" that many apps never act on: with 1500 on the TUN and 1376 from a Keenetic config,
