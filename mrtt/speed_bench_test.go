@@ -554,6 +554,14 @@ func TestSpeed(t *testing.T) {
 				}
 				continue
 			}
+			if least, found := strings.CutPrefix(option, "least"); found {
+				value, err := time.ParseDuration(least)
+				if err != nil {
+					t.Fatal(err)
+				}
+				reorderHoldLeast = value
+				continue
+			}
 			if most, found := strings.CutPrefix(option, "most"); found {
 				value, err := time.ParseDuration(most)
 				if err != nil {
