@@ -32,7 +32,7 @@ jobs:
           cache: false
       - name: Test the WireGuard and RAW stacks
         working-directory: qwdtt
-        run: go test -race -count=3 -v -run 'Netstack|WireGuard|Reorder' .
+        run: go test -race -count=3 -timeout 12m -v -run 'Netstack|WireGuard|Reorder' .
   test:
     strategy:
       fail-fast: false

@@ -38,6 +38,11 @@ edit("main.rs",
      ("                dns::mark_tunnel_active();\n", ""),
      # The receiver of Android's tunnel is tested on Linux too.
      ('#[cfg(target_os = "android")]\n', '#[cfg(any(target_os = "android", all(test, target_os = "linux")))]\n'))
+# The tests' own sender of a tunnel is Android's: an abstract socket name, which a Mac has not.
+edit("dispatcher.rs",
+     ("    #[cfg(unix)]\n    use std::{\n        fs::File,\n        io::{IoSlice, Write},",
+      '    #[cfg(target_os = "linux")]\n    use std::{\n        fs::File,\n        io::{IoSlice, Write},'),
+     ("    #[cfg(unix)]\n    fn send_uds_fd(", '    #[cfg(target_os = "linux")]\n    fn send_uds_fd('))
 edit("direct_relay.rs",
      ("    #[cfg(windows)]\n    crate::tun_win::exclude_host_ip(ip);\n", ""),
      ('    #[cfg(target_os = "linux")]\n    crate::tun_linux::exclude_host_ip(ip);\n', ""),
