@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -162,6 +164,20 @@ func main() {
 			serverOb:  bridgeOb,
 			detourTag: "config-1",
 			region:    r,
+		})
+	}
+	// Psiphon hand-over: Psiphon only gives WARP its region, the traffic then goes directly.
+	for _, r := range regions {
+		cases = append(cases, testCase{
+			name:          fmt.Sprintf("Psiphon hand-over (%s), then direct", r),
+			region:        r,
+			handshakeOnly: true,
+		}, testCase{
+			name:          fmt.Sprintf("SOCKS5 -> Psiphon hand-over (%s), then direct", r),
+			serverOb:      bridgeOb,
+			detourTag:     "config-1",
+			region:        r,
+			handshakeOnly: true,
 		})
 	}
 	if workingNode != nil {
@@ -516,10 +532,44 @@ func runCase(tc testCase, host string, port int, addrs []string, privKey, peerPu
 	} else {
 		res.ok = (res.warp == "on" || res.warp == "plus") && (res.http204 == 204 || res.http204 == 200)
 	}
+	if res.ok && tc.handshakeOnly && tc.region != "" {
+		res.ok, res.errMsg = checkHandOver(client, tc.region, res.loc)
+	}
 	if !res.ok && res.errMsg == "" {
 		res.errMsg = fmt.Sprintf("unexpected warp=%q 204=%d", res.warp, res.http204)
 	}
 	return res
+}
+
+// checkHandOver proves that the helper is gone while WARP still works and keeps the region.
+func checkHandOver(client *http.Client, region, firstLoc string) (bool, string) {
+	time.Sleep(15 * time.Second)
+	bin := filepath.Base(strings.TrimSpace(os.Getenv("RAWLINE_PSIPHON_BIN")))
+	if out, err := exec.Command("pgrep", "-f", bin).Output(); err == nil && len(out) > 0 {
+		return false, "Psiphon still runs: the traffic did not move to the direct line"
+	}
+	resp, err := client.Get("https://www.cloudflare.com/cdn-cgi/trace")
+	if err != nil {
+		return false, fmt.Sprintf("trace after the hand-over: %v", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return false, fmt.Sprintf("trace after the hand-over: %v", err)
+	}
+	warpOn, loc := false, ""
+	for _, line := range strings.Split(string(body), "\n") {
+		switch k, v, _ := strings.Cut(strings.TrimSpace(line), "="); k {
+		case "warp":
+			warpOn = v == "on" || v == "plus"
+		case "loc":
+			loc = v
+		}
+	}
+	if !warpOn || firstLoc != region || loc != region {
+		return false, fmt.Sprintf("want region %s: loc=%q at once, %q after 15s, warp=%v", region, firstLoc, loc, warpOn)
+	}
+	return true, ""
 }
 
 func fetchRealityCandidates(ctx context.Context, subURL string) ([]nodeCandidate, error) {
