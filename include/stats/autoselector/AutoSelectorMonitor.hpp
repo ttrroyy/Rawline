@@ -138,6 +138,9 @@ namespace Stats
         // An empty `tag` restores automatic selection; returns the core's error, empty on success.
         [[nodiscard]] QString RequestSelect(const QString &tag);
 
+        // Hands the running selector `selectorID` back to automatic selection; nothing when it does not run.
+        void ReleasePin(int selectorID) const;
+
         void PersistHealth();
 
     signals:
@@ -158,6 +161,15 @@ namespace Stats
         int profileID = -1;
         bool upstream = false;
         bool active = false;
+
+        // The selectors further down a chain: watched only for a pool that died, the view shows the first one.
+        struct LaterSelector
+        {
+            QString groupTag;
+            int profileID = -1;
+            qint64 exhaustedSince = 0;
+        };
+        QList<LaterSelector> laterSelectors;
 
         qint64 exhaustedSince = 0;
         qint64 lastRebuildRequest = 0;

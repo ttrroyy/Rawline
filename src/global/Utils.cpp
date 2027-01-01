@@ -22,6 +22,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QDateTime>
+#include <QMutex>
 #include <QLocale>
 #include <QCheckBox>
 #include <QLayout>
@@ -281,14 +282,25 @@ int MkPort(const QString &address) {
 }
 
 QList<int> MkManyPorts(int num, const QString &address) {
+    // A config takes its ports in several calls, and the system can deal one it has just got back.
+    static QMutex dealtAccess;
+    static QList<int> dealt;
+    QMutexLocker locker(&dealtAccess);
     QList<int> res;
     QList<QTcpServer*> servers;
-    for (int i=0;i<num;i++) {
+    for (int i = 0, repeats = 0; i < num; i++) {
         auto server = new QTcpServer();
         listenWithRetry(server, address);
         servers.append(server);
-        res.append(server->serverPort());
+        const int port = server->serverPort();
+        if (port > 0 && dealt.contains(port) && repeats++ < 64) {
+            i--;
+            continue;
+        }
+        res.append(port);
+        if (port > 0) dealt.append(port);
     }
+    if (dealt.size() > 1024) dealt = dealt.last(512);
     for (const auto s: servers) {
         s->close();
         delete s;

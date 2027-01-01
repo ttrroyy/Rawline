@@ -58,9 +58,7 @@ EditAutoSelector::EditAutoSelector(QWidget *parent) : QWidget(parent), ui(new Ui
             }
         }
         // The running core holds its own copy of the pin.
-        if (Stats::autoSelectorMonitor->Active()) {
-            (void) Stats::autoSelectorMonitor->RequestSelect({});
-        }
+        if (ent != nullptr) Stats::autoSelectorMonitor->ReleasePin(ent->id);
     });
 
     connect(ui->balance, &QCheckBox::toggled, this, [this] { updateBalanceEnabled(); });

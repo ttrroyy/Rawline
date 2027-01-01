@@ -93,7 +93,11 @@ namespace Configs
     void DemoteAutoSelectorMembers(const std::shared_ptr<Profile> &ent, const QList<int> &members);
 
     // The auto selector a started profile runs: the profile itself, or the selector hop of a chain.
+    // Of several in one chain it is the first: the others dial through it, so only its members can be tested directly.
     std::shared_ptr<Profile> RunningSelectorOf(const std::shared_ptr<Profile> &ent);
+
+    // Whether a started profile runs the auto selector `selectorID`, as itself or as any hop of a chain.
+    bool RunsSelector(const std::shared_ptr<Profile> &ent, int selectorID);
 
     // A chain whose selector members dial through fixed hops, so a direct test says nothing about them.
     bool SelectorBehindHops(const std::shared_ptr<Profile> &ent);

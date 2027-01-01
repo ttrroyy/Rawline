@@ -2694,7 +2694,8 @@ namespace Configs {
                 return tag;
             }
 
-            const bool tcpOnly = chainIsTcpOnly(ents) || (!req.tailDetour.isEmpty() && ctx.tcpOnlyTags.contains(req.tailDetour));
+            const bool tcpOnly = chainIsTcpOnly(ents)
+                || (!req.tailDetour.isEmpty() && ctx.tcpOnlyTags.contains(req.tailDetour) && (ents.isEmpty() || !wrapsUdpInStream(*ents.last())));
             if (tcpOnly) ctx.tcpOnlyTags.insert(ingressTag);
             for (const auto &ent : ents) if (ent->id == warpProfileID && !adaptWarpToTransport(ctx, ent, tcpOnly)) return ingressTag;
             // A WARP of the user's own keeps its settings: MASQUE falls back to HTTP/2 by itself, WireGuard cannot work there.
@@ -3008,6 +3009,8 @@ namespace Configs {
             QList<std::shared_ptr<Profile>> credited;
             // Set when a member's outermost hop looks hostnames up via DNS rules.
             bool *headsResolveViaDns = nullptr;
+            // The hops of the chain's other segments, this selector's added once it is built; null outside a chain.
+            QList<int> *takenHops = nullptr;
         };
 
         QString buildAutoSelectorGroup(BuildContext &ctx, const std::shared_ptr<Profile> &selectorEnt, const SelectorGroupRequest &req)
@@ -3081,6 +3084,11 @@ namespace Configs {
                         continue;
                     }
                 }
+                if (req.takenHops != nullptr && std::any_of(hopIDs.begin(), hopIDs.end(), [&](int hop) {
+                        const auto ent = getProfile(hop);
+                        if (ent == nullptr || (ent->Wireguard() == nullptr && ent->Masque() == nullptr)) return false;
+                        return std::any_of(req.takenHops->cbegin(), req.takenHops->cend(), [hop](int taken) { return sameTunnel(hop, taken); });
+                    })) continue;
                 if (viaUpstream && !fitsBeforeUpstream(hopIDs))
                 {
                     unfitForUpstream++;
@@ -3095,6 +3103,7 @@ namespace Configs {
                 bridgeCount += bridges.count();
                 planned.append({member, hopIDs, bridges, {}});
             }
+            if (req.takenHops != nullptr) for (const auto &member : std::as_const(planned)) *req.takenHops << member.hopIDs;
             if (unfitForUpstream > 0)
                 MW_show_log(QObject::tr("[Auto selector] Left out %n profile(s) that cannot be reached through the hops in front of the selector "
                                         "(custom Xray configs, or too many switches between %1 and Xray).", nullptr, unfitForUpstream)
@@ -3319,6 +3328,9 @@ namespace Configs {
             }
 
             QList<std::shared_ptr<Profile>> credited{ctx.ent};
+            // The hops of every selector built so far: one WireGuard or MASQUE identity cannot run in two of them.
+            QList<int> takenHops;
+            for (const auto &seg : std::as_const(segments)) if (seg.kind == SegKind::Regular) takenHops << seg.ids;
             QString prevTag;
             bool prevResolvesViaDns = false;
             int selectorIdx = 0;
@@ -3341,6 +3353,7 @@ namespace Configs {
                         .upstreamResolvesViaDns = prevResolvesViaDns,
                         .credited = credited,
                         .headsResolveViaDns = &headsResolveViaDns,
+                        .takenHops = &takenHops,
                     });
                     if (!ctx.error.isEmpty()) return;
                     if (!isLast) ctx.result->chainGroups.resize(memberGroupsBefore);

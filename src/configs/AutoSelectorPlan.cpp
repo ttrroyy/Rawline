@@ -549,6 +549,14 @@ namespace Configs
         return nullptr;
     }
 
+    bool RunsSelector(const std::shared_ptr<Profile> &ent, int selectorID)
+    {
+        if (ent == nullptr || selectorID < 0) return false;
+        if (ent->type == "autoselector") return ent->id == selectorID;
+        const auto *chain = ent->Chain();
+        return chain != nullptr && chain->list.contains(selectorID);
+    }
+
     bool SelectorBehindHops(const std::shared_ptr<Profile> &ent)
     {
         const auto *chain = ent != nullptr ? ent->Chain() : nullptr;

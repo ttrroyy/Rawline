@@ -116,9 +116,11 @@ namespace Stats
         profileID = -1;
         upstream = false;
         active = false;
+        laterSelectors.clear();
         if (infos.isEmpty()) return;
 
-        // Rawline builds exactly one selector per config, so any extras are ignored.
+        for (const auto &later : infos.sliced(1))
+            if (later.profile != nullptr) laterSelectors.append({later.groupTag, later.profile->id});
         const auto &info = infos.first();
         groupTag = info.groupTag;
         profileID = info.profile ? info.profile->id : -1;
@@ -187,6 +189,7 @@ namespace Stats
         groupTag.clear();
         profileID = -1;
         upstream = false;
+        laterSelectors.clear();
     }
 
     bool AutoSelectorMonitor::Active() const
@@ -241,6 +244,22 @@ namespace Stats
             }
         }
         return {};
+    }
+
+    void AutoSelectorMonitor::ReleasePin(int selectorID) const
+    {
+        QStringList tags;
+        {
+            QMutexLocker lock(&mutex);
+            if (!active || selectorID < 0) return;
+            if (profileID == selectorID) tags << groupTag;
+            for (const auto &later : laterSelectors)
+                if (later.profileID == selectorID) tags << later.groupTag;
+        }
+        for (const auto &tag : std::as_const(tags)) {
+            bool ok = false;
+            API::defaultClient->AutoSelectorAction(&ok, tag, "select");
+        }
     }
 
     void AutoSelectorMonitor::Loop()
@@ -355,6 +374,7 @@ namespace Stats
 
         const auto now = QDateTime::currentMSecsSinceEpoch();
         bool fireExhausted = false;
+        int exhaustedProfileID = next.profileID;
 
         {
             QMutexLocker lock(&mutex);
@@ -370,6 +390,37 @@ namespace Stats
             }
             next.exhaustedSinceMs = exhaustedSince;
 
+            bool laterDead = false;
+            for (auto &later : laterSelectors) {
+                bool dead = false;
+                for (const auto &group : resp.groups) {
+                    if (QString::fromStdString(group.tag.value()) != later.groupTag) continue;
+                    int laterUsable = 0;
+                    for (const auto &member : group.members) {
+                        AutoSelectorMemberView entry;
+                        entry.state = QString::fromStdString(member.state.value());
+                        if (entry.isUsable() || entry.state == "untested" || entry.isSuspect() || entry.isStalled()) laterUsable++;
+                    }
+                    // Behind a dead first selector nothing can answer, which says nothing about these members.
+                    dead = !everythingDead && laterUsable == 0 && group.members_probed.value() > 0
+                        && !group.suspended.value() && group.phase.value() != "starting";
+                    break;
+                }
+                if (!dead) later.exhaustedSince = 0;
+                else if (later.exhaustedSince == 0) later.exhaustedSince = now;
+                laterDead = laterDead || dead;
+                if (dead && exhaustedSince == 0 && (now - later.exhaustedSince) >= kPoolExhaustedGraceSecs * 1000
+                    && (lastRebuildRequest == 0 || (now - lastRebuildRequest) >= static_cast<qint64>(rebuildBackoffSecs) * 1000)) {
+                    lastRebuildRequest = now;
+                    rebuildBackoffSecs = rebuildBackoffSecs == 0
+                                             ? kRebuildBackoffMinSecs
+                                             : std::min(rebuildBackoffSecs * 2, kRebuildBackoffMaxSecs);
+                    later.exhaustedSince = 0;
+                    exhaustedProfileID = later.profileID;
+                    fireExhausted = true;
+                }
+            }
+
             if (exhaustedSince != 0 && (now - exhaustedSince) >= kPoolExhaustedGraceSecs * 1000) {
                 const auto backoffMs = static_cast<qint64>(rebuildBackoffSecs) * 1000;
                 if (lastRebuildRequest == 0 || (now - lastRebuildRequest) >= backoffMs) {
@@ -381,7 +432,7 @@ namespace Stats
                     fireExhausted = true;
                 }
             }
-            if (usable > 0) {
+            if (usable > 0 && !laterDead) {
                 rebuildBackoffSecs = 0;
             }
             view = next;
@@ -398,7 +449,7 @@ namespace Stats
                                         "network connection — keeping the current pool."));
                 return;
             }
-            emit poolExhausted(next.profileID);
+            emit poolExhausted(exhaustedProfileID);
         }
     }
 } // namespace Stats

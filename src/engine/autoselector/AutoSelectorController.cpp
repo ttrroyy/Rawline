@@ -94,8 +94,12 @@ namespace Engine {
 
     void AutoSelectorController::noteBuilt(const std::shared_ptr<Configs::Profile> &ent, const QList<Configs::AutoSelectorBuildInfo> &builds) {
         Stats::autoSelectorMonitor->SetBuild(builds);
-        if (const auto selectorEnt = Configs::RunningSelectorOf(ent); !builds.isEmpty() && selectorEnt != nullptr) {
-            const auto& info = builds.first();
+        QSet<int> noted;
+        for (const auto &info : builds) {
+            if (info.profile == nullptr || noted.contains(info.profile->id)) continue;
+            noted.insert(info.profile->id);
+            const auto selectorEnt = ent != nullptr && ent->id == info.profile->id ? ent : Configs::dataManager->profilesRepo->GetProfile(info.profile->id);
+            if (selectorEnt == nullptr) continue;
             if (auto selector = selectorEnt->AutoSelector(); selector != nullptr) {
                 QList<int> builtIDs;
                 QHash<int, QString> names;
@@ -226,7 +230,6 @@ namespace Engine {
         if (gid < 0) return;
         const QSet<int> disturbedSet(disturbed.begin(), disturbed.end());
         const auto running = control_->runningSnapshot();
-        const auto runningSelector = Configs::RunningSelectorOf(running);
         int restartID = -1;
 
         for (int id : Configs::dataManager->profilesRepo->GetProfileIdsByType("autoselector")) {
@@ -242,7 +245,7 @@ namespace Engine {
             const auto prunedBuilt = selector->lastBuilt.removeIf(gone);
             if (prunedPool > 0 || prunedBuilt > 0) Configs::dataManager->profilesRepo->Save(ent);
 
-            if (runningSelector == nullptr || runningSelector->id != ent->id) continue;
+            if (!Configs::RunsSelector(running, ent->id)) continue;
             // A replaced member keeps its id, so only the disturbed set spots it.
             bool rebuild = prunedBuilt > 0;
             for (int memberID : selector->lastBuilt) {
@@ -264,10 +267,10 @@ namespace Engine {
         auto ent = Configs::dataManager->profilesRepo->GetProfile(profileID);
         const auto running = control_->runningSnapshot();
         const auto runningSelector = Configs::RunningSelectorOf(running);
-        if (ent == nullptr || runningSelector == nullptr || runningSelector->id != profileID) return;
+        if (ent == nullptr || runningSelector == nullptr || !Configs::RunsSelector(running, profileID)) return;
         const int runningID = running->id;
 
-        if (Configs::SelectorBehindHops(running)) {
+        if (runningSelector->id != profileID || Configs::SelectorBehindHops(running)) {
             const auto plan = Configs::PlanAutoSelector(ent);
             if (!plan.error.isEmpty() || plan.pool.size() <= plan.build.size()) return;
             MW_show_log(MainWindowTr::tr("[Auto selector] Every running profile stopped working through the hops in front "
