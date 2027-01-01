@@ -98,6 +98,7 @@ jobs:
           - { engine: csqtt26, repository: SanityProtocol/csqtt, revision: 2f2b8554effc9ca076aa5fa37bea84dcd21f5f7d, prepare: prepare_csqtt.py }
         engine: [csqtt, csqttr3, csqtt26]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Fetch the pinned engine and prepare it
@@ -128,5 +129,10 @@ jobs:
           if [ "$RUNNER_OS-${{ matrix.engine }}" = macOS-csqtt26 ]; then
             skip+=(--skip adb_tests::a_port_nobody_listens_at_is_refused)
             skip+=(--skip ping::tests::a_server_rows_refused_login_goes_once_through_the_families_guest)
+          fi
+          # Waits forever on a Mac: it winds tokio's stopped clock on before the client under test has set its timer.
+          # It is about a proxy Rawline does not use.
+          if [ "$RUNNER_OS-${{ matrix.engine }}" = macOS-csqttr3 ]; then
+            skip+=(--skip turn_stream::gooby_tests::stalled_gooby_negotiation_times_out_and_closes_socket)
           fi
           cargo +1.97.1 test --locked --manifest-path source/rust-client/Cargo.toml -- --test-threads=1 "${skip[@]}"
