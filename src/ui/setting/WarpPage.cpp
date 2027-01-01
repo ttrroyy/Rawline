@@ -1,5 +1,6 @@
 #include "include/ui/setting/WarpPage.h"
 
+#include <QTimer>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
@@ -779,6 +780,12 @@ WarpAddDialog::WarpAddDialog(int serverId, QWidget *parent)
             : usesServer ? RuText("Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера. Psiphon и режим «трафик напрямую» доступны только в MASQUE.%1").arg(savedNote)
             : allowPsiphon ? RuText("Рукопожатие и трафик: вы → Cloudflare WARP\nРегион останется вашим. Для смены страны выберите режим с Psiphon или сервером.")
                            : RuText("Рукопожатие и трафик: вы → Cloudflare WARP\nРегион останется вашим. Режимы с Psiphon доступны только для MASQUE."));
+        // A form gives a wrapped label the height of its first text; a longer one lost its last line.
+        QTimer::singleShot(0, this, [this] {
+            handshakeHint->setMinimumHeight(handshakeHint->heightForWidth(handshakeHint->width()));
+            this->layout()->activate();
+            if (const int need = minimumSizeHint().height(); need > height()) resize(width(), need);
+        });
     };
     connect(routeMode, &QComboBox::currentIndexChanged, this, syncChain);
     connect(usePsiphon, &QCheckBox::toggled, this, syncChain);

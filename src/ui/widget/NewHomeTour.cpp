@@ -920,6 +920,19 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 check(mw->mask().isEmpty(), "new theme corner mask survived the switch");
 #ifdef Q_OS_WIN
                 checkMainCaption(classicUsesCustomMainCaption);
+                if (classicUsesCustomMainCaption) {
+                    // White window buttons once stood on the light sheets' title bar.
+                    auto *caption = mw->findChild<QWidget *>(QStringLiteral("rawlineMainCaption"));
+                    for (const auto *button : caption->findChildren<QAbstractButton *>()) {
+                        const QImage shot = caption->grab(QRect(button->mapTo(caption, QPoint()), button->size())).toImage();
+                        const int ground = shot.pixelColor(1, 1).lightness();
+                        int contrast = 0;
+                        for (int y = 0; y < shot.height(); ++y) {
+                            for (int x = 0; x < shot.width(); ++x) contrast = qMax(contrast, qAbs(shot.pixelColor(x, y).lightness() - ground));
+                        }
+                        check(contrast > 90, "the window buttons are lost on the title bar");
+                    }
+                }
 #endif
                 tour->shoot(QStringLiteral("theme-to-") + classic);
                 if (classic == QLatin1String("Throne")) {

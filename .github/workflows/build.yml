@@ -88,6 +88,8 @@ jobs:
         run: cmake -DROOT=${{ github.workspace }} -P cmake/EngineBoundary.cmake
       - name: Check interface fixes stay in place
         run: python3 -m unittest discover -s script -p test_ui_regressions.py
+      - name: Every Russian line of the interface has its English
+        run: python3 script/ci/check_rutext.py
   # No setup-go cache in this file: it took most of the repository's 10 GB, pushed the compiler caches out and saved no time.
   test-qwdtt:
     name: qWDTT and CSQTT tests (${{ matrix.os }})

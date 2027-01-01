@@ -213,6 +213,11 @@ def main():
          '\t\tif health := s.members[node.tag]; health.probes == 0 && health.lastFailure.IsZero() {\n\t\t\treturn false\n\t\t}\n\t}\n'
          '\treturn !loaded || node.tier != tierHealthy'),
     ])
+    # The count fades from the first moment, so three failures never added up to three: it took a fourth. Rounded as shown.
+    replace_once(copy / 'protocol/group/autoselector_passive.go', [
+        ('if failures < passiveSuspectFailures || failures < p.recentOK.valueAt(now) {',
+         'if math.Round(failures) < passiveSuspectFailures || failures < p.recentOK.valueAt(now) {'),
+    ])
     shutil.copyfile(Path('testdata/autoselector/autoselector_first_choice_test.go'), copy / 'protocol/group/autoselector_first_choice_test.go')
     # TrustTunnel moved into sing-box. Keep the QUIC/HTTP2 fallback in the transport used by both clients.
     tt = copy / 'transport/trusttunnel'

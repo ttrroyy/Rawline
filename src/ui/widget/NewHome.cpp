@@ -398,6 +398,7 @@ namespace {
         constexpr LONG_PTR captionMask = WS_CAPTION;
         const auto savedWindow = window->property("rawlineSavedCaptionWindow").toULongLong();
         const bool custom = usesCustomWindowsCaption(window);
+        const bool regainsFrame = !custom && savedWindow == quint64(id) && !qobject_cast<MainWindow *>(window) && IsWindowVisible(hwnd);
         if (custom) {
             if (savedWindow != quint64(id)) {
                 window->setProperty("rawlineSavedCaptionWindow", quint64(id));
@@ -422,6 +423,15 @@ namespace {
             if (window->updatesEnabled()) window->update();
         } else {
             NewStyle::themeFrame(window);
+            if (regainsFrame) {
+                // DWM stopped drawing this window's frame for our own title bar, and decides anew only when the window
+                // appears: an open dialog kept the frame of Windows 7 after the switch.
+                const bool front = GetForegroundWindow() == hwnd;
+                constexpr UINT still = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+                SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, still | SWP_HIDEWINDOW);
+                SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, still | SWP_SHOWWINDOW);
+                if (front) SetForegroundWindow(hwnd);
+            }
             if (window->updatesEnabled()) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
         }
     }
@@ -1802,8 +1812,8 @@ namespace {
             if (!NewStyle::active()) {
                 p.setRenderHint(QPainter::Antialiasing);
                 const QRectF r = rect();
-                const QColor winBg = palette().color(QPalette::Window);
-                const bool darkBg = winBg.lightness() < 128;
+                // The application's: under a style sheet the button's own palette keeps the previous theme's colours.
+                const bool darkBg = qApp->palette().color(QPalette::Window).lightness() < 128;
                 const QColor fg = darkBg ? QColor(0xF2, 0xF5, 0xF8) : QColor(0x1A, 0x1A, 0x1A);
                 if (m_hover || isDown()) {
                     p.setPen(Qt::NoPen);

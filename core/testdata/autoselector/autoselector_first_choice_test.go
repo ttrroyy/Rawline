@@ -15,6 +15,7 @@ func TestFirstChoiceKeepsConnections(t *testing.T) {
 		s.strategy = ""
 		s.started = true
 		s.interruptExternalConnections = true
+		s.selectedTCP.Store(s.outbounds["guess"])
 		live := &closeFlag{}
 		s.interruptGroup.Add(live, true)
 		if failed {
