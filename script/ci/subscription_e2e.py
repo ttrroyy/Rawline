@@ -37,7 +37,7 @@ def say(*parts):
 class Api:
     def __init__(self, key):
         self.sock = socket.create_connection(LISTEN, timeout=200)
-        server, client = self.read(32), secrets.token_bytes(32)
+        server, client = self.read(16), secrets.token_bytes(16)
         self.sock.sendall(b"\x01" + client)
         derive = lambda way: ChaCha20Poly1305(hmac.new(key, b"rawline-api/1 " + way + server + client, hashlib.sha256).digest())
         self.seal, self.open, self.sent, self.got = derive(b"c2s"), derive(b"s2c"), 0, 0
@@ -229,7 +229,7 @@ def main():
             if not node["ok"]:
                 failed.append(node["title"])
 
-        good = [n for n in nodes if n["ok"] and n["kind"].startswith("vless")]
+        good = [n for n in nodes if n["ok"] and "vless" in n["kind"]]
         if len(good) < 2:
             raise RuntimeError("fewer than two VLESS servers work, so no chain can be tried")
         xhttp = [n for n in good if "xhttp" in n["kind"]]
@@ -262,7 +262,7 @@ def main():
             "selector > Xray config": ["selA", "fullB"],
         }
         # A server that failed is tried once more as a whole Xray config: that tells a dead server from a fault of ours.
-        again = [n for n in nodes if not n["ok"] and n["kind"].startswith("vless")]
+        again = [n for n in nodes if not n["ok"] and "vless" in n["kind"]]
         for node in again:
             rows.append(("Xray " + node["title"], "custom", lambda ids, n=node: {"type": "custom", "subtype": "xrayfullconfig", "config": xray_full(n["link"])}))
         for title, hops in chains.items():
