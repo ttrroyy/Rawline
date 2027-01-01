@@ -77,6 +77,9 @@ class Rawline:
                                          "plain", "--no-resume"], stdout=self.log, stderr=subprocess.STDOUT)
         for _ in range(90):
             if self.process.poll() is not None:
+                if self.process.returncode == 127:  # the loader's own line, nothing of the subscription
+                    missing = subprocess.run(["ldd", RAWLINE], capture_output=True, text=True).stdout
+                    print("missing:", ", ".join(re.findall(r"(\S+) => not found", missing)), flush=True)
                 raise RuntimeError("Rawline exited with %s" % self.process.returncode)
             if subprocess.run([RAWLINE, "--health", "--data-dir", DATA], capture_output=True).returncode == 0:
                 break
