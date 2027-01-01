@@ -561,12 +561,25 @@ int TestQwdttImport() {
         for (bool dark : {false, true}) {
             themeManager()->ApplyTheme(dark ? QStringLiteral("System OLED") : QStringLiteral("System"), true);
             if (dark) {
-                const auto pal = ui.data_view->palette();
-                for (auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
-                    // The old OLED name opens Throne's own dark sheet, which is grey, not black.
-                    const int base = pal.color(group, QPalette::Base).lightness(), text = pal.color(group, QPalette::Text).lightness();
-                    check(base < 100 && text - base > 50, "dark theme text contrasts with the editor base");
+                // As drawn: older Qt keeps a sheet's colours out of the palette that an editor reports.
+                // The old OLED name opens Throne's own dark sheet, which is grey, not black.
+                ui.data_view->setHtml("<h1>WWWW</h1>");
+                for (bool enabled : {true, false}) {
+                    ui.data_view->setEnabled(enabled);
+                    const QImage drawn = window.grab(QRect(ui.data_view->mapTo(&window, QPoint(0, 0)), ui.data_view->size())).toImage();
+                    int darkest = 255, lightest = 0;
+                    for (int y = 4; y < drawn.height() - 4; ++y) {
+                        for (int x = 4; x < drawn.width() - 4; ++x) {
+                            const int lightness = drawn.pixelColor(x, y).lightness();
+                            darkest = qMin(darkest, lightness);
+                            lightest = qMax(lightest, lightness);
+                        }
+                    }
+                    if (darkest >= 100 || lightest - darkest <= 50) qInfo() << "editor" << enabled << drawn.size() << darkest << lightest;
+                    check(darkest < 100 && lightest - darkest > 50, "dark theme text contrasts with the editor base");
                 }
+                ui.data_view->setEnabled(true);
+                ui.data_view->clear();
             }
             for (const QSize size : {QSize(800, 600), QSize(1152, 720), QSize(1600, 1000)}) {
                 window.resize(size);

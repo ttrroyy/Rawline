@@ -22,8 +22,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ inputs.build_run }}
         run: |
-          gh run download "$RUN" -p 'Rawline-*-linux-amd64' -D build
-          tar xzf build/*/artifacts.tgz
+          # By its full name: the package of the common files ends the same way.
+          gh run download "$RUN" -n "Rawline-$(gh run view "$RUN" --json headSha -q .headSha)-linux-amd64" -D build
+          tar xzf build/artifacts.tgz
       - name: Every server and every kind of chain
         env:
           E2E_SUB_URL: ${{ secrets.E2E_SUB_URL }}
