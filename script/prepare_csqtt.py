@@ -136,6 +136,18 @@ if HEAD == REVISION:
         if source.count(old) != 1:
             raise SystemExit("CSQTT 2.5.0 downlink queue changed")
         source = source.replace(old, new, 1)
+if HEAD == SANITY:
+    # 2.6.1's tunnel for the guests of its Android app takes its TUN the same Linux way, and does not compile for a Mac.
+    linux = 'any(target_os = "linux", target_os = "android")'
+    for old, new in (
+        ("        #[cfg(unix)]\n        if let Some(name) = share_uds {", f"        #[cfg({linux})]\n        if let Some(name) = share_uds {{"),
+        ("        #[cfg(not(unix))]\n        let _ = share_uds;", f"        #[cfg(not({linux}))]\n        let _ = share_uds;"),
+        ("    #[cfg(unix)]\n    async fn run_share(", f"    #[cfg({linux})]\n    async fn run_share("),
+        ("(shared && error.raw_os_error() == Some(libc::EBADFD))", "(shared && error.raw_os_error() == Some(77))"),
+    ):
+        if source.count(old) != 1:
+            raise SystemExit("Sanity's share tunnel changed: " + old)
+        source = source.replace(old, new, 1)
 marker = "#[cfg(test)]\nmod tests {"
 before, separator, tests = source.partition(marker)
 if not separator:
