@@ -15,5 +15,5 @@ private:
     QLineEdit *username, *password, *sni;
     QLineEdit *psk, *localID, *remoteID;
     QPlainTextEdit *ca;
-    QCheckBox *insecure, *serverDNS;
+    QCheckBox *insecure, *serverDNS, *encryption;
 };

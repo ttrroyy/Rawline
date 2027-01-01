@@ -96,6 +96,7 @@ type Instance struct {
 	statusSampled     bool
 	lastUplinkTotal   int64
 	lastDownlinkTotal int64
+	lanSeen           time.Time
 
 	outboundTrafficAccess sync.Mutex
 	outboundTraffic       map[string]pendingTraffic

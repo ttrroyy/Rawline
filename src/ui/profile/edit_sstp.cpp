@@ -1,6 +1,7 @@
 #include "include/ui/profile/edit_sstp.h"
 #include "include/configs/outbounds/sstp.h"
 #include "include/configs/outbounds/ipsec.h"
+#include "include/global/RuText.h"
 #include <QFormLayout>
 EditSSTP::EditSSTP(QWidget *parent) : QWidget(parent) {
     auto *form = new QFormLayout(this);
@@ -15,6 +16,9 @@ EditSSTP::EditSSTP(QWidget *parent) : QWidget(parent) {
     psk = new QLineEdit(this); psk->setEchoMode(QLineEdit::Password);
     localID = new QLineEdit(this); remoteID = new QLineEdit(this);
     ca = new QPlainTextEdit(this); ca->setFixedHeight(65);
+    encryption = new QCheckBox(RuText("Требовать шифрование MPPE"), this);
+    encryption->setToolTip(RuText("PPTP считается слабо защищённым и работает только с правами администратора. Выключайте, только если сервер не умеет шифровать."));
+    form->addRow(encryption);
     form->addRow(tr("Pre-shared key"), psk); form->addRow(tr("Local identity"), localID);
     form->addRow(tr("Server identity"), remoteID); form->addRow(tr("CA certificate (PEM)"), ca);
 }
@@ -27,9 +31,12 @@ void EditSSTP::onStart(std::shared_ptr<Configs::Profile> profile) {
         if (auto *label = form->labelForField(field)) label->setVisible(visible);
     };
     for (auto *field : {static_cast<QWidget *>(sni), static_cast<QWidget *>(insecure), static_cast<QWidget *>(serverDNS)}) showRow(field, !vpn);
-    showRow(psk, vpn != nullptr);
-    for (auto *field : {static_cast<QWidget *>(localID), static_cast<QWidget *>(remoteID), static_cast<QWidget *>(ca)}) showRow(field, vpn && !vpn->l2tp);
+    showRow(psk, vpn && !vpn->pptp);
+    showRow(encryption, vpn && vpn->pptp);
+    for (auto *field : {static_cast<QWidget *>(localID), static_cast<QWidget *>(remoteID), static_cast<QWidget *>(ca)}) showRow(field, vpn && !vpn->l2tp && !vpn->pptp);
     if (vpn) {
+        encryption->setChecked(!vpn->noEncryption);
+        psk->setPlaceholderText(vpn->l2tp ? RuText("Пусто: обычный L2TP без шифрования") : QString());
         username->setText(vpn->username); password->setText(vpn->password); psk->setText(vpn->psk);
         localID->setText(vpn->localID); remoteID->setText(vpn->remoteID); ca->setPlainText(vpn->ca);
         return;
@@ -42,6 +49,7 @@ bool EditSSTP::onEnd() {
     if (auto *vpn = dynamic_cast<Configs::ipsec *>(ent->outbound.get())) {
         vpn->username = username->text().trimmed(); vpn->password = password->text(); vpn->psk = psk->text();
         vpn->localID = localID->text().trimmed(); vpn->remoteID = remoteID->text().trimmed(); vpn->ca = ca->toPlainText();
+        vpn->noEncryption = vpn->pptp && !encryption->isChecked();
         const auto error = vpn->authenticationError();
         if (!error.isEmpty()) {
             MessageBoxWarning(vpn->DisplayType(), error);

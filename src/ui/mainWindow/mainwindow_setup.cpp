@@ -934,8 +934,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     trayMenu->addAction(actionShareVpnQr);
     connect(actionShareVpnQr, &QAction::triggered, this, [this] {
         auto *settings = Configs::dataManager->settingsRepo.get();
-        if (!LocalNetwork::LanInboundIsWildcard()) {
+        if (!LocalNetwork::LanInboundEnabled() || !LocalNetwork::LanInboundIsWildcard() || settings->random_inbound_port) {
             settings->inbound_address = "::";
+            settings->disable_mixed_inbound = false;
+            // The other device keeps the address it scanned.
+            settings->random_inbound_port = false;
             if (!settings->inbound_auth && settings->inbound_user.trimmed().isEmpty() && settings->inbound_pass.isEmpty()) {
                 const auto rnd = QUuid::createUuid().toString(QUuid::Id128);
                 settings->inbound_user = "rawline-" + rnd.left(6);
@@ -943,9 +946,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
                 settings->inbound_auth = true;
             }
             ui->actionAllow_LAN->setChecked(true);
+            settings->Save();
             MW_dialog_message(MwMessage::UpdateSettings, {});
+            // The running server opens its port to the network only when it starts anew.
+            if (const auto running = runningSnapshot()) connection()->start(StartRequest{running->id});
         }
-        const QString lan = LocalNetwork::LanAddress();
+        QString lan = LocalNetwork::LanAddress();
+        if (lan.startsWith('[')) lan = lan.mid(1, lan.size() - 2);
         if (lan.isEmpty()) {
             MessageBoxWarning(RuText("Раздать VPN (QR)"), RuText("Не найден локальный IP-адрес в сети Wi-Fi или Ethernet."));
             return;
@@ -964,13 +971,70 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         auto *hint = new QLabel(RuText("Отсканируйте QR-код в Rawline на телефоне или другом ПК в этой же локальной сети."), &dlg);
         hint->setWordWrap(true);
         lay->addWidget(hint);
+        if (runningSnapshot() == nullptr) {
+            auto *stopped = new QLabel(RuText("Сейчас VPN выключен. Запустите сервер, иначе устройство не подключится."), &dlg);
+            stopped->setWordWrap(true);
+            lay->addWidget(stopped);
+        }
         lay->addWidget(ShareBlocks::Qr(&dlg, QString("SOCKS5 · %1:%2").arg(lan).arg(settings->inbound_socks_port), link));
         lay->addWidget(ShareBlocks::Text(&dlg, RuText("Ссылка для подключения"), link, true));
+#ifdef Q_OS_WIN
+        auto *firewall = new QLabel(RuText("Если устройство не подключается, разрешите RawlineCore в брандмауэре Windows."), &dlg);
+        firewall->setWordWrap(true);
+        lay->addWidget(firewall);
+#endif
+        auto *autoOff = new QCheckBox(RuText("Выключать без устройств: через 10 минут, если никто не подключён"), &dlg);
+        autoOff->setChecked(settings->lan_sharing_auto_off);
+        connect(autoOff, &QCheckBox::toggled, &dlg, [settings](bool on) {
+            settings->lan_sharing_auto_off = on;
+            settings->Save();
+        });
+        lay->addWidget(autoOff);
         auto *btns = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
         connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
         lay->addWidget(btns);
         dlg.exec();
     });
+    auto *lanIdleTimer = new QTimer(this);
+    connect(lanIdleTimer, &QTimer::timeout, this, [this, lastUse = std::make_shared<qint64>(0), asking = std::make_shared<bool>(false)] {
+        auto *settings = Configs::dataManager->settingsRepo.get();
+        if (!settings->lan_sharing_auto_off || !LocalNetwork::LanInboundEnabled() || runningSnapshot() == nullptr) {
+            *lastUse = 0;
+            return;
+        }
+        if (*asking) return;
+        *asking = true;
+        QPointer<MainWindow> self(this);
+        runOnNewThread([self, lastUse, asking] {
+            const auto connections = API::defaultClient->QueryConnections();
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            qint64 seen = 0;
+            const auto look = [&seen](const auto &list, qint64 at) {
+                for (const auto &connection : list) {
+                    QString host = QString::fromStdString(connection.source.value_or("")).section(':', 0, -2);
+                    if (host.startsWith('[')) host = host.mid(1, host.size() - 2);
+                    if (!host.isEmpty() && !LocalNetwork::IsOwnAddress(host)) seen = qMax(seen, at > 0 ? at : qint64(connection.closed_at.value_or(0)));
+                }
+            };
+            look(connections.active, now);
+            look(connections.closed, 0);
+            runOnUiThread([self, lastUse, asking, now, seen] {
+                *asking = false;
+                if (self.isNull()) return;
+                *lastUse = qMax(*lastUse == 0 ? now : *lastUse, seen);
+                if (now - *lastUse < 10 * 60 * 1000) return;
+                *lastUse = 0;
+                auto *settings = Configs::dataManager->settingsRepo.get();
+                settings->inbound_address = "127.0.0.1";
+                self->ui->actionAllow_LAN->setChecked(false);
+                settings->Save();
+                MW_dialog_message(MwMessage::UpdateSettings, {});
+                MW_show_log(RuText("Раздача VPN выключена: 10 минут никто не подключался."));
+                if (const auto running = self->runningSnapshot()) self->connection()->start(StartRequest{running->id});
+            });
+        });
+    });
+    lanIdleTimer->start(60 * 1000);
     applyUiMode();
     connect(ui->checkBox_VPN, &QCheckBox::clicked, this, [=,this](bool checked) { connection()->setTun(checked); });
     connect(ui->checkBox_SystemProxy, &QCheckBox::clicked, this, [=,this](bool checked) { connection()->setSystemProxy(checked); });

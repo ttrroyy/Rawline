@@ -158,6 +158,7 @@ namespace Configs {
             {"block_quic", &block_quic},
             {"block_quic_off_126_migrated", &block_quic_off_126_migrated},
             {"sniff_route_only", &sniff_route_only},
+            {"lan_sharing_auto_off", &lan_sharing_auto_off},
             {"dns_use_hosts", &dns_use_hosts},
             {"dns_predefined_enable", &dns_predefined_enable},
             {"connection_sort_asc", &connection_sort_asc},

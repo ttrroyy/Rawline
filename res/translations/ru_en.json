@@ -1,4 +1,11 @@
 {
+"Требовать шифрование MPPE": "Require MPPE encryption",
+"PPTP считается слабо защищённым и работает только с правами администратора. Выключайте, только если сервер не умеет шифровать.": "PPTP is weakly protected and works only with administrator rights. Turn off only if the server cannot encrypt.",
+"Пусто: обычный L2TP без шифрования": "Empty: plain L2TP without encryption",
+"Сейчас VPN выключен. Запустите сервер, иначе устройство не подключится.": "The VPN is off now. Start a server, otherwise the device will not connect.",
+"Если устройство не подключается, разрешите RawlineCore в брандмауэре Windows.": "If the device does not connect, allow RawlineCore in Windows Firewall.",
+"Выключать без устройств: через 10 минут, если никто не подключён": "Turn off without devices: after 10 minutes if nobody is connected",
+"Раздача VPN выключена: 10 минут никто не подключался.": "VPN sharing is off: nobody connected for 10 minutes.",
 "Привязка не меняет источник TURN в профилях: выберите аккаунт в самом профиле. Что берут новые профили, задаётся в «Режимах TURN протоколов».": "Binding does not change the TURN source of your profiles: choose the account in the profile itself. What new profiles take is set in “TURN protocol modes”.",
 "Привязка добавляет аккаунт в список. Источник TURN профиля она не меняет: выберите аккаунт в списке сами.": "Binding adds the account to the list. It does not change the profile's TURN source: choose the account in the list yourself.",
 "Привязать": "Bind",

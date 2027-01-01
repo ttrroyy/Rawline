@@ -267,6 +267,8 @@ namespace Configs {
         bool block_quic_off_126_migrated = false;
         // The sniffed domain only picks the route (on), or also replaces the destination the server gets (off), as Xray's routeOnly.
         bool sniff_route_only = true;
+        // LAN sharing stops by itself after ten minutes without another device.
+        bool lan_sharing_auto_off = false;
         QString dns_optimistic_timeout = "";
         QString dns_query_timeout = "";
         bool dns_use_hosts = false;

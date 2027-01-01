@@ -91,6 +91,7 @@
 #include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/setting/dialog_basic_settings.h"
 #include "include/configs/outbounds/sstp.h"
+#include "include/configs/outbounds/ipsec.h"
 #include "include/configs/outbounds/openconnect.h"
 #include "include/configs/outbounds/shadowsocksr.h"
 #include "include/configs/outbounds/http.h"
@@ -779,6 +780,13 @@ int TestQwdttImport() {
         check(restored.ParseFromLink(profile.ExportToLink()) && restored.ExportToJson() == profile.ExportToJson(), "SSTP URI round trip");
         check(restored.ParseFromJson(profile.ExportToJson()) && restored.ExportIdentity() == profile.ExportIdentity(), "SSTP JSON round trip");
         check(!profile.useServerDNS, "SSTP server DNS stays opt-in for existing links");
+        Configs::ipsec l2tp("l2tp"), pptp("pptp"), pptpCopy("pptp");
+        const QJsonObject account{{"server", "vpn.example.org"}, {"username", "user"}, {"password", "secret"}};
+        auto l2tpObject = account; l2tpObject["type"] = "l2tp";
+        auto pptpObject = account; pptpObject["type"] = "pptp"; pptpObject["no_encryption"] = true;
+        check(l2tp.ParseFromJson(l2tpObject) && l2tp.DisplayType() == "L2TP" && l2tp.Build().error.isEmpty(), "L2TP works without a pre-shared key");
+        check(pptp.ParseFromJson(pptpObject) && pptp.server_port == 1723 && pptp.noEncryption && pptpCopy.ParseFromJson(pptp.ExportToJson()) &&
+              pptpCopy.ExportToJson() == pptp.ExportToJson() && !pptp.Build().object.contains("psk"), "PPTP JSON round trip");
         profile.useServerDNS = true;
         check(restored.ParseFromLink(profile.ExportToLink()) && restored.useServerDNS, "SSTP server DNS URI round trip");
         check(restored.ParseFromJson(profile.ExportToJson()) && restored.useServerDNS && restored.ExportIdentity() == profile.ExportIdentity(), "SSTP server DNS JSON identity round trip");

@@ -6,17 +6,24 @@
 namespace Configs {
 class ipsec : public outbound {
 public:
-    explicit ipsec(bool l2tp) : l2tp(l2tp) { server_port = 500; }
-    const bool l2tp;
+    explicit ipsec(const QString &type) : l2tp(type == "l2tp"), pptp(type == "pptp") { server_port = pptp ? 1723 : 500; }
+    const bool l2tp, pptp;
     QString username, password, psk, localID, remoteID, ca;
+    // PPTP only: agree to a server without MPPE.
+    bool noEncryption = false;
 
-    QString protocol() const { return l2tp ? "l2tp" : "ikev2"; }
-    QString DisplayType() override { return l2tp ? "L2TP/IPsec" : "IKEv2"; }
-    SecurityInfo GetSecurity() override { return {DisplayType(), "IPsec", SecurityLevel::Secure}; }
+    QString protocol() const { return pptp ? "pptp" : l2tp ? "l2tp" : "ikev2"; }
+    // L2TP without a key is the plain protocol of home routers and providers.
+    QString DisplayType() override { return pptp ? "PPTP" : !l2tp ? "IKEv2" : psk.isEmpty() ? "L2TP" : "L2TP/IPsec"; }
+    SecurityInfo GetSecurity() override {
+        if (pptp) return {DisplayType(), noEncryption ? QString() : QString("MPPE"), noEncryption ? SecurityLevel::None : SecurityLevel::Weak};
+        if (l2tp && psk.isEmpty()) return {DisplayType(), {}, SecurityLevel::None};
+        return {DisplayType(), "IPsec", SecurityLevel::Secure};
+    }
     QString authenticationError() const {
-        if (l2tp && (psk.isEmpty() || username.isEmpty() || password.isEmpty()))
-            return QObject::tr("L2TP/IPsec requires a pre-shared key, username and password.");
-        if (!l2tp && (psk.isEmpty() ? (username.isEmpty() || password.isEmpty()) :
+        if ((l2tp || pptp) && (username.isEmpty() || password.isEmpty()))
+            return QObject::tr("Username and password are required");
+        if (!l2tp && !pptp && (psk.isEmpty() ? (username.isEmpty() || password.isEmpty()) :
             (localID.isEmpty() || !username.isEmpty() || !password.isEmpty())))
             return QObject::tr("IKEv2 requires a username and password, or a pre-shared key with a local identity.");
         return {};
@@ -29,7 +36,8 @@ public:
     bool ParseFromJson(const QJsonObject &o) override {
         if (o["type"] != protocol()) return false;
         outbound::ParseFromJson(o);
-        server_port = o["server_port"].toInt(500);
+        server_port = o["server_port"].toInt(pptp ? 1723 : 500);
+        noEncryption = o["no_encryption"].toBool();
         username = o["username"].toString();
         password = o["password"].toString();
         psk = o["psk"].toString();
@@ -41,8 +49,10 @@ public:
     QJsonObject ExportToJson() override {
         auto o = outbound::ExportToJson();
         o["type"] = protocol();
-        o["username"] = username; o["password"] = password; o["psk"] = psk;
-        if (!l2tp) { o["local_id"] = localID; o["remote_id"] = remoteID; o["ca"] = ca; }
+        o["username"] = username; o["password"] = password;
+        if (!pptp) o["psk"] = psk;
+        else if (noEncryption) o["no_encryption"] = true;
+        if (!l2tp && !pptp) { o["local_id"] = localID; o["remote_id"] = remoteID; o["ca"] = ca; }
         return o;
     }
     BuildResult Build() override {

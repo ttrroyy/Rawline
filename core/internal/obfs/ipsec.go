@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"RawlineCore/internal/ppp"
 
 	"github.com/bclswl0827/govpn"
 	"github.com/bclswl0827/govpn/protocols/ikev2"
@@ -19,6 +22,7 @@ import (
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/bufio"
+	"github.com/sagernet/sing/common/control"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/service"
@@ -33,10 +37,12 @@ type ipsecOptions struct {
 	LocalID  string `json:"local_id,omitempty"`
 	RemoteID string `json:"remote_id,omitempty"`
 	CA       string `json:"ca,omitempty"`
+	// PPTP without MPPE: some providers' servers have none.
+	NoEncryption bool `json:"no_encryption,omitempty"`
 }
 
 func registerIPsec(registry *outbound.Registry) {
-	for _, protocol := range []string{"l2tp", "ikev2"} {
+	for _, protocol := range []string{"l2tp", "ikev2", "pptp"} {
 		outbound.Register[ipsecOptions](registry, protocol, func(ctx context.Context, _ adapter.Router, _ log.ContextLogger, tag string, options ipsecOptions) (adapter.Outbound, error) {
 			return newIPsec(ctx, protocol, tag, options)
 		})
@@ -56,17 +62,23 @@ func newIPsec(ctx context.Context, protocol, tag string, options ipsecOptions) (
 	if options.Server == "" || strings.ContainsAny(options.Server, " /\t\r\n") {
 		return nil, errors.New("IPsec server address is required")
 	}
-	if options.Detour.Tag != "" {
-		return nil, errors.New("IPsec must be the first hop; the IKE socket requires a direct underlay")
+	// Without a key L2TP is plain UDP and goes through any other hop.
+	plain := protocol == "l2tp" && options.PSK == ""
+	if options.Detour.Tag != "" && !plain {
+		return nil, errors.New("IPsec and PPTP must be the first hop: their packets are neither TCP nor UDP")
 	}
 	networkManager := service.FromContext[adapter.NetworkManager](ctx)
 	router := service.FromContext[adapter.DNSRouter](ctx)
 	boxContext := ctx
-	openUnderlay := func(ctx context.Context, remote *net.UDPAddr) (*net.UDPConn, net.IP, error) {
-		control := networkManager.ProtectFunc()
-		if control == nil && networkManager.AutoDetectInterface() {
-			control = networkManager.AutoDetectInterfaceFunc(nil)
+	socketControl := func() control.Func {
+		protect := networkManager.ProtectFunc()
+		if protect == nil && networkManager.AutoDetectInterface() {
+			protect = networkManager.AutoDetectInterfaceFunc(nil)
 		}
+		return protect
+	}
+	openUnderlay := func(ctx context.Context, remote *net.UDPAddr) (*net.UDPConn, net.IP, error) {
+		control := socketControl()
 		probe, err := (&net.Dialer{Control: control}).DialContext(ctx, "udp4", remote.String())
 		if err != nil {
 			return nil, nil, err
@@ -85,14 +97,62 @@ func newIPsec(ctx context.Context, protocol, tag string, options ipsecOptions) (
 		}
 		return conn.(*net.UDPConn), local, nil
 	}
-	var newStarter func(string) govpn.Starter
-	if protocol == "l2tp" {
-		if options.PSK == "" || options.Username == "" || options.Password == "" {
-			return nil, errors.New("L2TP/IPsec requires a pre-shared key, username and password")
+	var start func(context.Context, string) (*govpn.Session, error)
+	if (protocol == "l2tp" || protocol == "pptp") && (options.Username == "" || options.Password == "") {
+		return nil, errors.New("the server's username and password are required")
+	}
+	signIn := ppp.Options{Username: options.Username, Password: options.Password}
+	if plain {
+		underlay, err := dialer.New(ctx, options.DialerOptions, options.ServerIsDomain())
+		if err != nil {
+			return nil, err
 		}
-		newStarter = func(server string) govpn.Starter {
+		port := options.ServerPort
+		if port == 0 || port == 500 { // the profile's default is IPsec's port
+			port = 1701
+		}
+		start = func(ctx context.Context, _ string) (*govpn.Session, error) {
+			socket, err := underlay.DialContext(ctx, N.NetworkUDP, M.ParseSocksaddrHostPort(options.Server, port))
+			if err != nil {
+				return nil, err
+			}
+			link, err := ppp.DialL2TP(ctx, socket)
+			if err != nil {
+				return nil, err
+			}
+			return ppp.Dial(ctx, link, signIn)
+		}
+	} else if protocol == "pptp" {
+		signIn.Encryption = !options.NoEncryption
+		port := options.ServerPort
+		if port == 0 {
+			port = 1723
+		}
+		start = func(ctx context.Context, server string) (*govpn.Session, error) {
+			protect := socketControl()
+			call, err := (&net.Dialer{Control: protect}).DialContext(ctx, "tcp4", net.JoinHostPort(server, strconv.Itoa(int(port))))
+			if err != nil {
+				return nil, err
+			}
+			listener := net.ListenConfig{}
+			if protect != nil {
+				listener.Control = func(network, _ string, conn syscall.RawConn) error { return protect(network, server, conn) }
+			}
+			gre, err := listener.ListenPacket(ctx, "ip4:47", call.LocalAddr().(*net.TCPAddr).IP.String())
+			if err != nil {
+				_ = call.Close()
+				return nil, ppp.RawSocketError(err)
+			}
+			link, err := ppp.DialPPTP(ctx, call, gre, &net.IPAddr{IP: net.ParseIP(server)})
+			if err != nil {
+				return nil, err
+			}
+			return ppp.Dial(ctx, link, signIn)
+		}
+	} else if protocol == "l2tp" {
+		start = func(ctx context.Context, server string) (*govpn.Session, error) {
 			return l2tp.NewClient(l2tp.Config{Server: server, IKEPort: int(options.ServerPort),
-				PSK: options.PSK, Username: options.Username, Password: options.Password, OpenUnderlay: openUnderlay})
+				PSK: options.PSK, Username: options.Username, Password: options.Password, OpenUnderlay: openUnderlay}).Start(ctx)
 		}
 	} else {
 		if (options.PSK == "" && (options.Username == "" || options.Password == "")) ||
@@ -108,17 +168,17 @@ func newIPsec(ctx context.Context, protocol, tag string, options ipsecOptions) (
 		if options.LocalID == "" {
 			return nil, errors.New("IKEv2 with a pre-shared key requires a local identity")
 		}
-		newStarter = func(server string) govpn.Starter {
+		start = func(ctx context.Context, server string) (*govpn.Session, error) {
 			return ikev2.NewClient(ikev2.Config{Server: server, IKEPort: int(options.ServerPort),
 				PSK: options.PSK, Username: options.Username, Password: options.Password,
-				LocalID: options.LocalID, RemoteID: options.RemoteID, CA: []byte(options.CA), OpenUnderlay: openUnderlay})
+				LocalID: options.LocalID, RemoteID: options.RemoteID, CA: []byte(options.CA), OpenUnderlay: openUnderlay}).Start(ctx)
 		}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	return &ipsecOutbound{Adapter: outbound.NewAdapter(protocol, tag, []string{N.NetworkTCP, N.NetworkUDP}, nil),
 		ctx: ctx, cancel: cancel, start: func(ctx context.Context) (*govpn.Session, error) {
 			server := options.Server
-			if net.ParseIP(server) == nil {
+			if net.ParseIP(server) == nil && !plain {
 				query, err := dialer.NewDNSQueryOptions(boxContext, options.DomainResolver, true)
 				if err != nil {
 					return nil, err
@@ -133,7 +193,7 @@ func newIPsec(ctx context.Context, protocol, tag string, options ipsecOptions) (
 				}
 				server = addrs[0].String()
 			}
-			return newStarter(server).Start(ctx)
+			return start(ctx, server)
 		}}, nil
 }
 

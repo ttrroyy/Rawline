@@ -1338,8 +1338,8 @@ namespace Configs {
             // As on Android: OpenConnect/OpenVPN route what the server advertises, SSTP (no routes) every private range.
             ctx.remoteLan = ctx.tunEnabled && !ctx.forTest &&
                 (ctx.ent->type == "openconnect" || ctx.ent->type == "openvpn" ||
-                 ctx.ent->type == "sstp" || ctx.ent->type == "l2tp" || ctx.ent->type == "ikev2");
-            ctx.sstpRemoteLan = ctx.remoteLan && (ctx.ent->type == "sstp" || ctx.ent->type == "l2tp" || ctx.ent->type == "ikev2");
+                 ctx.ent->type == "sstp" || ctx.ent->type == "l2tp" || ctx.ent->type == "pptp" || ctx.ent->type == "ikev2");
+            ctx.sstpRemoteLan = ctx.remoteLan && (ctx.ent->type == "sstp" || ctx.ent->type == "l2tp" || ctx.ent->type == "pptp" || ctx.ent->type == "ikev2");
             if (!settings.disable_private_range_bypass && !ctx.remoteLan) {
                 const auto hijackedIPs = routeChain->get_hijacked_ips();
                 // sing-tun keeps an excluded range out of the Tun entirely, so a rule aimed at one never fires (#1741).
@@ -1866,6 +1866,14 @@ namespace Configs {
 
             if (!ctx.forTest && dns.needProxyDnsRules && useDirectFinalDNS) {
                 appendDnsRoutingRules(rules, dns.proxy, remoteDnsTag, ctx.dns.remote_dns_disable_ipv6, race);
+            }
+
+            // Only the router itself knows these names: any other resolver gives a stranger's address or none.
+            if (!ctx.forTest && !settings.disable_private_range_bypass) {
+                QJsonArray routerNames{"my.keenetic.net", "tplinkwifi.net", "tplinklogin.net", "tplinkmodem.net", "router.asus.com", "asusrouter.com", "miwifi.com", "routerlogin.net", "routerlogin.com", "tendawifi.com", "netis.cc", "mwlogin.net", "fritz.box"};
+                // Inside a VPN to another network they may just as well be its own.
+                if (!ctx.remoteLan) for (const auto *suffix : {"lan", "local", "home.arpa"}) routerNames << suffix;
+                rules += QJsonObject{{"domain_suffix", routerNames}, {"action", "route"}, {"server", tags::dnsLocal}};
             }
 
             appendDnsRoute(rules, QJsonObject{}, useDirectFinalDNS ? QString(tags::dnsDirect) : remoteDnsTag,
@@ -3968,6 +3976,14 @@ namespace Configs {
                 injected.sniff = QJsonObject{{"network", "udp"}, {"action", "sniff"}};
                 injected.sniffTcpDns = QJsonObject{{"network", "tcp"}, {"port", 53}, {"action", "sniff"}};
             }
+            // A device the proxy is shared with reaches the network, never this computer's own services.
+            if (!routeChain->isRaw && !ctx.forTest && LocalNetwork::LanInboundEnabled()) {
+                append(QJsonObject{{"type", "logical"}, {"mode", "and"}, {"action", "reject"}, {"rules", QJsonArray{
+                    QJsonObject{{"inbound", QJsonArray{tags::mixedIn}}},
+                    QJsonObject{{"source_ip_cidr", QJsonArray{"127.0.0.0/8", "::1/128"}}, {"invert", true}},
+                    QJsonObject{{"domain_suffix", QJsonArray{"localhost"}}, {"ip_cidr", QJsonArray{"127.0.0.0/8", "::1/128", "0.0.0.0/32", "::/128"}}},
+                }}}, Kind::DnsInboundReject);
+            }
             appendIfSet(injected.sniff, Kind::Sniff);
             appendIfSet(injected.sniffTcpDns, Kind::Sniff);
             appendIfSet(injected.torOnion, Kind::TorOnion);
@@ -3996,7 +4012,17 @@ namespace Configs {
                 origins.append(origin);
             }
             for (const auto& r : vpnAuxRules) append(r, Kind::EndpointGate, r.toObject().value("outbound").toString());
+            // my.keenetic.net: the router answers for this public address itself.
+            if (!routeChain->isRaw && !ctx.forTest && !settings.disable_private_range_bypass)
+                append(QJsonObject{{"ip_cidr", QJsonArray{"78.47.125.180/32"}}, {"action", "route"}, {"outbound", tags::direct}}, Kind::TunnelGate, tags::direct);
             if (ctx.remoteLan && !routeChain->isRaw) {
+                // The router's page stays open for programs that come through the local proxy, past the Tun's exclusions.
+                if (ctx.sstpRemoteLan && !settings.disable_private_range_bypass) {
+                    QJsonArray lan;
+                    for (const auto &network : localIPv4Networks())
+                        if (!prefixesOverlap(network, settings.vpn_tun_ipv4_cidr)) lan.append(network);
+                    if (!lan.isEmpty()) append(QJsonObject{{"ip_cidr", lan}, {"action", "route"}, {"outbound", tags::direct}}, Kind::TunnelGate, tags::direct);
+                }
                 if (ctx.sstpRemoteLan) {
                     append(QJsonObject{{"ip_is_private", true}, {"action", "route"}, {"outbound", tags::proxy}}, Kind::EndpointGate, tags::proxy);
                 } else if (ctx.vpnEndpointTags.contains(tags::proxy)) {
