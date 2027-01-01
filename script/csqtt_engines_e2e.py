@@ -76,7 +76,7 @@ def attempt(engine, port, listen, folder):
     config = folder / "client.json"
     config.write_text(json.dumps({
         "peer": f"{HOST}:{port}", "listen": f"127.0.0.1:{listen}", "password": PASSWORD, "hashes": ["rawlinevkteamsguest"],
-        "hash_source": "manual", "vk_anon_path": "vkcalls", "workers": 10, "generation": time.time_ns() // 1_000_000,
+        "hash_source": "manual", "vk_anon_path": "vkcalls", "workers": 10, "generation": int(time.time()),
         "salt": os.urandom(16).hex(), "turn_transport": "udp", "obfs": "unified", "captcha_mode": "auto", "srtp_mode": "auto",
         "fingerprint": "firefox", "client_ids": "8202606"}))
     env = os.environ | {"CSQTT_EVENTS": "1", "CSQTT_CONFIG_FILE": str(config), "CSQTT_DEVICE_KEY": "0123456789abcdef" * 2,
