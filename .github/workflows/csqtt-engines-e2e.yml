@@ -1,0 +1,66 @@
+name: CSQTT engines against their servers (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: csqtt, repository: ttrroyy/MRTT, revision: 2066156119a5afe7d63e104aefdc8e0849999d03, prepare: prepare_csqtt.py }
+          - { engine: csqtt-compat, repository: ttrroyy/MRTT, revision: 446293aa2e873ac5323ef6fd2316d9b81d966c11, prepare: prepare_csqtt_compat.py }
+          - { engine: csqttr, repository: Afteroid/csqttr, revision: cdea5ccda317a5c2398b89b135cd47719ecca81d, prepare: prepare_csqtt.py }
+          - { engine: csqttr3, repository: Afteroid/csqttr, revision: 8cc217a2c486c5bd69ae845be1d8f9f33e332c26, prepare: prepare_csqttr3.py }
+          - { engine: csqtt26, repository: SanityProtocol/csqtt, revision: 2f2b8554effc9ca076aa5fa37bea84dcd21f5f7d, prepare: prepare_csqtt.py }
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: engines
+          key: engines-${{ matrix.engine }}-${{ matrix.revision }}-${{ hashFiles('script/prepare_csqtt*.py', 'script/csqtt_turn_account.py') }}
+      - name: Build the client and its server
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: |
+          set -euo pipefail
+          mkdir -p engines
+          python3 script/fetch_pinned_source.py https://github.com/${{ matrix.repository }}.git ${{ matrix.revision }} source
+          rustup toolchain install 1.97.1 --profile minimal
+          if [ -d source/rust-server ]; then
+            (cd source/rust-server && cargo +1.97.1 build --release --locked --target-dir "$RUNNER_TEMP/server")
+            cp "$RUNNER_TEMP/server/release/csqtt" engines/${{ matrix.engine }}-server
+          else
+            # csqttr 3.0.0 carries its server ready-made.
+            echo 'caa2ae3eaa205af10f594d5b6bd7a34311cecec0e97d975c5299dd1e3e163f09  source/frontend/android/app/src/main/assets/csqtt-linux-amd64' | sha256sum -c
+            install -m755 source/frontend/android/app/src/main/assets/csqtt-linux-amd64 engines/${{ matrix.engine }}-server
+          fi
+          python3 script/${{ matrix.prepare }} source
+          (cd source/rust-client && cargo +1.97.1 build --release --locked --target-dir "$RUNNER_TEMP/client")
+          cp "$RUNNER_TEMP/client/release/client" engines/${{ matrix.engine }}-client
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: engine-${{ matrix.engine }}
+          path: engines
+          if-no-files-found: error
+  cross:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v7.0.0
+        with:
+          pattern: engine-*
+          path: engines
+          merge-multiple: true
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends coturn
+          sudo systemctl stop coturn || true
+          chmod +x engines/*
+          sudo python3 -u script/csqtt_engines_e2e.py engines
