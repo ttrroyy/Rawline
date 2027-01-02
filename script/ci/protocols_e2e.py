@@ -2,7 +2,7 @@
 """Every protocol against a live server, through the packaged Linux build run headless (Actions only).
 
 Env: RAWLINE_DIR, RUNNER_TEMP, E2E_PROTOCOLS (a repository secret): base64 of a gzipped list of {"name", "profile" | "link" | "hops"
-[, "tcp": true] [, "slow": true]}, each profile as Rawline stores it. Prints names, times and verdicts, never a server: see subscription_e2e.mask().
+[, "tcp": true] [, "slow": true] [, "direct": true: a DPI bypass, which has no server]}, each profile as Rawline stores it. Prints names, times and verdicts, never a server: see subscription_e2e.mask().
 """
 import base64, gzip, json, os, re, shutil, socket, struct, sys, time
 
@@ -104,7 +104,7 @@ def main():
                         if text and "ip=" in text:
                             page = True
                             exit_ip = re.search(r"ip=(\S+)", text)[1]
-                            if exit_ip not in json.dumps(servers):
+                            if not server.get("direct") and exit_ip not in json.dumps(servers):
                                 problem = "the page came past the server"
                             break
                         time.sleep(1)
