@@ -1,0 +1,50 @@
+name: DPI bypass on real sites
+# zapret2 with its driver needs administrator rights, which the Windows runner has; Linux runs it both with root and without.
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths: ['core/internal/dpi/**', '.github/workflows/dpi-live.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dpi-live-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  live:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: '0'
+      DPI_LIVE: '1'
+      DPI_FOLDER: ${{ github.workspace }}/dpi-folder
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: "1.27.2"
+          cache: false
+      - name: Unit tests
+        working-directory: core
+        run: DPI_LIVE= go test -tags with_quic -ldflags=-checklinkname=0 ./internal/dpi
+      - name: Build the live test
+        working-directory: core
+        run: go test -c -tags with_quic -ldflags=-checklinkname=0 -o ../dpi.test.exe ./internal/dpi
+      - name: The whole core, as a user's computer runs it
+        run: ./dpi.test.exe -test.v -test.timeout 3m -test.run 'TestLiveCore'
+      - name: With root
+        if: runner.os == 'Linux'
+        run: sudo env DPI_LIVE=1 DPI_FOLDER=/root/dpi ./dpi.test.exe -test.v -test.timeout 5m -test.run 'TestLiveCoreZapret|TestLivePacket'
+      - name: Every ready strategy of zapret2
+        if: runner.os == 'Windows'
+        run: ./dpi.test.exe -test.v -test.timeout 5m -test.run 'TestLivePacket'
+      - name: Every trick of ByeDPI, and Telegram
+        if: always()
+        run: ./dpi.test.exe -test.v -test.timeout 5m -test.run 'TestLiveSocket|TestLiveTelegram'
