@@ -15,6 +15,8 @@ fi
 test "$(git -C vaydns-source rev-parse HEAD)" = "$vaydns_revision"
 mkdir -p vaydns-source/cmd/rawline-dnstun
 cp script/dnstun/*.go vaydns-source/cmd/rawline-dnstun/
+git -C vaydns-source checkout -q -- client
+python3 script/dnstun/old_records.py vaydns-source
 pushd vaydns-source
 # Its go.mod asks for Go 1.27, its code builds with the 1.26 of the packages for old macOS and Windows.
 "$GOCMD" mod edit -go="$("$GOCMD" env GOVERSION | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)" -toolchain=none

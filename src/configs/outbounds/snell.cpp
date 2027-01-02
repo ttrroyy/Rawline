@@ -11,8 +11,9 @@
 
 namespace Configs {
     namespace {
-        // The core registers a v4 and a v6 client only; no outbound exists for v1-v3 / v5.
-        bool supportedVersion(int version) {
+        // The core registers a v4 and a v6 client only. Snell 5 servers serve version 4 clients, so such a profile runs as 4.
+        bool supportedVersion(int &version) {
+            if (version == 5) version = 4;
             if (version == 4 || version == 6) return true;
             ParseDiag::Error("version", QCoreApplication::translate("Validation", "Only Snell versions 4 and 6 are supported."), QString::number(version));
             return false;
