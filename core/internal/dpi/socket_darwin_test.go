@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -25,6 +26,7 @@ func TestAppleCopiesWhatItSends(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
+	_ = client.SetDeadline(time.Now().Add(20 * time.Second))
 	server, err := listener.Accept()
 	if err != nil {
 		t.Fatal(err)
