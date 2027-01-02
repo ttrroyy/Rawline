@@ -70,7 +70,7 @@ namespace {
 
     const QStringList kScanInstanceCandidateExclusions = {
         QStringLiteral("custom"), QStringLiteral("extracore"), QStringLiteral("qwdtt"), QStringLiteral("tailscale"),
-        QStringLiteral("autoselector"), QStringLiteral("direct"), QStringLiteral("dnstt"), QStringLiteral("masterdns"),
+        QStringLiteral("autoselector"), QStringLiteral("direct"), QStringLiteral("dpi"), QStringLiteral("dnstt"), QStringLiteral("masterdns"),
     };
 
     const QStringList kScanInstanceTimeoutPresets = {

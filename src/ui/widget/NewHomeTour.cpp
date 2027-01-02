@@ -4,6 +4,7 @@
 #include "include/ui/widget/NewHome.hpp"
 
 #include "include/ui/mainwindow.h"
+#include "include/ui/setting/DpiPage.h"
 #include "include/ui/setting/WarpPage.h"
 #include "include/ui/group/dialog_edit_group.h"
 #include "include/ui/profile/dialog_edit_profile.h"
@@ -52,6 +53,8 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QScrollBar>
+#include <QTreeWidget>
+#include <QToolButton>
 #include <QScrollArea>
 #include <QWheelEvent>
 #include <QTabWidget>
@@ -682,6 +685,27 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                     }
                 });
                 button->click();
+            })};
+        }
+        for (const auto &shot : {QStringLiteral("dpi-window"), QStringLiteral("dpi-create")}) {
+            s << std::pair{shot, std::function<void()>([mw, shot] {
+                mw->openDpiPage();
+                QApplication::processEvents();
+                if (mw->dpiPage->horizontalScrollBar()->maximum() != 0) qFatal("The DPI tab does not fit the routing settings");
+                if (shot == QLatin1String("dpi-create")) mw->dpiPage->findChild<QPushButton *>(QStringLiteral("dpiCreate"))->click();
+            })};
+        }
+        for (const auto &shot : {QStringLiteral("edit-dpi"), QStringLiteral("edit-dpi-text"), QStringLiteral("edit-dpi-trick")}) {
+            s << std::pair{shot, std::function<void()>([mw, shot] {
+                auto *editor = new DialogEditProfile("dpi", Configs::dataManager->groupsRepo->CurrentGroup()->id, mw);
+                editor->setAttribute(Qt::WA_DeleteOnClose);
+                QTimer::singleShot(1500, editor, [editor, shot] {
+                    if (shot == QLatin1String("edit-dpi-text")) editor->findChild<QToolButton *>(QStringLiteral("dpiTextToggle"))->setChecked(true);
+                    auto *parts = editor->findChild<QTreeWidget *>(QStringLiteral("dpiParts"));
+                    if (shot != QLatin1String("edit-dpi-trick") || parts->topLevelItemCount() == 0 || parts->topLevelItem(0)->childCount() == 0) return;
+                    parts->setCurrentItem(parts->topLevelItem(0)->child(0));
+                    emit parts->itemDoubleClicked(parts->currentItem(), 0);
+                });
             })};
         }
         s << std::pair{QStringLiteral("group-menu"), std::function<void()>([home, mw] {

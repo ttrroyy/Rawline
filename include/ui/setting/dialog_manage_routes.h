@@ -32,6 +32,7 @@ public:
 
     // The WARP page comes from the main window, which reconnects for it.
     void addWarpPage(QWidget *page);
+    void addDpiPage(QWidget *page);
     void showPage(QWidget *page);
     // WARP was just switched on: it and Tor exclude each other, and OK must not bring Tor back.
     void dropTor();

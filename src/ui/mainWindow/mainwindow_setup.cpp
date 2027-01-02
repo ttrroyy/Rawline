@@ -1210,6 +1210,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     actionWarpPage->setObjectName(QStringLiteral("warpPageAction"));
     connect(actionWarpPage, &QAction::triggered, this, &MainWindow::openWarpPage);
 
+    auto *actionDpiPage = new QAction(RuText("Обход DPI"), ui->menuRouting_Menu);
+    actionDpiPage->setObjectName(QStringLiteral("dpiPageAction"));
+    connect(actionDpiPage, &QAction::triggered, this, &MainWindow::openDpiPage);
+
     auto* profilesMenu = new QMenu(QObject::tr("Download Profiles"), ui->menuRouting_Menu);
     for (const QString &country : QStringList{"China", "Iran", "Russia"})
     {
@@ -1233,6 +1237,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->menuRouting_Menu->addAction(actionAdblock);
     ui->menuRouting_Menu->addAction(actionWarp);
     ui->menuRouting_Menu->addAction(actionWarpPage);
+    ui->menuRouting_Menu->addAction(actionDpiPage);
     ui->menuRouting_Menu->addMenu(profilesMenu);
     ui->menuRouting_Menu->addAction(ui->actionUpdate_Rule_Sets);
     auto* actionRuleTester = new QAction(tr("Route path lookup"), ui->menuRouting_Menu);

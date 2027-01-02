@@ -1,4 +1,5 @@
 #include "include/configs/DnsRules.h"
+#include "include/global/RuText.h"
 #include "include/ui/setting/dialog_manage_routes.h"
 #include "include/ui/group/dialog_provider_routing.h"
 #include "include/configs/sub/ProviderRouting.h"
@@ -663,6 +664,10 @@ void DialogManageRoutes::updateCurrentRouteProfile(int idx) {
 
 void DialogManageRoutes::addWarpPage(QWidget *page) {
     ui->tabWidget->insertTab(1, page, QStringLiteral("WARP"));
+}
+
+void DialogManageRoutes::addDpiPage(QWidget *page) {
+    ui->tabWidget->insertTab(2, page, RuText("Обход DPI"));
 }
 
 void DialogManageRoutes::showPage(QWidget *page) {

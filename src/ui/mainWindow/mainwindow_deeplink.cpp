@@ -1,5 +1,8 @@
 #include "include/configs/sub/ProviderRouting.h"
+#include "include/configs/sub/warp.h"
+#include "include/database/ProfilesRepo.h"
 #include "include/ui/mainwindow.h"
+#include "include/ui/setting/DpiPage.h"
 #include "include/ui/setting/WarpPage.h"
 
 #include <algorithm>
@@ -68,6 +71,7 @@ void MainWindow::importFromFiles(const QStringList &paths)
 {
     QStringList payloads;
     QStringList problems;
+    int strategies = 0;
 
     for (const QString &path : paths) {
         const auto name = QFileInfo(path).fileName();
@@ -110,6 +114,11 @@ void MainWindow::importFromFiles(const QStringList &paths)
             problems << tr("%1: not a readable config file").arg(name);
             continue;
         }
+        if (DpiUi::LooksLikeStrategy(text)) {
+            importStrategy(text, QFileInfo(path).completeBaseName());
+            strategies++;
+            continue;
+        }
         payloads << text.trimmed();
     }
 
@@ -125,7 +134,7 @@ void MainWindow::importFromFiles(const QStringList &paths)
     }
     if (!batch.isEmpty()) Subscription::updater()->ImportBatch(batch);
 
-    if (payloads.isEmpty() && !problems.isEmpty()) {
+    if (payloads.isEmpty() && strategies == 0 && !problems.isEmpty()) {
         MessageBoxWarning(software_name, tr("Nothing could be imported:") + "\n" + problems.join("\n"));
     }
 }
@@ -273,7 +282,30 @@ void MainWindow::import_or_handle_deeplink(const QString &text) {
     import_text(text);
 }
 
+void MainWindow::importStrategy(const QString &text, const QString &name) {
+    const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
+    if (group == nullptr) return;
+    runOnNewThread([this, text, name, gid = group->id] {
+        QString error;
+        const auto profile = DpiUi::FromText(text, name, error);
+        runOnUiThread([this, profile, error, gid] {
+            if (profile == nullptr || !Configs::dataManager->profilesRepo->AddProfile(profile, gid)) {
+                MessageBoxWarning(RuText("Обход DPI"), error.isEmpty() ? RuText("Не удалось сохранить профиль.") : RuText("Это похоже на стратегию обхода DPI, но прочитать её не удалось: %1").arg(error));
+                return;
+            }
+            // Somebody added it by hand, so an update of the subscription leaves it.
+            Configs_network::KeepOnUpdate(profile->id);
+            MW_dialog_message(MwMessage::ProfileChanged, {});
+            MW_show_log(RuText("Добавлен обход DPI «%1»").arg(profile->outbound->name));
+        });
+    });
+}
+
 void MainWindow::import_text(const QString &text) {
+    if (DpiUi::LooksLikeStrategy(text)) {
+        importStrategy(text, {});
+        return;
+    }
     const auto content = Subscription::UnwrapProviderLink(text);
     if (content.isEmpty()) { MessageBoxWarning(tr("Import"), tr("Invalid subscription wrapper.")); return; }
     if (content != text.trimmed() && (content.startsWith("http://") || content.startsWith("https://"))) {
@@ -418,11 +450,13 @@ void MainWindow::dialog_message_impl(MwMessage cmd, const QStringList &args) {
     case MwMessage::ProfileChanged:
         refresh_proxy_list({}, true);
         if (warpPage != nullptr && warpPage->isVisible()) warpPage->refresh();
+        if (dpiPage != nullptr && dpiPage->isVisible()) dpiPage->refresh();
         if (changed(MwArg::RestartProxy)) connection()->noteRestartNeeded(Engine::RestartReason::Profile);
         break;
     case MwMessage::GroupsChanged:
         refresh_groups();
         if (warpPage != nullptr && warpPage->isVisible()) warpPage->refresh();
+        if (dpiPage != nullptr && dpiPage->isVisible()) dpiPage->refresh();
         profilesTableModel->invalidateAddresses();
         if (changed(MwArg::RestartProxy)) connection()->noteRestartNeeded(Engine::RestartReason::Group);
         break;

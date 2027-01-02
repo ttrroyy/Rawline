@@ -1,4 +1,5 @@
 #include "include/ui/profile/edit_chain.h"
+#include "include/global/RuText.h"
 
 
 #include "include/database/ProfilesRepo.h"
@@ -48,6 +49,10 @@ namespace {
 
     // Auto selectors and multiple full Xray configs split the chain into independent segments.
     QString editChainScanError(const QList<std::shared_ptr<Configs::Profile>> &topFirst) {
+        for (const auto &hop : topFirst) {
+            if (hop->type == "dpi" && hop != topFirst.first())
+                return RuText("Обход DPI «%1» может быть только первым в цепочке: он меняет то, что видит ваш провайдер.").arg(hop->outbound->name);
+        }
         int selectorCount = 0, xrayFullCount = 0;
         for (const auto &hop : topFirst) {
             const bool customFullConfig = hop->type == "custom" && hop->Custom() != nullptr && hop->Custom()->type == Configs::Custom::CustomFullConfig;

@@ -247,6 +247,7 @@ namespace Subscription {
             {"l2tp", {}, {"l2tp"}, {}},
             {"pptp", {}, {"pptp"}, {}},
             {"ikev2", {}, {"ikev2"}, {}},
+            {"dpi", {}, {"dpi"}, {}},
             {"freeturn", {"freeturn://"}, {"freeturn"}, {}},
             {"socks", {"socks5://", "socks4://", "socks4a://", "socks://"}, {"socks"}, {"socks5"}},
             {"http", {"http://", "https://"}, {"http"}, {"http"}},

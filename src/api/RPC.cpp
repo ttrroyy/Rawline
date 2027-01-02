@@ -757,6 +757,17 @@ namespace API {
         }
     }
 
+    QJsonObject Client::Dpi(const QJsonObject &question, int timeoutMs) const
+    {
+        libcore::DpiRequest request;
+        request.json = QJsonDocument(question).toJson(QJsonDocument::Compact).toStdString();
+        libcore::DpiResponse reply;
+        std::vector<uint8_t> resp;
+        const auto status = channel->Call("Dpi", spb::pb::serialize<std::string>(request), resp, timeoutMs);
+        if (status != LocalSocketChannel::CallOK || !tryDeserialize(resp, reply)) return {{"error", QObject::tr("Failed to reach the core.")}};
+        return QJsonDocument::fromJson(QByteArray::fromStdString(reply.json.value())).object();
+    }
+
     libcore::GenQuicSignatureResponse Client::GenQuicSignature(bool *rpcOK, const QString &domain)
     {
         libcore::GenQuicSignatureRequest request;

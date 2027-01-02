@@ -127,9 +127,11 @@ public:
     void setWarpEnabled(bool enabled);
 
     void openWarpPage();
+    void openDpiPage();
 
     // The routing settings, on their WARP tab when warp is set.
-    void openRouteSettings(bool warp);
+    enum class RouteTab { Routing, Warp, Dpi };
+    void openRouteSettings(RouteTab tab);
 
     void refresh_groups(int preferredGroupId = -1);
 
@@ -334,6 +336,7 @@ private:
     class RuntimeStatsWidget *runtimeStatsWidget = nullptr;
     // Lives in the open routing settings.
     class WarpPage *warpPage = nullptr;
+    class DpiPage *dpiPage = nullptr;
     std::atomic<qint64> lastUpdatedMs = QDateTime::currentMSecsSinceEpoch();
     DataViewHtmlGenerator dataViewHtmlGenerator_;
 
@@ -475,6 +478,7 @@ private:
     void import_or_handle_deeplink(const QString &text);
 
     void import_text(const QString &text);
+    void importStrategy(const QString &text, const QString &name);
 
     void refresh_proxy_list_column_size();
 

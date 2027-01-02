@@ -42,6 +42,7 @@
 #include "include/configs/outbounds/aivpn.h"
 #include "include/configs/outbounds/sstp.h"
 #include "include/configs/outbounds/ipsec.h"
+#include "include/configs/outbounds/dpi.h"
 #include "include/configs/outbounds/freeturn.h"
 #include "include/configs/outbounds/mrtt.h"
 #include "include/configs/outbounds/naive.h"
@@ -63,6 +64,7 @@ namespace Configs
         if (type == "aivpn") return new aivpn();
         if (type == "openfluxkey") return new openfluxkey();
         if (type == "sstp") return new sstp();
+        if (type == "dpi") return new dpiBypass();
         if (type == "l2tp" || type == "ikev2" || type == "pptp") return new ipsec(type);
         if (type == "freeturn") return new freeturn();
         if (type == "mrtt") return new mrtt();

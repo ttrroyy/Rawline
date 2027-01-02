@@ -407,6 +407,10 @@ set(PROJECT_SOURCES
         src/configs/outbounds/sstp.cpp
         include/configs/outbounds/sstp.h
         include/configs/outbounds/ipsec.h
+        include/configs/outbounds/dpi.h
+        src/configs/outbounds/dpi.cpp
+        src/ui/profile/edit_dpi.cpp
+        include/ui/profile/edit_dpi.h
         src/ui/profile/edit_sstp.cpp
         include/ui/profile/edit_sstp.h
         src/configs/outbounds/mrtt.cpp
@@ -626,6 +630,8 @@ set(PROJECT_SOURCES
 
         src/ui/setting/WarpPage.cpp
         include/ui/setting/WarpPage.h
+        src/ui/setting/DpiPage.cpp
+        include/ui/setting/DpiPage.h
 
         src/ui/stats/RuntimeStatsWidget.cpp
         include/ui/stats/RuntimeStatsWidget.h

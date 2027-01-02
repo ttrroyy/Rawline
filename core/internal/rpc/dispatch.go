@@ -135,6 +135,7 @@ var handlers = map[string]handlerFn{
 	"GenWgKeyPair":        handle(globalServer.GenWgKeyPair),
 	"WarpRegister":        handle(globalServer.WarpRegister),
 	"GenQuicSignature":    handle(globalServer.GenQuicSignature),
+	"Dpi":                 handle(globalServer.Dpi),
 	"InstallDashboard":    handle(globalServer.InstallDashboard),
 	"InstallTor":          handle(globalServer.InstallTor),
 	"QueryVPNStatus":      handle(globalServer.QueryVPNStatus),

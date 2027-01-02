@@ -25,6 +25,7 @@ namespace Configs
         CountryFilter,
         Unavailable,
         XrayFullChained,
+        DpiBypass,
     };
 
     QString AutoSelectorSkipReason(AutoSelectorSkip skip);

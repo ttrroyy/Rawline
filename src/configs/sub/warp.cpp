@@ -191,7 +191,7 @@ namespace Configs_network {
         });
     }
 
-    WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId, const QString &sessionId) {
+    WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId, const QString &sessionId, const QString &url) {
         WarpCheck check;
         const auto build = Configs::BuildWarpCheckConfig(profile, serverId);
         if (!build.unsupported.isEmpty()) {
@@ -206,15 +206,15 @@ namespace Configs_network {
         libcore::ScanURLTestRequest request;
         request.session_id = sessionId.toStdString();
         request.warm_latency = false;
-        request.trace_colo = true;
+        request.trace_colo = url.isEmpty();
         auto test = testRequest(*build.build);
         for (qsizetype i = 0; i < build.build->outboundTags.size(); ++i) request.target_labels.push_back(std::string("WARP"));
         const auto &settings = Configs::dataManager->settingsRepo;
         const auto *masqueOut = profile != nullptr ? profile->Masque() : nullptr;
         const int minCheckMs = (masqueOut != nullptr && !masqueOut->handshake_region.isEmpty()) ? 30000
             : (masqueOut != nullptr && masqueOut->detour_handshake_only) ? 20000 : 12000;
-        const int requestMs = std::max(settings->url_test_timeout_ms, minCheckMs);
-        test.url = settings->test_latency_url.toStdString();
+        const int requestMs = url.isEmpty() ? std::max(settings->url_test_timeout_ms, minCheckMs) : 8000;
+        test.url = (url.isEmpty() ? settings->test_latency_url : url).toStdString();
         test.max_concurrency = 1;
         test.test_timeout_ms = requestMs;
         request.test = std::move(test);

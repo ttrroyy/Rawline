@@ -1,4 +1,5 @@
 #include "include/configs/AutoSelectorPlan.h"
+#include "include/global/RuText.h"
 
 #include "include/configs/outbounds/autoselector.h"
 #include "include/configs/outbounds/chain.h"
@@ -101,6 +102,8 @@ namespace Configs
         {
             if (member == nullptr || member->outbound == nullptr) return AutoSelectorSkip::Missing;
             if (member->type == "chain" || member->type == "autoselector") return AutoSelectorSkip::MetaType;
+            // It changes no address, so next to servers it would win every test and send the traffic past them.
+            if (member->type == "dpi") return AutoSelectorSkip::DpiBypass;
             if (member->type == "tailscale") return AutoSelectorSkip::Tailscale;
             if (member->type == "openvpn" || member->type == "openconnect")
                 return AutoSelectorSkip::ManagementEndpoint;
@@ -374,6 +377,7 @@ namespace Configs
             case AutoSelectorSkip::NameFilter: return QObject::tr("filtered out by name");
             case AutoSelectorSkip::CountryFilter: return QObject::tr("filtered out by country");
             case AutoSelectorSkip::Unavailable: return QObject::tr("last test failed");
+            case AutoSelectorSkip::DpiBypass: return RuText("обход DPI работает без сервера");
             case AutoSelectorSkip::XrayFullChained:
                 return QObject::tr("Xray full config cannot be combined with the group's proxies");
             default: return {};

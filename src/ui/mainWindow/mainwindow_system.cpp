@@ -1,5 +1,6 @@
 #include "include/global/Version.hpp"
 #include "include/ui/mainwindow.h"
+#include "include/ui/setting/DpiPage.h"
 #include "include/ui/setting/WarpPage.h"
 #include "include/ui/widget/NewHome.hpp"
 #include "NkrVersion.h"
@@ -89,14 +90,18 @@ void MainWindow::setWarpEnabled(bool enabled) {
 }
 
 void MainWindow::openWarpPage() {
-    openRouteSettings(true);
+    openRouteSettings(RouteTab::Warp);
+}
+
+void MainWindow::openDpiPage() {
+    openRouteSettings(RouteTab::Dpi);
 }
 
 void MainWindow::on_menu_routing_settings_triggered() {
-    openRouteSettings(false);
+    openRouteSettings(RouteTab::Routing);
 }
 
-void MainWindow::openRouteSettings(bool warp) {
+void MainWindow::openRouteSettings(RouteTab tab) {
     if (dialog_is_using) return;
     setDialogInUse(true);
     auto dialog = new DialogManageRoutes(this);
@@ -112,9 +117,14 @@ void MainWindow::openRouteSettings(bool warp) {
         },
     }, dialog);
     dialog->addWarpPage(warpPage);
-    if (warp) dialog->showPage(warpPage);
+    if (tab == RouteTab::Warp) dialog->showPage(warpPage);
+    DpiUi::RequestRights = [this] { return connection()->ensureTunPrivileges(true); };
+    dpiPage = new DpiPage(dialog);
+    dialog->addDpiPage(dpiPage);
+    if (tab == RouteTab::Dpi) dialog->showPage(dpiPage);
     connect(dialog, &QDialog::finished, this, [=,this] {
         warpPage = nullptr;
+        dpiPage = nullptr;
         dialog->deleteLater();
         setDialogInUse(false);
     });

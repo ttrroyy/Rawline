@@ -761,7 +761,7 @@ namespace Configs {
             if (profile == nullptr || profile->outbound == nullptr) return GenerateServerless::Missing;
             const auto &type = profile->type;
             if (type == "chain" || type == "custom" || type == "extracore" || type == "tailscale" ||
-                type == "autoselector" || type == "direct" || type == "dnstt" || type == "masterdns" || profile->outbound->IsExtraCore() ||
+                type == "autoselector" || type == "direct" || type == "dpi" || type == "dnstt" || type == "masterdns" || profile->outbound->IsExtraCore() ||
                 profile->outbound->IsXrayFullConfig())
                 return GenerateServerless::NoServer;
             if (const auto *hy = profile->Hysteria(); hy != nullptr && hy->RealmActive())
@@ -2161,6 +2161,10 @@ namespace Configs {
             return full && (xray || !last);
         }
 
+        QString dpiHopError(const std::shared_ptr<Profile> &hop) {
+            return RuText("Обход DPI «%1» может быть только первым в цепочке: он меняет то, что видит ваш провайдер.").arg(hop->outbound->name);
+        }
+
         void entIDListtoEntList(BuildContext &ctx, const QList<int> &entIDs, QList<std::shared_ptr<Profile>> &ents, QString &error, bool embed = false)
         {
             chainScan scan;
@@ -2215,6 +2219,12 @@ namespace Configs {
                     scan.xrayHopCount++;
                 }
                 if (isCustomFullConfig(ent)) scan.hasCustomFullConfig = true;
+                // Exit first: only the last one dials from this computer, where the filter is.
+                if (ent->type == "dpi" && ents.size() != entIDs.size() - 1)
+                {
+                    error = dpiHopError(ent);
+                    return;
+                }
                 ents.append(ent);
             }
             scan.hopCount = static_cast<int>(ents.size());
@@ -2401,6 +2411,9 @@ namespace Configs {
                     ctx.error += error;
                     return;
                 }
+                // In front of a server everything that passes is that server's, whatever its name or address.
+                if (ent->type == "dpi" && (idx > 0 || opts.prefix == QLatin1String(tags::selectorUpstreamPrefix) || opts.prefix.startsWith("seg")))
+                    object["ipset"] = "any";
                 object["tag"] = tag;
                 collectEchQueryName(ctx, *ent);
                 collectDnsTunnelDomains(ctx, *ent);
@@ -3314,6 +3327,10 @@ namespace Configs {
                     ctx.error = QObject::tr("An Extra Core profile cannot share a chain with an auto selector or multiple custom Xray configs");
                     return;
                 }
+                if (hop->type == "dpi" && (!regularBuf.isEmpty() || !segments.isEmpty())) {
+                    ctx.error = dpiHopError(hop);
+                    return;
+                }
                 if (hop->type == "autoselector") {
                     flushRegular(regularBuf);
                     segments.append({SegKind::Selector, {id}, hop});
@@ -4107,6 +4124,28 @@ namespace Configs {
             if (settings.spmode_vpn && bindDefaultInterface && !route.contains("auto_detect_interface")) route["auto_detect_interface"] = true;
 
             ctx.result->coreConfig["route"] = route;
+            resolveDpiRemotely(ctx);
+        }
+
+        // A bypass gets names from the system proxy, and the provider's resolver lies about blocked ones. The remote resolver goes
+        // through the bypass itself, which is a loop only when it is given by a name.
+        void resolveDpiRemotely(BuildContext &ctx) {
+            if (ctx.forTest || ctx.ent->type != "dpi") return;
+            bool found = false;
+            for (const auto &item : ctx.result->coreConfig["dns"].toObject()["servers"].toArray()) {
+                const auto server = item.toObject();
+                if (server["detour"].toString() != tags::proxy) continue;
+                if (QHostAddress(server["server"].toString()).isNull()) return;
+                found = true;
+            }
+            if (!found) return;
+            for (auto i = 0; i < ctx.outbounds.size(); ++i) {
+                auto object = ctx.outbounds[i].toObject();
+                if (object["tag"].toString() != tags::proxy || object["type"].toString() != "dpi" || object.contains("domain_resolver")) continue;
+                object["domain_resolver"] = QJsonObject{{"server", tags::dnsRemote}};
+                ctx.outbounds[i] = object;
+            }
+            ctx.result->coreConfig["outbounds"] = ctx.outbounds;
         }
 
         // -------------------------------------------------------- experimental

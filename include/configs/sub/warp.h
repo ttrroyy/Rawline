@@ -38,8 +38,9 @@ namespace Configs_network {
         [[nodiscard]] bool connected() const { return latencyMs >= 0 && error.isEmpty(); }
     };
     // Opens a real page through the WARP, directly (serverId -1) or behind the saved server. Blocking; never call on the UI thread.
+    // url: the page to open instead of the one from the settings; then nothing of Cloudflare is asked, so any profile will do.
     // sessionId names the check for CancelWarpCheck; a name that was cancelled once answers no more.
-    WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId, const QString &sessionId);
+    WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId, const QString &sessionId, const QString &url = {});
     QString NewWarpCheckSession();
     // Ends the checks of the session, running or still to come. Returns at once.
     void CancelWarpCheck(const QString &sessionId);

@@ -18,6 +18,7 @@ namespace {
     };
 
     bool ruTextEnglish = false;
+    QString ruTextLanguage = QStringLiteral("ru");
     QHash<QString, QString> ruTextExact;
     QList<Pattern> ruTextPatterns;
 
@@ -95,12 +96,20 @@ QString RuText(const QString &russian) {
     return russian;
 }
 
+QString RuTextLanguage() { return ruTextLanguage; }
+
 void InstallRuText(const QString &locale) {
     ruTextEnglish = !locale.startsWith(QStringLiteral("ru")) && !locale.startsWith(QStringLiteral("be"));
     if (!ruTextEnglish || !ruTextExact.isEmpty()) return;
+    ruTextLanguage = locale.isEmpty() ? QStringLiteral("en") : locale.section(u'_', 0, 0);
     QFile file(QStringLiteral(":/rutext/ru_en.json"));
     if (!file.open(QIODevice::ReadOnly)) return;
-    const auto entries = QJsonDocument::fromJson(file.readAll()).object();
+    auto entries = QJsonDocument::fromJson(file.readAll()).object();
+    // What the language's own dictionary lacks stays in English.
+    if (QFile own(QStringLiteral(":/rutext/ru_%1.json").arg(ruTextLanguage)); own.open(QIODevice::ReadOnly)) {
+        const auto lines = QJsonDocument::fromJson(own.readAll()).object();
+        for (auto it = lines.begin(); it != lines.end(); ++it) entries.insert(it.key(), it.value());
+    }
     for (auto it = entries.begin(); it != entries.end(); ++it) {
         ruTextExact.insert(it.key(), it.value().toString());
         if (it.key().contains(placeholder()) && hasCyrillic(it.key())) addPattern(it.key(), it.value().toString());

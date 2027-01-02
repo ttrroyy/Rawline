@@ -29,6 +29,8 @@ service LibcoreService {
   rpc WarpRegister(WarpRegisterRequest) returns (WarpRegisterResponse);
   rpc GenQuicSignature(GenQuicSignatureRequest) returns (GenQuicSignatureResponse);
 
+  rpc Dpi(DpiRequest) returns (DpiResponse);
+
   rpc InstallDashboard(InstallDashboardRequest) returns (ErrorResp);
   rpc InstallTor(InstallTorRequest) returns (ErrorResp);
   //
@@ -439,6 +441,15 @@ message WarpRegisterResponse {
   optional string peer_public_key = 8 [default = ""]; // wireguard: base64 x25519; masque: base64 SPKI DER (PEM armor stripped)
   optional string endpoint = 9 [default = ""];        // host:port (IPv6 bracketed)
   repeated int32 reserved = 10;                       // wireguard client_id bytes
+}
+
+// The screens of the DPI bypass: both sides in JSON, described in internal/dpi/api.go.
+message DpiRequest {
+  optional string json = 1 [default = ""];
+}
+
+message DpiResponse {
+  optional string json = 1 [default = ""];
 }
 
 message GenQuicSignatureRequest {

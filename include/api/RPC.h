@@ -100,6 +100,9 @@ namespace API {
 
         libcore::GenQuicSignatureResponse GenQuicSignature(bool *rpcOK, const QString &domain);
 
+        // One question of the DPI bypass screens, JSON in and out; core/internal/dpi/api.go describes them.
+        QJsonObject Dpi(const QJsonObject &request, int timeoutMs = 20000) const;
+
         QString InstallDashboard(bool *rpcOK, const QString &archivePath, const QString &targetDir) const;
 
         QString InstallTor(bool *rpcOK, const QString &archivePath, const QString &sha256) const;

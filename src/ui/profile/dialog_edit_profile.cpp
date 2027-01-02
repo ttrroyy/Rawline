@@ -1,4 +1,5 @@
 #include "include/ui/profile/dialog_edit_profile.h"
+#include "include/global/RuText.h"
 
 #include "include/configs/generate.h"
 
@@ -8,6 +9,7 @@
 #include "include/ui/profile/edit_chain.h"
 #include "include/ui/profile/edit_custom.h"
 #include "include/ui/profile/edit_direct.h"
+#include "include/ui/profile/edit_dpi.h"
 #include "include/ui/profile/edit_dnstt.h"
 #include "include/ui/profile/edit_extra_core.h"
 #include "include/ui/profile/edit_qwdtt.h"
@@ -128,6 +130,7 @@ EditorFactory editorFactory(const QString &type) {
         {"sudoku", makeEditor<EditSudoku>},
         {"ssh", makeEditor<EditSSH>},
         {"direct", makeEditor<EditDirect>},
+        {"dpi", makeEditor<EditDpi>},
         {"chain", makeEditor<EditChain>},
         {"autoselector", makeEditor<EditAutoSelector>},
         {"extracore", makeEditor<EditExtraCore>},
@@ -146,7 +149,7 @@ bool advancedType(const QString &type) {
 }
 
 bool hasServerAddress(const QString &type) {
-    static const QSet<QString> serverless = {"chain", "autoselector", "direct", "extracore", "tailscale", "netbird", "custom", "dnstt", "masterdns"};
+    static const QSet<QString> serverless = {"chain", "autoselector", "direct", "dpi", "extracore", "tailscale", "netbird", "custom", "dnstt", "masterdns"};
     return !serverless.contains(type) && !Configs::HasOwnServerFields(type);
 }
 
@@ -314,7 +317,7 @@ void DialogEditProfile::setupTypeList() {
     };
     const auto addType = [this, offered](const QString &t) {
         // The two VLESS engines are picked here, so only this list names the engine.
-        if (offered(t)) ui->type->addItem(t == "qwdtt" ? QStringLiteral("qWDTT") : t == "csqtt" ? QStringLiteral("CSQTT") : t == "mrtt" ? QStringLiteral("MRTT") : t == "wdttplus" ? QStringLiteral("TARVIS (WDTT Plus)") : t == "freeturn" ? QStringLiteral("FreeTurn") : t == "xrayvless" ? QStringLiteral("VLESS (Xray)") : Configs::dataManager->profilesRepo->NewProfile(t)->outbound->DisplayType(), t);
+        if (offered(t)) ui->type->addItem(t == "qwdtt" ? QStringLiteral("qWDTT") : t == "csqtt" ? QStringLiteral("CSQTT") : t == "mrtt" ? QStringLiteral("MRTT") : t == "wdttplus" ? QStringLiteral("TARVIS (WDTT Plus)") : t == "freeturn" ? QStringLiteral("FreeTurn") : t == "xrayvless" ? QStringLiteral("VLESS (Xray)") : t == "dpi" ? RuText("Обход DPI (zapret2, ByeDPI, Telegram)") : Configs::dataManager->profilesRepo->NewProfile(t)->outbound->DisplayType(), t);
     };
     for (const auto *t: {"qwdtt", "csqtt", "mrtt", "wdttplus", "freeturn", "openflux", "openfluxkey", "olcrtc", "masterdns", "cottendns", "soar", "vaydns", "dnstt", "slipstream", "s3bypass", "aivpn", "sstp", "autoselector", "socks", "http", "shadowsocks", "shadowsocksr", "trojan", "vmess", "vless", "xrayvless",
                          "hysteria", "tuic", "juicity", "naive", "trusttunnel", "anytls", "mieru", "snell",
@@ -322,6 +325,7 @@ void DialogEditProfile::setupTypeList() {
         addType(t);
     }
     addType("direct");
+    addType("dpi");
     addNamedType(tr("Custom (%1 outbound)").arg(software_core_name), Configs::Custom::CustomOutbound);
     addNamedType(tr("Custom (%1 config)").arg(software_core_name), Configs::Custom::CustomFullConfig);
     addNamedType(tr("Custom (Xray outbound)"), Configs::Custom::CustomXrayOutbound);
