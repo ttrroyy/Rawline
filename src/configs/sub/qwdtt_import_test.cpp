@@ -53,6 +53,9 @@
 #include "include/database/IpListsRepo.h"
 #include "include/database/IpScansRepo.h"
 #include <QDebug>
+
+int RunProfileFormatsTest(const QString &path); // profile_formats_test.cpp
+
 #include <QEventLoop>
 #include <QHostAddress>
 #include <QTemporaryDir>
@@ -641,6 +644,8 @@ int TestQwdttImport() {
     }
     check(SaveVKRelayPreviews(qEnvironmentVariable("RAWLINE_SEASONAL_PREVIEW_DIR")), "VK relay screenshots saved");
     check(SaveProviderRoutingPreviews(qEnvironmentVariable("RAWLINE_SEASONAL_PREVIEW_DIR")), "provider routing screenshots saved");
+    if (const auto formats = qEnvironmentVariable("RAWLINE_PROFILE_FORMATS"); !formats.isEmpty())
+        check(RunProfileFormatsTest(formats) == 0, "every protocol keeps its fields");
     const QByteArray android = "qwdtt://config?name=Main+%28demo%29&peer=203.0.113.10%3A56000&hashes=hash1%2Chash2&workers=9&port=9000&pass=a%2Bb+%26%25";
     const auto parse = [](const QByteArray &body) {
         QList<std::shared_ptr<Configs::Profile>> profiles;

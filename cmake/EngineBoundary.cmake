@@ -20,6 +20,7 @@ set(UI_INCLUDE_ALLOWLIST
         src/configs/sub/ProviderRouting.cpp
         # Rawline: the self-test drives import, editors and widgets together.
         src/configs/sub/qwdtt_import_test.cpp
+        src/configs/sub/profile_formats_test.cpp
 )
 
 set(LOWER_LAYER_REGEX "^(include|src)/(api|configs|database|global|scanner|stats|sys)/")

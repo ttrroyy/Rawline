@@ -571,6 +571,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           RAWLINE_SEASONAL_PREVIEW_DIR: ${{ runner.temp }}/seasonal-preview
+          RAWLINE_PROFILE_FORMATS: ${{ github.workspace }}/test/data/profile_formats.json
         run: '"$DEST/Rawline" --self-test-qwdtt-import'
       - name: Test DNS rules
         if: ${{ !inputs.skip_ui_tests && contains(matrix.platform, 'ubuntu') && matrix.qt_version == '6.2.0' }}

@@ -41,4 +41,50 @@ def patch_govpn(work, modfile=None, cwd=None):
         if text.count(original) != 1:
             raise ValueError(f"{protocol} underlay changed upstream")
         client.write_text(text.replace(original, replacement), encoding="utf-8", newline="\n")
+    answer_cookie(target / "protocols" / "ikev2" / "client.go")
     subprocess.check_call([go, "mod", "edit", f"-replace={MODULE}={target.as_posix()}", *([str(modfile)] if modfile else [])], cwd=cwd)
+
+
+def answer_cookie(client):
+    """A server with several unfinished logins answers the first message with a cookie to send back (RFC 7296 2.6)."""
+    text = client.read_text(encoding="utf-8")
+    first = "\tmessage1, err := marshalMessage(header, []payload{\n"
+    end = ("client.settings.ikeAddr.IP, client.settings.ikeAddr.Port)),\n\t})\n"
+           "\tif err != nil {\n\t\treturn nil, 0, err\n\t}\n"
+           "\tmessage2, from, err := client.exchange(ctx, message1, client.settings.ikeAddr, false, exchangeIKEInit, 0)\n"
+           "\tif err != nil {\n\t\treturn nil, 0, err\n\t}\n"
+           "\theader2, err := parseIKEHeader(message2)\n"
+           "\tif err != nil {\n\t\treturn nil, 0, err\n\t}\n")
+    if text.count(first) != 1 or text.count(end) != 1:
+        raise ValueError("ikev2 first message changed upstream")
+    text = text.replace(first, "\tinit := []payload{\n")
+    text = text.replace(end, end.replace("\t})\n", "\t}\n\tmessage1, err := marshalMessage(header, init)\n", 1) + """\
+\tfor tries := 0; header2.initiatorSPI == spi && header2.responderSPI == 0 && tries < 3; tries++ {
+\t\trefusal, err := parseMessagePayloads(message2, header2)
+\t\tif err != nil {
+\t\t\treturn nil, 0, err
+\t\t}
+\t\tif err := notifyError(refusal); err != nil {
+\t\t\treturn nil, 0, err
+\t\t}
+\t\tvar cookie []byte
+\t\tfor _, item := range refusal {
+\t\t\tif kind, data, ok := notifyType(item); ok && kind == 16390 && len(data) > 0 && len(data) <= 64 {
+\t\t\t\tcookie = append([]byte(nil), data...)
+\t\t\t}
+\t\t}
+\t\tif cookie == nil {
+\t\t\tbreak
+\t\t}
+\t\tif message1, err = marshalMessage(header, append([]payload{notifyPayload(16390, cookie)}, init...)); err != nil {
+\t\t\treturn nil, 0, err
+\t\t}
+\t\tif message2, from, err = client.exchange(ctx, message1, client.settings.ikeAddr, false, exchangeIKEInit, 0); err != nil {
+\t\t\treturn nil, 0, err
+\t\t}
+\t\tif header2, err = parseIKEHeader(message2); err != nil {
+\t\t\treturn nil, 0, err
+\t\t}
+\t}
+""")
+    client.write_text(text, encoding="utf-8", newline="\n")
