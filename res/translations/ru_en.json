@@ -1895,5 +1895,10 @@
 "Болгария (BG)": "Bulgaria (BG)",
 "Ирландия (IE)": "Ireland (IE)",
 "Австралия (AU)": "Australia (AU)",
-"WARP открылся через сервер «%1» не полностью или не перешёл на прямое подключение. Так бывает, если сервер не пропускает UDP, ваша сеть закрывает Cloudflare или сервер выходит на другой узел Cloudflare. Выберите другой сервер или снимите галку «Сменить регион через сервер».": "WARP did not open fully through the server “%1”, or did not move to a direct connection. This happens when the server does not pass UDP, your network blocks Cloudflare, or the server reaches another Cloudflare node. Choose another server or untick “Change the region through the server”."
+"WARP открылся через сервер «%1» не полностью или не перешёл на прямое подключение. Так бывает, если сервер не пропускает UDP, ваша сеть закрывает Cloudflare или сервер выходит на другой узел Cloudflare. Выберите другой сервер или снимите галку «Сменить регион через сервер».": "WARP did not open fully through the server “%1”, or did not move to a direct connection. This happens when the server does not pass UDP, your network blocks Cloudflare, or the server reaches another Cloudflare node. Choose another server or untick “Change the region through the server”.",
+"Спрашивать при подключении (???)": "Ask on connect (???)",
+"%1: не выбрана версия сервера. Подключите этот профиль кнопкой и выберите её в окне или укажите в его настройках.": "%1: the server version is not chosen. Connect this profile with the button and choose it in the window, or set it in the profile's settings.",
+"По ссылке не видно, с какой версией работает сервер, а между собой они несовместимы. Выберите версию: она сохранится в профиле и останется после обновления подписки.": "The link does not say which version the server runs, and the versions do not work with each other. Choose one: it is kept in the profile, also after a subscription update.",
+"Если подключение не пойдёт, смените версию в настройках профиля.": "If the connection does not work, change the version in the profile's settings.",
+"Подключить": "Connect"
 }

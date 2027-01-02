@@ -29,7 +29,7 @@ public:
     // Sanity over TCP/TLS: how the first bytes of the stream are written (off, light, medium, heavy).
     QString dpiSplit = "off";
     // The client the server speaks: "2.5.0" (2.5.x), "2.5.3" and "3.0.0" (csqttr), "2.6.0" (Sanity, DTLS keys
-    // bound to the password) or "2.1.9", the original device-bound protocol.
+    // bound to the password) or "2.1.9", the original device-bound protocol. Empty: the link did not say, ask on connect.
     QString version = "2.5.0";
     QString deviceID;
     // VK Teams instead of a VK account: the bridge takes TURN from a guest VK Teams call (qwdtt/turn_account.go).
@@ -46,9 +46,13 @@ public:
     QJsonObject ExportIdentity() override;
     QString ExportToLink() override;
     QString DisplayType() override {
-        const char *head = version == "2.1.9" ? "CSQTT 2.1.9 (" : version == "2.5.3" ? "csqttr 2.5.3 (" : version == "3.0.0" ? "csqttr 3.1 (" : version == "2.6.0" ? "Sanity (" : "CSQTT 2.5.0 (";
-        return QString::fromLatin1(head) + turnTransport.toUpper() + ")";
+        return VersionName(version) + " (" + turnTransport.toUpper() + ")";
     }
+    static const QList<ServerVersion> &Versions();
+    // The name on a profile: the protocol, then the version or the engine; "CSQTT ???" while it is unknown.
+    static QString VersionName(const QString &version);
+    QList<ServerVersion> UnknownVersion() const override { return version.isEmpty() ? Versions() : QList<ServerVersion>{}; }
+    void ChooseVersion(const QString &value) override { version = value; }
     SecurityInfo GetSecurity() override { return {"CSQTT " + srtpMode.toUpper(), "TURN " + turnTransport.toUpper(), SecurityLevel::Secure}; }
     QString Prepare();
     BuildResult Build() override;

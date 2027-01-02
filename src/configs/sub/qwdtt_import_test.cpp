@@ -1743,11 +1743,14 @@ proxies:
             auto *o = dynamic_cast<Configs::wdttplus *>(legacy.first()->outbound.get());
             check(o && o->server == "192.0.2.6" && o->server_port == 56000 && o->password == "secret" && o->hashes == QStringList{hash},
                   "plain WDTT link fields become the profile");
-            check(o && o->legacy && o->DisplayType() == "WDTT · qWDTT (WG)" && o->wgPort == 56001 && o->localPort == 9000, "a plain wdtt:// profile shows as WDTT and keeps its ports");
+            check(o && o->legacy && o->DisplayType() == "WDTT ???" && o->wgPort == 56001 && o->localPort == 9000, "a plain wdtt:// profile shows that its engine is unknown and keeps its ports");
+            check(o && o->UnknownVersion().size() == 2 && !o->Prepare().isEmpty(), "a WDTT profile without an engine asks for it instead of connecting");
             check(o && o->ExportToLink() == "wdtt://192.0.2.6:56000:56001:9000:secret:" + hash, "a WDTT profile is shared in its own link form");
             Configs::wdttplus stored;
             check(o && stored.ParseFromJson(o->ExportToJson()) && stored.legacy && stored.wgPort == 56001, "the WDTT mark survives storage");
-            check(stored.engine == "qwdtt" && stored.DisplayType() == "WDTT · qWDTT (WG)", "a WDTT link runs on qWDTT by default");
+            check(stored.engine.isEmpty() && stored.DisplayType() == "WDTT ???", "an engine not chosen yet stays unknown in storage");
+            stored.ChooseVersion("qwdtt");
+            check(stored.UnknownVersion().isEmpty() && stored.DisplayType() == "WDTT · qWDTT (WG)", "the chosen WDTT engine is shown on the profile");
             stored.engine = "wdttplus";
             Configs::wdttplus plusEngine;
             check(plusEngine.ParseFromJson(stored.ExportToJson()) && plusEngine.engine == "wdttplus", "the chosen WDTT Plus engine survives storage");
@@ -1764,6 +1767,25 @@ proxies:
             csq.version = "2.1.9";
             Configs::csqtt again;
             check(again.ParseFromJson(csq.ExportToJson()) && again.version == "2.1.9" && again.DisplayType() == "CSQTT 2.1.9 (UDP)", "the CSQTT version survives storage");
+            {
+                // A link that names no version: ??? on the profile, a question on connect, and the answer survives updates.
+                const auto bare = parse("csqtt://connect?v=2&host=203.0.113.7&peer=46000&password=s#node");
+                auto *unknown = bare.size() == 1 ? dynamic_cast<Configs::csqtt *>(bare.first()->outbound.get()) : nullptr;
+                check(unknown && unknown->version.isEmpty() && unknown->DisplayType() == "CSQTT ??? (UDP)" && unknown->UnknownVersion().size() == 5 && !unknown->Prepare().isEmpty(),
+                      "a CSQTT link without a version is imported as unknown");
+                if (unknown) {
+                    Configs::csqtt shared, kept;
+                    check(shared.ParseFromLink(unknown->ExportToLink()) && shared.version.isEmpty(), "an unknown CSQTT version is not shared as 2.5.0");
+                    check(kept.ParseFromJson(unknown->ExportToJson()) && kept.version.isEmpty(), "an unknown CSQTT version stays unknown in storage");
+                    auto old = unknown->ExportToJson(), fresh = old;
+                    old["_type"] = "csqtt"; old["csqtt_version"] = "2.6.0";
+                    check(Subscription::PreserveRelaySettings("csqtt", fresh, {old})["csqtt_version"] == "2.6.0", "the chosen CSQTT version survives a subscription update");
+                    old["csqtt_version"] = ""; fresh["csqtt_version"] = "3.0.0";
+                    check(Subscription::PreserveRelaySettings("csqtt", fresh, {old})["csqtt_version"] == "3.0.0", "a version the subscription names fills one never chosen");
+                    unknown->ChooseVersion("2.6.0");
+                    check(unknown->DisplayType() == "CSQTT Sanity (UDP)" && unknown->UnknownVersion().isEmpty(), "the chosen engine is shown after the protocol's name");
+                }
+            }
             auto bad = csq.ExportToJson(); bad["csqtt_version"] = "3.0";
             check(!again.ParseFromJson(bad), "an unknown CSQTT version is refused");
         }
@@ -2775,7 +2797,7 @@ proxies:
             const auto keptTurn = Subscription::PreserveRelaySettings("freeturn", {{"name", "N"}, {"server", "192.0.2.9"}, {"server_port", 57000}, {"threads", 12}, {"relay_transport", "tcp"}}, {oldTurn});
             check(keptTurn["threads"] == 24 && keptTurn["relay_transport"] == "udp" && keptTurn["server"] == "192.0.2.9", "a FreeTurn update keeps the user's threads and transport, not the old server");
             // The links swg-panel writes: a 2.1 server names its generation, the newer keys mean CSQTT 2.6.
-            for (const auto &[rest, version, teams] : {std::tuple{QString(), "2.5.0", false}, std::tuple{QString("&mcrf_generation=1"), "2.1.9", false},
+            for (const auto &[rest, version, teams] : {std::tuple{QString(), "", false}, std::tuple{QString("&mcrf_generation=1"), "2.1.9", false},
                                                        std::tuple{QString("&calls=server&teams=https%3A%2F%2Fteams.example%2Fa"), "2.6.0", true},
                                                        std::tuple{QString("&hashes=0123456789abcdef-hash1&calls=hashes&teams=x&prov=dion"), "2.6.0", false}}) {
                 const auto text = "csqtt://connect?v=2&host=192.0.2.1&peer=46000&password=secret" + rest;

@@ -146,6 +146,8 @@ public:
 
     // User start actions only: in select mode the profile becomes the pick. Engine restarts call the ConnectionManager directly.
     void profile_start(int _id = -1);
+    // Asks for the version of the servers whose link did not say; false when the user closes the window.
+    bool chooseServerVersions(int profileId);
 
     void profile_stop(bool crash = false, bool block = false, bool manual = false, bool interactive = true);
 

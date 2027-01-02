@@ -440,6 +440,8 @@ set(PROJECT_SOURCES
         src/ui/profile/edit_openflux.cpp
         include/ui/profile/edit_openflux.h
         include/configs/outbounds/csqtt.h
+        src/ui/profile/dialog_server_version.cpp
+        include/ui/profile/dialog_server_version.h
         src/ui/profile/edit_csqtt.cpp
         include/ui/profile/edit_csqtt.h
         include/configs/outbounds/wdttplus.h

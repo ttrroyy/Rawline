@@ -3,6 +3,9 @@
 #include "include/database/GroupsRepo.h"
 #include "include/database/ProfilesRepo.h"
 #include "include/engine/connection/ConnectionManager.h"
+#include "include/configs/outbounds/native.h"
+#include "include/global/RuText.h"
+#include "include/ui/profile/dialog_server_version.h"
 
 int MainWindow::get_profile_to_start() {
     const auto ents = get_now_selected_list();
@@ -31,6 +34,21 @@ int MainWindow::get_profile_to_start() {
     return -1;
 }
 
+bool MainWindow::chooseServerVersions(int profileId) {
+    for (const auto &ent : Configs::ProfilesWithoutVersion(profileId)) {
+        DialogServerVersion dialog(ent->outbound->name, ent->outbound->UnknownVersion(), isVisible() ? this : nullptr);
+        if (dialog.exec() != QDialog::Accepted) return false;
+        // A subscription update may have replaced the profile while the window was open.
+        const auto current = Configs::dataManager->profilesRepo->GetProfile(ent->id);
+        if (!current || !current->outbound) return false;
+        if (current->outbound->UnknownVersion().isEmpty()) continue;
+        current->outbound->ChooseVersion(dialog.version());
+        if (!Configs::dataManager->profilesRepo->Save(current)) return false;
+        refresh_proxy_list({current->id});
+    }
+    return true;
+}
+
 void MainWindow::profile_start(int _id) {
     if (_id < 0) _id = get_profile_to_start();
     if (select_mode && !Configs::dataManager->settingsRepo->prepare_exit && _id >= 0 &&
@@ -38,6 +56,7 @@ void MainWindow::profile_start(int _id) {
         finish_select_mode(_id);
         return;
     }
+    if (_id >= 0 && !Configs::dataManager->settingsRepo->prepare_exit && !chooseServerVersions(_id)) return;
     connection()->start(StartRequest{_id});
 }
 

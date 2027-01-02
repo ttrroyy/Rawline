@@ -154,8 +154,13 @@ func newIPsec(ctx context.Context, protocol, tag string, options ipsecOptions) (
 			options.ServerPort = 500
 		}
 		start = func(ctx context.Context, server string) (*govpn.Session, error) {
-			return l2tp.NewClient(l2tp.Config{Server: server, IKEPort: int(options.ServerPort),
+			session, err := l2tp.NewClient(l2tp.Config{Server: server, IKEPort: int(options.ServerPort),
 				PSK: options.PSK, Username: options.Username, Password: options.Password, OpenUnderlay: openUnderlay}).Start(ctx)
+			// With another key the two sides read noise in each other's messages.
+			if err != nil && strings.Contains(err.Error(), "ikev1: decrypt") {
+				return nil, errors.New("the server did not accept the IPsec pre-shared key")
+			}
+			return session, err
 		}
 	} else {
 		if (options.PSK == "" && (options.Username == "" || options.Password == "")) ||

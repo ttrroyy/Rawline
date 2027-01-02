@@ -1069,9 +1069,7 @@
    "server": "vpn.example.com",
    "server_port": 56000,
    "provider": "vk",
-   "links": [
-    "https://vk.com/call/join/test_hash_123456789"
-   ],
+   "links": "https://vk.com/call/join/test_hash_123456789",
    "threads": 4,
    "streams_per_cred": 2,
    "relay_transport": "tcp",
@@ -1205,6 +1203,214 @@
    "resolvers": [
     "192.0.2.53:5353"
    ]
+  }
+ },
+ {
+  "name": "xray xhttp tls",
+  "profile": {
+   "tag": "Дом 1",
+   "protocol": "vless",
+   "settings": {
+    "address": "vpn.example.com",
+    "port": 443,
+    "id": "11111111-2222-4333-8444-555555555555",
+    "encryption": "none"
+   },
+   "streamSettings": {
+    "network": "xhttp",
+    "security": "tls",
+    "tlsSettings": {
+     "serverName": "a.example.com",
+     "fingerprint": "chrome",
+     "alpn": [
+      "h2"
+     ]
+    },
+    "xhttpSettings": {
+     "host": "b.example.com",
+     "path": "/x",
+     "mode": "packet-up",
+     "extra": {
+      "headers": {
+       "X-A": "b"
+      },
+      "scMaxEachPostBytes": "1000000",
+      "xmux": {
+       "maxConcurrency": "16-32"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "xray xhttp h3",
+  "profile": {
+   "tag": "Дом 1",
+   "protocol": "vless",
+   "settings": {
+    "address": "vpn.example.com",
+    "port": 443,
+    "id": "11111111-2222-4333-8444-555555555555",
+    "encryption": "none"
+   },
+   "streamSettings": {
+    "network": "xhttp",
+    "security": "tls",
+    "tlsSettings": {
+     "serverName": "a.example.com",
+     "fingerprint": "chrome",
+     "alpn": [
+      "h3"
+     ]
+    },
+    "xhttpSettings": {
+     "path": "/x",
+     "mode": "stream-one"
+    }
+   }
+  }
+ },
+ {
+  "name": "xray reality vision",
+  "profile": {
+   "tag": "Дом 1",
+   "protocol": "vless",
+   "settings": {
+    "address": "vpn.example.com",
+    "port": 443,
+    "id": "11111111-2222-4333-8444-555555555555",
+    "encryption": "none",
+    "flow": "xtls-rprx-vision"
+   },
+   "streamSettings": {
+    "network": "raw",
+    "security": "reality",
+    "realitySettings": {
+     "serverName": "a.example.com",
+     "fingerprint": "chrome",
+     "password": "SbVKOEMjK0sIlbwg4akyBg5mL5KZwwB-ed4eEE7YnRc",
+     "shortId": "ab",
+     "spiderX": "/"
+    }
+   }
+  }
+ },
+ {
+  "name": "xray ws",
+  "profile": {
+   "tag": "Дом 1",
+   "protocol": "vless",
+   "settings": {
+    "address": "vpn.example.com",
+    "port": 443,
+    "id": "11111111-2222-4333-8444-555555555555",
+    "encryption": "none"
+   },
+   "streamSettings": {
+    "network": "ws",
+    "security": "tls",
+    "tlsSettings": {
+     "serverName": "a.example.com",
+     "fingerprint": "chrome",
+     "alpn": [
+      "h2"
+     ]
+    },
+    "wsSettings": {
+     "host": "b.example.com",
+     "path": "/w"
+    }
+   }
+  }
+ },
+ {
+  "name": "xray grpc",
+  "profile": {
+   "tag": "Дом 1",
+   "protocol": "vless",
+   "settings": {
+    "address": "vpn.example.com",
+    "port": 443,
+    "id": "11111111-2222-4333-8444-555555555555",
+    "encryption": "none"
+   },
+   "streamSettings": {
+    "network": "grpc",
+    "security": "tls",
+    "tlsSettings": {
+     "serverName": "a.example.com",
+     "fingerprint": "chrome",
+     "alpn": [
+      "h2"
+     ]
+    },
+    "grpcSettings": {
+     "serviceName": "svc",
+     "authority": "b.example.com"
+    }
+   }
+  }
+ },
+ {
+  "name": "xray mkcp",
+  "profile": {
+   "tag": "Дом 1",
+   "protocol": "vless",
+   "settings": {
+    "address": "vpn.example.com",
+    "port": 443,
+    "id": "11111111-2222-4333-8444-555555555555",
+    "encryption": "none"
+   },
+   "streamSettings": {
+    "network": "kcp",
+    "security": "none",
+    "kcpSettings": {
+     "mtu": 1350
+    }
+   }
+  }
+ },
+ {
+  "name": "aivpn",
+  "profile": {
+   "type": "aivpn",
+   "name": "Дом 1",
+   "key": "aivpn://eyJzIjogInZwbi5leGFtcGxlLmNvbTo0NDMiLCAiayI6ICJZTnFIYmZCUUthR3Z6ZWZTU2JzR3AwRGR2M1RsY3MySnJKMWxudjlaZEY4PSIsICJwIjogIllOcUhiZkJRS2FHdnplZlNTYnNHcDBEZHYzVGxjczJKckoxbG52OVpkRjg9IiwgImkiOiAiMTAuMC4wLjIifQ",
+   "mask": "quic_https_v2",
+   "polymorphic": true,
+   "adaptive_level": 2,
+   "dns": "1.1.1.1,8.8.8.8"
+  }
+ },
+ {
+  "name": "cottendns",
+  "profile": {
+   "type": "cottendns",
+   "name": "Дом 1",
+   "domain": "v.example.com",
+   "mkey": "abcdef1234",
+   "encryption": 2,
+   "resolvers": [
+    "192.0.2.53:5353"
+   ]
+  }
+ },
+ {
+  "name": "soar",
+  "profile": {
+   "type": "soar",
+   "name": "Дом 1",
+   "domain": "s.example.com",
+   "pubkey": "YNqHbfBQKaGvzefSSbsGp0Ddv3Tlcs2JrJ1lnv9ZdF8=",
+   "resolvers": [
+    "192.0.2.53:5353"
+   ],
+   "soar": {
+    "discovery": true,
+    "country": "IR"
+   }
   }
  }
 ]

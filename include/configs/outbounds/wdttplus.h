@@ -27,6 +27,7 @@ public:
     int localPort = 9000;
     bool legacy = false;
     // A plain WDTT link names no client: "wdttplus" (original WDTT protocol) or "qwdtt" for servers that speak its WRAP.
+    // Empty: the link did not say, ask on connect.
     QString engine = "qwdtt";
     // qWDTT engine only.
     QString mode = "wg";
@@ -53,7 +54,15 @@ public:
     QString ExportToLink() override;
     QString DisplayType() override {
         if (!legacy) return "TARVIS (WDTT Plus)";
+        if (engine.isEmpty()) return "WDTT ???";
         return engine == "qwdtt" ? QString("WDTT · qWDTT (") + (mode == "raw" ? "RAW" : "WG") + ")" : "TARVIS (WDTT Plus)";
+    }
+    QList<ServerVersion> UnknownVersion() const override {
+        return legacy && engine.isEmpty() ? QList<ServerVersion>{{"qwdtt", "qWDTT"}, {"wdttplus", "TARVIS (WDTT Plus)"}} : QList<ServerVersion>{};
+    }
+    void ChooseVersion(const QString &value) override {
+        engine = value;
+        if (engine == "wdttplus") hashes = hashes.mid(0, 4);
     }
     SecurityInfo GetSecurity() override { return {"DTLS", "TURN", SecurityLevel::Secure}; }
     QString Prepare();

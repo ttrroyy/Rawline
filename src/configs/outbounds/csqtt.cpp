@@ -1,5 +1,6 @@
 #include "include/global/RuText.h"
 #include "include/configs/outbounds/csqtt.h"
+#include "include/configs/outbounds/native.h"
 #include "include/configs/RelayImportDefaults.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "include/global/Configs.hpp"
@@ -44,6 +45,15 @@ csqtt::csqtt() {
     // New profiles follow the default hash source of the VK binding, as qWDTT profiles do.
     if (dataManager) { const auto *settings = dataManager->settingsRepo.get(); hashSource = settings->vk_relay_linked ? settings->qwdtt_hash_source : "manual"; autoHashCount = qBound(1, settings->qwdtt_auto_hash_count, 4); }
 }
+const QList<outbound::ServerVersion> &csqtt::Versions() {
+    static const QList<ServerVersion> versions{{"2.5.0", "CSQTT 2.5.0"}, {"2.1.9", "CSQTT 2.1.9"}, {"3.0.0", "csqttr 3.1"}, {"2.5.3", "csqttr 2.5.3"}, {"2.6.0", "Sanity"}};
+    return versions;
+}
+QString csqtt::VersionName(const QString &version) {
+    for (const auto &known : Versions())
+        if (known.value == version) return known.label.startsWith("CSQTT") ? known.label : "CSQTT " + known.label;
+    return QStringLiteral("CSQTT ???");
+}
 QStringList csqtt::NormalizeHashes(const QStringList &input) {
     QStringList result;
     for (const auto &item : input) {
@@ -54,7 +64,10 @@ QStringList csqtt::NormalizeHashes(const QStringList &input) {
     return result;
 }
 bool csqtt::ParseFromJson(const QJsonObject &source) {
-    const auto object = RelayImportDefaults::Apply("csqtt", source);
+    auto named = source;
+    // A shared profile whose sender never chose a version names none: this device's import default applies.
+    if (RelayImportDefaults::Importing() && named["csqtt_version"].toString().isEmpty()) named.remove("csqtt_version");
+    const auto object = RelayImportDefaults::Apply("csqtt", named);
     if (object["type"].toString() != "csqtt") return false;
     outbound::ParseFromJson(object);
     password = object["password"].toString();
@@ -95,7 +108,7 @@ bool csqtt::ParseFromJson(const QJsonObject &source) {
         && vkAccessToken.size() <= 4096 && !vkAccessToken.contains(QRegularExpression("[\\s\\x00-\\x1f\\x7f]"))
         && (vkAnonPath == "vkcalls" || vkAnonPath == "legacy" || vkAnonPath == "auto_js")
         && (captchaMode == "auto" || captchaMode == "wv" || captchaMode == "rjs")
-        && (version == "2.5.0" || version == "2.5.3" || version == "3.0.0" || version == "2.6.0" || version == "2.1.9")
+        && (version.isEmpty() || version == "2.5.0" || version == "2.5.3" || version == "3.0.0" || version == "2.6.0" || version == "2.1.9")
         && (dpiSplit == "off" || dpiSplit == "light" || dpiSplit == "medium" || dpiSplit == "heavy");
 }
 bool csqtt::ParseFromLink(const QString &link) {
@@ -179,6 +192,8 @@ bool csqtt::ParseFromLink(const QString &link) {
     }
     const auto host = object["server"].toString(), secret = object["password"].toString();
     if (host.isEmpty() || secret.isEmpty() || (host+secret).contains(QRegularExpression("\\s"))) return false;
+    // A link that names no version does not mean 2.5.0: the same form is written for every engine.
+    if (!object.contains("csqtt_version") && !RelayImportDefaults::Importing()) object["csqtt_version"] = QString();
     return ParseFromJson(object);
 }
 QJsonObject csqtt::ExportToJson() {
@@ -198,12 +213,13 @@ QString csqtt::ExportToLink() {
     QStringList encoded; if (hashSource != "auto_js") for (const auto &hash : hashes) encoded.append(encode(hash));
     if (!encoded.isEmpty()) result += "&hashes="+encoded.join('+');
     else if (hashSource == "auto_js" && !vkAccessToken.isEmpty()) result += "&token=" + encode(vkAccessToken);
-    // Always: the receiver fills a missing version with its own import default.
-    result += "&csqtt_version=" + encode(version);
+    // Always when known: the receiver fills a missing version with its own import default, or asks.
+    if (!version.isEmpty()) result += "&csqtt_version=" + encode(version);
     if (!name.isEmpty()) result += "&name="+encode(name);
     return csqttSharePayload(result.mid(8), true);
 }
 QString csqtt::Prepare() {
+    if (version.isEmpty()) return VersionNotChosen("CSQTT");
     hashes = NormalizeHashes(hashes);
     // An imported profile that brings its own VK token (Auto JS) or call hashes connects with them, as before 1.2.0
     // (RawlineMobile#43). The account lab is used when the profile names a lab account or brings neither.

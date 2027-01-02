@@ -21,6 +21,8 @@ QList<Option> csqttFingerprintOptions() {
 QList<Option> srtpOptions() {
     return {{"auto", RuText("Автоматически")}, {"wrap", "WRAP-SRTP"}, {"dtls", "DTLS-SRTP"}};
 }
+// A link of these protocols does not say which engine its server runs: the profile shows ??? and asks once.
+QString askOnConnect() { return RuText("Спрашивать при подключении (???)"); }
 QList<Option> numberOptions(std::initializer_list<int> values) {
     QList<Option> options;
     for (const int value : values) options.append({value, QString::number(value)});
@@ -92,7 +94,7 @@ const QList<Protocol> &Protocols() {
         }},
         {"wdttplus", QStringLiteral("TARVIS (WDTT Plus)"), {
             {"prefer_teams", RuText("Вход"), teamsOptions(), false, {"prefer_max"}, {}},
-            {"engine", RuText("Движок"), {{"qwdtt", "qWDTT"}, {"wdttplus", QStringLiteral("TARVIS (WDTT Plus)")}}, "qwdtt", {},
+            {"engine", RuText("Движок"), {{"", askOnConnect()}, {"qwdtt", "qWDTT"}, {"wdttplus", QStringLiteral("TARVIS (WDTT Plus)")}}, "", {},
                 RuText("Для ссылок wdtt:// старого формата")},
             {"mode", RuText("Режим qWDTT"), {{"wg", "WG"}, {"raw", "RAW"}}, "wg", {}, RuText("Когда профиль работает на движке qWDTT")},
             {"captcha_mode", RuText("Обработка капчи"), captchaOptions(), "auto", {}, {}},
@@ -117,7 +119,7 @@ const QList<Protocol> &Protocols() {
             {"obfs", RuText("Обфускация"), {{"unified", RuText("Аудио + видео")}, {"audio", RuText("Аудио")}, {"video", RuText("Видео")}}, "unified", {}, {}},
             {"captcha_mode", RuText("Обработка капчи"), captchaOptions(), "auto", {}, {}},
             {"fingerprint", RuText("Отпечаток TLS"), csqttFingerprintOptions(), "firefox", {}, {}},
-            {"csqtt_version", RuText("Движок"), {{"2.5.0", "CSQTT 2.5.0"}, {"2.1.9", "CSQTT 2.1.9"}, {"3.0.0", "csqttr 3.1"}, {"2.5.3", "csqttr 2.5.3"}, {"2.6.0", "Sanity"}}, "2.5.0", {},
+            {"csqtt_version", RuText("Движок"), {{"", askOnConnect()}, {"2.5.0", "CSQTT 2.5.0"}, {"2.1.9", "CSQTT 2.1.9"}, {"3.0.0", "csqttr 3.1"}, {"2.5.3", "csqttr 2.5.3"}, {"2.6.0", "Sanity"}}, "", {},
                 RuText("Если ссылка не называет движок")},
             {"workers", RuText("Потоки"), numberOptions({5, 10, 20, 30, 40, 50, 100}), 10, {}, {}},
             {"dpi_split", RuText("Дробление TCP/TLS"), {{"off", RuText("Выключено")}, {"light", RuText("Лёгкое")},
@@ -153,7 +155,12 @@ const Protocol *Find(const QString &kind) {
 QJsonValue Value(const QString &kind, const QString &key) {
     const auto *f = field(kind, key);
     if (!f) return {};
-    const QJsonValue chosen = stored().value(kind).toObject().value(key);
+    const auto set = stored().value(kind).toObject();
+    const QJsonValue chosen = set.value(key);
+    // Before the client could ask, every saved set carried the then built-in version, chosen or not.
+    const bool neverAsked = !set.value("version_asks").toBool() &&
+        ((kind == "csqtt" && key == "csqtt_version" && chosen == QJsonValue("2.5.0")) || (kind == "wdttplus" && key == "engine" && chosen == QJsonValue("qwdtt")));
+    if (neverAsked) return f->builtin;
     if (offered(*f, chosen)) return chosen;
     if (const auto earlier = legacy(kind, key); offered(*f, earlier)) return earlier;
     return f->builtin;
@@ -179,6 +186,7 @@ void Store(const QString &kind, const QJsonObject &values) {
         set[f.key] = value;
         storeLegacy(kind, f.key, value);
     }
+    if (kind == "csqtt" || kind == "wdttplus") set["version_asks"] = true;
     all[kind] = set;
     dataManager->settingsRepo->relay_import_defaults = QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
     dataManager->settingsRepo->Save();

@@ -12,6 +12,11 @@
 #include "include/configs/outbounds/sstp.h"
 #include "include/configs/outbounds/freeturn.h"
 #include "include/configs/outbounds/mrtt.h"
+#include "include/configs/outbounds/chain.h"
+#include "include/database/GroupsRepo.h"
+#include "include/database/ProfilesRepo.h"
+#include "include/global/Configs.hpp"
+#include "include/global/RuText.h"
 #include <QCoreApplication>
 #include <QSet>
 
@@ -43,6 +48,27 @@ QString NativeStageText(const QString &line) {
     if (line.contains("Креды OK") || line.contains("Первые креды") || line.contains("[WRAP]") || line.contains("[TURN]")) return text("Connecting via TURN");
     if (line.contains("Запрос кредов", Qt::CaseInsensitive) || line.contains("VK Auth") || line.contains("Smart Captcha решена")) return text("Getting TURN credentials");
     return {};
+}
+
+QString VersionNotChosen(const QString &protocol) {
+    return RuText("%1: не выбрана версия сервера. Подключите этот профиль кнопкой и выберите её в окне или укажите в его настройках.").arg(protocol);
+}
+
+QList<std::shared_ptr<Profile>> ProfilesWithoutVersion(int profileId) {
+    QList<std::shared_ptr<Profile>> missing;
+    const auto add = [&missing](int id) {
+        const auto ent = dataManager->profilesRepo->GetProfile(id);
+        if (ent && ent->outbound && !ent->outbound->UnknownVersion().isEmpty()) missing.append(ent);
+        return ent;
+    };
+    const auto ent = add(profileId);
+    if (!ent) return missing;
+    if (const auto *chain = ent->type == "chain" ? ent->Chain() : nullptr)
+        for (const int id : chain->list) add(id);
+    if (const auto group = dataManager->groupsRepo->GetGroup(ent->gid))
+        for (const int id : {group->front_proxy_id, group->landing_proxy_id})
+            if (id >= 0 && id != profileId) add(id);
+    return missing;
 }
 
 QString PrepareNativeTransport(extracore *outbound) {

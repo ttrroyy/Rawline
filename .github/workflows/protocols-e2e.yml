@@ -1,0 +1,44 @@
+name: Protocols E2E (manual)
+# The packaged Linux build against our own test servers, one of every protocol: a page, a file and UDP through each.
+# Their profiles, made by the script that starts the servers, are a secret. Started by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: "Rawline release run whose Linux build to take"
+        required: true
+        type: string
+      only:
+        description: "Parts of the names to check, by commas; empty for all"
+        default: ""
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Take the packaged build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
+        run: |
+          # By its full name: the package of the common files ends the same way.
+          gh run download "$RUN" -n "Rawline-$(gh run view "$RUN" --json headSha -q .headSha)-linux-amd64" -D build
+          tar xzf build/artifacts.tgz
+      - name: Libraries a desktop has and a bare server lacks
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libgl1 libegl1 libopengl0 libglx0 libxkbcommon0 libxkbcommon-x11-0 \
+            libfontconfig1 libfreetype6 libdbus-1-3 libglib2.0-0t64 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 \
+            libxcb-xinerama0 libxcb-randr0 libxcb-render-util0 libxcb-image0 libxcb-xkb1 > /dev/null
+      - name: Every protocol
+        env:
+          E2E_PROTOCOLS: ${{ secrets.E2E_PROTOCOLS }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages cryptography==46.0.3
+          RAWLINE_DIR="$PWD/deployment/linux-amd64" python3 script/ci/protocols_e2e.py

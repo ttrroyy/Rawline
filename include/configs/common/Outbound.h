@@ -192,6 +192,12 @@ namespace Configs
 
         virtual bool ServerAddressOptional() { return false; }
 
+        // What the server of this profile may speak, when its link could not say and nobody has chosen: the versions
+        // share one link format but do not work with each other. Empty when the profile knows.
+        struct ServerVersion { QString value, label; };
+        virtual QList<ServerVersion> UnknownVersion() const { return {}; }
+        virtual void ChooseVersion(const QString &) {}
+
         QString ExportJsonLink(bool stripMetadata = false) {
             auto json = ExportToJson();
             // Names an account of this installation; its service stays (prefer_teams, prefer_max, provider).

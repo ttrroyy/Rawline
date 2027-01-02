@@ -1,5 +1,6 @@
 #include "include/global/RuText.h"
 #include "include/configs/outbounds/wdttplus.h"
+#include "include/configs/outbounds/native.h"
 #include "include/configs/RelayImportDefaults.h"
 #include "include/configs/outbounds/qwdtt.h"
 #include "include/global/Configs.hpp"
@@ -63,7 +64,10 @@ QString wdttplus::DeviceInfo() {
 }
 
 bool wdttplus::ParseFromJson(const QJsonObject &source) {
-    const auto object = RelayImportDefaults::Apply("wdttplus", source);
+    auto named = source;
+    // As for CSQTT: a plain wdtt:// profile shared before its engine was chosen takes this device's import default.
+    if (RelayImportDefaults::Importing() && named["engine"].toString().isEmpty()) named.remove("engine");
+    const auto object = RelayImportDefaults::Apply("wdttplus", named);
     if (object["type"].toString() != "wdttplus") return false;
     outbound::ParseFromJson(object);
     preferTeams = object["prefer_teams"].toBool();
@@ -84,7 +88,7 @@ bool wdttplus::ParseFromJson(const QJsonObject &source) {
     legacy = object["legacy"].toBool(false);
     engine = object["engine"].toString("qwdtt");
     // WDTT Plus takes four calls; a legacy wdtt:// profile on the qWDTT engine keeps up to six, as on Android.
-    hashes = hashes.mid(0, legacy && engine == "qwdtt" ? 6 : 4);
+    hashes = hashes.mid(0, legacy && engine != "wdttplus" ? 6 : 4);
     mode = object["mode"].toString(dataManager ? dataManager->settingsRepo->relay_default_wdttplus_mode : QStringLiteral("wg"));
     rawPort = object["raw_port"].toInt(56003);
     workers = NormalizeWorkers(object["workers"].toInt(18), maxWorkers);
@@ -97,7 +101,7 @@ bool wdttplus::ParseFromJson(const QJsonObject &source) {
     clientIds = object["client_ids"].toString("6287487,8202606");
     if (!object["device_id"].toString().isEmpty()) deviceID = object["device_id"].toString();
     return !server.isEmpty() && wdttValidPort(server_port) && wdttValidPort(wgPort) && wdttValidPort(localPort) && wdttValidPort(rawPort)
-        && (engine == "wdttplus" || engine == "qwdtt") && (mode == "wg" || mode == "raw")
+        && (engine == "wdttplus" || engine == "qwdtt" || engine.isEmpty()) && (mode == "wg" || mode == "raw")
         && (captchaMode == "auto" || captchaMode == "wv" || captchaMode == "rjs") && ValidTurnSni(turnSni)
         && QStringList{"firefox","chrome","safari","ios","android","random"}.contains(fingerprint)
         && QRegularExpression("^[0-9]+(?:,[0-9]+){0,15}$").match(clientIds).hasMatch();
@@ -120,6 +124,7 @@ bool wdttplus::ParseFromLink(const QString &link) {
         QJsonObject object{{"type", "wdttplus"}, {"legacy", true}, {"server", text({"ip", "add"})}, {"server_port", dtls}, {"wg_port", dtls + 1},
             {"local_port", 9000}, {"password", text({"pass", "id"})}, {"hashes", text({"hash"})}, {"tag", text({"name", "ps", "vpn"})}};
         if (const auto did = text({"did"}); !did.isEmpty()) object["device_id"] = did;
+        if (!RelayImportDefaults::Importing()) object["engine"] = QString();
         return ParseFromJson(object);
     }
     if (!value.startsWith("connect?", Qt::CaseInsensitive)) {
@@ -131,8 +136,10 @@ bool wdttplus::ParseFromLink(const QString &link) {
         bool dtlsOK, wgOK, localOK;
         const int dtls = parts[1].toInt(&dtlsOK), wg = parts[2].toInt(&wgOK), local = parts[3].toInt(&localOK);
         if (!dtlsOK || !wgOK || !localOK || parts[0].isEmpty() || parts[4].isEmpty()) return false;
-        return ParseFromJson({{"type", "wdttplus"}, {"legacy", true}, {"server", parts[0]}, {"server_port", dtls}, {"wg_port", wg ? wg : dtls + 1},
-            {"local_port", local ? local : 9000}, {"password", wdttDecode(parts[4])}, {"hashes", parts.size() == 6 ? wdttDecode(parts[5]) : QString()}, {"tag", label}});
+        QJsonObject object{{"type", "wdttplus"}, {"legacy", true}, {"server", parts[0]}, {"server_port", dtls}, {"wg_port", wg ? wg : dtls + 1},
+            {"local_port", local ? local : 9000}, {"password", wdttDecode(parts[4])}, {"hashes", parts.size() == 6 ? wdttDecode(parts[5]) : QString()}, {"tag", label}};
+        if (!RelayImportDefaults::Importing()) object["engine"] = QString();
+        return ParseFromJson(object);
     }
     // wdtt://connect?v=1&host&dtls&wg&local&password&hashes[&name][&max_workers], as its TransferCodec builds it.
     QString label;
@@ -191,7 +198,7 @@ QJsonObject wdttplus::ExportToJson() {
     if (maxWorkers > 0) object["max_workers"] = maxWorkers;
     if (legacy) object["legacy"] = true;
     if (legacy) object["engine"] = engine;
-    if (legacy && engine == "qwdtt") { object["mode"] = mode; object["raw_port"] = rawPort; }
+    if (legacy && engine != "wdttplus") { object["mode"] = mode; object["raw_port"] = rawPort; }
     object["tcp_only"] = tcpOnly; object["turn_sni"] = turnSni;
     object["rt_masque"] = rtMasque; object["rt_masque_server_bootstrap"] = rtMasqueServerBootstrap;
     object["fingerprint"] = fingerprint; object["client_ids"] = clientIds; object["vkcalls_preflight"] = vkCallsPreflight;
@@ -218,6 +225,7 @@ QString wdttplus::ExportToLink() {
 
 QString wdttplus::Prepare() {
     qwdttEngine.reset();
+    if (legacy && engine.isEmpty()) return VersionNotChosen("WDTT");
     if (legacy && engine == "qwdtt") {
         // The same server, password and hashes through the qWDTT client.
         auto object = ExportToJson();

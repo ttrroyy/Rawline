@@ -67,7 +67,7 @@ int RunProfileFormatsTest(const QString &path) {
         const auto text = QJsonDocument(source).toJson(QJsonDocument::Compact);
         const auto read = parse("rawline://add/" + text.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
         if (read.size() != 1) { fail(QString("import gave %1 profiles").arg(read.size())); continue; }
-        const auto profile = read.first();
+        auto profile = read.first();
         const auto stored = profile->outbound->ExportToJson();
         if (profile->outbound->name != QStringLiteral("Дом 1")) fail("name " + profile->outbound->name);
         for (const auto &line : lost(source, stored, false)) fail("import " + line);

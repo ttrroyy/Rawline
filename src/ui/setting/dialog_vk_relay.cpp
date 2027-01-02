@@ -76,6 +76,8 @@ QString normalizedRelayLink(QString link, const QJsonObject &server) {
     if (link.startsWith("csqtt://connect?", Qt::CaseInsensitive)) {
         Configs::csqtt profile;
         if (profile.ParseFromLink(link)) {
+            // What the installer sets up (v2.5.0-legacy); its own link does not say so.
+            if (profile.version.isEmpty()) profile.version = "2.5.0";
             const auto encrypted = profile.ExportToLink();
             if (!encrypted.isEmpty()) return encrypted;
         }

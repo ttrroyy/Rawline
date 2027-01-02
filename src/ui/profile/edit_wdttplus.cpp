@@ -30,6 +30,7 @@ EditWdttPlus::EditWdttPlus(QWidget *parent) : QWidget(parent) {
     form->addRow(tr("Password"), password);
     engine = new QComboBox(this);
     engine->addItem(QStringLiteral("TARVIS (WDTT Plus)"), "wdttplus"); engine->addItem(QStringLiteral("qWDTT"), "qwdtt");
+    engine->addItem(RuText("Спрашивать при подключении (???)"), "");
     engine->setToolTip(RuText("Клиент, с которым работает сервер. По ссылке WDTT этого не узнать: если подключение не идёт, выберите другой."));
     form->addRow(RuText("Движок"), engine);
     qwdttMode = new QComboBox(this);
