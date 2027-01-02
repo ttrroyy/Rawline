@@ -106,7 +106,7 @@ func TestLiveCoreByeDPI(t *testing.T) {
 	site := "https://" + live(t) + "/"
 	strategies := map[string]string{"split": "-s1+s", "disorder": "-d1+s", "record": "-r1+s -s1+s", "auto": "-T2 -At,r,s -s1+s", "udp": "-Ku -a3 -An -s1+s"}
 	if decoysSupported {
-		strategies["fake"] = "-f-1 -t5 -n www.google.com"
+		strategies["fake"] = "-f-1 -t1 -n www.google.com"
 	}
 	var profiles []string
 	for name, strategy := range strategies {
