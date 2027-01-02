@@ -1070,7 +1070,7 @@ namespace Configs
         if (server.isEmpty() || server_port <= 0 || secret.isEmpty()) return false;
         xrayStreamSetting stream;
         auto entry = object;
-        if (protocol == "trojan") entry.tls = true;
+        if (protocol == "trojan") entry.tls.value = true;
         if (!stream.ParseFromClash(entry)) return false;
         type = CustomXrayOutbound;
         config = QJsonObject2QString(QJsonObject{{"protocol", protocol},

@@ -1871,8 +1871,8 @@ namespace Configs {
             // Only the router itself knows these names: any other resolver gives a stranger's address or none.
             if (!ctx.forTest && !settings.disable_private_range_bypass) {
                 QJsonArray routerNames{"my.keenetic.net", "tplinkwifi.net", "tplinklogin.net", "tplinkmodem.net", "router.asus.com", "asusrouter.com", "miwifi.com", "routerlogin.net", "routerlogin.com", "tendawifi.com", "netis.cc", "mwlogin.net", "fritz.box"};
-                // Inside a VPN to another network they may just as well be its own.
-                if (!ctx.remoteLan) for (const auto *suffix : {"lan", "local", "home.arpa"}) routerNames << suffix;
+                // Inside a VPN to another network, or behind WireGuard with a DNS of its own, they may just as well be its own.
+                if (!ctx.remoteLan && ctx.wireguardDns.isEmpty()) for (const auto *suffix : {"lan", "local", "home.arpa"}) routerNames << suffix;
                 rules += QJsonObject{{"domain_suffix", routerNames}, {"action", "route"}, {"server", tags::dnsLocal}};
             }
 
