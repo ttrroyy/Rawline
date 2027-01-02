@@ -66,10 +66,12 @@ func (s *tcpSocket) sendDecoy(fake, real []byte, ttl int, md5 bool) error {
 			return os.NewSyscallError("vmsplice", err)
 		}
 		for left := n; left > 0; {
-			var moved int64
+			var moved int
 			var inner error
 			err = s.raw.Write(func(fd uintptr) bool {
-				moved, inner = unix.Splice(pipe[0], nil, int(fd), nil, left, unix.SPLICE_F_NONBLOCK)
+				// Its count is an int on 32-bit systems and an int64 on the others.
+				count, failed := unix.Splice(pipe[0], nil, int(fd), nil, left, unix.SPLICE_F_NONBLOCK)
+				moved, inner = int(count), failed
 				return !errors.Is(inner, unix.EAGAIN)
 			})
 			if err = errors.Join(err, inner); err != nil {
@@ -78,7 +80,7 @@ func (s *tcpSocket) sendDecoy(fake, real []byte, ttl int, md5 bool) error {
 			if moved == 0 {
 				return errors.New("splice moved nothing")
 			}
-			left -= int(moved)
+			left -= moved
 		}
 		sent += n
 	}
