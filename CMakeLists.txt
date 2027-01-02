@@ -320,6 +320,7 @@ set(PROJECT_SOURCES
         include/ui/utils/NoWheelComboBox.h
         include/ui/utils/MyPlainTextEdit.h
         include/ui/utils/GuiUtils.hpp
+        src/ui/utils/GuiUtils.cpp
         include/ui/utils/Disclosure.hpp
         include/ui/utils/ValidationForm.h
         src/ui/utils/ValidationForm.cpp

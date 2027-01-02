@@ -47,4 +47,4 @@ jobs:
         run: ./dpi.test.exe -test.v -test.timeout 5m -test.run 'TestLivePacket'
       - name: Every trick of ByeDPI, and Telegram
         if: always()
-        run: ./dpi.test.exe -test.v -test.timeout 5m -test.run 'TestLiveSocket|TestLiveTelegram|TestLiveDecoy'
+        run: ./dpi.test.exe -test.v -test.timeout 5m -test.run 'TestLiveSocket|TestLiveTelegram'

@@ -6,6 +6,8 @@
 
 #include "include/engine/services/ServiceTypes.h"
 
+class QDialog;
+
 inline QString GroupDeleteRefusalText(const Engine::ServiceError &error) {
     if (error.code == QLatin1String("last_group")) return QObject::tr("Rawline needs at least one group.");
     if (error.code == QLatin1String("busy")) return QObject::tr("This group's subscription is being updated. Try again when it finishes.");
@@ -73,6 +75,10 @@ inline QString GroupDeleteRefusalText(const Engine::ServiceError &error) {
     }
 
 #define C_EDIT_JSON_ALLOW_EMPTY(a, schemaRef)                                            auto editor = new JsonEdit::JsonEditorDialog(QString2QJsonObject(CACHE.a), this);     editor->SetValidator(JsonEdit::SingBoxValidator(schemaRef));                          auto result = editor->OpenEditor();                                                   CACHE.a = QJsonObject2QString(result, true);                                          if (result.isEmpty()) CACHE.a = "";                                                   editor->deleteLater();
+
+// Moves everything above the buttons into an area that scrolls and sizes the window to its contents: on a low screen the
+// buttons of a long window used to end up below the edge.
+void ScrollDialog(QDialog *dialog, QWidget *buttons);
 
 // Plain text tooltips are not wrapped: a long one ran off the screen. As rich text Qt wraps it to a readable width.
 inline void WrapToolTip(QWidget *widget) {

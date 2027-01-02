@@ -47,11 +47,6 @@ func sendUrgent(raw syscall.RawConn, b []byte) error {
 	})
 }
 
-var (
-	transmitFlags uint32 = 0x20 | 0x04 // kernel APC, write behind
-	decoyWait            = 3 * time.Millisecond
-)
-
 func (s *tcpSocket) waitSent() { time.Sleep(time.Millisecond) }
 
 // sendDecoy gives the system a file to transmit, and writes the real bytes into the file once the fake has left.
@@ -74,20 +69,22 @@ func (s *tcpSocket) sendDecoy(fake, real []byte, ttl int, _ bool) error {
 		return err
 	}
 	defer windows.CloseHandle(event)
+	// TF_USE_KERNEL_APC. ByeDPI adds TF_WRITE_BEHIND, with which today's Windows repeats the fake instead of the real bytes.
+	const flags = 0x20
 	// The low bit keeps the completion away from the port Go's network poller listens to.
 	overlapped := &windows.Overlapped{HEvent: event | 1}
 	if err = s.setTTL(ttl); err != nil {
 		return err
 	}
 	err = onSocket(s.raw, func(fd uintptr) error {
-		return windows.TransmitFile(windows.Handle(fd), windows.Handle(file.Fd()), uint32(len(fake)), uint32(len(fake)), overlapped, nil, transmitFlags)
+		return windows.TransmitFile(windows.Handle(fd), windows.Handle(file.Fd()), uint32(len(fake)), uint32(len(fake)), overlapped, nil, flags)
 	})
 	pending := errors.Is(err, windows.ERROR_IO_PENDING)
 	if err != nil && !pending {
 		_ = s.setTTL(s.ttl)
 		return os.NewSyscallError("transmitfile", err)
 	}
-	time.Sleep(decoyWait)
+	time.Sleep(3 * time.Millisecond)
 	_, err = file.WriteAt(real, 0)
 	err = errors.Join(err, s.setTTL(s.ttl))
 	// The data has to stay until the server has it: a lost fake is sent again from the file.

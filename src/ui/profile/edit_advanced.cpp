@@ -2,10 +2,8 @@
 
 #include "include/ui/utils/GuiUtils.hpp"
 
-#include <QGuiApplication>
 #include <QInputDialog>
 #include <QNetworkInterface>
-#include <QScreen>
 #include <QStandardItemModel>
 #include <QAbstractSocket>
 #include "include/configs/generate.h"
@@ -145,9 +143,7 @@ EditAdvanced::EditAdvanced(QWidget *parent, const std::shared_ptr<Configs::Profi
     ADD_ASTERISK(this)
     form->markAll();
 
-    // adjustSize() clamps to 2/3 of the screen.
-    const auto *scr = screen() != nullptr ? screen() : QGuiApplication::primaryScreen();
-    if (scr != nullptr) resize(sizeHint().boundedTo(scr->availableGeometry().size()));
+    ScrollDialog(this, ui->buttonBox);
 }
 
 EditAdvanced::~EditAdvanced()

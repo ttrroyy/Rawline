@@ -708,6 +708,24 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
                 });
             })};
         }
+        // A long window on a low screen: the fields scroll, the buttons stay in sight.
+        s << std::pair{QStringLiteral("edit-advanced-low"), std::function<void()>([mw] {
+            auto *editor = new DialogEditProfile("vless", Configs::dataManager->groupsRepo->CurrentGroup()->id, mw);
+            editor->setAttribute(Qt::WA_DeleteOnClose);
+            QTimer::singleShot(600, editor, [editor] {
+                QTimer::singleShot(600, editor, [editor] {
+                    auto *window = editor->findChild<QDialog *>(QStringLiteral("EditAdvanced"));
+                    if (window == nullptr) qFatal("The advanced window did not open");
+                    window->resize(window->width(), 420);
+                    QApplication::processEvents();
+                    auto *buttons = window->findChild<QDialogButtonBox *>();
+                    auto *fields = window->findChild<QScrollArea *>();
+                    if (buttons->mapTo(window, QPoint(0, buttons->height())).y() > window->height()) qFatal("The buttons are cut off");
+                    if (fields->verticalScrollBar()->maximum() == 0) qFatal("The fields do not scroll");
+                });
+                editor->findChild<QPushButton *>(QStringLiteral("advanced_button"))->click();
+            });
+        })};
         s << std::pair{QStringLiteral("group-menu"), std::function<void()>([home, mw] {
             home()->selectTab(0, false);
             QApplication::processEvents();

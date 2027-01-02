@@ -232,8 +232,6 @@ func newNativeEngine(ctx context.Context, logger logger.ContextLogger, folder st
 type tail struct {
 	access sync.Mutex
 	lines  []string
-	ready  chan struct{}
-	once   sync.Once
 }
 
 func (t *tail) add(line string) {
@@ -286,7 +284,31 @@ func (n *nativeEngine) start() (err error) {
 	if err != nil {
 		return err
 	}
-	n.command = engineCommand(n.runtime, append(prefix, n.strategy.args...))
+	// Right after another copy has gone the system sometimes ends a new one before it says a word. The next start works.
+	for try := 1; ; try++ {
+		if err = n.launch(append(prefix, n.strategy.args...)); err == nil {
+			break
+		}
+		if !errors.Is(err, errSilent) || try == 3 {
+			return err
+		}
+		n.logger.Warn(err, ", starting it again")
+		time.Sleep(300 * time.Millisecond)
+	}
+	go func() {
+		<-n.done
+		if n.runtime != "" {
+			n.logger.Error("zapret2 has stopped: ", n.output.text())
+		}
+	}()
+	n.logger.Info("zapret2 ", EngineVersion, " is running for ports ", n.first, "-", n.first+portsEach-1)
+	return nil
+}
+
+var errSilent = errors.New("zapret2 stopped at once without a message")
+
+func (n *nativeEngine) launch(args []string) error {
+	n.command = engineCommand(n.runtime, args)
 	if runtime.GOOS == "android" {
 		// The shell lives as long as its input is open.
 		input, err := n.command.StdinPipe()
@@ -295,7 +317,7 @@ func (n *nativeEngine) start() (err error) {
 		}
 		n.capture = input
 		go func() {
-			_, _ = io.WriteString(input, rootScript(n.runtime, n.first, append(prefix, n.strategy.args...)))
+			_, _ = io.WriteString(input, rootScript(n.runtime, n.first, args))
 		}()
 	}
 	reader, writer, err := os.Pipe()
@@ -303,7 +325,7 @@ func (n *nativeEngine) start() (err error) {
 		return err
 	}
 	n.command.Stdout, n.command.Stderr = writer, writer
-	n.output.ready = make(chan struct{})
+	ready := make(chan struct{})
 	n.done = make(chan struct{})
 	if err = n.command.Start(); err != nil {
 		_ = reader.Close()
@@ -316,35 +338,39 @@ func (n *nativeEngine) start() (err error) {
 	}
 	_ = writer.Close()
 	attachChild(n.command)
+	said := make(chan struct{})
 	go func() {
+		defer close(said)
 		defer reader.Close()
+		started := false
 		for lines := bufio.NewScanner(reader); lines.Scan(); {
 			n.output.add(lines.Text())
-			if strings.Contains(lines.Text(), engineReady) {
-				n.output.once.Do(func() { close(n.output.ready) })
+			if !started && strings.Contains(lines.Text(), engineReady) {
+				started = true
+				close(ready)
 			}
 		}
 	}()
+	command, done := n.command, n.done
 	go func() {
-		_ = n.command.Wait()
-		close(n.done)
+		_ = command.Wait()
+		close(done)
 	}()
 	select {
-	case <-n.output.ready:
-	case <-n.done:
-		time.Sleep(50 * time.Millisecond)
-		return errors.New("zapret2 stopped at once: " + n.output.text())
+	case <-ready:
+		return nil
+	case <-done:
+		select {
+		case <-said:
+		case <-time.After(time.Second):
+		}
+		if text := n.output.text(); text != "" {
+			return errors.New("zapret2 stopped at once: " + text)
+		}
+		return fmt.Errorf("%w (code %d)", errSilent, command.ProcessState.ExitCode())
 	case <-time.After(15 * time.Second):
 		return errors.New("zapret2 does not answer: " + n.output.text())
 	}
-	go func() {
-		<-n.done
-		if n.runtime != "" {
-			n.logger.Error("zapret2 has stopped: ", n.output.text())
-		}
-	}()
-	n.logger.Info("zapret2 ", EngineVersion, " is running for ports ", n.first, "-", n.first+portsEach-1)
-	return nil
 }
 
 func (n *nativeEngine) Close() error {

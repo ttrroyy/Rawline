@@ -1,7 +1,5 @@
 #include "include/ui/profile/edit_hysteria_realm.h"
 
-#include <QGuiApplication>
-#include <QScreen>
 
 #include "include/ui/utils/GuiUtils.hpp"
 #include "include/global/Utils.hpp"
@@ -41,8 +39,7 @@ EditHysteriaRealm::EditHysteriaRealm(QWidget *parent, const std::shared_ptr<Conf
     ADD_ASTERISK(this)
     form->markAll();
 
-    const auto *scr = screen() != nullptr ? screen() : QGuiApplication::primaryScreen();
-    if (scr != nullptr) resize(sizeHint().boundedTo(scr->availableGeometry().size()));
+    ScrollDialog(this, ui->buttonBox);
 }
 
 EditHysteriaRealm::~EditHysteriaRealm()
