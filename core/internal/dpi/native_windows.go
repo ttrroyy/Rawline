@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -62,6 +64,7 @@ func onlyEmpty(folder string) bool {
 
 // openCapture limits WinDivert to the ports of this profile.
 func (n *nativeEngine) openCapture() ([]string, io.Closer, error) {
+	n.allowTimestamps()
 	from, to := n.first, n.first+portsEach-1
 	filter := ""
 	for _, protocol := range []string{"tcp", "udp"} {
@@ -73,6 +76,23 @@ func (n *nativeEngine) openCapture() ([]string, io.Closer, error) {
 		}
 	}
 	return []string{"--wf-raw-filter=" + filter}, nil, nil
+}
+
+// allowTimestamps turns on TCP timestamps, as Flowseal's start script does. Windows leaves them off, and then a fake that
+// is spoiled by its timestamp goes out whole: the server takes it for real data and the site does not open.
+func (n *nativeEngine) allowTimestamps() {
+	if !slices.ContainsFunc(n.strategy.args, func(arg string) bool { return strings.Contains(arg, "tcp_ts=") }) {
+		return
+	}
+	system, err := windows.GetSystemDirectory()
+	if err == nil {
+		command := exec.Command(filepath.Join(system, "netsh.exe"), "interface", "tcp", "set", "global", "timestamps=enabled")
+		command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+		err = command.Run()
+	}
+	if err != nil {
+		n.logger.Warn("TCP timestamps were not turned on: ", err)
+	}
 }
 
 func engineCommand(folder string, args []string) *exec.Cmd {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -74,12 +75,17 @@ func TestLiveSocketStrategies(t *testing.T) {
 		"split":    {Engine: EngineByeDPI, Strategy: "-s1+s"},
 		"disorder": {Engine: EngineByeDPI, Strategy: "-d1+s"},
 		"oob":      {Engine: EngineByeDPI, Strategy: "-o1+s"},
-		"fake ttl": {Engine: EngineByeDPI, Strategy: "-f2+s -t4 -n www.google.com"},
+		// On the runners of Actions the site is a few hops away, a fake that lives longer would reach it.
+		"fake ttl": {Engine: EngineByeDPI, Strategy: "-f2+s -t1 -n www.google.com"},
 		"fake md5": {Engine: EngineByeDPI, Strategy: "-f2+s -S -n www.google.com"},
 		"record":   {Engine: EngineByeDPI, Strategy: "-r1+s -s1+s"},
 		"auto":     {Engine: EngineByeDPI, Strategy: "-T2 -At,s -s1+s"},
 	} {
 		p, _, err := options.compile(openBundled())
+		if errors.Is(err, errNoFakes) || errors.Is(err, errOnlyLinux) {
+			t.Logf("%s: %v", name, err)
+			continue
+		}
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -112,6 +118,7 @@ func TestLivePacketEngine(t *testing.T) {
 	to := resolve(t, site)
 	source := openBundled()
 	var running []*nativeEngine
+	failed := 0
 	for _, preset := range source.presets() {
 		if preset.Engine != EngineZapret {
 			continue
@@ -137,7 +144,8 @@ func TestLivePacketEngine(t *testing.T) {
 		}
 		took := time.Since(start).Round(time.Millisecond)
 		if err != nil {
-			// Not every strategy suits every network; one that the engine refuses would have failed above.
+			// Not every strategy suits every network, but without a filter in the way most have to work.
+			failed++
 			t.Logf("%s: %v after %v", preset.ID, err, took)
 		} else {
 			t.Logf("%s: %v", preset.ID, took)
@@ -147,6 +155,9 @@ func TestLivePacketEngine(t *testing.T) {
 			_ = running[0].Close()
 			running = running[1:]
 		}
+	}
+	if failed > 4 {
+		t.Errorf("%d strategies do not open the site", failed)
 	}
 	for _, n := range running {
 		if err := n.alive(); err != nil {
