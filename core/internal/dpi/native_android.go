@@ -21,13 +21,21 @@ const (
 	engineMark    = 0x40000000
 )
 
-func checkPrivilege() error {
+// findSU looks where the root managers put it, which is not always on the app's PATH.
+func findSU() string {
 	for _, folder := range append(strings.Split(os.Getenv("PATH"), ":"), "/system/bin", "/system/xbin", "/sbin", "/su/bin", "/data/adb/ksu/bin", "/data/adb/ap/bin") {
-		if _, err := os.Stat(filepath.Join(folder, "su")); err == nil {
-			return nil
+		if path := filepath.Join(folder, "su"); folder != "" && unix.Access(path, unix.X_OK) == nil {
+			return path
 		}
 	}
-	return errors.New("the zapret2 engine needs root on Android")
+	return ""
+}
+
+func checkPrivilege() error {
+	if findSU() == "" {
+		return errors.New("the zapret2 engine needs root on Android")
+	}
+	return nil
 }
 
 // protectedFolder is in the app's own storage, closed to other apps.
@@ -46,7 +54,7 @@ func (n *nativeEngine) openCapture() ([]string, io.Closer, error) {
 }
 
 func engineCommand(folder string, args []string) *exec.Cmd {
-	command := exec.Command("su")
+	command := exec.Command(findSU())
 	command.Dir = folder
 	return command
 }
