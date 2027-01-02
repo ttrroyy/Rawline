@@ -12,13 +12,17 @@ on:
         description: "Parts of the names to check, by commas; empty for all"
         default: ""
         type: string
+      ways:
+        description: "alone, rule, first, last, selector, by commas; empty for alone"
+        default: ""
+        type: string
 permissions:
   actions: read
   contents: read
 jobs:
   e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Take the packaged build
@@ -39,6 +43,7 @@ jobs:
         env:
           E2E_PROTOCOLS: ${{ secrets.E2E_PROTOCOLS }}
           ONLY: ${{ inputs.only }}
+          WAYS: ${{ inputs.ways }}
         run: |
           python3 -m pip install --quiet --break-system-packages cryptography==46.0.3
           RAWLINE_DIR="$PWD/deployment/linux-amd64" python3 script/ci/protocols_e2e.py

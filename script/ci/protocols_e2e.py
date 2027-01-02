@@ -2,9 +2,10 @@
 """Every protocol against a live server, through the packaged Linux build run headless (Actions only).
 
 Env: RAWLINE_DIR, RUNNER_TEMP, E2E_PROTOCOLS (a repository secret): base64 of a gzipped list of {"name", "profile" | "link" | "hops"
-[, "tcp": true] [, "slow": true] [, "direct": true: a DPI bypass, which has no server]}, each profile as Rawline stores it. Prints names, times and verdicts, never a server: see subscription_e2e.mask().
+[, "tcp": true] [, "slow": true] [, "direct": true: a DPI bypass, which has no server]}, each profile as Rawline stores it. WAYS: besides "alone" (the default), "rule" (a routing rule leads one site to the profile, all the
+rest goes directly), "first" and "last" (in a chain with a SOCKS server), "selector" (the only member of an auto selector). Prints names, times and verdicts, never a server: see subscription_e2e.mask().
 """
-import base64, gzip, json, os, re, shutil, socket, struct, sys, time
+import base64, gzip, json, os, re, shutil, socket, sqlite3, struct, sys, time
 
 os.environ.setdefault("E2E_SUB_URL", "")
 import subscription_e2e as e2e
@@ -49,21 +50,105 @@ def ntp(port):
     return False
 
 
+def mixed(servers, ids, groups, ways, other):
+    """Every profile where it is not the main one. A combination that Rawline refuses with a reason is told, not failed."""
+    rows, tries = [("nothing", "direct", lambda _: {"type": "direct"})], []
+    for server in servers:
+        name = server["name"]
+        if name not in ids or "hops" in server:
+            continue
+        if "rule" in ways:
+            tries.append((name, "rule", "nothing"))
+        for way, hops in (("first", [ids[name], other]), ("last", [other, ids[name]])):
+            if way in ways and ids[name] != other:
+                rows.append((f"{name} {way}", "chain", lambda _, hops=hops: {"type": "chain", "list": hops}))
+                tries.append((name, way, f"{name} {way}"))
+        if "selector" in ways and not server.get("direct"):
+            rows.append((name + " selector", "autoselector", lambda _, g=groups[name]: {"type": "autoselector", "gids": [g], "interval_sec": 60}))
+            tries.append((name, "selector", name + " selector"))
+    made = e2e.add_profiles(rows, groups[servers[0]["name"]])
+    text, failed, by = json.dumps(servers), [], {s["name"]: s for s in servers}
+    app = e2e.Rawline()
+    try:
+        for name, way, profile in tries:
+            if way == "rule":
+                app.stop()
+                e2e.rule_to(ids[name], "www.cloudflare.com")
+                app = e2e.Rawline()
+            mark, started = os.path.getsize(os.path.join(e2e.WORK, "run.log")), time.time()
+            page, problem, refused = None, "", ""
+            try:
+                app.call("PUT", "/v1/connection", {"profile": made[profile], "restart": True, "wait": True, "timeout": 60})
+                status = app.call("GET", "/v1/status")
+                if status["state"] != "running":
+                    refused = "state " + status["state"]
+                else:
+                    port = status["inbound"]["port"]
+                    for _ in range(5):
+                        page = e2e.curl(port, e2e.TRACE, limit=15)
+                        if page and "ip=" in page:
+                            break
+                        time.sleep(1)
+                    found = re.search(r"ip=(\S+)", page or "")
+                    if not found:
+                        problem = "no page"
+                    elif not by[name].get("direct") and found[1] not in text:
+                        problem = "the page came past the server"
+                    elif way == "rule" and not by[name].get("direct"):
+                        # Another site keeps to the main profile.
+                        rest = e2e.curl(port, "https://one.one.one.one/cdn-cgi/trace", limit=15)
+                        rest = re.search(r"ip=(\S+)", rest or "")
+                        if not rest or rest[1] in text:
+                            problem = "the other sites " + ("went to the server too" if rest else "do not open")
+            except Exception as error:
+                refused = str(error)
+            if way == "rule":
+                app.stop()
+                db = sqlite3.connect(os.path.join(e2e.DATA, "config", "rawline.db"))
+                db.execute("DELETE FROM route_rules WHERE name = 'e2e'")
+                db.commit()
+                db.close()
+                app = e2e.Rawline()
+            say("FAIL" if problem else "NOT TAKEN" if refused else "PASS", way, name, "%.0f s" % (time.time() - started), problem or refused)
+            if problem or refused:
+                if problem:
+                    failed.append(f"{way} {name}")
+                with open(os.path.join(e2e.WORK, "run.log"), "rb") as log:
+                    log.seek(mark)
+                    for line in log.read().decode(errors="replace").splitlines()[-10 if problem else -4:]:
+                        say("    |", line[:300])
+    finally:
+        app.stop()
+    say(len(tries) - len(failed), "of", len(tries), "pass or are refused with a reason; failed:", ", ".join(failed) or "nothing")
+    return failed
+
+
 def main():
     servers = json.loads(gzip.decompress(base64.b64decode(os.environ["E2E_PROTOCOLS"])))
+    socks = next(s["profile"] for s in servers if s["name"] == "socks5")
     only = [n for n in os.environ.get("ONLY", "").split(",") if n.strip()]
     if only:
         servers = [s for s in servers if any(n.strip() in s["name"] for n in only)]
+    ways = [w.strip() for w in os.environ.get("WAYS", "").split(",") if w.strip()] or ["alone"]
     secrets_of(servers)
     shutil.rmtree(e2e.WORK, ignore_errors=True)
     os.makedirs(e2e.DATA)
     failed = []
     app = e2e.Rawline()
     try:
-        gid = app.call("POST", "/v1/groups", {"name": "e2e"})["group"]["id"]
+        groups = {}
+
+        def group_of(name):
+            # An auto selector takes whole groups, so every server has its own.
+            if name not in groups:
+                groups[name] = app.call("POST", "/v1/groups", {"name": "e2e " + str(len(groups))})["group"]["id"]
+            return groups[name]
+
+        gid = group_of(servers[0]["name"])
         ids = {}
 
         def bring(name, text):
+            gid = group_of(name)
             had = {p["id"] for p in app.call("GET", "/v1/profiles", query={"group": str(gid)})["profiles"]}
             app.call("POST", "/v1/import", {"as": "profiles", "text": text, "group": gid, "wait": True, "timeout": 60})
             new = [p["id"] for p in app.call("GET", "/v1/profiles", query={"group": str(gid)})["profiles"] if p["id"] not in had]
@@ -73,6 +158,8 @@ def main():
 
         add = lambda profile: "rawline://add/" + base64.urlsafe_b64encode(json.dumps(profile).encode()).decode().rstrip("=")
         chains = []
+        # The other hop of the chains.
+        other = bring("the other hop", add(socks)) if {"first", "last"} & set(ways) else None
         for server in servers:
             try:
                 if "hops" in server:
@@ -86,7 +173,7 @@ def main():
             app.stop()
             ids.update(e2e.add_profiles([(name, "chain", lambda _, hops=hops: {"type": "chain", "list": hops}) for name, hops in chains], gid))
             app = e2e.Rawline()
-        for server in servers:
+        for server in servers if "alone" in ways else []:
             name = server["name"]
             if name not in ids:
                 continue
@@ -129,7 +216,11 @@ def main():
             app.stop()
         except Exception as error:
             say("stop:", error)
-    say(len(servers) - len(failed), "of", len(servers), "pass; failed:", ", ".join(failed) or "nothing")
+    if "alone" in ways:
+        say(len(servers) - len(failed), "of", len(servers), "pass; failed:", ", ".join(failed) or "nothing")
+    ways = [way for way in ways if way != "alone"]
+    if ways:
+        failed += mixed(servers, ids, groups, ways, other)
     sys.exit(1 if failed else 0)
 
 
