@@ -84,6 +84,7 @@ type rootTunOptions struct {
 	KillSwitch       bool           `json:"kill_switch"`
 	TProxyPort       int32          `json:"tproxy_port"`
 	DNSPort          int32          `json:"dns_port"`
+	RejectScopedDNS  bool           `json:"reject_scoped_dns"`
 }
 
 type rootTunConfig struct {
@@ -106,6 +107,7 @@ type rootTunConfig struct {
 	killSwitch       bool
 	tproxyPort       uint16
 	dnsPort          uint16
+	rejectScopedDNS  bool
 }
 
 func rootParseTunOptions(content string) (*rootTunConfig, error) {
@@ -114,11 +116,12 @@ func rootParseTunOptions(content string) (*rootTunConfig, error) {
 		return nil, E.Cause(err, "parse root tun options")
 	}
 	c := &rootTunConfig{
-		ipv6:       options.IPv6,
-		dnsAllApps: options.DNSAllApps,
-		tether:     options.Tether,
-		netID:      options.DefaultNetID,
-		killSwitch: options.KillSwitch,
+		ipv6:            options.IPv6,
+		dnsAllApps:      options.DNSAllApps,
+		tether:          options.Tether,
+		netID:           options.DefaultNetID,
+		killSwitch:      options.KillSwitch,
+		rejectScopedDNS: options.RejectScopedDNS,
 	}
 	if options.TProxyPort < 0 || options.TProxyPort > math.MaxUint16 {
 		return nil, E.New("invalid tproxy_port: ", options.TProxyPort)
@@ -481,6 +484,7 @@ func (t *RootTun) applyLocked(c *rootTunConfig) error {
 		t.warnedNAT6 = true
 		rootWarnf("IPv6 DNS is not redirected to the core: %v", E.Errors(natErrs...))
 	}
+	errs = append(errs, t.chains[1].scoped.apply(rootScopedDNSRules(c))...)
 	t.config = c
 	return E.Errors(errs...)
 }
@@ -525,7 +529,7 @@ func rootCleanupLocked() error {
 		}
 	}
 	errs = append(errs, rootRemoveChains("mangle", rootChainPre, rootChainTether, rootChainDivert)...)
-	errs = append(errs, rootRemoveChains("filter", rootChainForward, rootChainInput, rootChainPortLock)...)
+	errs = append(errs, rootRemoveChains("filter", rootChainForward, rootChainInput, rootChainPortLock, rootChainScoped)...)
 	errs = append(errs, rootDeletePasses())
 	rootCleanupSingTun()
 	return E.Errors(errs...)

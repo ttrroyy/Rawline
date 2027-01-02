@@ -26,6 +26,7 @@ const (
 	rootChainTether   = "rawline_tether"
 	rootChainDivert   = "rawline_divert"
 	rootChainInput    = "rawline_in"
+	rootChainScoped   = "rawline_scoped"
 	rootExecTimeout   = 15 * time.Second
 	// Unprivileged apps cannot bind it, and nothing listens there.
 	rootClosedPort = 9
@@ -253,6 +254,7 @@ type rootChains struct {
 	tether  *rootChainState
 	divert  *rootChainState
 	input   *rootChainState
+	scoped  *rootChainState
 }
 
 func newRootChains(v6 bool) *rootChains {
@@ -263,12 +265,13 @@ func newRootChains(v6 bool) *rootChains {
 		tether:  newRootChainState(v6, "mangle", rootChainTether, "", nil, rootIsReturnRule),
 		divert:  newRootChainState(v6, "mangle", rootChainDivert, "", nil, nil),
 		input:   newRootChainState(v6, "filter", rootChainInput, "INPUT", nil, nil),
+		scoped:  newRootChainState(v6, "filter", rootChainScoped, "OUTPUT", nil, nil),
 	}
 }
 
 // netd rewrites its parent chains when it restarts, dropping our jumps from INPUT and FORWARD.
 func (c *rootChains) forgetJumps() {
-	for _, state := range []*rootChainState{c.forward, c.dns, c.pre, c.tether, c.divert, c.input} {
+	for _, state := range []*rootChainState{c.forward, c.dns, c.pre, c.tether, c.divert, c.input, c.scoped} {
 		state.jumped = false
 	}
 }
@@ -510,6 +513,27 @@ func rootDNSNATRules(c *rootTunConfig, v6, hold bool) [][]string {
 	}
 	if len(rules) == len(c.selfUIDs) {
 		return nil
+	}
+	return rules
+}
+
+// A query to a router's fe80:: resolver is tied to the interface it names, so neither the DNS rule nor a DNAT can turn
+// it to the core. It is refused instead, and Android's resolver asks the network's next server, which is captured.
+// The app sets this only when there is such a server.
+func rootScopedDNSRules(c *rootTunConfig) [][]string {
+	if !c.rejectScopedDNS || len(c.captureUIDs) == 0 && !c.dnsAllApps {
+		return nil
+	}
+	var mark []string
+	if c.netID != 0 {
+		mark = []string{"-m", "mark", "--mark", fmt.Sprintf("%#x/0xffff", c.netID)}
+	}
+	var rules [][]string
+	for _, match := range []struct{ proto, port, answer string }{
+		{"udp", "53", "icmp6-port-unreachable"}, {"tcp", "53", "tcp-reset"}, {"tcp", "853", "tcp-reset"},
+	} {
+		rules = append(rules, slices.Concat([]string{"-d", "fe80::/10", "-p", match.proto, "--dport", match.port}, mark,
+			[]string{"-j", "REJECT", "--reject-with", match.answer}))
 	}
 	return rules
 }

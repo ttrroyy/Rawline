@@ -47,6 +47,11 @@ func sendUrgent(raw syscall.RawConn, b []byte) error {
 	})
 }
 
+var (
+	transmitFlags uint32 = 0x20 | 0x04 // kernel APC, write behind
+	decoyWait            = 3 * time.Millisecond
+)
+
 func (s *tcpSocket) waitSent() { time.Sleep(time.Millisecond) }
 
 // sendDecoy gives the system a file to transmit, and writes the real bytes into the file once the fake has left.
@@ -74,16 +79,15 @@ func (s *tcpSocket) sendDecoy(fake, real []byte, ttl int, _ bool) error {
 	if err = s.setTTL(ttl); err != nil {
 		return err
 	}
-	const kernelAPC, writeBehind = 0x20, 0x04
 	err = onSocket(s.raw, func(fd uintptr) error {
-		return windows.TransmitFile(windows.Handle(fd), windows.Handle(file.Fd()), uint32(len(fake)), uint32(len(fake)), overlapped, nil, kernelAPC|writeBehind)
+		return windows.TransmitFile(windows.Handle(fd), windows.Handle(file.Fd()), uint32(len(fake)), uint32(len(fake)), overlapped, nil, transmitFlags)
 	})
 	pending := errors.Is(err, windows.ERROR_IO_PENDING)
 	if err != nil && !pending {
 		_ = s.setTTL(s.ttl)
 		return os.NewSyscallError("transmitfile", err)
 	}
-	time.Sleep(3 * time.Millisecond)
+	time.Sleep(decoyWait)
 	_, err = file.WriteAt(real, 0)
 	err = errors.Join(err, s.setTTL(s.ttl))
 	// The data has to stay until the server has it: a lost fake is sent again from the file.

@@ -188,7 +188,7 @@ func RootDumpState() string {
 			continue
 		}
 		for _, chain := range [][2]string{
-			{"filter", rootChainForward}, {"filter", rootChainInput}, {"filter", rootChainPortLock}, {"nat", rootChainDNS},
+			{"filter", rootChainForward}, {"filter", rootChainInput}, {"filter", rootChainScoped}, {"filter", rootChainPortLock}, {"nat", rootChainDNS},
 			{"mangle", rootChainPre}, {"mangle", rootChainTether}, {"mangle", rootChainDivert},
 		} {
 			if output, err := ipt.run("-t", chain[0], "-S", chain[1]); err == nil {

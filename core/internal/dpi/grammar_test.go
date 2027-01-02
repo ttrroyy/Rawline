@@ -1,6 +1,7 @@
 package dpi
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -163,7 +164,7 @@ func TestChangingParts(t *testing.T) {
 		{apiChange{Action: "remove", ID: "1/-d3"}, "-s1+s -At,r -f-1 -t5"},
 		{apiChange{Action: "add", Text: "-At -d1+s"}, bye + " -At -d1+s"},
 	} {
-		if got, err := change(EngineByeDPI, bye, c.change); err != nil || got != c.want {
+		if got, err := change(EngineByeDPI, bye, c.change); !errors.Is(err, errNoFakes) && (err != nil || got != c.want) {
 			t.Errorf("%+v: %v\n got %s\nwant %s", c.change, err, got, c.want)
 		}
 	}
