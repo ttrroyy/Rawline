@@ -1,4 +1,5 @@
 #include "include/configs/outbounds/dpi.h"
+#include "include/configs/common/utils.h"
 #include "include/global/RuText.h"
 
 #include <QRegularExpression>

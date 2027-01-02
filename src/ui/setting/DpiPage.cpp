@@ -611,7 +611,7 @@ void DpiAddDialog::save(const QStringList &presets) {
     const auto target = dpiPageGroup(group->currentData().toInt());
     int id = -1;
     if (target != nullptr) for (const auto &preset : presets) {
-        const auto profile = make(preset);
+        auto profile = make(preset);
         if (profile == nullptr) continue;
         if (presets.size() > 1) profile->outbound->name = Configs::dpiBypass::PresetTitle(preset);
         if (!Configs::dataManager->profilesRepo->AddProfile(profile, target->id)) continue;

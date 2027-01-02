@@ -3710,6 +3710,8 @@ namespace Configs {
             return rules;
         }
 
+        void resolveDpiRemotely(BuildContext &ctx);
+
         void buildRouteSection(BuildContext &ctx) {
             const auto &settings = *dataManager->settingsRepo;
             const auto resolveStrategy = ctx.providerRouting.isEmpty() ? settings.resolve_domain_strategy : (ctx.providerRouting.value("DomainStrategy").toString() == "IPOnDemand" ? QStringLiteral("prefer_ipv4") : QString());

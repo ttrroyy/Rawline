@@ -5,6 +5,7 @@
 
 #include <QLocalSocket>
 #include <QDataStream>
+#include <QJsonDocument>
 #include <QAtomicInt>
 #include <QMap>
 #include <QMutex>

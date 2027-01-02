@@ -6,6 +6,7 @@
 #include <optional>
 
 #include <QByteArray>
+#include <QJsonObject>
 #include <QMap>
 #include <QString>
 #include <QStringList>

@@ -561,7 +561,7 @@ EditDpi::EditDpi(QWidget *parent) : QWidget(parent) {
     Disclosure::Setup(textToggle, textBody, relayout);
     Disclosure::Setup(moreToggle, moreBody, relayout);
 
-    connect(engineBox, &QComboBox::activated, this, [this] {
+    connect(engineBox, &QComboBox::activated, this, [this, relayout] {
         preset.clear();
         disabled.clear();
         {

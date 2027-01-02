@@ -287,8 +287,8 @@ void MainWindow::importStrategy(const QString &text, const QString &name) {
     if (group == nullptr) return;
     runOnNewThread([this, text, name, gid = group->id] {
         QString error;
-        const auto profile = DpiUi::FromText(text, name, error);
-        runOnUiThread([this, profile, error, gid] {
+        auto profile = DpiUi::FromText(text, name, error);
+        runOnUiThread([this, profile, error, gid]() mutable {
             if (profile == nullptr || !Configs::dataManager->profilesRepo->AddProfile(profile, gid)) {
                 MessageBoxWarning(RuText("Обход DPI"), error.isEmpty() ? RuText("Не удалось сохранить профиль.") : RuText("Это похоже на стратегию обхода DPI, но прочитать её не удалось: %1").arg(error));
                 return;
