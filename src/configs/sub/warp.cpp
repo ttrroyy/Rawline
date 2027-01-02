@@ -96,6 +96,11 @@ namespace Configs_network {
         }
     }
 
+    QString RunningInboundProxy() {
+        QString error;
+        return Configs::dataManager->settingsRepo->started_id >= 0 ? warpProxy(&error, true) : QString();
+    }
+
     // A server in a program of its own has no test config: only the connection that already runs can carry a request.
     static bool RunsSeparately(int serverId) {
         const auto server = serverId >= 0 ? Configs::dataManager->profilesRepo->GetProfile(serverId) : nullptr;

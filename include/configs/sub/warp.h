@@ -42,6 +42,8 @@ namespace Configs_network {
     // sessionId names the check for CancelWarpCheck; a name that was cancelled once answers no more.
     WarpCheck CheckWarp(const std::shared_ptr<Configs::Profile> &profile, int serverId, const QString &sessionId, const QString &url = {});
     QString NewWarpCheckSession();
+    // The running connection's own inbound as a proxy address for the core's requests; empty when nothing runs.
+    QString RunningInboundProxy();
     // Ends the checks of the session, running or still to come. Returns at once.
     void CancelWarpCheck(const QString &sessionId);
 

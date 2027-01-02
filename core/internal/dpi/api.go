@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -53,6 +54,8 @@ type apiRequest struct {
 	Disabled []string  `json:"disabled"`
 	Cursor   int       `json:"cursor"`
 	Change   apiChange `json:"change"`
+	// Proxy is the running connection's own inbound; downloads go through it and, where it fails, straight.
+	Proxy string `json:"proxy"`
 }
 
 type apiAnswer struct {
@@ -98,20 +101,33 @@ type apiBlock struct {
 	Fields map[string]string `json:"fields,omitempty"`
 }
 
+func (r apiRequest) online(do func(*http.Client) error) error {
+	if through, err := url.Parse(r.Proxy); err == nil && r.Proxy != "" {
+		transport := &http.Transport{Proxy: http.ProxyURL(through), TLSHandshakeTimeout: 15 * time.Second}
+		defer transport.CloseIdleConnections()
+		if do(&http.Client{Timeout: 5 * time.Minute, Transport: transport}) == nil {
+			return nil
+		}
+	}
+	return do(&http.Client{Timeout: 5 * time.Minute})
+}
+
 func (a *apiAnswer) fill(ctx context.Context, folder string, in apiRequest) error {
-	client := &http.Client{Timeout: 5 * time.Minute}
 	switch in.Op {
 	case "catalog":
 	case "update":
-		content, err := fetchSources(ctx, client, openFiles(folder))
+		err := in.online(func(client *http.Client) error {
+			content, err := fetchSources(ctx, client, openFiles(folder))
+			if err != nil {
+				return err
+			}
+			return replaceFile(filepath.Join(folder, sourcesName), content)
+		})
 		if err != nil {
 			return err
 		}
-		if err = replaceFile(filepath.Join(folder, sourcesName), content); err != nil {
-			return err
-		}
 	case "install":
-		if err := installEngine(ctx, client, folder); err != nil {
+		if err := in.online(func(client *http.Client) error { return installEngine(ctx, client, folder) }); err != nil {
 			return err
 		}
 	case "parse":

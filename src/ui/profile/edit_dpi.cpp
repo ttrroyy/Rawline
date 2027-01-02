@@ -86,6 +86,9 @@ namespace {
 namespace DpiUi {
     void Ask(QWidget *owner, QJsonObject question, int timeoutMs, std::function<void(const QJsonObject &)> done) {
         question["lang"] = RuTextLanguage();
+        // The sources are blocked in some networks where a server of the user still opens them.
+        if (const auto op = question["op"].toString(); op == QLatin1String("update") || op == QLatin1String("install"))
+            question["proxy"] = Configs_network::RunningInboundProxy();
         runOnNewThread([owner = QPointer<QWidget>(owner), question = std::move(question), timeoutMs, done = std::move(done)] {
             const auto answer = API::defaultClient->Dpi(question, timeoutMs);
             runOnUiThread([owner, answer, done] { if (owner != nullptr) done(answer); });
