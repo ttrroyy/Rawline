@@ -108,7 +108,7 @@ func newIPsec(ctx context.Context, protocol, tag string, options ipsecOptions) (
 			return nil, err
 		}
 		port := options.ServerPort
-		if port == 0 || port == 500 { // the profile's default is IPsec's port
+		if port == 0 || port == 500 { // IPsec's port, the default of older profiles
 			port = 1701
 		}
 		start = func(ctx context.Context, _ string) (*govpn.Session, error) {
@@ -150,6 +150,9 @@ func newIPsec(ctx context.Context, protocol, tag string, options ipsecOptions) (
 			return ppp.Dial(ctx, link, signIn)
 		}
 	} else if protocol == "l2tp" {
+		if options.ServerPort == 1701 { // L2TP's own port, inside IPsec; the key exchange is on 500
+			options.ServerPort = 500
+		}
 		start = func(ctx context.Context, server string) (*govpn.Session, error) {
 			return l2tp.NewClient(l2tp.Config{Server: server, IKEPort: int(options.ServerPort),
 				PSK: options.PSK, Username: options.Username, Password: options.Password, OpenUnderlay: openUnderlay}).Start(ctx)

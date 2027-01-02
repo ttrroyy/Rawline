@@ -784,7 +784,7 @@ int TestQwdttImport() {
         const QJsonObject account{{"server", "vpn.example.org"}, {"username", "user"}, {"password", "secret"}};
         auto l2tpObject = account; l2tpObject["type"] = "l2tp";
         auto pptpObject = account; pptpObject["type"] = "pptp"; pptpObject["no_encryption"] = true;
-        check(l2tp.ParseFromJson(l2tpObject) && l2tp.DisplayType() == "L2TP" && l2tp.Build().error.isEmpty(), "L2TP works without a pre-shared key");
+        check(l2tp.ParseFromJson(l2tpObject) && l2tp.DisplayType() == "L2TP" && Configs::ipsec("l2tp").server_port == 1701 && l2tp.Build().error.isEmpty(), "L2TP works without a pre-shared key");
         check(pptp.ParseFromJson(pptpObject) && pptp.server_port == 1723 && pptp.noEncryption && pptpCopy.ParseFromJson(pptp.ExportToJson()) &&
               pptpCopy.ExportToJson() == pptp.ExportToJson() && !pptp.Build().object.contains("psk"), "PPTP JSON round trip");
         profile.useServerDNS = true;

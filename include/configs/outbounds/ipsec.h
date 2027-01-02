@@ -6,12 +6,14 @@
 namespace Configs {
 class ipsec : public outbound {
 public:
-    explicit ipsec(const QString &type) : l2tp(type == "l2tp"), pptp(type == "pptp") { server_port = pptp ? 1723 : 500; }
+    explicit ipsec(const QString &type) : l2tp(type == "l2tp"), pptp(type == "pptp") { server_port = defaultPort(); }
     const bool l2tp, pptp;
     QString username, password, psk, localID, remoteID, ca;
     // PPTP only: agree to a server without MPPE.
     bool noEncryption = false;
 
+    // The core takes 1701 and 500 alike for L2TP: the key exchange of IPsec is always on 500, the plain protocol on 1701.
+    int defaultPort() const { return pptp ? 1723 : l2tp ? 1701 : 500; }
     QString protocol() const { return pptp ? "pptp" : l2tp ? "l2tp" : "ikev2"; }
     // L2TP without a key is the plain protocol of home routers and providers.
     QString DisplayType() override { return pptp ? "PPTP" : !l2tp ? "IKEv2" : psk.isEmpty() ? "L2TP" : "L2TP/IPsec"; }
@@ -36,7 +38,7 @@ public:
     bool ParseFromJson(const QJsonObject &o) override {
         if (o["type"] != protocol()) return false;
         outbound::ParseFromJson(o);
-        server_port = o["server_port"].toInt(pptp ? 1723 : 500);
+        server_port = o["server_port"].toInt(defaultPort());
         noEncryption = o["no_encryption"].toBool();
         username = o["username"].toString();
         password = o["password"].toString();

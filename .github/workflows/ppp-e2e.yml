@@ -1,15 +1,15 @@
-name: PPTP and L2TP against real servers
+name: PPTP, L2TP and IPsec against real servers
 on:
   workflow_dispatch:
   push:
     branches: [dev]
-    paths: ['core/internal/ppp/**', '.github/workflows/ppp-e2e.yml']
+    paths: ['core/internal/ppp/**', 'core/internal/obfs/ipsec.go', 'core/internal/obfs/live_test.go', 'script/patch_govpn.py', '.github/workflows/ppp-e2e.yml']
 permissions:
   contents: read
 jobs:
   live:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -22,9 +22,22 @@ jobs:
           go mod init ppptest
           go get github.com/bclswl0827/govpn@v0.4.3 golang.org/x/crypto@v0.62.0
           go vet . && go test -race . && go test -c -o ppp.test .
-      - name: Start pptpd and xl2tpd in a container of their own
+      - uses: arduino/setup-protoc@v3
+        with:
+          version: "31.1"
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the same test through the whole core
+        working-directory: core
         run: |
-          for module in ppp_generic ppp_mppe ppp_async ppp_synctty; do sudo modprobe $module || echo "no $module"; done
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+          protoc -I gen --go_out=gen --go-grpc_out=gen gen/libcore.proto
+          GOFLAGS=$(python3 ../script/reality_overlay.py)
+          export GOFLAGS
+          CGO_ENABLED=0 go test -c -vet=off -ldflags=-checklinkname=0 -tags with_gvisor,with_clash_api,with_quic,with_wireguard,with_utls,badlinkname,tfogo_checklinkname0 -o "$RUNNER_TEMP/ppp/core.test" ./internal/obfs
+      - name: Start pptpd, xl2tpd and strongSwan in a container of their own
+        run: |
+          for module in esp4 xfrm_user ppp_generic ppp_mppe ppp_async ppp_synctty; do sudo modprobe $module || echo "no $module"; done
           mkdir "$RUNNER_TEMP/vpn" && cd "$RUNNER_TEMP/vpn"
           head -c 100M /dev/urandom > file
           echo 'alice * test-password *' > chap-secrets
@@ -34,8 +47,49 @@ jobs:
           printf 'option /vpn/pptpd-options\nlocalip 10.97.0.1\nremoteip 10.97.0.10-20\n' > pptpd.conf
           printf '[global]\nport = 1701\n[lns default]\nip range = 10.96.0.10-10.96.0.20\nlocal ip = 10.96.0.1\nrequire authentication = yes\nname = test\npppoptfile = /vpn/options.xl2tpd\nlength bit = yes\n' > xl2tpd.conf
           docker run -d --name vpn --privileged -v "$PWD:/vpn" debian:trixie sleep infinity
-          docker exec vpn sh -ec 'apt-get update -q; apt-get install -yq --no-install-recommends pptpd xl2tpd ppp python3 iproute2 > /dev/null
+          docker exec vpn sh -ec 'apt-get update -q; apt-get install -yq --no-install-recommends pptpd xl2tpd ppp python3 iproute2 strongswan-starter strongswan-charon strongswan-pki libcharon-extauth-plugins libcharon-extra-plugins libstrongswan-standard-plugins libstrongswan-extra-plugins > /dev/null
             cp /vpn/chap-secrets /etc/ppp/; chmod 600 /etc/ppp/chap-secrets; mkdir -p /run/xl2tpd; ip addr add 10.98.0.1/32 dev lo; ls -l /dev/ppp'
+          cat > ipsec.conf <<'E'
+          config setup
+            uniqueids=no
+          conn l2tp
+            keyexchange=ikev1
+            authby=secret
+            type=transport
+            left=%any
+            leftprotoport=17/1701
+            right=%any
+            rightprotoport=17/%any
+            auto=add
+          conn password
+            keyexchange=ikev2
+            left=%any
+            leftid=@vpn.example
+            leftcert=server.pem
+            leftsendcert=always
+            leftsubnet=0.0.0.0/0
+            right=%any
+            rightauth=eap-mschapv2
+            rightsourceip=10.95.0.0/24
+            eap_identity=%identity
+            auto=add
+          conn key
+            keyexchange=ikev2
+            authby=secret
+            left=%any
+            leftid=@vpn.example
+            leftsubnet=0.0.0.0/0
+            right=%any
+            rightid=@phone.example
+            rightsourceip=10.94.0.0/24
+            auto=add
+          E
+          printf '%s\n' ': PSK "test-key"' ': RSA server.key' 'alice : EAP "test-password"' > ipsec.secrets
+          docker exec vpn sh -ec 'cd /vpn; pki --gen --outform pem > ca.key; pki --self --ca --in ca.key --dn CN=Test --outform pem > ca.pem
+            pki --gen --outform pem > /etc/ipsec.d/private/server.key
+            pki --pub --in /etc/ipsec.d/private/server.key | pki --issue --cacert ca.pem --cakey ca.key --dn CN=vpn.example --san vpn.example --flag serverAuth --outform pem > /etc/ipsec.d/certs/server.pem
+            cp ca.pem /etc/ipsec.d/cacerts/; cp ipsec.conf ipsec.secrets /etc/; chmod 600 /etc/ipsec.secrets; chmod 644 ca.pem'
+          docker exec -d vpn sh -c 'ipsec start --nofork > /vpn/ipsec.log 2>&1'
           cat > syslog.py <<'E'
           import socket
           s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); s.bind('/dev/log')
@@ -46,11 +100,16 @@ jobs:
           docker exec -d vpn pptpd -f -c /vpn/pptpd.conf
           docker exec -d vpn sh -c 'xl2tpd -D -c /vpn/xl2tpd.conf > /vpn/xl2tpd.log 2>&1'
           docker exec -d vpn python3 -m http.server -d /vpn -b 10.98.0.1 8080
-          sleep 3; docker exec vpn ss -lntup
+          sleep 4; docker exec vpn ss -lntup; docker exec vpn ipsec statusall
       - name: Sign in and download
         run: |
           server=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' vpn)
           sudo PPP_SERVER="$server" PPP_URL=http://10.98.0.1:8080/file "$RUNNER_TEMP/ppp/ppp.test" -test.run TestLive -test.v -test.timeout 5m
+      - name: The same with the profiles of the clients
+        if: always()
+        run: |
+          server=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' vpn)
+          sudo VPN_SERVER="$server" VPN_CA="$RUNNER_TEMP/vpn/ca.pem" VPN_URL=http://10.98.0.1:8080/file "$RUNNER_TEMP/ppp/core.test" -test.run TestLiveProfiles -test.v -test.timeout 8m
       - name: Server logs
         if: always()
-        run: sudo tail -n 120 "$RUNNER_TEMP/vpn/pppd.log" "$RUNNER_TEMP/vpn/xl2tpd.log" "$RUNNER_TEMP/vpn/syslog" || true
+        run: sudo tail -n 120 "$RUNNER_TEMP/vpn/pppd.log" "$RUNNER_TEMP/vpn/xl2tpd.log" "$RUNNER_TEMP/vpn/syslog" "$RUNNER_TEMP/vpn/ipsec.log" || true
