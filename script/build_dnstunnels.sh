@@ -81,6 +81,8 @@ if [ ! -d openfluxkey-source/.git ]; then
     python3 script/fetch_pinned_source.py https://github.com/wlruscfd/openflux-server.git "$openfluxkey_revision" openfluxkey-source
 fi
 test "$(git -C openfluxkey-source rev-parse HEAD)" = "$openfluxkey_revision"
+# DION, Kontur.Talk and OK come from the fork's current version, which dropped the older carriers.
+python3 script/openfluxkey/graft.py openfluxkey-source
 mkdir -p openfluxkey-source/cmd/rawline-openfluxkey
 cp script/openfluxkey/*.go openfluxkey-source/cmd/rawline-openfluxkey/
 cp script/openfluxkey/bridge/*.go openfluxkey-source/bridge/

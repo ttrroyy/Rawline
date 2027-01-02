@@ -17,13 +17,15 @@ namespace Configs {
 namespace {
 const QString prefix = QStringLiteral("openflux://import");
 // openflux-app turns end-to-end encryption off for these: their carriers cannot hold it.
-const QStringList noE2E{"mailru", "boards", "telemost", "cupsonline", "avito"};
-const QStringList keys{"transport", "doc_url", "doc_urls", "key_token", "control_url", "e2e_encryption", "max_token", "max_uid", "mtu"};
+const QStringList noE2E{"mailru", "boards", "telemost", "cupsonline", "avito", "dion", "ktalk", "ok"};
+const QStringList keys{"transport", "doc_url", "doc_urls", "key_token", "control_url", "e2e_encryption", "max_token", "max_uid", "mtu",
+                       "dion_guests", "ok_auth_token", "ok_cookies"};
 }
 
 // The bridge's transports (bridge/mobile.go buildTransport), "script" aside: it needs the fork's script packages.
 const QStringList &openfluxkey::Transports() {
-    static const QStringList list{"yandex", "volga", "max", "boards", "mailru", "mts", "telemost", "cupsonline", "avito", "yandex_multistream"};
+    static const QStringList list{"yandex", "volga", "max", "boards", "mailru", "mts", "telemost", "cupsonline", "avito", "yandex_multistream",
+                                  "dion", "ktalk", "ok"};
     return list;
 }
 
@@ -48,7 +50,7 @@ bool openfluxkey::ParseFromJson(const QJsonObject &o) {
         if (o.contains(key)) data[key] = o[key];
     name = o["name"].toString(o["tag"].toString());
     // "mtu":"1400" from another exporter: the bridge decodes numbers and switches typed.
-    NormalizeTypedFields(data, {"mtu", "max_uid"}, {"e2e_encryption"});
+    NormalizeTypedFields(data, {"mtu", "max_uid", "dion_guests"}, {"e2e_encryption"});
     data["transport"] = data["transport"].toString().toLower().isEmpty() ? QStringLiteral("yandex") : data["transport"].toString().toLower();
     const auto transport = data["transport"].toString();
     if (noE2E.contains(transport)) data.remove("e2e_encryption");
@@ -63,6 +65,8 @@ bool openfluxkey::ParseFromJson(const QJsonObject &o) {
         data.remove("max_token"); data.remove("max_uid");
         data.remove(transport == "yandex_multistream" ? "doc_url" : "doc_urls");
     }
+    if (transport != "dion") data.remove("dion_guests");
+    if (transport != "ok") { data.remove("ok_auth_token"); data.remove("ok_cookies"); }
     // The MAX user id is a 64-bit number; links may write it as a string.
     if (data.contains("max_uid") && data["max_uid"].isString()) {
         bool ok = false;
@@ -77,7 +81,7 @@ bool openfluxkey::ParseFromJson(const QJsonObject &o) {
 QString openfluxkey::Validate() const {
     const auto transport = data["transport"].toString();
     if (!Transports().contains(transport)) return RuText("OpenFlux Key: неизвестный транспорт");
-    if (const auto field = InvalidTypedField(data, {"mtu", "max_uid"}, {"e2e_encryption"}); !field.isEmpty())
+    if (const auto field = InvalidTypedField(data, {"mtu", "max_uid", "dion_guests"}, {"e2e_encryption"}); !field.isEmpty())
         return field == "mtu" ? RuText("OpenFlux Key: MTU должен быть целым числом")
                               : RuText("OpenFlux Key: неверное значение поля %1").arg(field);
     // The engine wraps the carrier in E2E only with the key's token: a switch that does nothing must not look on.
@@ -95,6 +99,13 @@ QString openfluxkey::Validate() const {
     for (const auto &address : docs) {
         const QUrl url(address);
         if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty()) return RuText("OpenFlux Key: ссылка на документ вида https://…");
+    }
+    if (data.contains("dion_guests") && (data["dion_guests"].toInt() < 1 || data["dion_guests"].toInt() > 4))
+        return RuText("OpenFlux Key: гостей DION может быть от 1 до 4");
+    if (transport == "ok") {
+        const auto relay = docs.first().section("#relay=", 1).section('&', 0, 0).trimmed();
+        if (relay.isEmpty()) return RuText("OpenFlux Key: в ссылке Одноклассников нужен адрес сервера: …#relay=адрес:порт");
+        if (data["key_token"].toString().trimmed().isEmpty()) return RuText("OpenFlux Key: для Одноклассников нужен ключ доступа");
     }
     return {};
 }
@@ -134,7 +145,7 @@ QJsonObject openfluxkey::ExportIdentity() { auto o = ExportToJson(); o.remove("n
 QString openfluxkey::ExportToLink() {
     if (!Validate().isEmpty()) return {};
     QJsonObject payload{{"name", name}, {"mode", "key"}};
-    for (const auto *key : {"control_url", "key_token", "doc_url", "doc_urls", "transport", "e2e_encryption", "max_token", "max_uid", "mtu"})
+    for (const auto *key : {"control_url", "key_token", "doc_url", "doc_urls", "transport", "e2e_encryption", "max_token", "max_uid", "mtu", "dion_guests", "ok_auth_token", "ok_cookies"})
         if (data.contains(QString::fromLatin1(key))) payload[QString::fromLatin1(key)] = data[QString::fromLatin1(key)];
     return prefix + "?data=" + QString::fromLatin1(QJsonDocument(payload).toJson(QJsonDocument::Compact)
                                                      .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));

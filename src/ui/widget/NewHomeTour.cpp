@@ -7,6 +7,8 @@
 #include "include/ui/setting/WarpPage.h"
 #include "include/ui/group/dialog_edit_group.h"
 #include "include/ui/profile/dialog_edit_profile.h"
+#include "include/ui/profile/dialog_server_version.h"
+#include "include/configs/outbounds/csqtt.h"
 #include "include/ui/utils/ProfilesTableModel.h"
 #include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/setting/dialog_basic_settings.h"
@@ -744,6 +746,17 @@ void NewHome::runTour(MainWindow *mw, const QString &dir) {
         s << std::pair{QStringLiteral("edit-freeturn"), std::function<void()>([mw] {
             auto *editor = new DialogEditProfile("freeturn", Configs::dataManager->settingsRepo->current_group, mw);
             editor->setAttribute(Qt::WA_DeleteOnClose);
+        })};
+        s << std::pair{QStringLiteral("edit-openflux-key"), std::function<void()>([mw] {
+            auto *editor = new DialogEditProfile("openfluxkey", Configs::dataManager->settingsRepo->current_group, mw);
+            editor->setAttribute(Qt::WA_DeleteOnClose);
+        })};
+        s << std::pair{QStringLiteral("server-version"), std::function<void()>([mw] {
+            Configs::csqtt relay;
+            relay.version.clear();
+            auto *dialog = new DialogServerVersion(QStringLiteral("CSQTT · Амстердам"), relay.UnknownVersion(), mw);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->open();
         })};
         // The settings dialog page by page: it holds most of the program's fields.
         s << std::pair{QStringLiteral("settings"), std::function<void()>(action(mw->ui->menu_basic_settings))};

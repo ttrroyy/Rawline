@@ -1,4 +1,11 @@
 {
+  "Контур.Толк": "Kontur.Talk",
+  "Одноклассники": "Odnoklassniki",
+  "Гостей в комнате DION": "Guests in the DION room",
+  "Токен или cookies Одноклассников (необязательно)": "Odnoklassniki token or cookies (optional)",
+  "OpenFlux Key: гостей DION может быть от 1 до 4": "OpenFlux Key: 1 to 4 DION guests",
+  "OpenFlux Key: в ссылке Одноклассников нужен адрес сервера: …#relay=адрес:порт": "OpenFlux Key: the Odnoklassniki link must carry the server: \u2026#relay=address:port",
+  "OpenFlux Key: для Одноклассников нужен ключ доступа": "OpenFlux Key: Odnoklassniki needs the access key",
 "Требовать шифрование MPPE": "Require MPPE encryption",
 "PPTP считается слабо защищённым и работает только с правами администратора. Выключайте, только если сервер не умеет шифровать.": "PPTP is weakly protected and works only with administrator rights. Turn off only if the server cannot encrypt.",
 "Пусто: обычный L2TP без шифрования": "Empty: plain L2TP without encryption",

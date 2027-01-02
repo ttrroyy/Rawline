@@ -20,7 +20,8 @@ private:
     std::shared_ptr<Configs::Profile> ent;
     QFormLayout *form;
     QComboBox *transport;
-    QLineEdit *document, *key, *maxUid, *maxToken;
+    QLineEdit *document, *key, *maxUid, *maxToken, *okToken;
+    QComboBox *dionGuests;
     QPlainTextEdit *documents;
     QCheckBox *e2e;
     QLabel *e2eNote;
