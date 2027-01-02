@@ -282,9 +282,9 @@ namespace Configs {
         {
             if(!url.errorString().startsWith("Invalid port"))
                 return false;
-            QString authority = url.authority();
-            int portStartIndex = link.indexOf(authority) + authority.length();
-            QRegularExpressionMatch match = QRegularExpression("^:([\\d,\\-]+)").match(link.mid(portStartIndex));
+            // QUrl shows the authority of a link it calls invalid decoded, so a password with %2F in it is not found in the link.
+            static const QRegularExpression ports("^[^:/]+://[^/?#]*:([\\d,\\-]+)(?=[/?#]|$)");
+            const auto match = ports.match(link);
             if (match.hasMatch()) {
                 server_ports = portsToPorts(match.captured(1).split(",", Qt::SkipEmptyParts));
             }

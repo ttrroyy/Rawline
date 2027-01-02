@@ -2,7 +2,7 @@
 """Every protocol against a live server, through the packaged Linux build run headless (Actions only).
 
 Env: RAWLINE_DIR, RUNNER_TEMP, E2E_PROTOCOLS (a repository secret): base64 of a gzipped list of {"name", "profile" | "link" | "hops"
-[, "tcp": true]}, each profile as Rawline stores it. Prints names, times and verdicts, never a server: see subscription_e2e.mask().
+[, "tcp": true] [, "slow": true]}, each profile as Rawline stores it. Prints names, times and verdicts, never a server: see subscription_e2e.mask().
 """
 import base64, gzip, json, os, re, shutil, socket, struct, sys, time
 
@@ -109,9 +109,10 @@ def main():
                             break
                         time.sleep(1)
                     if page:
-                        got = e2e.curl(port, "https://speed.cloudflare.com/__down?bytes=5000000", "-o", "/dev/null", "-w", "%{speed_download} %{size_download}", limit=60)
-                        if got and float(got.split()[1]) >= 5_000_000:
-                            speed = "%.1f MB/s" % (float(got.split()[0]) / 1e6)
+                        size = 200_000 if server.get("slow") else 5_000_000  # a tunnel in DNS answers
+                        got = e2e.curl(port, f"https://speed.cloudflare.com/__down?bytes={size}", "-o", "/dev/null", "-w", "%{speed_download} %{size_download}", limit=60)
+                        if got and float(got.split()[1]) >= size:
+                            speed = "%.2f MB/s" % (float(got.split()[0]) / 1e6)
                         udp = ntp(port)
             except Exception as error:
                 problem = str(error)

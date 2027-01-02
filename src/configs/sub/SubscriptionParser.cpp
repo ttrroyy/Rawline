@@ -258,6 +258,7 @@ namespace Subscription {
             {"anytls", {"anytls://"}, {"anytls"}, {"anytls"}},
             {"sudoku", {"sudoku://"}, {"sudoku"}, {"sudoku"}},
             {"netbird", {}, {"netbird"}, {}},
+            {"tailscale", {"ts://tailscale"}, {"tailscale"}, {}},
             {"mieru", {"mierus://", "mieru://"}, {"mieru"}, {}},
             {"snell", {"snell://"}, {"snell"}, {"snell"}},
             {"hysteria", {"hysteria://", "hysteria2://", "hy2://"}, {"hysteria", "hysteria2"}, {"hysteria", "hysteria2"}},
