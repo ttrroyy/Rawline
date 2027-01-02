@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -224,6 +225,8 @@ func (s *zapretStrategy) translate(source files, with settings) (*plan, error) {
 				if why := s.apply(&g.variants[at].actions, option.value, source, names, g.onlyUDP()); why != "" && !missed[why] {
 					missed[why] = true
 					p.warnings = append(p.warnings, why)
+				} else if why == "" {
+					p.noteRough(option.value)
 				}
 			}
 		}
@@ -258,6 +261,31 @@ func (s *zapretStrategy) translate(source files, with settings) (*plan, error) {
 	}
 	p.approximated = true
 	return p, nil
+}
+
+type roughTrick struct {
+	name string
+	lost []string
+}
+
+// keptParameters are what the tricks of ordinary sockets follow; the rest of a trick's own ones needs forged packets.
+var keptParameters = map[string]bool{"pos": true, "blob": true, "repeats": true, "tls_mod": true, "host": true, "increment": true, "min": true,
+	"max": true, "pattern": true, "pattern_offset": true, "tcp_md5": true, "optional": true, "dir": true, "payload": true, "strategy": true}
+
+func (p *plan) noteRough(text string) {
+	parts := strings.Split(text, ":")
+	at := slices.IndexFunc(p.rough, func(one roughTrick) bool { return one.name == parts[0] })
+	for _, part := range parts[1:] {
+		name, _, _ := strings.Cut(part, "=")
+		if keptParameters[name] || at >= 0 && slices.Contains(p.rough[at].lost, name) {
+			continue
+		}
+		if at < 0 {
+			p.rough = append(p.rough, roughTrick{name: parts[0]})
+			at = len(p.rough) - 1
+		}
+		p.rough[at].lost = append(p.rough[at].lost, name)
+	}
 }
 
 func count(arguments map[string]string, name string) int {

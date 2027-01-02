@@ -194,6 +194,8 @@ type plan struct {
 	warnings     []string
 	needsDecoy   bool
 	approximated bool
+	// rough are the tricks done without some of their parameters, which only a forged packet can have.
+	rough []roughTrick
 }
 
 type byeCompiler struct {

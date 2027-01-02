@@ -784,6 +784,9 @@ void EditDpi::showStrategy(const QJsonObject &answer) {
     QStringList missing;
     for (const auto &warning : answer["warnings"].toArray()) missing << warning.toString();
     if (!missing.isEmpty()) lines << RuText("Во встроенном режиме не сработает: %1").arg(missing.join(QStringLiteral("; ")));
+    QStringList rough;
+    for (const auto &trick : answer["rough"].toArray()) rough << trick.toString();
+    if (!rough.isEmpty()) lines << RuText("Во встроенном режиме сработает приблизительно, без параметров в скобках: %1").arg(rough.join(QStringLiteral("; ")));
     status->setText(lines.join(u'\n'));
     status->setVisible(!lines.isEmpty());
     updateState();

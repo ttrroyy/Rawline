@@ -70,6 +70,8 @@ type apiAnswer struct {
 	Strategy string         `json:"strategy,omitempty"`
 	Blocks   []apiBlock     `json:"blocks,omitempty"`
 	Warnings []string       `json:"warnings,omitempty"`
+	// Rough names the tricks that lose some of their parameters without the packet engine, and these parameters.
+	Rough []string `json:"rough,omitempty"`
 }
 
 type apiSource struct {
@@ -325,6 +327,9 @@ func (a *apiAnswer) describe(source files, in apiRequest) error {
 				return err
 			}
 			a.Warnings = translated.warnings
+			for _, trick := range translated.rough {
+				a.Rough = append(a.Rough, zapretTitle(trick.name, russian)+" ("+strings.Join(trick.lost, ", ")+")")
+			}
 		}
 	default:
 		return errors.New("unknown engine: " + in.Engine)

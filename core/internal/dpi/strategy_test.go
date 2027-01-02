@@ -2,6 +2,7 @@ package dpi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/netip"
 	"strings"
@@ -208,5 +209,13 @@ func TestPlacesOfByeDPI(t *testing.T) {
 		if err != nil || place(at, hello, 0) != want {
 			t.Errorf("%s: %d, want %d (%v)", text, place(at, hello, 0), want, err)
 		}
+	}
+}
+
+// What is done without some of its parameters is named with them.
+func TestRoughTricks(t *testing.T) {
+	answer := Call(context.Background(), t.TempDir(), `{"op":"describe","lang":"en","engine":"zapret2","strategy":"--filter-tcp=443 --lua-desync=multisplit:pos=1:seqovl=5:seqovl_pattern=x --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=3"}`)
+	if !strings.Contains(answer, `"rough":["`) || !strings.Contains(answer, "(seqovl, seqovl_pattern)") || strings.Contains(answer, "tcp_md5)") {
+		t.Fatal(answer)
 	}
 }
