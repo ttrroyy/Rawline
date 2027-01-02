@@ -39,9 +39,9 @@ public:
     // "general (ALT11)" of "flowseal:general (ALT11)".
     static QString PresetTitle(const QString &preset);
     // Why a list of sites cannot be used, empty when it can.
-    // zapret2 has no engine for macOS.
+    // zapret2 has no engine for macOS, and on Windows only the one for x64 (core/internal/dpi/native.go).
     static constexpr bool ZapretWorks() {
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN) && !defined(Q_PROCESSOR_X86_64)
         return false;
 #else
         return true;

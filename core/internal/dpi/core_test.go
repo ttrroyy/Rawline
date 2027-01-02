@@ -139,7 +139,7 @@ func TestLiveCoreZapret(t *testing.T) {
 	profile := func(extra string) string {
 		return fmt.Sprintf(`{"type":"dpi","tag":"z","engine":"zapret2","preset":"flowseal:general","hosts":[%q,"google.com"],"ipset":"any","folder":%q%s}`, site, folder, extra)
 	}
-	if checkPrivilege() != nil {
+	if _, unsupported := engineFiles(); unsupported != nil || checkPrivilege() != nil {
 		// No spare way: it does not start and says why. Only a test of many profiles goes on, and then this one answers nothing.
 		if _, err := core(t, profile("")); err == nil {
 			t.Error("it started without the rights")

@@ -94,6 +94,9 @@ func TestLiveSocketStrategies(t *testing.T) {
 
 func TestLivePacketEngine(t *testing.T) {
 	site := live(t)
+	if _, err := engineFiles(); err != nil {
+		t.Skip(err)
+	}
 	if err := checkPrivilege(); err != nil {
 		t.Skip(err)
 	}
