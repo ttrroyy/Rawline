@@ -228,13 +228,7 @@ func (a *actions) piece(s *tcpSocket, kind stepKind, b []byte, from, to, turn in
 		if ttl == 0 {
 			ttl = 8
 		}
-		err := s.sendDecoy(fake[:len(chunk)], chunk, ttl, a.md5)
-		if !errors.Is(err, errNoDecoy) {
-			return err
-		}
-		// Without fakes the nearest thing is a piece that arrives out of order.
-		kind = stepDisorder
-		fallthrough
+		return s.sendDecoy(fake[:len(chunk)], chunk, ttl, a.md5)
 	case stepDisorder, stepDisorderOOB:
 		lost := turn%2 == 0
 		if lost {

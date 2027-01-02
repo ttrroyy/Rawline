@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const decoysSupported = true
+const decoysSupported, linuxTricks = true, false
 
 const (
 	ipTTL         = 4

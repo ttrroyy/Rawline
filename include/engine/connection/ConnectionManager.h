@@ -98,6 +98,8 @@ namespace Engine {
         void recoverSystemProxy();
 
         bool ensureTunPrivileges(bool interactive);
+        // The rights alone, without the other needs of Tun: the engine of zapret2 works beside it. Asks the user.
+        bool ensureCorePrivileges();
 
         void disableKillSwitch();
 

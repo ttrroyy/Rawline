@@ -10562,10 +10562,10 @@ Improves hole-punching reliability. Requires IPv4.</source>
         <translation>Ядро не ответило на проверку</translation>
     </message>
     <message>
-        <source>Tun Mode and the kill switch need the core to run with administrator rights.
+        <source>Tun Mode, the kill switch and zapret2 need the core to run with administrator rights.
 
 Grant them once with a Windows confirmation; Rawline itself keeps running as a standard user.</source>
-        <translation>Для режима TUN и kill switch ядру нужны права администратора.
+        <translation>Для режима TUN, kill switch и zapret2 ядру нужны права администратора.
 
 Предоставьте их один раз с подтверждением Windows; сам Rawline продолжит работать как обычный пользователь.</translation>
     </message>

@@ -190,7 +190,7 @@ func (c *bypassConn) launch() error {
 	if c.group != nil {
 		c.tried |= 1 << c.group.id
 		if c.group.rounds[0] <= 1 {
-			a = c.group.actionsFor(c.flow.kind)
+			a = c.group.actions
 		}
 	}
 	var err error
@@ -417,21 +417,7 @@ func (c *bypassPackets) send(to netip.AddrPort, b []byte, write func([]byte) err
 		}
 		c.access.Unlock()
 	}
-	size := len(b)
-	if g != nil && g.shapesUDP {
-		if a := g.actionsFor(payloadKind(b, true)); a != nil && a.udpShape != nil {
-			if a.udpShape.drop {
-				return size, nil
-			}
-			b = a.udpShape.apply(b)
-			for range a.udpShape.copies {
-				if err := write(b); err != nil {
-					return 0, err
-				}
-			}
-		}
-	}
-	return size, write(b)
+	return len(b), write(b)
 }
 
 // open returns the group of the flow, nil when the strategy is not for it.
@@ -446,7 +432,7 @@ func (c *bypassPackets) open(to netip.AddrPort, first []byte, write func([]byte)
 	if g == nil {
 		return nil
 	}
-	a := g.actionsFor(f.kind)
+	a := g.actions
 	if a == nil || len(a.udpFakes) == 0 {
 		return g
 	}

@@ -149,12 +149,12 @@ namespace DpiUi {
     QString EngineState(const QJsonObject &catalog) {
         const auto tool = catalog["tool"].toObject();
         if (tool.isEmpty()) return {};
-        if (!tool["supported"].toBool()) return RuText("В этой системе zapret2 работает во встроенном режиме: часть приёмов выполняется приблизительно.");
+        if (!tool["supported"].toBool()) return RuText("zapret2 не работает в этой системе. Выберите ByeDPI.");
         if (!tool["installed"].toBool())
-            return RuText("Сейчас встроенный режим: движка zapret2 нет (%1). Если его удалил антивирус, разрешать ли эти файлы, решаете вы.")
+            return RuText("Движка zapret2 нет (%1). Без него профиль не подключится. Если его удалил антивирус, разрешать ли эти файлы, решаете вы.")
                 .arg(tool["reason"].toString());
-        if (!tool["rights"].toBool()) return RuText("Сейчас встроенный режим: движку zapret2 нужны права администратора.");
-        return RuText("Движок zapret2 %1 готов: всё работает точно как в zapret2.").arg(tool["version"].toString());
+        if (!tool["rights"].toBool()) return RuText("Движку zapret2 нужны права администратора. Без них профиль не подключится.");
+        return RuText("Движок zapret2 %1 готов.").arg(tool["version"].toString());
     }
 
     bool LooksLikeStrategy(const QString &text) {
@@ -410,7 +410,7 @@ EditDpi::EditDpi(QWidget *parent) : QWidget(parent) {
     auto *form = new QFormLayout;
     engineBox = new QComboBox(this);
     engineBox->setObjectName(QStringLiteral("dpiEngine"));
-    engineBox->addItem(QStringLiteral("zapret2"), QString::fromLatin1(Configs::dpiBypass::kZapret));
+    if (Configs::dpiBypass::ZapretWorks()) engineBox->addItem(QStringLiteral("zapret2"), QString::fromLatin1(Configs::dpiBypass::kZapret));
     engineBox->addItem(QStringLiteral("ByeDPI"), QString::fromLatin1(Configs::dpiBypass::kByeDPI));
     engineBox->addItem(RuText("Telegram через WebSocket"), QString::fromLatin1(Configs::dpiBypass::kTelegram));
     form->addRow(RuText("Способ"), engineBox);
@@ -419,19 +419,13 @@ EditDpi::EditDpi(QWidget *parent) : QWidget(parent) {
     driverRow = new QWidget(this);
     auto *driverLayout = new QHBoxLayout(driverRow);
     driverLayout->setContentsMargins(0, 0, 0, 0);
-    driverBox = new QComboBox(driverRow);
-    driverBox->setObjectName(QStringLiteral("dpiDriver"));
-    driverBox->addItem(RuText("Автоматически (рекомендуется)"), true);
-    driverBox->addItem(RuText("Только встроенный, без прав администратора"), false);
-    driverLayout->addWidget(driverBox, 1);
-    driverBox->setToolTip(RuText("Автоматически: работает сам zapret2, а если его не удалось запустить – встроенный режим Rawline."));
+    driverHint = DpiUi::Hint({}, driverRow);
+    driverLayout->addWidget(driverHint, 1);
     installButton = new QPushButton(RuText("Скачать снова"), driverRow);
     driverLayout->addWidget(installButton);
     rightsButton = new QPushButton(RuText("Дать права"), driverRow);
     driverLayout->addWidget(rightsButton);
-    form->addRow(RuText("Режим"), driverRow);
-    driverHint = DpiUi::Hint({}, this);
-    form->addRow(QString(), driverHint);
+    form->addRow(RuText("Движок"), driverRow);
     presetLabel = new QLabel(RuText("Стратегия"), this);
     presetBox = new QComboBox(this);
     presetBox->setObjectName(QStringLiteral("dpiPreset"));
@@ -580,7 +574,6 @@ EditDpi::EditDpi(QWidget *parent) : QWidget(parent) {
         installEngine(false);
         relayout();
     });
-    connect(driverBox, &QComboBox::activated, this, [this] { installEngine(false); describe(); });
     connect(installButton, &QPushButton::clicked, this, [this] { installEngine(true); });
     connect(rightsButton, &QPushButton::clicked, this, [this] {
         if (!DpiUi::RequestRights) return;
@@ -650,11 +643,12 @@ void EditDpi::onStart(std::shared_ptr<Configs::Profile> profile) {
     const bool fresh = ent->id < 0 && o->preset.isEmpty() && o->strategy.isEmpty();
     preset = o->preset;
     disabled = o->disabled;
+    // Made on another system: shown as it is, with the word that it does not work here.
+    if (o->engine == QLatin1String(Configs::dpiBypass::kZapret) && !fresh && engineBox->findData(o->engine) < 0) engineBox->addItem(QStringLiteral("zapret2"), o->engine);
     engineBox->setCurrentIndex(qMax(0, engineBox->findData(o->engine)));
     loading = true;
     text->setPlainText(o->strategy);
     loading = false;
-    driverBox->setCurrentIndex(driverBox->findData(o->driver));
     ipset->setCurrentIndex(qMax(0, ipset->findData(o->ipset == QLatin1String("none") ? QString() : o->ipset)));
     youtube->setCurrentIndex(qMax(0, youtube->findData(o->youtube)));
     games->setChecked(o->gameFilter);
@@ -742,7 +736,7 @@ void EditDpi::describe() {
         showStrategy({});
         return;
     }
-    DpiUi::Ask(this, {{"op", "describe"}, {"engine", engineNow()}, {"preset", preset}, {"strategy", text->toPlainText()}, {"driver", driverBox->currentData().toBool()}},
+    DpiUi::Ask(this, {{"op", "describe"}, {"engine", engineNow()}, {"preset", preset}, {"strategy", text->toPlainText()}},
                15000, [this, number](const QJsonObject &answer) { if (number == request) showStrategy(answer); });
 }
 
@@ -779,16 +773,8 @@ void EditDpi::showStrategy(const QJsonObject &answer) {
         disabled.removeIf([&known](const QString &id) { return !known.contains(id); });
         loading = false;
     }
-    QStringList lines;
-    if (!problem.isEmpty()) lines << problem;
-    QStringList missing;
-    for (const auto &warning : answer["warnings"].toArray()) missing << warning.toString();
-    if (!missing.isEmpty()) lines << RuText("Во встроенном режиме не сработает: %1").arg(missing.join(QStringLiteral("; ")));
-    QStringList rough;
-    for (const auto &trick : answer["rough"].toArray()) rough << trick.toString();
-    if (!rough.isEmpty()) lines << RuText("Во встроенном режиме сработает приблизительно, без параметров в скобках: %1").arg(rough.join(QStringLiteral("; ")));
-    status->setText(lines.join(u'\n'));
-    status->setVisible(!lines.isEmpty());
+    status->setText(problem);
+    status->setVisible(!problem.isEmpty());
     updateState();
     if (editor_state_changed) editor_state_changed();
 }
@@ -796,7 +782,7 @@ void EditDpi::showStrategy(const QJsonObject &answer) {
 void EditDpi::change(const QJsonObject &what) {
     const int number = ++request;
     DpiUi::Ask(this, {{"op", "change"}, {"engine", engineNow()}, {"preset", preset}, {"strategy", text->toPlainText()},
-                      {"driver", driverBox->currentData().toBool()}, {"change", what}}, 15000, [this, number](const QJsonObject &answer) {
+                      {"change", what}}, 15000, [this, number](const QJsonObject &answer) {
         if (number != request) return;
         if (const auto error = answer["error"].toString(); !error.isEmpty()) {
             MessageBoxWarning(RuText("Стратегия"), error);
@@ -916,7 +902,6 @@ void EditDpi::saveTo(const std::shared_ptr<Configs::Profile> &profile) const {
     o->strategy = telegram ? QString() : text->toPlainText().trimmed();
     o->disabled = telegram ? QStringList() : disabled;
     o->fakeSni = telegram ? QString() : fakeSni->text().trimmed().toLower();
-    o->driver = zapret && driverBox->currentData().toBool();
     o->gameFilter = zapret && games->isChecked();
     o->ipset = zapret ? ipset->currentData().toString() : QString();
     o->youtube = zapret ? youtube->currentData().toString() : QString();
@@ -951,16 +936,12 @@ bool EditDpi::onEnd() {
 void EditDpi::updateState() {
     const bool zapret = editDpiIsZapret(engineNow());
     const auto tool = catalog["tool"].toObject();
-    const bool driver = driverBox->currentData().toBool(), offered = zapret && tool["supported"].toBool();
-    driverRow->setVisible(offered);
-    installButton->setVisible(offered && driver && !installing && !tool["installed"].toBool());
-    rightsButton->setVisible(offered && driver && tool["installed"].toBool() && !tool["rights"].toBool() && DpiUi::RequestRights != nullptr);
-    const auto state = installing ? RuText("Скачиваю движок zapret2 со страницы автора…")
-                       : offered && !driver ? RuText("Часть приёмов выполняется приблизительно или пропускается.") : DpiUi::EngineState(catalog);
-    driverHint->setVisible(zapret && !state.isEmpty());
-    driverHint->setText(state);
+    driverRow->setVisible(zapret);
+    installButton->setVisible(tool["supported"].toBool() && !installing && !tool["installed"].toBool());
+    rightsButton->setVisible(tool["installed"].toBool() && !tool["rights"].toBool() && DpiUi::RequestRights != nullptr);
+    driverHint->setText(installing ? RuText("Скачиваю движок zapret2 со страницы автора…") : DpiUi::EngineState(catalog));
     if (auto *form = qobject_cast<QFormLayout *>(static_cast<QVBoxLayout *>(layout())->itemAt(0)->layout()))
-        if (auto *label = form->labelForField(driverRow)) label->setVisible(offered);
+        if (auto *label = form->labelForField(driverRow)) label->setVisible(zapret);
     const bool any = tree->topLevelItemCount() > 0;
     tree->setVisible(any);
     empty->setVisible(!any && problem.isEmpty());
@@ -972,7 +953,7 @@ void EditDpi::updateState() {
 }
 
 void EditDpi::installEngine(bool again) {
-    if (installing || !editDpiIsZapret(engineNow()) || !driverBox->currentData().toBool()) {
+    if (installing || !editDpiIsZapret(engineNow())) {
         updateState();
         return;
     }

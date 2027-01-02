@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -317,6 +318,18 @@ func (f files) presets() []Preset {
 		out = append(out, preset)
 	}
 	return out
+}
+
+// working leaves out what this system has no means for.
+func (f files) working() []Preset {
+	_, err := engineFiles()
+	return slices.DeleteFunc(f.presets(), func(preset Preset) bool {
+		if preset.Engine == EngineZapret {
+			return err != nil
+		}
+		_, _, problem := (&OutboundOptions{Engine: EngineByeDPI, Strategy: preset.Strategy}).compile(f)
+		return errors.Is(problem, errNoFakes) || errors.Is(problem, errOnlyLinux)
+	})
 }
 
 var digits = regexp.MustCompile(`\d+`)

@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const decoysSupported = true
+const decoysSupported, linuxTricks = true, true
 
 // waitSent returns once the kernel has handed the last write to the network, so that what follows cannot join it.
 func (s *tcpSocket) waitSent() {

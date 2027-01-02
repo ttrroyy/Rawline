@@ -22,7 +22,7 @@ const (
 
 func checkPrivilege() error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
-		return errors.New("the zapret2 engine needs Rawline to run as administrator; or switch the packet engine off in the profile")
+		return errors.New("the zapret2 engine needs administrator rights")
 	}
 	return nil
 }

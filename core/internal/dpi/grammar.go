@@ -267,10 +267,12 @@ var readyParts = []struct {
 }
 
 // The options of ByeDPI: each is a trick with one value.
-var byeGuide = []struct {
+type byeTrick struct {
 	letter byte
 	param  parameter
-}{
+}
+
+var byeGuide = []byeTrick{
 	{'s', parameter{kind: kindPlace, example: "1+s"}}, {'d', parameter{kind: kindPlace, example: "1+s"}},
 	{'o', parameter{kind: kindPlace, example: "1+s"}}, {'q', parameter{kind: kindPlace, example: "1+s"}},
 	{'f', parameter{kind: kindPlace, example: "-1"}}, {'r', parameter{kind: kindPlace, example: "1+s"}},
@@ -397,7 +399,7 @@ func guide(source files, engine string, russian language) (*apiGuide, error) {
 			out.Fields = append(out.Fields, partOptions[slices.IndexFunc(partOptions, func(p parameter) bool { return p.id == name })].view(russian, false, nil))
 		}
 	case EngineByeDPI:
-		for _, entry := range byeGuide {
+		for _, entry := range offeredByeGuide() {
 			p := entry.param
 			p.id, p.title = "value", words{"Значение", "Value"}
 			if p.kind == kindPlace {
@@ -479,7 +481,7 @@ func complete(source files, engine, strategy string, cursor int, russian languag
 	if engine == EngineByeDPI {
 		if len(word) < 2 {
 			var items []apiItem
-			for _, entry := range byeGuide {
+			for _, entry := range offeredByeGuide() {
 				title := byeTitle(entry.letter, russian)
 				if entry.letter == 'A' {
 					title = pick(russian, "Следующая группа, если не помогло", "Next group when it did not help")
@@ -489,7 +491,7 @@ func complete(source files, engine, strategy string, cursor int, russian languag
 			offer(word, items)
 			return out
 		}
-		for _, entry := range byeGuide {
+		for _, entry := range offeredByeGuide() {
 			if word[0] != '-' || word[1] != entry.letter {
 				continue
 			}
@@ -600,6 +602,18 @@ func complete(source files, engine, strategy string, cursor int, russian languag
 		}
 	}
 	return out
+}
+
+// offeredByeGuide leaves out what this system has no means for.
+func offeredByeGuide() []byeTrick {
+	missing := ""
+	if !linuxTricks {
+		missing += "SY"
+	}
+	if !decoysSupported {
+		missing += "fnlOQ"
+	}
+	return slices.DeleteFunc(slices.Clone(byeGuide), func(entry byeTrick) bool { return strings.IndexByte(missing, entry.letter) >= 0 })
 }
 
 func byePlaces(number string) []string {

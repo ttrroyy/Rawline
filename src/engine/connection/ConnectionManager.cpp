@@ -1,4 +1,5 @@
 #include "include/global/RuText.h"
+#include "include/configs/outbounds/dpi.h"
 #include <QJsonDocument>
 #include <QScopeGuard>
 #include "include/engine/connection/ConnectionManager.h"
@@ -197,6 +198,17 @@ namespace Engine {
         }
         if (!result->error.isEmpty()) {
             failStart(resolved, StartOutcome::BuildFailed, MainWindowTr::tr("BuildConfig return error"), result->error);
+            return;
+        }
+        const auto runsZapret = [&result] {
+            for (const auto &item : result->coreConfig["outbounds"].toArray())
+                if (const auto o = item.toObject(); o["type"].toString() == QLatin1String("dpi") && o["engine"].toString() == QLatin1String(Configs::dpiBypass::kZapret)) return true;
+            return false;
+        };
+        // The engine of zapret2 cannot start without them. Once granted the core starts anew, so the user connects again.
+        if (resolved.interactive && runsZapret() && !ensureCorePrivileges()) {
+            MW_show_log(RuText("Движку zapret2 нужны права администратора. Без них профиль не подключится."));
+            emit startFinished(resolved.serial, resolved.profileId, StartOutcome::StartFailed, {});
             return;
         }
         const auto finish = [=, this](StartOutcome outcome, const QString &error) {

@@ -71,15 +71,13 @@ func TestLiveSocketStrategies(t *testing.T) {
 	}
 	t.Logf("without a strategy: %v", openSite(t.Context(), raw, site))
 	for name, options := range map[string]OutboundOptions{
-		"split":          {Engine: EngineByeDPI, Strategy: "-s1+s"},
-		"disorder":       {Engine: EngineByeDPI, Strategy: "-d1+s"},
-		"oob":            {Engine: EngineByeDPI, Strategy: "-o1+s"},
-		"fake ttl":       {Engine: EngineByeDPI, Strategy: "-f2+s -t4 -n www.google.com"},
-		"fake md5":       {Engine: EngineByeDPI, Strategy: "-f2+s -S -n www.google.com"},
-		"record":         {Engine: EngineByeDPI, Strategy: "-r1+s -s1+s"},
-		"auto":           {Engine: EngineByeDPI, Strategy: "-T2 -At,s -s1+s"},
-		"zapret general": {Engine: EngineZapret, Preset: "flowseal:general", Hosts: []string{site}},
-		"zapret ALT11":   {Engine: EngineZapret, Preset: "flowseal:general (ALT11)", Hosts: []string{site}},
+		"split":    {Engine: EngineByeDPI, Strategy: "-s1+s"},
+		"disorder": {Engine: EngineByeDPI, Strategy: "-d1+s"},
+		"oob":      {Engine: EngineByeDPI, Strategy: "-o1+s"},
+		"fake ttl": {Engine: EngineByeDPI, Strategy: "-f2+s -t4 -n www.google.com"},
+		"fake md5": {Engine: EngineByeDPI, Strategy: "-f2+s -S -n www.google.com"},
+		"record":   {Engine: EngineByeDPI, Strategy: "-r1+s -s1+s"},
+		"auto":     {Engine: EngineByeDPI, Strategy: "-T2 -At,s -s1+s"},
 	} {
 		p, _, err := options.compile(openBundled())
 		if err != nil {
@@ -115,7 +113,7 @@ func TestLivePacketEngine(t *testing.T) {
 		if preset.Engine != EngineZapret {
 			continue
 		}
-		options := OutboundOptions{Engine: EngineZapret, Preset: preset.ID, Driver: true, Hosts: []string{site}, IPSet: "loaded", YouTube: "ws-disorder"}
+		options := OutboundOptions{Engine: EngineZapret, Preset: preset.ID, Hosts: []string{site}, IPSet: "loaded", YouTube: "ws-disorder"}
 		_, strategy, err := options.compile(source)
 		if err != nil {
 			t.Fatal(err)

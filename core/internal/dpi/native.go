@@ -34,7 +34,7 @@ import (
 
 // The packet engine is a program of its own, downloaded from its author's release for the first profile that wants it. It is
 // not part of our packages: antivirus programs take its driver for a threat. Where they remove it, or the core has not the
-// rights for it, the strategy runs on ordinary sockets instead (see bypassOutbound.fallBack).
+// rights for it, the profile does not start and says why.
 const (
 	runPrefix     = "rawline-dpi-"
 	EngineVersion = "1.0.9"
@@ -83,7 +83,7 @@ var errAntivirus = errors.New("the files of zapret2 are gone or changed; antivir
 func engineFiles() (map[string]engineFile, error) {
 	binaries := engineBinaries[runtime.GOOS+"/"+runtime.GOARCH]
 	if binaries == nil {
-		return nil, errors.New("the packet engine does not run on this system; switch it off to use the strategy without it")
+		return nil, errors.New("zapret2 does not work on this system; choose ByeDPI")
 	}
 	all := map[string]engineFile{}
 	for name, file := range binaries {

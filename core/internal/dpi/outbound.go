@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -49,8 +48,7 @@ type OutboundOptions struct {
 	Disabled badoption.Listable[string] `json:"disabled,omitempty"`
 	FakeSNI  string                     `json:"fake_sni,omitempty"`
 
-	// zapret2: Driver is the packet engine itself, for which the core needs the rights of an administrator.
-	Driver       bool                       `json:"driver,omitempty"`
+	// zapret2. Its engine needs the rights of an administrator, or root; without them the outbound does not start.
 	GameFilter   bool                       `json:"game_filter,omitempty"`
 	IPSet        string                     `json:"ipset,omitempty"`
 	YouTube      string                     `json:"youtube,omitempty"`
@@ -62,6 +60,8 @@ type OutboundOptions struct {
 	CloudflareDomains badoption.Listable[string] `json:"cloudflare_domains,omitempty"`
 
 	Folder string `json:"folder,omitempty"`
+	// Probe is set when many profiles are tested at once: a strategy that cannot run then fails its own connections only.
+	Probe bool `json:"probe,omitempty"`
 }
 
 func Register(registry *outbound.Registry) {
@@ -74,11 +74,13 @@ type bypassOutbound struct {
 	dialer   N.Dialer
 	telegram *telegram
 
-	// One of the two carries the connections; spare takes the engine's place when the engine cannot run.
-	access sync.Mutex
+	// zapret2
 	native *nativeEngine
 	path   N.Dialer // to the engine, past the resolver
-	spare  *engine
+	probe  bool
+	failed error
+
+	// ByeDPI
 	engine *engine
 	noUDP  bool
 }
@@ -110,7 +112,7 @@ func (o *OutboundOptions) text(source files) (string, error) {
 	return o.Strategy, nil
 }
 
-// compile turns the options into a plan for sockets, or into a strategy for the packet engine.
+// compile turns the options of ByeDPI into a plan for sockets, and those of zapret2 into a strategy for its engine.
 func (o *OutboundOptions) compile(source files) (*plan, *zapretStrategy, error) {
 	text, err := o.text(source)
 	if err != nil {
@@ -138,11 +140,7 @@ func (o *OutboundOptions) compile(source files) (*plan, *zapretStrategy, error) 
 			return nil, nil, err
 		}
 		strategy.keep(with.disabled)
-		if o.Driver {
-			return nil, strategy, nil
-		}
-		p, err := strategy.translate(source, with)
-		return p, nil, err
+		return nil, strategy, nil
 	default:
 		return nil, nil, errors.New("unknown engine: " + o.Engine)
 	}
@@ -160,6 +158,7 @@ func newOutbound(ctx context.Context, _ adapter.Router, logger log.ContextLogger
 	h := &bypassOutbound{
 		Adapter: outbound.NewAdapterWithDialerOptions(Type, tag, []string{N.NetworkTCP, N.NetworkUDP}, options.DialerOptions),
 		logger:  logger,
+		probe:   options.Probe,
 	}
 	options.DialerOptions.UDPFragmentDefault = true
 	// One write has to be one packet: nothing may cut or join the data on the way to the socket.
@@ -171,20 +170,11 @@ func newOutbound(ctx context.Context, _ adapter.Router, logger log.ContextLogger
 	} else {
 		compiled, strategy, err := options.compile(source)
 		if err != nil {
-			return nil, err
+			return h, h.fail(err)
 		}
 		if strategy != nil {
-			spare, err := strategy.translate(source, options.settings())
-			if err != nil {
-				return nil, err
-			}
-			h.spare = newEngine(spare)
-			if h.dialer, err = dialer.New(ctx, options.DialerOptions, true); err != nil {
-				return nil, err
-			}
 			if h.native, err = newNativeEngine(ctx, logger, folder, strategy, source, options.settings(), options.DialerOptions); err != nil {
-				h.fallBack(err)
-				return h, nil
+				return h, h.fail(err)
 			}
 			queryOptions, err := dialer.NewDNSQueryOptions(ctx, options.DomainResolver, false)
 			if err != nil {
@@ -196,9 +186,6 @@ func newOutbound(ctx context.Context, _ adapter.Router, logger log.ContextLogger
 			}
 			h.path = dialer.NewResolveDialer(ctx, h.native, false, server, queryOptions, 0)
 			return h, nil
-		}
-		for _, warning := range compiled.warnings {
-			logger.Warn("left out of the strategy: ", warning)
 		}
 		h.engine, h.noUDP = newEngine(compiled), compiled.refuseUDP
 	}
@@ -213,63 +200,65 @@ func (h *bypassOutbound) Start(stage adapter.StartStage, scope *adapter.Scope) e
 	if h.native == nil || stage != adapter.StartStateStart {
 		return nil
 	}
-	if err := h.native.start(); err != nil {
-		h.fallBack(err)
-		if errors.Is(err, errNotDownloaded) {
-			// The next connection will have it.
-			fetchEngine(h.native.folder, h.dialer, h.logger)
+	err := h.native.start()
+	if errors.Is(err, errNotDownloaded) {
+		if err = fetchEngine(h.native.folder, h.logger); err == nil {
+			err = h.native.start()
 		}
-		return nil
+	}
+	if err != nil {
+		return h.fail(err)
 	}
 	scope.Add(h.native.Close)
 	return nil
 }
 
-// fallBack carries on with ordinary sockets: most tricks work there too, and a connection that is less well hidden is better
-// than none.
-func (h *bypassOutbound) fallBack(why error) {
-	h.access.Lock()
-	defer h.access.Unlock()
-	if h.engine == nil {
-		h.logger.Warn(why, "; the built-in mode is used instead")
-		h.engine = h.spare
+// fail stops the whole start: a connection that looks protected and is not would mislead. A test keeps the error to itself.
+func (h *bypassOutbound) fail(err error) error {
+	if !h.probe {
+		return err
 	}
+	h.failed = err
+	return nil
 }
 
-// way tells how this connection goes: through the packet engine, or changed on its own socket.
-func (h *bypassOutbound) way() (N.Dialer, *engine) {
-	h.access.Lock()
-	onSockets := h.engine
-	h.access.Unlock()
-	if h.native == nil || onSockets != nil {
-		return h.dialer, onSockets
+var (
+	fetching    sync.Mutex
+	fetchFailed error
+	fetchTried  time.Time
+)
+
+// fetchEngine waits for the download. It goes past the core's own resolver, which has not started yet.
+func fetchEngine(folder string, logger logger.ContextLogger) error {
+	fetching.Lock()
+	defer fetching.Unlock()
+	if engineInstalled(folder) == nil {
+		return nil
 	}
-	if err := h.native.alive(); err != nil {
-		h.fallBack(err)
-		return h.dialer, h.spare
+	// Tests of many profiles ask one after another.
+	if fetchFailed != nil && time.Since(fetchTried) < 20*time.Second {
+		return fetchFailed
 	}
-	return h.path, nil
+	logger.Info("downloading the zapret2 engine")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := installEngine(ctx, http.DefaultClient, folder); err != nil {
+		fetchFailed, fetchTried = fmt.Errorf("the zapret2 engine was not downloaded: %w", err), time.Now()
+		return fetchFailed
+	}
+	fetchFailed = nil
+	return nil
 }
 
-var engineComing atomic.Bool
-
-func fetchEngine(folder string, dialer N.Dialer, logger logger.ContextLogger) {
-	if !engineComing.CompareAndSwap(false, true) {
-		return
+// way is where the connection goes: to the engine of zapret2, or to a socket of its own.
+func (h *bypassOutbound) way() (N.Dialer, error) {
+	switch {
+	case h.failed != nil:
+		return nil, h.failed
+	case h.native != nil:
+		return h.path, h.native.alive()
 	}
-	go func() {
-		defer engineComing.Store(false)
-		client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			return dialer.DialContext(ctx, network, M.ParseSocksaddr(address))
-		}}}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-		defer cancel()
-		if err := installEngine(ctx, client, folder); err != nil {
-			logger.Warn("the zapret2 engine was not downloaded: ", err)
-			return
-		}
-		logger.Warn("the zapret2 engine is downloaded and will be used from the next connection on")
-	}()
+	return h.dialer, nil
 }
 
 // siteOf is the name the flow is for, when the router has already seen it.
@@ -296,9 +285,12 @@ func (h *bypassOutbound) DialContext(ctx context.Context, network string, destin
 	if udp && h.noUDP {
 		return nil, errors.New("the strategy has UDP switched off")
 	}
-	way, tricks := h.way()
+	way, err := h.way()
+	if err != nil {
+		return nil, err
+	}
 	conn, err := way.DialContext(ctx, network, destination)
-	if tricks == nil && h.telegram == nil {
+	if h.engine == nil && h.telegram == nil {
 		return conn, err
 	}
 	if h.telegram != nil {
@@ -323,13 +315,13 @@ func (h *bypassOutbound) DialContext(ctx context.Context, network string, destin
 		if err != nil {
 			return nil, err
 		}
-		return &bypassDatagrams{Conn: conn, packets: &bypassPackets{engine: tricks, host: host}, to: peer}, nil
+		return &bypassDatagrams{Conn: conn, packets: &bypassPackets{engine: h.engine, host: host}, to: peer}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	again := M.SocksaddrFromNetIP(peer)
-	return tricks.wrap(conn, f, func(ctx context.Context) (net.Conn, error) {
+	return h.engine.wrap(conn, f, func(ctx context.Context) (net.Conn, error) {
 		return h.dialer.DialContext(ctx, N.NetworkTCP, again)
 	}), nil
 }
@@ -343,12 +335,15 @@ func (h *bypassOutbound) ListenPacket(ctx context.Context, destination M.Socksad
 	if h.noUDP {
 		return nil, errors.New("the strategy has UDP switched off")
 	}
-	way, tricks := h.way()
+	way, err := h.way()
+	if err != nil {
+		return nil, err
+	}
 	conn, err := way.ListenPacket(ctx, destination)
-	if err != nil || tricks == nil {
+	if err != nil || h.engine == nil {
 		return conn, err
 	}
-	return &bypassPackets{PacketConn: conn, engine: tricks, host: host}, nil
+	return &bypassPackets{PacketConn: conn, engine: h.engine, host: host}, nil
 }
 
 func rawConn(socket any) (syscall.RawConn, bool) {

@@ -43,9 +43,9 @@ namespace DpiUi {
     QLabel *Hint(const QString &text, QWidget *parent);
 
     // Downloads the packet engine when this system can have it and does not yet; done gets the catalog as it is then. A failure is
-    // no obstacle: the built-in mode takes over, and EngineState says why.
+    // in the reason of the tool, which EngineState shows.
     void EnsureEngine(QWidget *owner, const QJsonObject &catalog, bool again, std::function<void(const QJsonObject &)> done);
-    // How zapret2 is going to work here, in plain words.
+    // Whether zapret2 can run here and what it lacks, in plain words.
     QString EngineState(const QJsonObject &catalog);
     // Lets the core run with the rights the engine needs; true when it has them already. Set by the main window.
     extern std::function<bool()> RequestRights;
@@ -167,7 +167,6 @@ private:
     QLabel *presetLabel;
     QComboBox *presetBox;
     QWidget *driverRow;
-    QComboBox *driverBox;
     QPushButton *installButton;
     QPushButton *rightsButton;
     QLabel *driverHint;

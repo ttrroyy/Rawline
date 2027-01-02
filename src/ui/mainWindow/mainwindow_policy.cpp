@@ -253,7 +253,7 @@ bool MainWindow::requestCorePrivileges() {
     }
     if (Sys::CoreElevation::CanGrant()) {
         QMessageBox box(QMessageBox::Warning, software_name,
-                        tr("Tun Mode and the kill switch need the core to run with administrator rights.\n\n"
+                        tr("Tun Mode, the kill switch and zapret2 need the core to run with administrator rights.\n\n"
                            "Grant them once with a Windows confirmation; Rawline itself keeps running as a standard user."),
                         QMessageBox::NoButton, GetMessageBoxParent());
         auto *grant = box.addButton(tr("Grant Privileges"), QMessageBox::AcceptRole);

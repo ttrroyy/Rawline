@@ -11,7 +11,7 @@ import (
 
 const engineProgram, engineReady = "", ""
 
-var errNoEngine = errors.New("the packet engine does not run on this system; switch it off to use the strategy without it")
+var errNoEngine = errors.New("zapret2 does not work on this system; choose ByeDPI")
 
 func checkPrivilege() error { return errNoEngine }
 

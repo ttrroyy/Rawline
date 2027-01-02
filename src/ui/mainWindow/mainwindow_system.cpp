@@ -118,7 +118,7 @@ void MainWindow::openRouteSettings(RouteTab tab) {
     }, dialog);
     dialog->addWarpPage(warpPage);
     if (tab == RouteTab::Warp) dialog->showPage(warpPage);
-    DpiUi::RequestRights = [this] { return connection()->ensureTunPrivileges(true); };
+    DpiUi::RequestRights = [this] { return connection()->ensureCorePrivileges(); };
     dpiPage = new DpiPage(dialog);
     dialog->addDpiPage(dpiPage);
     if (tab == RouteTab::Dpi) dialog->showPage(dpiPage);

@@ -18,8 +18,8 @@ public:
     QString preset, strategy;
     QStringList disabled;
     QString fakeSni;
-    // zapret2. driver: the packet engine itself where it can run; the core falls back to the built-in mode on its own.
-    bool driver = true, gameFilter = false;
+    // zapret2. Its packet engine needs administrator rights; without them the profile does not connect.
+    bool gameFilter = false;
     QString ipset, youtube;
     QStringList hosts, excludeHosts;
     // Telegram
@@ -39,6 +39,14 @@ public:
     // "general (ALT11)" of "flowseal:general (ALT11)".
     static QString PresetTitle(const QString &preset);
     // Why a list of sites cannot be used, empty when it can.
+    // zapret2 has no engine for macOS.
+    static constexpr bool ZapretWorks() {
+#ifdef Q_OS_MACOS
+        return false;
+#else
+        return true;
+#endif
+    }
     static QString HostsError(const QStringList &hosts);
 };
 }

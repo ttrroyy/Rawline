@@ -200,7 +200,7 @@ void DpiPage::refresh() {
         for (const int id : Configs::dataManager->profilesRepo->GetProfileIdsByType("dpi")) {
             const auto profile = Configs::dataManager->profilesRepo->GetProfile(id);
             const auto *bypass = dpiPageBypass(profile);
-            if (bypass != nullptr && bypass->engine == QLatin1String(Configs::dpiBypass::kZapret) && bypass->driver) {
+            if (bypass != nullptr && bypass->engine == QLatin1String(Configs::dpiBypass::kZapret)) {
                 ensureEngine(false);
                 break;
             }
@@ -364,7 +364,8 @@ DpiAddDialog::DpiAddDialog(const QJsonObject &catalog_, QWidget *parent) : QDial
         engines << button;
         connect(button, &QRadioButton::toggled, this, [this](bool on) { if (on) syncEngine(); });
     };
-    addEngine(Configs::dpiBypass::kZapret, QStringLiteral("zapret2"), RuText("Самый сильный: сайты, видео, голос Discord и игры."));
+    if (Configs::dpiBypass::ZapretWorks())
+        addEngine(Configs::dpiBypass::kZapret, QStringLiteral("zapret2"), RuText("Самый сильный: сайты, видео, голос Discord и игры. Нужны права администратора."));
     addEngine(Configs::dpiBypass::kByeDPI, QStringLiteral("ByeDPI"), RuText("Простой: только сайты, права администратора не нужны."));
     addEngine(Configs::dpiBypass::kTelegram, RuText("Telegram через WebSocket"), RuText("Только для Telegram: сообщения, фото и видео, но не звонки."));
     fieldsLayout->addWidget(kinds);
@@ -432,7 +433,7 @@ DpiAddDialog::DpiAddDialog(const QJsonObject &catalog_, QWidget *parent) : QDial
         sitesBox->setVisible(automatic && !telegram);
         name->setEnabled(chosen != QLatin1String(kDpiPageAll) && chosen != QLatin1String(kDpiPageOwn));
         addButton->setText(telegram ? RuText("Добавить") : automatic ? RuText("Подобрать и добавить") : chosen == QLatin1String(kDpiPageOwn) ? RuText("Открыть редактор") : RuText("Добавить"));
-        if (!namedByUser) name->setText(telegram ? QStringLiteral("Telegram") : automatic ? engines.first()->isChecked() ? QStringLiteral("zapret2") : QStringLiteral("ByeDPI")
+        if (!namedByUser) name->setText(telegram ? QStringLiteral("Telegram") : automatic ? engineNow() == QLatin1String(Configs::dpiBypass::kZapret) ? QStringLiteral("zapret2") : QStringLiteral("ByeDPI")
                                                                                           : strategy->currentText());
         QTimer::singleShot(0, this, [this] { adjustSize(); });
     };
@@ -535,10 +536,18 @@ void DpiAddDialog::start() {
     };
     if (engineNow() != QLatin1String(Configs::dpiBypass::kZapret)) return go();
     setBusy(true, RuText("Готовлю движок zapret2…"));
-    DpiUi::EnsureEngine(this, catalog, false, [this, go](const QJsonObject &answer) {
-        catalog = answer;
-        setBusy(false);
-        go();
+    // Asked anew: the core may have got its rights since the window was opened.
+    DpiUi::Ask(this, {{"op", "catalog"}}, 15000, [this, go, chosen](const QJsonObject &now) {
+        if (!now.contains(QStringLiteral("tool"))) return setBusy(false, now["error"].toString());
+        DpiUi::EnsureEngine(this, now, false, [this, go, chosen](const QJsonObject &answer) {
+            catalog = answer;
+            setBusy(false);
+            const auto tool = catalog["tool"].toObject();
+            // The search runs the engine itself; a ready strategy may be saved without it.
+            if (chosen != QLatin1String(kDpiPageAuto) || tool["installed"].toBool() && tool["rights"].toBool()) return go();
+            setBusy(false, DpiUi::EngineState(catalog));
+            if (tool["installed"].toBool() && DpiUi::RequestRights) DpiUi::RequestRights();
+        });
     });
 }
 
@@ -598,7 +607,8 @@ void DpiAddDialog::searchFinished(const Try &best) {
     if (best.opened == 0) {
         return setBusy(false, engineNow() == QLatin1String(Configs::dpiBypass::kZapret)
             ? RuText("Ни одна стратегия не открыла эти сайты. Обновите стратегии, попробуйте ByeDPI или подключитесь к серверу.")
-            : RuText("Ни одна стратегия не открыла эти сайты. Попробуйте zapret2 или подключитесь к серверу."));
+            : Configs::dpiBypass::ZapretWorks() ? RuText("Ни одна стратегия не открыла эти сайты. Попробуйте zapret2 или подключитесь к серверу.")
+                                                : RuText("Ни одна стратегия не открыла эти сайты. Обновите стратегии или подключитесь к серверу."));
     }
     if (best.closed.isEmpty()) return save({best.preset});
     found = best.preset;

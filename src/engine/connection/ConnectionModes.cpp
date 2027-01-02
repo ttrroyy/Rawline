@@ -75,6 +75,10 @@ namespace Engine {
         return policy()->requestCorePrivileges();
     }
 
+    bool ConnectionManager::ensureCorePrivileges() {
+        return Configs::dataManager->settingsRepo->disable_privilege_req || tunPrivileged() || policy()->requestCorePrivileges();
+    }
+
     bool ConnectionManager::tunPrivileged() {
         ENGINE_CHECK_MAIN_THREAD();
         if (const auto known = Configs::KnownAdmin()) return *known;

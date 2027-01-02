@@ -187,16 +187,17 @@ func unescape(text string) []byte {
 
 // plan is a strategy ready for the socket engine.
 type plan struct {
-	groups       []*group
-	timeout      time.Duration
-	cacheTTL     time.Duration
-	refuseUDP    bool
-	warnings     []string
-	needsDecoy   bool
-	approximated bool
-	// rough are the tricks done without some of their parameters, which only a forged packet can have.
-	rough []roughTrick
+	groups    []*group
+	timeout   time.Duration
+	cacheTTL  time.Duration
+	refuseUDP bool
 }
+
+// As in the original, a strategy whose tricks the system has no means for is refused, not changed.
+var (
+	errNoFakes   = errors.New("this system cannot send fake packets (-f)")
+	errOnlyLinux = errors.New("this trick works only on Android and Linux")
+)
 
 type byeCompiler struct {
 	files    files
@@ -209,7 +210,7 @@ func compileByeDPI(options []byeOption, source files, fakeName string) (*plan, e
 	sections := byeSections(options)
 	limited := true
 	for i, section := range sections {
-		g := &group{id: i, title: strconv.Itoa(i + 1), anyPort: true, variants: []variant{{actions: actions{tlsMinor: -1, ttl: 0}}}}
+		g := &group{id: i, title: strconv.Itoa(i + 1), anyPort: true, actions: &actions{tlsMinor: -1}}
 		if err := c.fill(g, section, sections, 0); err != nil {
 			return nil, err
 		}
@@ -243,7 +244,7 @@ func byeSections(options []byeOption) [][]byeOption {
 func list(text string) []string { return strings.Split(text, ",") }
 
 func (c *byeCompiler) fill(g *group, options []byeOption, sections [][]byeOption, depth int) error {
-	a := &g.variants[0].actions
+	a := g.actions
 	for _, option := range options {
 		bad := fmt.Errorf("bad value: %s", option.text())
 		number := func(low, high int) (int, error) {
@@ -360,20 +361,28 @@ func (c *byeCompiler) fill(g *group, options []byeOption, sections [][]byeOption
 				return err
 			}
 		case 's', 'd', 'o', 'q', 'f':
+			if option.letter == 'f' && !decoysSupported {
+				return errNoFakes
+			}
 			at, err := parseOffset(option.value)
 			if err != nil {
 				return err
 			}
 			kind := map[byte]stepKind{'s': stepSplit, 'd': stepDisorder, 'o': stepOOB, 'q': stepDisorderOOB, 'f': stepFake}[option.letter]
 			a.steps = append(a.steps, step{kind, at})
-			c.plan.needsDecoy = c.plan.needsDecoy || kind == stepFake
 		case 't':
 			if a.ttl, err = number(1, 255); err != nil {
 				return err
 			}
 		case 'S':
+			if !linuxTricks {
+				return fmt.Errorf("%w: -S", errOnlyLinux)
+			}
 			a.md5 = true
 		case 'Y':
+			if !linuxTricks {
+				return fmt.Errorf("%w: -Y", errOnlyLinux)
+			}
 			a.dropSACK = true
 		case '0':
 			g.refuse = true

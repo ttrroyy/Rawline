@@ -1,3 +1,4 @@
+#include "include/global/VpnCredentialOverride.hpp"
 #include "include/configs/outbounds/dpi.h"
 #include "include/configs/common/utils.h"
 #include "include/global/RuText.h"
@@ -61,7 +62,6 @@ bool dpiBypass::ParseFromJson(const QJsonObject &o) {
     strategy = o["strategy"].toString();
     disabled = dpiList(o["disabled"]);
     fakeSni = o["fake_sni"].toString();
-    driver = o["driver"].toBool(true);
     gameFilter = o["game_filter"].toBool();
     ipset = o["ipset"].toString();
     youtube = o["youtube"].toString();
@@ -86,7 +86,6 @@ QJsonObject dpiBypass::ExportToJson() {
     dpiPut(o, "disabled", disabled);
     dpiPut(o, "fake_sni", fakeSni);
     if (engine == QLatin1String(kZapret)) {
-        o["driver"] = driver;
         dpiPut(o, "game_filter", gameFilter);
         dpiPut(o, "ipset", ipset);
         dpiPut(o, "youtube", youtube);
@@ -101,6 +100,8 @@ BuildResult dpiBypass::Build() {
     for (const auto &key : dialFields->ExportToJson().keys()) o.remove(key);
     mergeJsonObjects(o, dialFields->Build().object);
     o.remove("tag");
+    // Many profiles share one core while they are tested: the one that cannot run must not stop the rest.
+    if (BuildingTestConfig()) o["probe"] = true;
     return {o, {}};
 }
 }

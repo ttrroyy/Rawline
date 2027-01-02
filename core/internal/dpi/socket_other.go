@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const decoysSupported = false
+const decoysSupported, linuxTricks = false, false
 
 func (s *tcpSocket) waitSent() { time.Sleep(time.Millisecond) }
 

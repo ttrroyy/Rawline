@@ -213,49 +213,6 @@ func TestFakesGoAheadOfDatagrams(t *testing.T) {
 	}
 }
 
-// The tricks for datagrams work without the packet engine as well.
-func TestDatagramsAreChanged(t *testing.T) {
-	quic, err := openBundled().blobFile("quic_initial_www_google_com.bin")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		strategy string
-		payload  []byte
-		want     []int
-	}{
-		{"--filter-udp=* --payload=all --lua-desync=udplen:increment=5", []byte("hello"), []int{10, 10}},
-		{"--filter-udp=* --payload=all --lua-desync=udplen:increment=-2:min=6", []byte("hello"), []int{5, 5}},
-		{"--filter-udp=* --payload=all --lua-desync=send:repeats=2", []byte("hello"), []int{5, 5, 5, 5, 5, 5}},
-		{"--filter-udp=* --filter-l7=quic --payload=quic_initial --lua-desync=drop", quic, nil},
-		{"--filter-udp=* --filter-l7=quic --payload=quic_initial --lua-desync=drop", []byte("hello"), []int{5, 5}},
-		{"--filter-udp=* --filter-l7=quic --payload=quic_initial --lua-desync=fake:blob=0x000000:repeats=2", quic, []int{3, 3, len(quic), len(quic)}},
-	} {
-		p, _, err := (&OutboundOptions{Engine: EngineZapret, Strategy: c.strategy, IPSet: "any"}).compile(openBundled())
-		if err != nil || len(p.warnings) > 0 {
-			t.Fatal(c.strategy, err, p)
-		}
-		var sizes []int
-		conn := &bypassPackets{engine: newEngine(p)}
-		for range 2 {
-			n, err := conn.send(netip.MustParseAddrPort("192.0.2.1:443"), c.payload, func(b []byte) error {
-				sizes = append(sizes, len(b))
-				return nil
-			}, nil)
-			if err != nil || n != len(c.payload) {
-				t.Error(n, err)
-			}
-		}
-		if !equal(sizes, c.want) {
-			t.Errorf("%s: %v, want %v", c.strategy, sizes, c.want)
-		}
-	}
-	p, _, err := (&OutboundOptions{Engine: EngineZapret, Strategy: "--filter-tcp=443 --lua-desync=multisplit --lua-desync=drop"}).compile(openBundled())
-	if err != nil || len(p.warnings) != 1 {
-		t.Error("dropping TCP has to be left out with a word", err)
-	}
-}
-
 func equal(a, b []int) bool {
 	if len(a) != len(b) {
 		return false

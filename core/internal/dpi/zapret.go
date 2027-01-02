@@ -489,3 +489,21 @@ func (n *nativeStrategy) write(dir string) error {
 	}
 	return nil
 }
+
+// flatten gives a profile the options of its templates.
+func (s *zapretStrategy) flatten(profile zapretProfile, depth int) []zapretOption {
+	var out []zapretOption
+	for _, option := range profile.options {
+		if option.name != "import" {
+			out = append(out, option)
+			continue
+		}
+		for _, template := range s.profiles {
+			if template.template && template.name == option.value && depth < 8 {
+				out = append(out, s.flatten(template, depth+1)...)
+				break
+			}
+		}
+	}
+	return out
+}

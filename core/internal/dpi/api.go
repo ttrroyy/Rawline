@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +18,7 @@ import (
 //	catalog  the ready strategies, where they come from, and whether the packet engine is here
 //	update   fetches the sources anew, then answers like catalog
 //	install  downloads the packet engine, then answers like catalog
+//	prepare  sees to it that the packet engine can run, or says why not
 //	parse    reads a strategy in any of the forms people share it in
 //	describe the parts of a strategy, which can be switched off and changed
 //	guide    every trick with its parameters, and ready parts
@@ -37,9 +38,6 @@ func Call(ctx context.Context, folder string, request string) string {
 	if answer.Tool != nil {
 		answer.Tool.Reason = languageOf(in.Lang).problem(answer.Tool.Reason)
 	}
-	for i := range answer.Warnings {
-		answer.Warnings[i] = languageOf(in.Lang).problem(answer.Warnings[i])
-	}
 	out, _ := json.Marshal(answer)
 	return string(out)
 }
@@ -50,7 +48,6 @@ type apiRequest struct {
 	Preset   string    `json:"preset"`
 	Strategy string    `json:"strategy"`
 	Lang     string    `json:"lang"`
-	Driver   bool      `json:"driver"`
 	Disabled []string  `json:"disabled"`
 	Cursor   int       `json:"cursor"`
 	Change   apiChange `json:"change"`
@@ -69,9 +66,6 @@ type apiAnswer struct {
 	Name     string         `json:"name,omitempty"`
 	Strategy string         `json:"strategy,omitempty"`
 	Blocks   []apiBlock     `json:"blocks,omitempty"`
-	Warnings []string       `json:"warnings,omitempty"`
-	// Rough names the tricks that lose some of their parameters without the packet engine, and these parameters.
-	Rough []string `json:"rough,omitempty"`
 }
 
 type apiSource struct {
@@ -83,7 +77,7 @@ type apiTool struct {
 	Version   string `json:"version"`
 	Supported bool   `json:"supported"`
 	Installed bool   `json:"installed"`
-	// Rights tells whether the core may run it: administrator, or root on Android. Without them the built-in mode is used.
+	// Rights tells whether the core may run it: administrator, or root on Android.
 	Rights bool   `json:"rights"`
 	Reason string `json:"reason,omitempty"`
 }
@@ -132,12 +126,33 @@ func (a *apiAnswer) fill(ctx context.Context, folder string, in apiRequest) erro
 		if err := in.online(func(client *http.Client) error { return installEngine(ctx, client, folder) }); err != nil {
 			return err
 		}
+	case "prepare":
+		// Before a connection with zapret2: everything its engine needs, or the reason it cannot run.
+		if _, err := engineFiles(); err != nil {
+			return err
+		}
+		if engineInstalled(folder) != nil {
+			if err := in.online(func(client *http.Client) error { return installEngine(ctx, client, folder) }); err != nil {
+				return fmt.Errorf("the zapret2 engine was not downloaded: %w", err)
+			}
+		}
+		if err := checkPrivilege(); err != nil {
+			return err
+		}
 	case "parse":
 		engine, name, text, err := ReadShared(in.Strategy)
 		if err != nil {
 			return err
 		}
 		a.Engine, a.Name, a.Strategy = engine, name, text
+		if engine == EngineByeDPI {
+			// Better now than when the profile connects.
+			_, _, err = (&OutboundOptions{Engine: engine, Strategy: text}).compile(openFiles(folder))
+			return err
+		}
+		if _, err = engineFiles(); err != nil {
+			return err
+		}
 		return nil
 	case "guide":
 		found, err := guide(openFiles(folder), in.Engine, languageOf(in.Lang))
@@ -171,7 +186,7 @@ func (a *apiAnswer) fill(ctx context.Context, folder string, in apiRequest) erro
 	if !source.updated.IsZero() {
 		a.Source.Updated = source.updated.Unix()
 	}
-	a.Presets = source.presets()
+	a.Presets = source.working()
 	a.Tool = &apiTool{Version: EngineVersion}
 	if _, err := engineFiles(); err == nil {
 		a.Tool.Supported = true
@@ -246,7 +261,7 @@ func ReadShared(text string) (engine, name, strategy string, err error) {
 }
 
 func (a *apiAnswer) describe(source files, in apiRequest) error {
-	options := OutboundOptions{Engine: in.Engine, Preset: in.Preset, Strategy: in.Strategy, Driver: false}
+	options := OutboundOptions{Engine: in.Engine, Preset: in.Preset, Strategy: in.Strategy}
 	if in.Engine == EngineTelegram {
 		return nil
 	}
@@ -320,16 +335,6 @@ func (a *apiAnswer) describe(source files, in apiRequest) error {
 			}
 			block.Detail = strings.Join(about, ", ")
 			a.Blocks = append(a.Blocks, block)
-		}
-		if !in.Driver || runtime.GOOS != "windows" && runtime.GOOS != "linux" {
-			translated, err := strategy.translate(source, options.settings())
-			if err != nil {
-				return err
-			}
-			a.Warnings = translated.warnings
-			for _, trick := range translated.rough {
-				a.Rough = append(a.Rough, zapretTitle(trick.name, russian)+" ("+strings.Join(trick.lost, ", ")+")")
-			}
 		}
 	default:
 		return errors.New("unknown engine: " + in.Engine)

@@ -48,7 +48,7 @@ func TestGuideAndReaderAgree(t *testing.T) {
 			t.Errorf("%s: %s %v", part.title.en, text, err)
 		}
 	}
-	for _, entry := range byeGuide {
+	for _, entry := range offeredByeGuide() {
 		text := "-" + string(entry.letter) + entry.param.sample()
 		if entry.letter == 'A' {
 			text = "-s1 -At,r,s -d1"
@@ -169,7 +169,7 @@ func TestChangingParts(t *testing.T) {
 	}
 	// Every part and trick of every ready strategy can be taken out and put back by its name.
 	source := openBundled()
-	for _, preset := range source.presets() {
+	for _, preset := range source.working() {
 		answer := apiAnswer{}
 		if err := answer.describe(source, apiRequest{Engine: preset.Engine, Preset: preset.ID}); err != nil {
 			t.Fatal(preset.ID, err)

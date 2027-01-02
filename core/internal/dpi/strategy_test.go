@@ -2,8 +2,8 @@ package dpi
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"strings"
 	"testing"
@@ -17,31 +17,33 @@ func TestEveryBundledStrategyIsRead(t *testing.T) {
 			t.Errorf("%s: %s", preset.ID, preset.Error)
 			continue
 		}
-		for _, driver := range []bool{false, true} {
-			options := OutboundOptions{Engine: preset.Engine, Preset: preset.ID, Driver: driver, IPSet: "loaded", YouTube: "ws-disorder", GameFilter: true}
-			p, strategy, err := options.compile(source)
-			if err != nil {
-				t.Errorf("%s: %v", preset.ID, err)
-				continue
-			}
-			if strategy != nil {
-				for _, windows := range []bool{false, true} {
-					native, err := strategy.native(source, options.settings(), windows)
-					if err != nil {
-						t.Errorf("%s: %v", preset.ID, err)
-						continue
-					}
-					line := strings.Join(native.args, " ")
-					if strings.Contains(line, "%") || strings.Contains(line, "blobs.lua") || !strings.Contains(line, "GooglevideoWS") {
-						t.Errorf("%s: %s", preset.ID, line)
-					}
-					if windows != strings.Contains(line, "--wf-tcp-out=80,443") {
-						t.Errorf("%s: capture options on the wrong system", preset.ID)
-					}
+		options := OutboundOptions{Engine: preset.Engine, Preset: preset.ID, IPSet: "loaded", YouTube: "ws-disorder", GameFilter: true}
+		p, strategy, err := options.compile(source)
+		if errors.Is(err, errNoFakes) || errors.Is(err, errOnlyLinux) {
+			bye++
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", preset.ID, err)
+			continue
+		}
+		if strategy != nil {
+			for _, windows := range []bool{false, true} {
+				native, err := strategy.native(source, options.settings(), windows)
+				if err != nil {
+					t.Errorf("%s: %v", preset.ID, err)
+					continue
 				}
-			} else if len(p.groups) == 0 {
-				t.Errorf("%s: no groups", preset.ID)
+				line := strings.Join(native.args, " ")
+				if strings.Contains(line, "%") || strings.Contains(line, "blobs.lua") || !strings.Contains(line, "GooglevideoWS") {
+					t.Errorf("%s: %s", preset.ID, line)
+				}
+				if windows != strings.Contains(line, "--wf-tcp-out=80,443") {
+					t.Errorf("%s: capture options on the wrong system", preset.ID)
+				}
 			}
+		} else if len(p.groups) == 0 {
+			t.Errorf("%s: no groups", preset.ID)
 		}
 		engine, _, text, err := ReadShared(preset.Strategy)
 		if err != nil || engine != preset.Engine {
@@ -115,24 +117,24 @@ func TestSharedForms(t *testing.T) {
 func TestSwitchingPartsOff(t *testing.T) {
 	source := openBundled()
 	options := OutboundOptions{Engine: EngineZapret, Preset: "flowseal:general", Disabled: []string{"Youtube", "Domain Quic/fake:blob=quic_google:repeats=6"}}
-	p, _, err := options.compile(source)
+	_, strategy, err := options.compile(source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, g := range p.groups {
-		if g.title == "Youtube" {
-			t.Error("a switched off part is still there")
-		}
-		if g.title == "Domain Quic" && len(g.variants) != 0 {
-			t.Error("a switched off trick is still there")
-		}
+	native, err := strategy.native(source, options.settings(), false)
+	if err != nil {
+		t.Fatal(err)
 	}
-	options = OutboundOptions{Engine: EngineByeDPI, Strategy: "-s1+s -d3 -At -f-1 -S", Disabled: []string{"1/-d3", "2"}}
-	if p, _, err = options.compile(source); err != nil || len(p.groups) != 1 || len(p.groups[0].variants[0].steps) != 1 {
+	if line := strings.Join(native.args, " "); strings.Contains(line, "--name=Youtube") || strings.Count(line, "fake:blob=quic_google:repeats=6") != 1 {
+		t.Error("a switched off part is still there: ", line)
+	}
+	p, _, err := options.compile(source)
+	options = OutboundOptions{Engine: EngineByeDPI, Strategy: "-s1+s -d3 -At -o1", Disabled: []string{"1/-d3", "2"}}
+	if p, _, err = options.compile(source); err != nil || len(p.groups) != 1 || len(p.groups[0].actions.steps) != 1 {
 		t.Fatalf("%v %+v", err, p)
 	}
 	var answer apiAnswer
-	if err = json.Unmarshal([]byte(Call(t.Context(), t.TempDir(), `{"op":"describe","engine":"byedpi","strategy":"-s1+s -d3 -At -f-1 -S"}`)), &answer); err != nil {
+	if err = json.Unmarshal([]byte(Call(t.Context(), t.TempDir(), `{"op":"describe","engine":"byedpi","strategy":"-s1+s -d3 -At -o1"}`)), &answer); err != nil {
 		t.Fatal(err)
 	}
 	if len(answer.Blocks) != 2 || answer.Blocks[0].Items[1].ID != "1/-d3" || answer.Blocks[1].ID != "2" {
@@ -142,7 +144,7 @@ func TestSwitchingPartsOff(t *testing.T) {
 
 func TestFilters(t *testing.T) {
 	source := openBundled()
-	options := OutboundOptions{Engine: EngineZapret, Preset: "flowseal:general", Hosts: []string{"my.example"}, ExcludeHosts: []string{"not.my.example"}}
+	options := OutboundOptions{Engine: EngineByeDPI, Strategy: "-Kt -H:youtube.com -s1 -An -Ku -V443 -a1 -An -j:192.0.2.0/24 -s2"}
 	p, _, err := options.compile(source)
 	if err != nil {
 		t.Fatal(err)
@@ -158,13 +160,11 @@ func TestFilters(t *testing.T) {
 			t.Errorf("%s %s: %q, want %q", host, addr, title, want)
 		}
 	}
-	check("www.youtube.com", "142.250.1.1:443", false, payloadTLS, "Youtube")
-	check("discord.com", "162.159.1.1:443", false, payloadTLS, "Domain TLS")
-	check("my.example", "192.0.2.1:443", false, payloadTLS, "Domain TLS")
-	check("not.my.example", "192.0.2.1:443", false, payloadTLS, "")
-	check("example.org", "192.0.2.1:443", false, payloadTLS, "")
-	check("discord.com", "162.159.1.1:443", true, payloadQUIC, "Domain Quic")
-	check("", "162.159.1.1:50001", true, payloadDiscord, "Discord Voice")
+	check("www.youtube.com", "142.250.1.1:443", false, payloadTLS, "1")
+	check("notyoutube.com", "142.250.1.1:443", false, payloadTLS, "")
+	check("discord.com", "162.159.1.1:443", true, payloadQUIC, "2")
+	check("discord.com", "162.159.1.1:444", true, payloadQUIC, "")
+	check("", "192.0.2.1:80", false, payloadHTTP, "3")
 }
 
 func TestHelloSurgery(t *testing.T) {
@@ -212,10 +212,19 @@ func TestPlacesOfByeDPI(t *testing.T) {
 	}
 }
 
-// What is done without some of its parameters is named with them.
-func TestRoughTricks(t *testing.T) {
-	answer := Call(context.Background(), t.TempDir(), `{"op":"describe","lang":"en","engine":"zapret2","strategy":"--filter-tcp=443 --lua-desync=multisplit:pos=1:seqovl=5:seqovl_pattern=x --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=3"}`)
-	if !strings.Contains(answer, `"rough":["`) || !strings.Contains(answer, "(seqovl, seqovl_pattern)") || strings.Contains(answer, "tcp_md5)") {
-		t.Fatal(answer)
+// What the system has no means for is refused with the reason, and not offered.
+func TestStrategiesThatCannotRun(t *testing.T) {
+	for strategy, can := range map[string]bool{"-f1": decoysSupported, "-s1 -S": linuxTricks, "-s1 -Y": linuxTricks, "-s1+s -d3 -o1 -r1+s -a2": true} {
+		if _, _, err := (&OutboundOptions{Engine: EngineByeDPI, Strategy: strategy}).compile(openBundled()); (err == nil) != can {
+			t.Errorf("%s: %v", strategy, err)
+		}
+	}
+	_, unsupported := engineFiles()
+	ready := map[string]int{}
+	for _, preset := range openBundled().working() {
+		ready[preset.Engine]++
+	}
+	if ready[EngineByeDPI] < 25 || (ready[EngineZapret] > 0) != (unsupported == nil) {
+		t.Error(ready)
 	}
 }

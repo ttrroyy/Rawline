@@ -53,36 +53,6 @@ type actions struct {
 	// Sent ahead of the first datagram of a flow.
 	udpFakes   [][]byte
 	udpFakeTTL bool
-	// Done to every datagram of the kind.
-	udpShape *datagramShape
-}
-
-type datagramShape struct {
-	drop     bool
-	copies   int // sent besides the datagram itself
-	grow     int // bytes at the end, fewer when negative
-	shortest int
-	longest  int // 0 for no limit
-	fill     []byte
-}
-
-func (s *datagramShape) apply(b []byte) []byte {
-	size := len(b) + s.grow
-	if s.grow == 0 || len(b) < s.shortest || s.longest > 0 && len(b) > s.longest || size < 1 || size > 65000 {
-		return b
-	}
-	if s.grow < 0 {
-		return b[:size]
-	}
-	out := append(make([]byte, 0, size), b...)
-	for i := range s.grow {
-		if len(s.fill) == 0 {
-			out = append(out, 0)
-		} else {
-			out = append(out, s.fill[i%len(s.fill)])
-		}
-	}
-	return out
 }
 
 const (
@@ -92,46 +62,21 @@ const (
 	detectConnect
 )
 
-type variant struct {
-	kinds map[string]bool // nil for any
-	actions
-}
-
 // group is a set of tricks with the connections it is for.
 type group struct {
-	id       int
-	title    string
-	detect   int
-	noRetry  bool
-	ports    map[bool]portSet // by "is UDP"; a missing entry means the network is not served
-	anyPort  bool
-	kinds    map[string]bool // nil for any
-	onlyV4   bool
-	onlyV6   bool
-	hosts    *hostSet
-	notHosts *hostSet
-	ips      *netipx.IPSet
-	notIPs   *netipx.IPSet
-	rounds   [2]int
-	refuse   bool
-	variants []variant
-	// Some variant changes the datagrams themselves.
-	shapesUDP bool
-}
-
-func (g *group) onlyUDP() bool {
-	_, tcp := g.ports[false]
-	_, udp := g.ports[true]
-	return udp && !tcp
-}
-
-func (g *group) actionsFor(kind string) *actions {
-	for i := range g.variants {
-		if g.variants[i].kinds == nil || g.variants[i].kinds[kind] {
-			return &g.variants[i].actions
-		}
-	}
-	return nil
+	id      int
+	title   string
+	detect  int
+	noRetry bool
+	ports   map[bool]portSet // by "is UDP"; a missing entry means the network is not served
+	anyPort bool
+	kinds   map[string]bool // nil for any
+	onlyV4  bool
+	hosts   *hostSet
+	ips     *netipx.IPSet
+	rounds  [2]int
+	refuse  bool
+	actions *actions // nil for none
 }
 
 type flow struct {
@@ -149,16 +94,16 @@ func (g *group) matches(f flow) bool {
 		}
 	}
 	addr := f.addr.Addr().Unmap()
-	if g.onlyV4 && !addr.Is4() || g.onlyV6 && !addr.Is6() {
+	if g.onlyV4 && !addr.Is4() {
 		return false
 	}
 	if g.kinds != nil && !g.kinds[f.kind] {
 		return false
 	}
-	if g.hosts != nil && !g.hosts.has(f.host) || g.notHosts != nil && g.notHosts.has(f.host) {
+	if g.hosts != nil && !g.hosts.has(f.host) {
 		return false
 	}
-	return (g.ips == nil || g.ips.Contains(addr)) && (g.notIPs == nil || !g.notIPs.Contains(addr))
+	return g.ips == nil || g.ips.Contains(addr)
 }
 
 type portRange struct{ from, to uint16 }
